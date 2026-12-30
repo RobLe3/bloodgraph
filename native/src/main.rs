@@ -23,7 +23,7 @@ use std::{
     path::{Component, Path},
 };
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
-const INDEX_VERSION: i32 = 35;
+const INDEX_VERSION: i32 = 36;
 const SCHEMA: &str = concat!(include_str!("schema.sql"), include_str!("search.sql"));
 const LIMIT: u64 = 4 * 1024 * 1024;
 fn language(p: &str) -> Option<&'static str> {

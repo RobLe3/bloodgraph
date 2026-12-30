@@ -292,6 +292,8 @@ fn decode(db: &Connection, path: &str, out: &EmitOut, staged: bool) -> Res<Optio
             "default_identifier"
         } else if r[4] == 209 {
             "lexical_arrow"
+        } else if r[4] == 210 {
+            "generic_result"
         } else {
             *EDGE_KINDS.get(r[4] as usize).ok_or("bad ref")?
         };

@@ -181,6 +181,15 @@ fn namespace_calls(db: &Connection, exports: &Exports, mut spaces: Spaces) -> Re
     )?;
     let mut owners = db.prepare_cached("SELECT sig,q FROM symbols WHERE id=?")?;
     let mut insert = db.prepare_cached("INSERT INTO edges SELECT ?1,?2,min(id),?6,?3,1 FROM symbols WHERE path=?4 AND q=?5 AND exported=1 AND kind IN ('function','variable','constant') HAVING count(*)=1")?;
+    let mut static_call = db.prepare_cached(
+        "INSERT INTO edges SELECT ?1,?2,min(m.id),?6,?3,1
+         FROM symbols c CROSS JOIN symbols m INDEXED BY sym_q
+          ON m.path=c.path AND m.q=c.q||'::'||?7 AND m.kind='method'
+         JOIN static_members st ON st.id=m.id
+         WHERE c.path=?4 AND c.q=?5 AND c.kind='class' AND c.exported=1
+           AND (SELECT count(*) FROM symbols x WHERE x.path=?4 AND x.q=?5 AND x.kind='class')=1
+         HAVING count(*)=1",
+    )?;
     for (path, aliases) in by_file {
         let mut resolved = HashMap::new();
         let mut emitted = HashSet::new();
@@ -218,13 +227,31 @@ fn namespace_calls(db: &Connection, exports: &Exports, mut spaces: Spaces) -> Re
                     }
                 }
             }
-            let target = resolved
-                .entry(name.to_owned())
-                .or_insert_with(|| member_target(remote, member, exports, &public));
-            if let Some((file, symbol)) = target.as_ref() {
-                let line = row.get::<_, i64>(2)?;
-                let kind = row.get_ref(3)?.as_str()?;
-                if emitted.insert((source.to_owned(), name.to_owned(), line, kind.to_owned())) {
+            let line = row.get::<_, i64>(2)?;
+            let kind = row.get_ref(3)?.as_str()?;
+            if !emitted.insert((source.to_owned(), name.to_owned(), line, kind.to_owned())) {
+                continue;
+            }
+            // A class reached through an exported namespace is not a
+            // namespace itself. Only a declared static method is callable.
+            let (symbol, method) = resolved.entry(name.to_owned()).or_insert_with(|| {
+                if let Some(target) = member_target(remote, member, exports, &public) {
+                    return (Some(target), None);
+                }
+                if let Some((base, method)) = member.rsplit_once('.') {
+                    if resolve::identifier(method) {
+                        return (
+                            member_target(remote, base, exports, &public),
+                            Some(method.to_owned()),
+                        );
+                    }
+                }
+                (None, None)
+            });
+            if let Some((file, symbol)) = symbol.as_ref() {
+                if let Some(method) = method.as_ref() {
+                    static_call.execute(params![path, source, line, file, symbol, kind, method])?;
+                } else {
                     insert.execute(params![path, source, line, file, symbol, kind])?;
                 }
             }

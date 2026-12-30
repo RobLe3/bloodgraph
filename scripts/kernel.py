@@ -92,8 +92,10 @@ marker = out / ".bloodgraph-pin"
 receivers = root / "native/kernel/receivers.rs"
 adapter = root / "native/kernel/embedded.rs"
 stamp = hashlib.sha256(
-    Path(__file__).read_bytes() + receivers.read_bytes()
-    + Path(embedded_kernel.__file__).read_bytes() + adapter.read_bytes()
+    Path(__file__).read_bytes()
+    + receivers.read_bytes()
+    + Path(embedded_kernel.__file__).read_bytes()
+    + adapter.read_bytes()
 ).hexdigest()
 if not marker.exists() or marker.read_text() != stamp:
     marker.unlink(missing_ok=True)
@@ -143,6 +145,12 @@ if not marker.exists() or marker.read_text() != stamp:
     fn_marker = 'let Some(row) = self.create_node("function", &name, node, extra) else {\n            return;\n        };'
     if original.count(fn_marker) != 1:
         raise ValueError("unexpected function walker")
+    method_marker = fn_marker.replace('"function"', '"method"')
+    if original.count(method_marker) != 1:
+        raise ValueError("unexpected method result walker")
+    original = original.replace(
+        method_marker, method_marker + "\n        self.flag_generic_result(node, row);"
+    )
     original = original.replace(
         fn_marker,
         """// A multiline initializer can begin many lines below its name.
@@ -159,6 +167,7 @@ if not marker.exists() or marker.read_text() != stamp:
         """
         + fn_marker.replace("&name, node, extra", "&name, anchor, extra")
         + """
+        self.flag_generic_result(node, row);
         if (node.parent().is_some_and(|p| p.kind() == "pair")
             && node.child_by_field_name("name").is_none())
             || (node.kind() == "method_definition" && node.parent().is_some_and(|p| p.kind() == "object")) {
@@ -345,6 +354,7 @@ if not marker.exists() or marker.read_text() != stamp:
         simple,
         """match self.local_receiver(r) {
                                 Some(Some(Init::Coalesce(a,b))) => callee_name = format!("<fallback {a} {b}>.{method_name}"),
+                                Some(Some(Init::Factory(line,name))) => callee_name = format!("<factory {line} {name}>.{method_name}"),
                                 Some(Some(Init::New(class))) => callee_name = format!("new {class}().{method_name}"),
                                 Some(None) => callee_name = format!("<local {receiver_name}>.{method_name}"),
                                 None => {"""

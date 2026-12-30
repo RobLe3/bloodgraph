@@ -653,6 +653,117 @@ fn receivers(db: &Connection, mut types: modules::QualifiedTypes) -> Res<()> {
     Ok(())
 }
 
+// A factory name alone is not evidence. Require one already-resolved
+// direct call at the initializer, and a named concrete return type in the
+// factory's own module. Do not follow untyped or competing union results.
+fn factory_calls(db: &Connection) -> Res<()> {
+    let mut stmt = db.prepare_cached(
+        "SELECT r.path,r.src,r.name,r.line,r.kind,s.sig FROM refs r JOIN symbols s ON s.id=r.src
+         WHERE r.kind IN ('calls','callback_calls') AND r.name GLOB '<factory *'",
+    )?;
+    let mut rows = stmt.query([])?;
+    let mut result = db.prepare_cached(
+        "SELECT min(t.path),min(t.id),min(t.name),min(t.sig) FROM edges e JOIN symbols t ON t.id=e.dst
+         WHERE e.src=?1 AND e.line=?2 AND e.kind IN ('calls','callback_calls')
+         HAVING count(*)=1 AND min(t.kind) IN ('method','function')",
+    )?;
+    // Signatures already retain the annotation. Only the exceptions
+    // need separate records: generic bindings are absent from signatures.
+    let mut generic = db.prepare_cached("SELECT src FROM refs WHERE kind='generic_result'")?;
+    let excluded = generic
+        .query_map([], |r| r.get::<_, String>(0))?
+        .collect::<Result<HashSet<_>, _>>()?;
+    let mut raw = db.prepare_cached(
+        "SELECT name FROM refs WHERE path=? AND src=? AND line=? AND kind IN ('calls','callback_calls')",
+    )?;
+    let mut member = db.prepare_cached(
+        "WITH candidates(path,name) AS (
+           SELECT ?1,?2 UNION SELECT target,name FROM temp.type_bindings WHERE path=?1 AND alias=?2
+         ), owners AS MATERIALIZED (
+           SELECT t.q,t.path FROM candidates b CROSS JOIN symbols t INDEXED BY sym_q
+           ON t.path=b.path AND t.q=b.name AND t.kind='class'
+         ) SELECT min(m.id) FROM owners o CROSS JOIN symbols m INDEXED BY sym_q
+           ON m.path=o.path AND m.q=o.q||'::'||?3 AND m.kind='method'
+           WHERE (SELECT count(*) FROM owners)=1
+             AND NOT EXISTS (SELECT 1 FROM static_members WHERE id=m.id)
+           HAVING count(*)=1",
+    )?;
+    // Stage results so an edge emitted here cannot become its own proof
+    // or change another initializer's ambiguity in traversal order.
+    let mut found = Vec::new();
+    while let Some(row) = rows.next()? {
+        let marker = row.get_ref(2)?.as_str()?;
+        let Some((spec, method)) = marker
+            .strip_prefix("<factory ")
+            .and_then(|s| s.split_once(">."))
+        else {
+            continue;
+        };
+        let Some((line, name)) = spec.split_once(' ') else {
+            continue;
+        };
+        let Ok(line) = line.parse::<usize>() else {
+            continue;
+        };
+        let root = name.split('.').next().unwrap_or("");
+        if !identifier(method) || may_shadow(row.get_ref(5)?.as_str()?, root) {
+            continue;
+        }
+        let source = row.get_ref(1)?.as_str()?;
+        let mut hits = result.query(params![source, line])?;
+        let Some(hit) = hits.next()? else { continue };
+        let terminal = hit.get_ref(2)?.as_str()?;
+        if name.rsplit('.').next() != Some(terminal) {
+            continue;
+        }
+        if excluded.contains(hit.get_ref(1)?.as_str()?) {
+            continue;
+        }
+        let Some((_, ty)) = hit.get_ref(3)?.as_str()?.rsplit_once("):") else {
+            continue;
+        };
+        let ty = match ty.trim().split_once('|') {
+            Some((head, tail)) if matches!(tail.trim(), "null" | "undefined") => head.trim(),
+            _ => ty.trim(),
+        };
+        if !identifier(ty) {
+            continue;
+        }
+        let mut targets = member.query(params![hit.get_ref(0)?.as_str()?, ty, method])?;
+        if let Some(target) = targets.next()? {
+            // Edges lack columns: another call on this line might be
+            // unresolved. Never borrow its namesake's return type.
+            let mut candidates = raw.query(params![row.get_ref(0)?.as_str()?, source, line])?;
+            let mut matched = false;
+            while let Some(call) = candidates.next()? {
+                let raw_name = call.get_ref(0)?.as_str()?;
+                if raw_name.rsplit('.').next() == Some(terminal) {
+                    if matched || raw_name != name {
+                        matched = false;
+                        break;
+                    }
+                    matched = true;
+                }
+            }
+            if !matched {
+                continue;
+            }
+            found.push((
+                row.get::<_, String>(0)?,
+                source.to_owned(),
+                target.get::<_, String>(0)?,
+                row.get::<_, String>(4)?,
+                row.get::<_, usize>(3)?,
+            ));
+        }
+    }
+    let mut insert = db.prepare_cached("INSERT INTO edges VALUES(?,?,?,?,?,1)")?;
+    for (path, src, dst, kind, line) in found {
+        insert.execute(params![path, src, dst, kind, line])?;
+    }
+    Ok(())
+}
+
 // Prefer namespace-relative references, then absolute paths. Never
 // disambiguate by ID or fall through an ambiguous local declaration.
 // Effect requirements are contracts, not concrete runtime calls. Only link
@@ -736,6 +847,9 @@ pub fn resolve(db: &Connection, paths: &[String]) -> Res<()> {
     }
     // Only link calls with a single matching declaration. Never select by global popularity.
     db.execute_batch(CALLS)?;
+    if present("typescript")? || present("tsx")? {
+        factory_calls(db)?;
+    }
     Ok(())
 }
 

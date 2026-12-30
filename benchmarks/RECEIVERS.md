@@ -75,3 +75,23 @@ Run `python3 benchmarks/member_gaps.py --node "$NODE24" --by-declaration`. This 
 | Variable initialized with new | 42 | 6 | 8 | Check constructor identity in enclosing blocks and through aliases. |
 
 These categories describe the receiver, not proven defects or guaranteed gains. For example, an untyped factory might require body and control-flow analysis. Keep unresolved targets explicit rather than promoting a global name match. Recheck all five cells individually. The TSX and vendor JS floors are met, but 228 CodeGraph TS, 194 Microsoft TS and 71 Excalidraw TS additional exact lines are still needed to meet the other floors.
+
+## Factory results and nested blocks, v36
+
+[Exact results](members-v36.csv) · [Remaining receivers](receiver-types-v36.csv) · [Cold cost](cost-v35-v36.csv) · [Regression tests](../tests/test_inheritance.py)
+
+The [TypeScript checker](https://github.com/microsoft/TypeScript/blob/c63de15a992d37f0d6cec03ac7631872838602cb/src/compiler/checker.ts#L16397-L16454) can instantiate return types and infer them from bodies. Bloodgraph handles a narrower case: a local constant initialized by a resolved call with an explicit class return type. Resolve the name in the factory's module, not at the use site. A qualified namespace export can expose a static factory. A nested block can inherit a local binding, but a new declaration masks it.
+
+A negative control caught a false link: an unresolved call and a resolved namesake shared a line. Another used a type parameter named like an imported class. Reject these cases. Record generic exclusions during extraction because display signatures omit the binder. This reduced the observed index growth from 1.79% in a discarded prototype to 0.25%. Overload selection, generic instantiation and inferred return types are not qualified.
+
+| Project | v35 | v36 | Each CodeGraph pin | Remaining to floor |
+|---|---:|---:|---:|---:|
+| CodeGraph TS | 4,774 | 4,822/5,040 | 4,963 | 180 |
+| Microsoft TS | 2,731 | 2,789/3,066 | 2,784 | 136 |
+| Excalidraw TS | 3,034 | 3,034/3,116 | 3,093 | 71 |
+| Excalidraw TSX | 1,120 | 1,120/1,121 | 1,061 | 0 |
+| Commander JS | 188 | 188/188 | 185 | 0 |
+
+No selected losses. The 106 gains include 67 fewer misses on call-initialized variables. All 33,359 named-function sites stayed exact. The two changed snapshots gained 239 distinct call facts, 133 outside the selected method control. Those require separate review. No general accuracy win follows.
+
+**Regression:** in ten alternating Microsoft TS cold pairs against v35, median elapsed rose from 2,441 to 2,499 ms (ratio interval 1.015–1.039). CPU rose 2.3%, storage 0.25%. The sampled RSS interval includes equality. Profile the two additional reference scans and repeated same-line checks before expanding inference. This compares Bloodgraph builds, not CodeGraph timing.

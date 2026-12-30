@@ -462,3 +462,9 @@ Index v35 [corrects 61 declaration locations](benchmarks/RECEIVERS.md#multiline-
 Two of five method floors now pass. The other three require at least 493 additional exact answers. The [compiler breakdown](benchmarks/receiver-types-v35.csv) identifies 169 misses involving call-initialized variables and 68 involving outer parameters with named types. Next test factory return types and captured parameters without inferring from bare names. The interface mismatch remains open.
 
 Full tests, reference sessions, library and language checks, Rust, Next.js, CFML, embedded, SDK, contention, migration and rollback and strict upstream review passed. Development remained 284/300 and 294/300. No protected replay, approval or switch.
+
+## M5: typed factories and nested blocks
+
+Index v36 [recovered 106 more method answers](benchmarks/RECEIVERS.md#factory-results-and-nested-blocks-v36) without a selected loss. Two of five floors pass. Microsoft TS now leads both references by five but still needs 136 answers. Across the three failing groups the minimum remaining gain is 387. Investigate the 133 additional call facts outside this control and the **2.4% cold wall and 2.3% CPU regressions** before claiming a speed win.
+
+Full tests, reference sessions, seven-language and library probes, embedded, CFML, Rust, Next.js, SDK, contention, index migration, rollback and upstream checks passed. The two development sets stayed at 284/300 and 294/300. The interface mismatch is open. Do not retry protected samples. No installation or session change.

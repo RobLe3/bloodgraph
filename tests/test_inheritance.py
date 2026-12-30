@@ -108,6 +108,76 @@ class Unrelated { go(){this.run()} }
         ]:
             self.assertEqual(self.targets(caller), wanted, caller)
 
+    def test_explicit_factory_results_preserve_type_origin(self):
+        self.put("types.ts", "export class Job { run(){} static begin(){} }")
+        self.put(
+            "factory.ts",
+            """import type {Job as Task} from './types'
+export class Service {
+    static make(): Task {throw 1}
+    makeInstance(): Task {throw 1}
+    static optional(): Task | undefined {throw 1}
+    static either(): Task | string {throw 1}
+}
+export function create(): Task {throw 1}
+export function generic<Task>(): Task {throw 1}
+""",
+        )
+        self.put(
+            "client.ts",
+            """import * as jobs from './factory'
+import {create, generic} from './factory'
+class Task {run(){}}
+function named(){const item=create();item.run()}
+function call(){const item=jobs.Service.make();if (flag){item.run()}}
+function denied(){const item=jobs.Service.makeInstance();item.run()}
+function optional(){const item=jobs.Service.optional();item?.run()}
+function ambiguous(){const item=jobs.Service.either();item.run()}
+function invalid(){const item=create();item.begin()}
+function changed(){let item=create();item.run()}
+function hidden(){const item=create(); { const item=other; item.run() }}
+function shadow(jobs:any){const item=jobs.Service.make();item.run()}
+function noisy(){const item=unknown.make(), other=jobs.Service.make(); item.run()}
+function templated(){const item=generic<string>();item.run()}
+function collision(){const item=create(), other=jobs.Service.either(); item.run()}
+class Host {
+  build(): Task {return new Task()}
+  runJob(){const item=this.build();item.run()}
+}
+""",
+        )
+        cli(self.root, "index")
+
+        def edges(name):
+            return sorted(
+                (x["path"], x["qualified"]) for x in cli(self.root, "callees", name)
+            )
+
+        for caller in ["named", "call", "optional"]:
+            self.assertIn(("types.ts", "Job::run"), edges(caller), caller)
+        self.assertIn(("factory.ts", "Service::make"), edges("call"))
+        self.assertIn(("client.ts", "Task::run"), edges("Host::runJob"))
+        for caller in [
+            "denied",
+            "ambiguous",
+            "invalid",
+            "changed",
+            "hidden",
+            "shadow",
+            "collision",
+            "noisy",
+            "templated",
+        ]:
+            self.assertFalse(any(f == "types.ts" for f, _ in edges(caller)), caller)
+        self.put(
+            "factory.ts", "export class Service { static make(): string {return ''} }"
+        )
+        cli(self.root, "sync")
+        self.assertEqual(edges("call"), [("factory.ts", "Service::make")])
+        before = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(before, canonical(self.root))
+
     def test_reject_ambiguous_or_cyclic_parent(self):
         self.put("a.ts", "export class P { emit(){} }")
         self.put("b.ts", "export class P { emit(){} }")
