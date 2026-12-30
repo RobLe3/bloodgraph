@@ -68,6 +68,9 @@ pub fn parse(db: &Connection, path: &str, src: &str, lang: &str) -> Res<String> 
         other => other,
     }?;
     decode(db, path, &out)?;
+    if lang == "rust" {
+        rust::supplement(db, path, src)?;
+    }
     Ok(diagnostic)
 }
 

@@ -3,6 +3,7 @@ mod evidence;
 mod extract;
 mod modules;
 mod resolve;
+mod rust;
 mod snapshot;
 use rusqlite::{params, Connection, OpenFlags};
 use serde_json::{json, Value};
@@ -13,7 +14,7 @@ use std::{
     path::{Component, Path},
 };
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
-const INDEX_VERSION: i32 = 5;
+const INDEX_VERSION: i32 = 6;
 const LIMIT: u64 = 4 * 1024 * 1024;
 fn language(p: &str) -> Option<&'static str> {
     match p.rsplit_once('.')?.1 {

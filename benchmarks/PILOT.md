@@ -54,3 +54,9 @@ Rebuilding `eab7721` from GitHub reproduced the symbol and call-pair counts abov
 Overlap is shared pairs divided by all reference pairs, not ground-truth accuracy. Rust gained 3,664 shared pairs, but candidate-only pairs increased from 31 to 248. Audit these independently, especially trait implementations and same-name methods.
 
 `python3 benchmarks/fixtures.py` separately compares upstream parser fixtures to the installed release. The first run exposed a JavaScript Flow mismatch. Using the upstream pragma test and TSX grammar restored the missing declarations. All 445 tuples matched across 18 files: TS 49, TSX 119, JS 118, JSX 33 and Rust 126. Two malformed Unicode fixtures still carry recovery warnings. Blood is checked against its compiler fixture, not scored against CodeGraph.
+
+## Rust module and trait follow-up
+
+Reindexed the 148 Rust files from the same kernel snapshot and compared them to the saved closed release index. All 8,780 Rust symbol tuples matched. Shared call pairs rose from 11,108 to 11,467 of 20,458 (56.1%). None of the previously shared pairs disappeared. Bloodgraph had 251 additional pairs; 8,991 were reference-only. These are pair counts, not correctness labels.
+
+The first file-level alias change lost 19 previously shared pairs. The missing references were in nested test modules or used parent imports. Keeping inline imports local and handling ordinary `super::` paths recovered those pairs. The Rust fixture now checks both nested and outer calls, trait implementations, typed parameters and ambiguous receivers. It also checks that removing a module and syncing gives the same graph as a rebuild. The extra syntax pass has not been timed independently.

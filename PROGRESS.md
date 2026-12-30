@@ -44,3 +44,9 @@ M1 remains open. See [the milestone](https://github.com/RobLe3/bloodgraph/milest
 ## Blood compiler follow-up
 
 The compiler exposed a missing `impl` container: a member appeared as a namespace function. The v5 extractor now matches all 11 top-level names, paths and kinds from `blood map --json --sig 'example.*'` on the compiler-checked fixture. The CLI tests check generic calls, trait and service implementations, explicit requirements, negative call edges and deletion. This does not qualify every Blood construct. Run `make test` and `python3 tests/profile.py --node /path/to/node24`.
+
+## Rust module follow-up and clean replay
+
+- The v6 index adds grouped aliases, simple parent imports, trait implementations and conservative typed-parameter calls. [Rust pilot](benchmarks/PILOT.md#rust-module-and-trait-follow-up): 11,467 shared call pairs out of 20,458. All 126 upstream Rust fixture symbol records still matched.
+- `make test` passed: 4 Rust tests including two compiled fixture tests, 6 Blood, 1 compiler comparison, 20 integration and 10 benchmark tests. Run `sync` after upgrading from earlier prototypes.
+- At `37f1e1b`, the separate public clone reproduced all 21,600 ordered result lists and error flags from the first measurement and all 90 explicit-sync controls. That runtime predates v5 and v6. The ten-trial index comparison is still pending; the paired run is not release evidence for later binaries.

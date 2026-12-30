@@ -12,6 +12,8 @@ worker:
 	cp native/target/release/bloodgraph-worker dist/
 test: all
 	cd native && CFLAGS=-fsigned-char cargo test --release --locked
+	rustc --edition 2021 --test tests/fixtures/rust/src/lib.rs -o .build/rs-contract
+	.build/rs-contract
 	blood test --engine native
 	cd tests/fixtures/blood && blood check && blood test --engine native
 	python3 tests/blood_compiler.py

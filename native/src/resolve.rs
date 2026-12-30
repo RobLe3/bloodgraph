@@ -1,18 +1,29 @@
 use crate::*;
 
-// Ordinary src/ crates only. Leave custom module paths, macros and grouped uses unresolved.
+// Ordinary src/ crates only. Leave custom module paths, macros and wildcard uses unresolved.
 fn rust_bindings(db: &Connection, files: &HashSet<&str>) -> Res<()> {
     let mut stmt = db.prepare(
-        "SELECT DISTINCT r.path,r.name FROM refs r JOIN files f ON f.path=r.path
-         WHERE f.lang='rust' AND r.kind IN ('calls','imports') AND r.name GLOB 'crate::*'",
+        "SELECT DISTINCT r.path,r.name,r.kind FROM refs r JOIN files f ON f.path=r.path
+         WHERE f.lang='rust' AND r.kind IN ('calls','rust_use','implements') AND r.name GLOB 'crate::*'",
     )?;
     let mut rows = stmt.query([])?;
     let mut insert = db.prepare_cached("INSERT INTO bindings VALUES(?,?,?,?)")?;
     while let Some(row) = rows.next()? {
         let path: String = row.get(0)?;
         let name: String = row.get(1)?;
-        let mut parts: Vec<_> = name["crate::".len()..].split("::").collect();
-        if parts.len() < 2 || !parts.iter().all(|p| identifier(p)) {
+        let (full, local) = if row.get::<_, String>(2)? == "rust_use" {
+            let Some((full, alias)) = name.split_once(" as ") else {
+                continue;
+            };
+            if !identifier(alias) {
+                continue;
+            }
+            (full, alias)
+        } else {
+            (name.as_str(), name.as_str())
+        };
+        let mut parts: Vec<_> = full["crate::".len()..].split("::").collect();
+        if !parts.iter().all(|p| identifier(p)) {
             continue;
         }
         let symbol = parts.pop().unwrap();
@@ -21,23 +32,19 @@ fn rust_bindings(db: &Connection, files: &HashSet<&str>) -> Res<()> {
             .find(|a| a.ends_with("src"))
             .unwrap_or(Path::new(""));
         let stem = base.join(parts.join("/")).to_string_lossy().into_owned();
-        let mut possible = [format!("{stem}.rs"), format!("{stem}/mod.rs")]
-            .into_iter()
-            .filter(|s| files.contains(s.as_str()));
+        let choices = if parts.is_empty() {
+            [base.join("lib.rs"), base.join("main.rs")].map(|p| p.to_string_lossy().into_owned())
+        } else {
+            [format!("{stem}.rs"), format!("{stem}/mod.rs")]
+        };
+        let mut possible = choices.into_iter().filter(|s| files.contains(s.as_str()));
         let Some(target) = possible.next() else {
             continue;
         };
         if possible.next().is_some() {
             continue;
         }
-        insert.execute(params![path, name, target, symbol])?;
-        if db.query_row(
-            "SELECT EXISTS(SELECT 1 FROM refs WHERE path=? AND name=? AND kind='imports')",
-            params![path, name],
-            |row| row.get::<_, bool>(0),
-        )? {
-            insert.execute(params![path, symbol, target, symbol])?;
-        }
+        insert.execute(params![path, local, target, symbol])?;
     }
     Ok(())
 }
@@ -169,6 +176,7 @@ pub fn resolve(db: &Connection, paths: &[String]) -> Res<()> {
     db.execute_batch("DELETE FROM edges WHERE derived=1; DELETE FROM bindings;")?;
     let all: HashSet<_> = paths.iter().map(String::as_str).collect();
     rust_bindings(db, &all)?;
+    rust::relations(db)?;
     blood_contracts(db)?;
     receivers(db)?;
     owner_calls(db)?;

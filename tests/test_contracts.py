@@ -170,6 +170,47 @@ class Contract(unittest.TestCase):
         self.assertLessEqual(len(display), 16000)
         self.assertIn(b"73 matches omitted", display)
 
+    def test_rust_contracts(self):
+        for f in (APP.parents[1] / "tests/fixtures/rust/src").glob("*.rs"):
+            self.put("src/" + f.name, f.read_text())
+        self.assertEqual(cli(self.root, "index")["incomplete"], 0)
+
+        def names(op, key):
+            return sorted(x["qualified"] for x in cli(self.root, op, key))
+
+        self.assertEqual(names("implementations", "Paint"), ["Brush", "Ink"])
+        self.assertEqual(
+            names("implementations", "Paint::paint"), ["Brush::paint", "Ink::paint"]
+        )
+        self.assertEqual(names("callees", "apply"), ["Brush::amount", "Brush::paint"])
+        self.assertEqual(names("callees", "apply_ink"), ["Ink::paint"])
+        self.assertEqual(names("callees", "shadow"), [])
+        self.assertEqual(names("callees", "render"), [])
+        self.assertEqual(
+            [x["path"] for x in cli(self.root, "callees", "local")], ["src/lib.rs"]
+        )
+        self.assertEqual(
+            [x["path"] for x in cli(self.root, "callees", "remote")], ["src/painter.rs"]
+        )
+        for name, expected in [
+            ("nested_reader", "painter"),
+            ("outer_reader", "lib"),
+            ("import_parent", "lib"),
+        ]:
+            self.assertEqual(
+                [x["path"] for x in cli(self.root, "callees", name)],
+                [f"src/{expected}.rs"],
+                name,
+            )
+        (self.root / "src/painter.rs").unlink()
+        cli(self.root, "sync")
+        self.assertEqual(names("implementations", "Paint"), [])
+        self.assertEqual(names("callees", "apply_ink"), [])
+        self.assertEqual(names("callees", "remote"), [])
+        after = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(after, canonical(self.root))
+
     def test_barrel(self):
         self.put("lib/one.ts", "export function utility(){return 1}")
         self.put("lib/two.ts", "export function utility(){return 2}")
