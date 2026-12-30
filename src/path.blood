@@ -1,0 +1,34 @@
+namespace bloodgraph
+
+@derive(std.Json)
+priv struct Snapshot {
+    source: u64
+    target: u64
+    labels: Vec<str>
+    links: Vec<Vec<u64>>
+}
+
+priv fn route(raw: str, json: bool) -> str fails { std.json.Bad, graph.Error } {
+    let snapshot = std.json.decode<Snapshot>(raw)?
+    let g = graph.DiGraph.with_capacity<u64, u64>(snapshot.labels.len(), snapshot.links.len())
+    for i in 0..snapshot.labels.len() {
+        let _ = g.add_node(i)?
+    }
+    for link in snapshot.links {
+        if link.len() != 2 { return "Invalid graph." }
+        let _ = g.add_edge(graph.NodeId.new(link[0])?, graph.NodeId.new(link[1])?, 1)?
+    }
+    let tree = g.bfs_tree(graph.NodeId.new(snapshot.source)?)?
+    let names: Vec<str> = []
+    if tree.path_to(graph.NodeId.new(snapshot.target)?) is .Some(nodes) {
+        for node in nodes { names.push(snapshot.labels[node.index()].clone()) }
+    }
+    if json { return std.json.encode(names) }
+    if names.is_empty() { return "No call path." }
+    std.text.join(names, " -> ")
+}
+
+test "shortest call path despite cycles" {
+    let raw = r#"{"source":0,"target":2,"labels":["a","b","c"],"links":[[0,1],[1,0],[1,2],[0,2]]}"#
+    assert route(raw, false)? == "a -> c"
+}

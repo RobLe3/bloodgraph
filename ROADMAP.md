@@ -1,6 +1,6 @@
 # Roadmap
 
-## M1 — Benchmarkable TypeScript Port
+## M1 — Benchmarkable TypeScript, Rust and Blood port
 
 Every row needs executable evidence. A failed comparison is still a result; an unimplemented path is not a pass.
 
@@ -29,11 +29,13 @@ Every row needs executable evidence. A failed comparison is still a result; an u
 | BG-021 | Benchmark runner | Pin three corpora and score 120 questions |
 | BG-022 | Comparative report | Publish quality, timing, freshness and resource results |
 | BG-023 | Reproduction | Repeat build and benchmark outside development checkout |
+| BG-024 | Rust intelligence | Test crate imports, coordinates, call graphs and incremental edits |
+| BG-025 | Blood intelligence | Self-index, check namespace boundaries and compare with compiler fixtures |
 
 ## After M1
 
 - M2: improve TypeScript recall, dynamic resolution and warm performance on a 400-question corpus with a 100-question holdout.
 - M3: verify snapshot import, concurrent operation, cooperative session handoff and rollback.
-- M4: compare four languages, adding Rust and Ruby. Separate vendor and application results.
-- M5: expand language, framework and embedded-document coverage; index Blood itself.
+- M4: add Ruby and widen the Rust and Blood corpora. Separate vendor and application results.
+- M5: expand language, framework and embedded-document coverage; extend Blood service and effect resolution.
 - M6: SDK, viewer, editor integrations, cross-platform distribution and release assessment.

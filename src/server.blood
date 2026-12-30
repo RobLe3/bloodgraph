@@ -1,0 +1,144 @@
+namespace bloodgraph
+
+priv fn argument(op: str) -> str {
+    if op == "query" || op == "explore" { return "query" }
+    if search_op(op) { return "symbol" }
+    ""
+}
+
+priv fn tools() -> Vec<str> {
+    ["query", "node", "explore", "callers", "callees", "impact", "status", "files"]
+}
+
+priv fn tool_name(op: str, compat: bool) -> str {
+    if !compat { return "bloodgraph_$op" }
+    if op == "query" { return "codegraph_search" }
+    "codegraph_$op"
+}
+
+priv fn listed(op: str, filters: str) -> bool {
+    if filters.trim().is_empty() { return op == "explore" }
+    let short = if op == "query" { "search" } else { op.clone() }
+    for value in filters.split(",") {
+        if value.trim() == short || value.trim() == tool_name(op, true) { return true }
+    }
+    false
+}
+
+priv fn catalog(compat: bool) -> mcp.Catalog needs { std.sys.Env } fails { mcp.Error } {
+    let filters = std.sys.Env.var("CODEGRAPH_MCP_TOOLS") ?? ""
+    let list: Vec<mcp.Tool> = []
+    for op in tools() {
+        if compat && !listed(op, filters) { continue }
+        let key = argument(op)
+        let fields = r#""projectPath":{"type":"string","description":"Must match server root"}"#
+        let required = "[]"
+        if !key.is_empty() {
+            fields.push(",")
+            fields.push(std.json.encode(key))
+            fields.push(r#":{"type":"string"}"#)
+            let keys: Vec<str> = [key.clone()]
+            required = std.json.encode(keys)
+        }
+        let schema = r#"{"type":"object","properties":{"#
+        schema.push(fields)
+        schema.push(r#"},"required":"#)
+        schema.push(required)
+        schema.push(r#","additionalProperties":false}"#)
+        let description = match op {
+            "query" => "Find declarations by symbol name."
+            "node" => "Read source for an exact name, qualified name or ID."
+            "explore" => "Find declarations and read matching source."
+            "impact" => "Find callers up to three hops away."
+            "callers" => "Find direct callers."
+            "callees" => "Find direct callees."
+            "files" => "List up to 1000 indexed files and parse diagnostics."
+            _ => "Count files, symbols, calls and incomplete files."
+        }
+        list.push(mcp.Tool.new(tool_name(op, compat), description, mcp.Schema.parse(schema)?))
+    }
+    mcp.Catalog.new(mcp.Catalog.Spec { tools: move list })?
+}
+
+priv fn respond(call: mcp.Tool.Call, compat: bool, root: str) -> mcp.Tool.Result
+    needs { std.sys.Process } fails { std.sys.IoError, std.json.Bad } {
+    for op in tools() {
+        if call.name != tool_name(op, compat) { continue }
+        let args = call.decode<Map<str, str>>()?
+        let project = args.get_cloned("projectPath") ?? "."
+        if project != "." && project != root {
+            return mcp.Tool.Result.error("This session is bound to another workspace.")
+        }
+        let key = argument(op)
+        let q = if key.is_empty() { "" } else { args.get_cloned(key) ?? "" }
+        let expected: u64 = if args.contains("projectPath") { 1 } else { 0 }
+        if !key.is_empty() && args.contains(key) { expected += 1 }
+        if args.len() != expected { return mcp.Tool.Result.error("Unsupported arguments.") }
+        let answer = execute(op, q, false)?
+        if answer.ok { return mcp.Tool.Result.text(answer.text) }
+        return mcp.Tool.Result.error(answer.text)
+    }
+    mcp.Tool.Result.error("Unknown tool.")
+}
+
+// The pinned MCP package negotiates newer versions. Only the common read-only
+// tools subset is exposed to clients requesting the CodeGraph handshake.
+priv fn legacy_init(line: std.bytes.Bytes) -> bool fails { std.json.Bad } {
+    let request = std.json.Cursor.new(line.view_of())
+    if request.field("method")?.as_str()? != "initialize" { return false }
+    request.field("params")?.field("protocolVersion")?.as_str()? == "2024-11-05"
+}
+
+priv fn handle(mut session: mcp.Session, line: std.bytes.Bytes, compat: bool, root: str)
+    needs { std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let legacy = compat && (legacy_init(line) ?? false)
+    if session.feed(line.view_of()) is .Some(event) {
+        if event is .CallTool(call) {
+            let result = respond(call, compat, root) catch {
+                std.json.Bad { .. } => mcp.Tool.Result.error("Invalid arguments.")
+                std.sys.IoError { .. } => mcp.Tool.Result.error("Worker unavailable.")
+            }
+            let _ = session.reply_tool(call.id, move result)
+        }
+    }
+    for message in session.take_outbound() {
+        if legacy {
+            let frame = message.bytes.to_str() ?? ""
+            let adjusted = frame.replace(r#""protocolVersion":"2025-11-25""#, r#""protocolVersion":"2024-11-05""#)
+            std.sys.Stdio.write_out(adjusted)?
+        } else {
+            std.sys.Stdio.write_out(message.bytes.view_of())?
+        }
+        std.sys.Stdio.write_out("\n")?
+    }
+}
+
+priv fn serve(compat: bool) -> u8 needs { std.sys.Process, std.sys.Stdio, std.sys.Fs, std.sys.Env }
+    fails { std.sys.IoError, mcp.Error } {
+    let config = mcp.Session.Config.new("bloodgraph", "0.1.0")
+    let session = mcp.Session.new(move config, catalog(compat)?)?
+    let root = std.sys.Fs.resolve(".")?
+    let chunk = std.bytes.Bytes.new()
+    let line = std.bytes.Bytes.new()
+    loop {
+        chunk.clear()
+        if std.sys.Stdio.read_in(mut chunk)? == 0 { break }
+        for b in chunk.view_of() {
+            if b == 10 {
+                if line.len() > 0 { handle(mut session, line, compat, root)? }
+                line.clear()
+            } else {
+                if line.len() >= 1048576 { return 2 }
+                line.push_byte(b)
+            }
+        }
+    }
+    0
+}
+
+test "CodeGraph discovery defaults to explore and supports explicit selection" {
+    assert listed("explore", "")
+    assert !listed("query", "")
+    assert listed("query", "node, codegraph_search")
+    assert !listed("explore", "node")
+}

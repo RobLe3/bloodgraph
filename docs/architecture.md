@@ -29,3 +29,15 @@ Use separate roots, sockets and writer locks. Support CodeGraph protocol 2024-11
 A migration run must validate a consistent exported snapshot, producer, completeness, pending synthesis and workspace before importing into separate storage. Never open a live original for mutation. Existing sessions finish on CodeGraph. A future cooperating adapter can transfer bounded delivery ranges and counters only for the same authorized client and workspace; never transfer conversations. Re-serve after edits, missing proof, reconnects or compaction. No source suppression by default.
 
 See the [decision register](adr/README.md) for individual proposals and verification steps.
+
+## Implemented boundary
+
+`src/main.blood` owns query dispatch and scoring. `src/server.blood` owns each client connection. `src/path.blood` builds a directed Blood graph over a single snapshot, then finds a shortest call path. The current transport starts a sibling worker for each operation. Paths are limited to 100,000 nodes and 500,000 distinct edges; ambiguous endpoints require IDs.
+
+`native/src/main.rs` discovers sources and runs an immediate transaction. It rehashes the manifest on sync, replaces changed units and recomputes derived edges. A failed parse removes that unit's previous facts and records a diagnostic. Storage errors abort the transaction. This is not yet a watcher or dependency-directed invalidation.
+
+`native/src/extract.rs` decodes the five kernel buffers or walks Blood syntax. `native/src/resolve.rs` links simple relative named imports, explicit same-file TS parameter receivers, simple Rust crate paths and calls within a Blood namespace. These are syntactic heuristics. Neither type checking, macro expansion, service dispatch nor general re-export chains are implemented.
+
+## Session boundaries
+
+CodeGraph's [explore state](https://github.com/colbymchenry/codegraph/blob/84428f9836c126e8fff812c0e4bb592d0bc3f13f/src/mcp/explore-session-state.ts) belongs to one socket and is not persisted. A second process cannot recover it from the index. The current coexistence test keeps the original connection alive, exercises the companion, closes it and queries the original again. It does not certify handoff or data migration.

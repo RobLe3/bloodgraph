@@ -1,0 +1,266 @@
+// SQLite and kernel adapter. Query policy and presentation belong to the Blood client.
+mod extract;
+mod resolve;
+mod snapshot;
+use rusqlite::{params, Connection, OpenFlags};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::HashSet,
+    fs,
+    path::{Component, Path},
+};
+type Res<T> = Result<T, Box<dyn std::error::Error>>;
+const LIMIT: u64 = 4 * 1024 * 1024;
+fn language(p: &str) -> Option<&'static str> {
+    match p.rsplit('.').next()? {
+        "ts" | "mts" | "cts" => Some("typescript"),
+        "tsx" => Some("tsx"),
+        "js" | "cjs" | "mjs" => Some("javascript"),
+        "jsx" => Some("jsx"),
+        "rs" => Some("rust"),
+        "blood" if !["package.blood", "workspace.blood"].contains(&p.rsplit('/').next()?) => {
+            Some("blood")
+        }
+        _ => None,
+    }
+}
+fn digest(data: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(data))
+}
+fn source(path: &str) -> Res<String> {
+    let p = Path::new(path);
+    if p.components().any(|c| !matches!(c, Component::Normal(_)))
+        || p.canonicalize()? != std::env::current_dir()?.join(p)
+        || !p.is_file()
+        || p.metadata()?.len() > LIMIT
+    {
+        return Err("invalid or oversized source".into());
+    }
+    Ok(fs::read_to_string(p)?)
+}
+fn index(db: &mut Connection, full: bool) -> Res<Value> {
+    let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    tx.execute_batch(include_str!("schema.sql"))?;
+    let old: std::collections::HashMap<String, String> = tx
+        .prepare("SELECT path,hash FROM files")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<Result<_, _>>()?;
+    let mut paths = Vec::new();
+    let walker = ignore::WalkBuilder::new(".")
+        .require_git(false)
+        .git_global(false)
+        .parents(false)
+        .filter_entry(|e| {
+            !matches!(
+                e.file_name().to_str(),
+                Some(
+                    "target"
+                        | "node_modules"
+                        | "dist"
+                        | "vendor-cache"
+                        | ".bloodgraph"
+                        | ".codegraph"
+                        | ".git"
+                        | ".build"
+                )
+            )
+        })
+        .build();
+    for entry in walker {
+        let e = entry?;
+        if !e.file_type().is_some_and(|t| t.is_file()) {
+            continue;
+        }
+        let p = e
+            .path()
+            .strip_prefix(".")?
+            .to_str()
+            .ok_or("non-UTF8 path")?;
+        if language(p).is_some() {
+            paths.push(p.to_owned());
+        }
+    }
+    paths.sort();
+    let mut changed = 0;
+    for p in &paths {
+        let lang = language(p).unwrap();
+        let data = source(p);
+        let hash = data
+            .as_ref()
+            .map(|s| digest(s.as_bytes()))
+            .unwrap_or_default();
+        if !full && !hash.is_empty() && old.get(p) == Some(&hash) {
+            continue;
+        }
+        changed += 1;
+        forget(&tx, p)?;
+        tx.execute_batch("SAVEPOINT unit")?;
+        let error = match data.and_then(|s| extract::parse(&tx, p, &s, lang)) {
+            Ok(diagnostic) => diagnostic,
+            Err(e) => {
+                tx.execute_batch("ROLLBACK TO unit")?;
+                if e.is::<rusqlite::Error>() {
+                    return Err(e);
+                }
+                e.to_string()
+            }
+        };
+        tx.execute_batch("RELEASE unit")?;
+        tx.execute(
+            "INSERT INTO files VALUES(?,?,?,?)",
+            params![p, hash, lang, error],
+        )?;
+    }
+    for p in old.keys() {
+        if paths.binary_search(p).is_err() {
+            forget(&tx, p)?;
+            changed += 1
+        }
+    }
+    if full || changed > 0 {
+        resolve::resolve(&tx, &paths)?
+    }
+    let mut report = status(&tx)?;
+    report["changed"] = json!(changed);
+    tx.commit()?;
+    Ok(report)
+}
+fn forget(db: &Connection, p: &str) -> Res<()> {
+    for table in ["edges", "refs", "symbols", "files"] {
+        db.prepare_cached(&format!("DELETE FROM {table} WHERE path=?"))?
+            .execute([p])?;
+    }
+    Ok(())
+}
+fn status(db: &Connection) -> Res<Value> {
+    let n = |s: &str| db.query_row(s, [], |r| r.get::<_, i64>(0));
+    Ok(
+        json!({"files":n("SELECT count(*) FROM files")?,"symbols":n("SELECT count(*) FROM symbols")?,"calls":n("SELECT count(*) FROM edges WHERE kind='calls'")?,"incomplete":n("SELECT count(*) FROM files WHERE error<>''")?}),
+    )
+}
+fn rows(db: &Connection, op: &str, q: &str) -> Res<Value> {
+    let projection = "SELECT s.id,s.kind,s.name,s.q,s.path,s.start,s.end,s.col";
+    let filter = "s.kind NOT IN ('file','import','export','module')";
+    let query=match op{
+        "callers"|"callees"|"impact"=>{
+            let (a,b)=if op=="callees"{("src","dst")}else{("dst","src")};
+            let depth=if op=="impact"{3}else{1};
+            format!("WITH RECURSIVE reach(id,d) AS (SELECT id,0 FROM symbols WHERE name=?1 OR id=?1 OR q=?1 UNION SELECT e.{b},r.d+1 FROM reach r JOIN edges e ON e.{a}=r.id AND e.kind='calls' WHERE r.d<{depth})
+              {projection} FROM symbols s JOIN (SELECT id FROM reach GROUP BY id HAVING min(d)>0) r ON r.id=s.id ORDER BY s.path,s.start LIMIT 100")
+        },
+        "node"=>format!("{projection} FROM symbols s WHERE s.id=?1 OR s.name=?1 OR s.q=?1 ORDER BY s.path,s.start LIMIT 50"),
+        "query"|"explore"=>format!("{projection} FROM symbols s WHERE {filter} AND (s.name=?1 COLLATE NOCASE OR s.q=?1 OR s.rowid IN (SELECT rowid FROM terms WHERE terms MATCH ?2 LIMIT 200)) ORDER BY s.name=?1 DESC,s.q=?1 DESC,s.path,s.start LIMIT 64"),
+        _=>return Err("unknown operation".into())
+    };
+    let mut stmt = db.prepare(&query)?;
+    stmt.raw_bind_parameter(1, q)?;
+    if stmt.parameter_count() == 2 {
+        let tokens: Vec<_> = q
+            .split(|c: char| !c.is_alphanumeric() && c != '_')
+            .filter(|s| !s.is_empty())
+            .take(16)
+            .map(|s| format!("\"{s}\"*"))
+            .collect();
+        if tokens.is_empty() {
+            return Ok(json!([]));
+        }
+        stmt.raw_bind_parameter(2, tokens.join(" OR "))?;
+    }
+    let mut out = vec![];
+    let mut rows = stmt.raw_query();
+    let mut cache = std::collections::HashMap::new();
+    while let Some(r) = rows.next()? {
+        let path: String = r.get(4)?;
+        let start: usize = r.get(5)?;
+        let end: usize = r.get(6)?;
+        let mut body = String::new();
+        if op == "explore" || op == "node" {
+            if !cache.contains_key(&path) {
+                let hash: String =
+                    db.query_row("SELECT hash FROM files WHERE path=?", [&path], |r| r.get(0))?;
+                let src = source(&path)?;
+                if digest(src.as_bytes()) != hash {
+                    return Err("stale source: run sync".into());
+                }
+                cache.insert(path.clone(), src);
+            }
+            body = cache[&path]
+                .lines()
+                .skip(start - 1)
+                .take(end - start + 1)
+                .collect::<Vec<_>>()
+                .join("\n");
+            if body.len() > 12000 {
+                body = format!(
+                    "{}\n[truncated]",
+                    body.chars().take(3000).collect::<String>()
+                )
+            }
+        }
+        let string = |i| r.get::<_, String>(i);
+        out.push(json!({"id":string(0)?,"kind":string(1)?,"name":string(2)?,"qualified":string(3)?,"path":path,"first":start,"last":end,"column":r.get::<_,usize>(7)?,"body":body}));
+    }
+    Ok(Value::Array(out))
+}
+fn run() -> Res<Value> {
+    let args: Vec<_> = std::env::args().collect();
+    let op = args.get(1).ok_or("missing operation")?.as_str();
+    let write = matches!(op, "index" | "sync");
+    let dir = Path::new(".bloodgraph");
+    if write && !dir.exists() {
+        fs::create_dir(dir)?
+    }
+    if dir.is_symlink() || !dir.is_dir() {
+        return Err("missing or unsafe index; run index".into());
+    }
+    let path = dir.join("index.sqlite");
+    for name in [
+        "index.sqlite",
+        "index.sqlite-wal",
+        "index.sqlite-shm",
+        "index.sqlite-journal",
+    ] {
+        if dir.join(name).is_symlink() {
+            return Err("refusing linked index".into());
+        }
+    }
+    let mut db = if write {
+        Connection::open(path)?
+    } else {
+        Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?
+    };
+    let version: i32 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+    if version != 1 && !(write && version == 0) {
+        return Err("unsupported index version".into());
+    }
+    if write {
+        db.execute_batch("PRAGMA journal_mode=WAL;")?;
+        return index(&mut db, op == "index");
+    }
+    db.execute_batch("BEGIN")?;
+    match op {
+        "status" => status(&db),
+        "path" => snapshot::snapshot(
+            &db,
+            args.get(2).ok_or("missing source")?,
+            args.get(3).ok_or("missing target")?,
+        ),
+        "files" => {
+            let mut stmt =
+                db.prepare("SELECT path,lang,error FROM files ORDER BY path LIMIT 1000")?;
+            let result=stmt.query_map([],|r| Ok(json!({"path":r.get::<_,String>(0)?,"language":r.get::<_,String>(1)?,"error":r.get::<_,String>(2)?})))?.collect::<Result<Vec<_>,_>>()?;
+            Ok(Value::Array(result))
+        }
+        _ => rows(&db, op, args.get(2).ok_or("missing query")?),
+    }
+}
+fn main() {
+    match run() {
+        Ok(v) => println!("{v}"),
+        Err(e) => {
+            eprintln!("{e}");
+            std::process::exit(1)
+        }
+    }
+}

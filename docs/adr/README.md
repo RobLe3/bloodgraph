@@ -44,3 +44,5 @@
 - [042 Durable goal](042.md)
 - [043 Benchmark evidence](043.md)
 - [044 Readiness gates](044.md)
+- [045 Rust and Blood in M1](045.md)
+- [046 Report native recovery explicitly](046.md)

@@ -1,7 +1,43 @@
 # bloodgraph
 
-An experimental local code intelligence engine for TypeScript, TSX, JavaScript and JSX. The project ports [CodeGraph](https://github.com/colbymchenry/codegraph) to [Blood](https://blood-lang.org/) while retaining its native extraction kernel.
+Local code navigation for **TypeScript, TSX, JavaScript, JSX, Rust and Blood**. Blood runs the CLI, MCP server, result ranking, context formatting and shortest-path search. A Rust worker handles parsing, SQLite and initial call resolution. It uses [CodeGraph's native kernel](https://github.com/colbymchenry/codegraph/tree/84428f9836c126e8fff812c0e4bb592d0bc3f13f/codegraph-kernel) and [Blood's Tree-sitter grammar](https://github.com/anomalyco/blood/tree/v0.0.28/editors/tree-sitter).
 
-**Work in progress.** The first milestone is a reproducible comparison, not a claim of parity. See [the goal](GOAL.md), [roadmap](ROADMAP.md), [architecture](docs/architecture.md) and [progress](PROGRESS.md).
+**Experimental.** The [first comparison](benchmarks/PILOT.md) found matching symbol records but many missing calls. Keep CodeGraph available. This is not a drop-in replacement.
 
-The build uses CodeGraph's MIT-licensed kernel at commit 84428f9836c126e8fff812c0e4bb592d0bc3f13f. See NOTICE. Grammar and toolchain dependencies retain their own licenses. No binary distribution is provided.
+## Build and test
+
+Tested on macOS ARM64 with [Blood 0.0.28](https://github.com/anomalyco/blood/tree/v0.0.28), Rust/Cargo 1.101, Clang, Python 3.12 and Node 20 with npm. Install Git, tar and Make. From this checkout:
+
+```sh
+make test
+dist/bloodgraph index
+dist/bloodgraph explore execute
+dist/bloodgraph path bloodgraph.main bloodgraph.respond
+```
+
+The first build fetches pinned inputs into `.build/`, using `../codegraph` or `CODEGRAPH_SRC` if available. The Blood grammar generator uses npx at build time. Keep both `dist/` binaries together. Neither needs Node at runtime. See NOTICE for the kernel license. No binaries are distributed.
+
+## Query a workspace
+
+Run the executable from the project root. Add `.bloodgraph/` to your local excludes before indexing. Use trusted workspaces; the index contains symbol names, signatures, paths and source hashes. Bloodgraph does not install hooks or change client registrations.
+
+```sh
+bg=/absolute/path/to/dist/bloodgraph
+"$bg" index                      # rebuild the local SQLite graph
+"$bg" status                     # inspect counts and incomplete files
+"$bg" files                      # first 1,000 paths with diagnostics
+"$bg" query render --json        # names and locations
+"$bg" node demo.inc              # exact name, qualified name or ID
+"$bg" callers render             # also callees, impact (three hops)
+"$bg" sync                       # after edits, moves or deletions
+```
+
+Run `sync` explicitly. Graph queries reflect the last committed index. `node` and `explore` verify content hashes before returning source. The scanner skips hidden and ignored files, build directories and symlinks. Files over 4 MiB are reported as incomplete. Positions use one-based lines and zero-based UTF-16 columns.
+
+## Use alongside CodeGraph
+
+Start `bloodgraph serve --mcp` in the indexed root for eight read-only `bloodgraph_*` tools. Use `--compat codegraph` on a **separate connection** for CodeGraph names and the 2024-11-05 tools handshake. Only `codegraph_explore` is listed by default. Select more with `CODEGRAPH_MCP_TOOLS=explore,search,callers`. Only basic query/symbol arguments and this root's `projectPath` are supported. Do not register duplicate tool names on the same client.
+
+Leave existing sessions on CodeGraph. Bloodgraph neither reads their private history nor takes over their sockets. To stop using it, close its connection. Test coexistence with `python3 tests/coexist.py` and CodeGraph 1.6.7 on PATH.
+
+[Goal](GOAL.md) · [Roadmap](ROADMAP.md) · [Architecture](docs/architecture.md) · [Progress](PROGRESS.md)

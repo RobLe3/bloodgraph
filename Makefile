@@ -1,0 +1,15 @@
+.PHONY: all worker test
+all: worker
+	blood pkg fetch --frozen
+	blood check --frozen
+	blood lint --frozen
+	blood build --frozen --release -o dist/bloodgraph
+worker:
+	mkdir -p .build dist
+	python3 scripts/kernel.py
+	python3 scripts/grammar.py
+	cd native && CFLAGS=-fsigned-char cargo build --locked --release
+	cp native/target/release/bloodgraph-worker dist/
+test: all
+	blood test --engine native
+	python3 tests/smoke.py
