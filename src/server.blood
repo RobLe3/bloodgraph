@@ -41,6 +41,9 @@ priv fn catalog(compat: bool) -> mcp.Catalog needs { std.sys.Env } fails { mcp.E
             let keys: Vec<str> = [key.clone()]
             required = std.json.encode(keys)
         }
+        if compat && op == "files" {
+            fields.push(r#","path":{"type":"string"},"pattern":{"type":"string"},"format":{"type":"string","enum":["tree","flat","grouped","package"],"default":"tree"},"includeMetadata":{"type":"boolean","default":true},"maxDepth":{"type":"number"}"#)
+        }
         if compat && op == "query" {
             fields.push(r#","kind":{"type":"string","enum":["function","method","class","interface","type","variable","route","component"]},"limit":{"type":"number","default":10}"#)
         }
@@ -108,6 +111,7 @@ priv fn respond(mut worker: std.sys.IoChild, call: mcp.Tool.Call, compat: bool, 
         if project != "." && project != root {
             return mcp.Tool.Result.error("This session is bound to another workspace.")
         }
+        if compat && op == "files" { return compat_files(mut worker, input, args)? }
         if compat && op == "node" { return compat_node(mut worker, input, args)? }
         let key = argument(op)
         let q = if key.is_empty() { "" } else { input.str_or(key, "")? }

@@ -97,3 +97,7 @@ A subsequent Bloodgraph-only run matched all 18,000 pre-change correctness recor
 ## Optional graph and search inputs
 
 Compatibility mode now honors file-qualified callers, callees and impact, graph pagination, impact depth, search kind and result limits. `make test` exercises two same-name roots, a second page, a depth change and invalid options. Both reference discovery runs now flag only the five file-listing options as missing. Discovery cannot prove equivalent output. Compatibility mode defaults to 20 direct neighbors, separate from the 100-result native graph cap.
+
+## Eight-tool input checks
+
+After adding file-list options, `tests/continuity.py` matched both pinned servers for all eight selected tool names, property names, primitive types, enum values, required lists and defaults. Neither annotations, descriptions, additional-property rules, rendering nor semantics are certified by this test. `make test`, both import producers, default profile checks and coexistence passed. The file suite exercises paths, glob filtering, depth, metadata, language and package grouping. Native syntax coverage and runtime limits still differ from the references.

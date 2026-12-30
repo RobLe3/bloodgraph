@@ -2,6 +2,7 @@
 mod bridge;
 mod evidence;
 mod extract;
+mod listing;
 mod modules;
 mod node;
 mod resolve;
@@ -375,6 +376,7 @@ fn read_snapshot(db: &Connection, op: &str, q: &str, target: &str) -> Res<Value>
     match op {
         "compat_node" => node::select(db, q),
         "compat_graph" => node::graph(db, q),
+        "compat_files" => listing::select(db, q),
         "status" => status(db),
         "path" => snapshot::snapshot(db, q, target),
         "files" => {
@@ -447,6 +449,7 @@ fn session(fresh: bool) -> Res<()> {
                 "status"
                     | "files"
                     | "query"
+                    | "compat_files"
                     | "compat_graph"
                     | "compat_node"
                     | "node"

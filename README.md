@@ -61,3 +61,9 @@ Use `bloodgraph implementations Paint` for implementing types and `bloodgraph im
 [CodeGraph replacement checklist](docs/PARITY.md) · [Upstream inventory](docs/codegraph-inventory.json)
 
 [Experimental snapshot import](docs/SNAPSHOTS.md) requires a cooperating producer, the same source tree and no existing Bloodgraph storage. It never restores a live session from the index.
+
+## Optional compatibility tools
+
+Set `CODEGRAPH_MCP_TOOLS=explore,search,callers,callees,impact,node,files,status` on the separate compatibility connection to expose the eight tested names. See [scoped source reads](docs/SNAPSHOTS.md#resume-a-task-without-moving-a-connection). Search and direct neighbors accept limits of 1–100. Impact supports depths 1–5. File listings support path and glob filters, tree depth 1–20, flat, grouped and package views. The package view checks for a named `package.json` or `composer.json` in the workspace at request time. Listings stop at 1,000 matches or the text budget.
+
+These tools do not promise identical output, ranking, annotations or client behavior. In particular, a recognized search filter does not imply support for its framework. Cross-project queries remain disabled. Run `python3 tests/continuity.py --node /path/to/node24` to check the selected input fields and exercise a host-managed task change in temporary projects.

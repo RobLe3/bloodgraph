@@ -21,6 +21,7 @@ test: all
 	python3 tests/fresh.py
 	python3 tests/node_profile.py
 	python3 tests/graph_profile.py
+	python3 tests/files_profile.py
 	python3 tests/test_contracts.py
 	python3 tests/test_parity.py
 	python3 -m unittest discover -s benchmarks -p "test_*.py"

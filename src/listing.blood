@@ -1,0 +1,91 @@
+namespace bloodgraph
+
+@derive(std.Json)
+priv struct FileItem {
+    bucket: str
+    path: str
+    lang: str
+    count: u64
+}
+
+@derive(std.Json)
+priv struct Listing {
+    entries: Vec<FileItem>
+    total: u64
+}
+
+priv fn file_listing(raw: str, tree: bool, metadata: bool, depth: u64) -> str fails { std.json.Bad } {
+    let listing = std.json.decode<Listing>(raw)?
+    if listing.total == 0 { return "No files found matching the criteria." }
+    let out = "${listing.total} files\n"
+    let bucket = ""
+    let seen = Set.new<str>()
+    let clipped = listing.total > listing.entries.len()
+    for entry in listing.entries {
+        if entry.bucket != bucket {
+            bucket = entry.bucket.clone()
+            if out.len() + bucket.len() > 15800 { clipped = true; break }
+            out.push("[$bucket]\n")
+        }
+        let label = entry.path.clone()
+        if tree {
+            let parts = entry.path.split("/")
+            let prefix = ""
+            let indent = ""
+            let n: u64 = 0
+            for part in parts {
+                n += 1
+                if n > depth { break }
+                if n == parts.len() {
+                    label = "$indent$part"
+                } else {
+                    prefix.push(part)
+                    prefix.push("/")
+                    if !seen.contains(prefix) {
+                        let _ = seen.insert(prefix.clone())
+                        if out.len() + part.len() + indent.len() > 15800 { return "$out[more omitted]" }
+                        out.push("$indent$part/\n")
+                    }
+                    indent.push("  ")
+                }
+            }
+            if parts.len() > depth { continue }
+        }
+        if metadata { label.push(" (${entry.lang}, ${entry.count} symbols)") }
+        if out.len() + label.len() > 15800 { clipped = true; break }
+        out.push(label)
+        out.push("\n")
+    }
+    if clipped { out.push("[more omitted]") }
+    out.trim()
+}
+
+priv fn compat_files(mut worker: std.sys.IoChild, input: std.json.Cursor, args: Map<str, std.json.Value>) -> mcp.Tool.Result
+    fails { std.sys.IoError, std.json.Bad } {
+    let path = input.str_or("path", "")?
+    let pattern = input.str_or("pattern", "")?
+    let format = input.str_or("format", "tree")?
+    let metadata = input.bool_or("includeMetadata", true)?
+    let depth = input.u64_or("maxDepth", 4096)?
+    let count: u64 = 0
+    for key in ["path", "pattern", "format", "includeMetadata", "maxDepth", "projectPath"] {
+        if args.contains(key) { count += 1 }
+    }
+    let valid = match format {
+        "tree" | "flat" | "grouped" | "package" => true
+        _ => false
+    }
+    if !valid || count != args.len() || depth == 0 || (args.contains("maxDepth") && depth > 20) ||
+        path.len() > 4096 || pattern.len() > 512 {
+        return mcp.Tool.Result.error("Expected file options with a depth from 1 to 20.")
+    }
+    let fields: Vec<str> = [path.clone(), pattern.clone(), format.clone()]
+    let payload = std.json.encode(fields)
+    if payload.len() > 12000 { return mcp.Tool.Result.error("Request too large.") }
+    let raw = request(mut worker, "compat_files", payload)?
+    if raw.is_empty() { return mcp.Tool.Result.error("Worker unavailable.") }
+    if raw.starts_with(r#"{"error":"#) {
+        return mcp.Tool.Result.error(std.json.Cursor.new(raw).field("error")?.as_str()?)
+    }
+    mcp.Tool.Result.text(file_listing(raw, format == "tree", metadata, depth)?)
+}

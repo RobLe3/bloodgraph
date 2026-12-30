@@ -33,6 +33,7 @@ dependencies = [
  "cc",
  "codegraph-kernel",
  "ignore",
+ "regex",
  "rusqlite",
  "serde_json",
  "sha2",

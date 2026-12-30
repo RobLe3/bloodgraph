@@ -94,13 +94,11 @@ def check(cmd, label):
             assert "return 4123" in body(first)
             with client(companion, root, local) as secondary:
                 actual, expected = schema(secondary), schema(original)
-                assert actual.keys() == expected.keys()
-                assert actual["codegraph_node"] == expected["codegraph_node"]
-                assert actual["codegraph_explore"] == expected["codegraph_explore"]
-                for name in sorted(expected):
-                    missing = sorted(expected[name][1].keys() - actual[name][1].keys())
-                    if missing:
-                        print(label, name, "missing options:", ", ".join(missing))
+                assert len(actual) == 8 and actual == expected, {
+                    key: (actual.get(key), expected.get(key))
+                    for key in actual.keys() | expected.keys()
+                    if actual.get(key) != expected.get(key)
+                }
                 try:
                     resume(secondary, focus, 3)
                 except PermissionError:
