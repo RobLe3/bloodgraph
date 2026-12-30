@@ -334,6 +334,37 @@ function noRuntimeValue(){ Engine.send() }""",
             )
             self.assertEqual([x["name"] for x in cli(self.root, "node", q)], [q])
 
+    def test_namespace_reexport_calls(self):
+        self.put("lib.ts", "export function read() {}\nfunction write() {}")
+        self.put("index.ts", "export * from './lib.js';")
+        self.put(
+            "client.ts",
+            """import * as api from "./index.js";
+function run(){api.read(); api.write()}
+function shadow(api: unknown){api.read()}
+function nested(){api.other.read()}
+""",
+        )
+        self.put(
+            "only.ts",
+            """import type * as api from "./index.js";
+function invalid(){api.read()}""",
+        )
+        cli(self.root, "index")
+        self.assertEqual(
+            [x["name"] for x in cli(self.root, "callees", "run")], ["read"]
+        )
+        self.assertEqual(
+            [x["name"] for x in cli(self.root, "callers", "read")], ["run"]
+        )
+        self.put("other.ts", "export function read() {}")
+        self.put("index.ts", "export * from './lib.js';\nexport * from './other.js';")
+        cli(self.root, "sync")
+        self.assertFalse(cli(self.root, "callees", "run"))
+        before = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(before, canonical(self.root))
+
     def test_graph_fan_in(self):
         self.put("api.ts", "export function render() {}")
         for i in range(103):

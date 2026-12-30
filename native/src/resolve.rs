@@ -49,7 +49,7 @@ fn rust_bindings(db: &Connection, files: &HashSet<&str>) -> Res<()> {
     Ok(())
 }
 
-fn identifier(s: &str) -> bool {
+pub(super) fn identifier(s: &str) -> bool {
     !s.is_empty() && s.chars().all(|c| c == '_' || c.is_alphanumeric())
 }
 

@@ -101,3 +101,7 @@ Compatibility mode now honors file-qualified callers, callees and impact, graph 
 ## Eight-tool input checks
 
 After adding file-list options, `tests/continuity.py` matched both pinned servers for all eight selected tool names, property names, primitive types, enum values, required lists and defaults. Neither annotations, descriptions, additional-property rules, rendering nor semantics are certified by this test. `make test`, both import producers, default profile checks and coexistence passed. The file suite exercises paths, glob filtering, depth, metadata, language and package grouping. Native syntax coverage and runtime limits still differ from the references.
+
+## Namespace imports
+
+The v10 worker follows direct namespace calls through relative imports and re-exports. Tests cover ambiguous star exports, hidden names, a shadowing parameter, type-only imports and nested access. On the same development split, exact caller sets rose from 64 to 66 of 75; all 65 previously exact callee sets and all 150 lookup and source answers still passed. Five endpoints are missing and 18 extra by the frozen scorer. The previous timing evidence predates this resolver. Run `sync` to rebuild earlier data.

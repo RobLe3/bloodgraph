@@ -81,6 +81,58 @@ impl Exports {
     }
 }
 
+// Resolve only observed direct namespace calls. Neither arbitrary dotted
+// receivers nor type-only imports should turn into namespace bindings.
+fn namespace_calls(
+    db: &Connection,
+    exports: &Exports,
+    spaces: HashMap<Symbol, Vec<String>>,
+) -> Res<()> {
+    let mut calls = db.prepare_cached("SELECT DISTINCT r.name,r.src,r.line,s.sig FROM refs r JOIN symbols s ON s.id=r.src WHERE r.path=?1 AND r.kind='calls' AND substr(r.name,1,length(?2)+1)=?2||'.'")?;
+    let mut insert = db.prepare_cached("INSERT INTO edges SELECT ?1,?2,min(id),'calls',?3,1 FROM symbols WHERE path=?4 AND name=?5 AND exported=1 AND kind IN ('function','variable','constant') HAVING count(*)=1")?;
+    for ((path, alias), destinations) in spaces {
+        let [remote] = destinations.as_slice() else {
+            continue;
+        };
+        let mut resolved = HashMap::new();
+        let mut rows = calls.query(params![path, alias])?;
+        while let Some(row) = rows.next()? {
+            let name: String = row.get(0)?;
+            let Some((_, member)) = name.split_once('.') else {
+                continue;
+            };
+            if !super::resolve::identifier(member) {
+                continue;
+            }
+            let sig: String = row.get(3)?;
+            if sig
+                .split(|c: char| !c.is_alphanumeric() && c != '_' && c != '$')
+                .any(|word| word == alias)
+            {
+                continue;
+            }
+            let target = resolved.entry(name.clone()).or_insert_with(|| {
+                let choices = exports.destinations((remote.clone(), member.to_string()));
+                if choices.len() == 1 {
+                    choices.into_iter().next()
+                } else {
+                    None
+                }
+            });
+            if let Some((file, symbol)) = target.as_ref() {
+                insert.execute(params![
+                    path,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, i64>(2)?,
+                    file,
+                    symbol
+                ])?;
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<()> {
     let mut exports = Exports::default();
     let mut declarations = db.prepare("SELECT path,name FROM symbols WHERE exported=1")?;
@@ -94,6 +146,7 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<()> {
         ..Default::default()
     };
     let mut imports = Vec::new();
+    let mut spaces: HashMap<Symbol, Vec<String>> = HashMap::new();
     let mut stmt=db.prepare("SELECT path,name,sig FROM symbols WHERE kind='import' AND name LIKE '.%' ORDER BY path,start,col")?;
     let mut rows = stmt.query([])?;
     while let Some(row) = rows.next()? {
@@ -115,6 +168,17 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<()> {
         let next = words.next();
         let type_only = next.is_some_and(|s| s == "type" || s.starts_with("type{"));
         let next = if type_only { words.next() } else { next };
+        if !reexport && !type_only && next == Some("*") && words.next() == Some("as") {
+            if let Some(alias) = words.next().filter(|s| super::resolve::identifier(s)) {
+                if words.next() == Some("from") {
+                    spaces
+                        .entry((path, alias.to_owned()))
+                        .or_default()
+                        .push(dest.to_owned());
+                }
+            }
+            continue;
+        }
         if reexport && next == Some("*") && words.next() == Some("from") {
             types
                 .stars
@@ -175,5 +239,5 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<()> {
             }
         }
     }
-    Ok(())
+    namespace_calls(db, &exports, spaces)
 }
