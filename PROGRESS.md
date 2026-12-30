@@ -1,13 +1,14 @@
 # Progress
 
-**Release:** [v1.0.0](GOAL.md) has verified M1 and M2. M3 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. The terminal monitor shows verified milestones, M1 issue counts and the last reviewed development replay separately.
+**Release:** [v1.0.0](GOAL.md) has verified M1–M3. M4 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. The terminal monitor shows verified milestones, M1 issue counts and the last reviewed development replay separately.
 
 ## Current evidence and next work
 
 - **M1 reproduced** at [37f1e1b](benchmarks/REPLAY.md) in a separate public checkout: 90 fresh indexes, all 21,600 ordered result lists and error flags matched the first run, all 90 explicit-sync controls passed. GitHub and local inventory checks found no new drift beyond [the reviewed CFML changes](docs/PARITY.md). This does not qualify subsequent binaries.
 - **M2 failed for 463f4bd.** [The protected comparison](benchmarks/M2.md) scored 95/100 versus 90/100 but lost one exact answer and showed lower callee recall in two groups. This holdout is retired. Continue with independent compiler fixtures and a new evaluation corpus. Do not retry or tune on the protected records.
 - **M2 passed for 815c281** on the [second independent split](benchmarks/ROUND2.md#815c281-m2-passed-on-the-second-sample). Both holdouts are retired.
-- **M3–M6 open.** Detached import and coexistence do not establish session transfer. Keep CodeGraph installed. No cutover, release or change to client registrations.
+- **M3 verified** for [cooperative focus handoff](docs/SNAPSHOTS.md#m3-verification-on-815c281), not chat history or live socket transfer.
+- **M4–M6 open.** Keep CodeGraph installed. No cutover, release or change to client registrations.
 
 ## First working slice
 
@@ -297,3 +298,9 @@ All 270 edits met the two-second limit, including 30/30 on the most imported Typ
 The [second evaluation](benchmarks/ROUND2.md#815c281-m2-passed-on-the-second-sample) scored 95/100 versus 88/100 on withheld questions in every order and load. This time there were no lost answers or measured per-group precision or recall regressions. All timed application TypeScript groups passed. Four extra callee endpoints and one first-location miss remain. The prior failure stands.
 
 The full suite, live context, compatibility, contention, snapshot and coexistence checks passed. Online inventory found no further upstream drift through e8a53e98. Continue with two simultaneous opt-in handoffs, reconnects and rollback against both CodeGraph pins. Do not change installations or client settings.
+
+## M3 verified: cooperative continuity
+
+The [combined session suite](docs/SNAPSHOTS.md#m3-verification-on-815c281) passed on the unchanged 815c281 binaries against 1.6.7 and 84428f98. Each run used two independently imported projects with the same symbol at the same path and line. Consent, isolation, refreshed source, reconnect and rollback passed with both originals still available. No existing workspace, registration or installation participated.
+
+The upstream README and MCP handler distinguish listed tools from callable tools. The live test confirmed that both pins accept an unlisted node call by default. Bloodgraph requires explicit selection and one root per connection. Keep those restrictions. The online review found no new drift through e8a53e98. Next: score application and vendor queries separately in all seven M4 languages.

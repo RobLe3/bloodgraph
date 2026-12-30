@@ -57,3 +57,18 @@ Graph selectors accept an exact indexed path or an unambiguous suffix beginning 
 ### Detecting edits during handoff
 
 The optional host adapter checks file identity, size, modification and change time before asking for metadata and after each reply. A visible change stops the read, even when the name and line still match. If it happens before the source request, the adapter never sends that request. Ask for approval again after checking the new location. These metadata checks complement the companion's content hash. They cannot prove an uninterrupted file history, and a change after the final check is still possible.
+
+## M3 verification on 815c281
+
+Run `make test` and then `make test-sessions NODE24="$NODE24"` after preparing the [two reference builds](../benchmarks/LOOKUPS.md). These tests use private temporary homes and projects. Do not pass an existing project, configuration or socket.
+
+| Contract | Observed on CodeGraph 1.6.7 and 84428f98 |
+|---|---|
+| Discovery | Both and the companion negotiated 2024-11-05 and listed only explore by default. With all eight tools enabled, names, required fields, validation keywords and annotations matched except for the restrictions below. Descriptions and output formats differ. |
+| Explicit selection | A list containing explore and a repeated, prefixed node exposed exactly two tools. Both worked. Calling the excluded callers tool failed. With no list, both references accepted an unlisted node call; Bloodgraph refused it. **Explicitly enable node for handoff.** |
+| Boundaries | The companion rejects extra schema properties and restricts explore to 1–20 files. Both references accepted 21. The companion rejects a different project path; the references returned success on that request. A success flag alone does not prove which workspace answered. Use one companion per root. |
+| Detached data | The bridge test covered schema 17, extraction versions 30 and 31, committed WAL data, byte comparisons, refused imports and transactional rollback. |
+| Cooperative handoff | For each producer, two live originals and two imported companions had identical file, line and symbol but distinct synthetic bodies. Both same-root reads succeeded. Each wrong root failed at the host before transport and in a separate direct server request. Refused approval made no call. |
+| Edit and rollback | Each approved read requested metadata and fresh evidence, including after simulated compaction. One project changed while the other stayed readable. Stale reads failed until sync. After restoring the test edit and closing companions, both original connections answered without repair. Reconnected companions read the restored source after required refresh. |
+
+This verifies an opt-in task handoff on the tested stdio clients, not a transparent proxy for every CodeGraph client. Hosts must authorize the target and support two connections. Editor integration and installation rollback are M6 checks.

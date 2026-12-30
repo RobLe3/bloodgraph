@@ -1,4 +1,4 @@
-"""Compare the default pinned MCP discovery profile in isolated temp roots."""
+"""Compare default and explicit MCP tool selection in isolated temp roots."""
 
 import argparse
 import json
@@ -81,7 +81,32 @@ def inspect(cmd, bg):
                     errors["crossRoot"] != "success"
                     and errors["outOfRange"] != "success"
                 )
-            return profile, errors
+
+            def accepts(peer, suffix, args, request_id):
+                reply = peer(
+                    "tools/call",
+                    {"name": "codegraph_" + suffix, "arguments": args},
+                    request_id,
+                    raw=True,
+                )
+                return "result" in reply and not reply["result"].get("isError")
+
+            node = {"symbol": "sharedMarker", "includeCode": True}
+            errors["unlistedNode"] = accepts(send, "node", node, 11)
+            assert errors["unlistedNode"] is (not bg)
+            if not bg:
+                assert errors["outOfRange"] == errors["crossRoot"] == "success"
+        # A non-default allowlist must control discovery and direct dispatch.
+        env["CODEGRAPH_MCP_TOOLS"] = " explore , codegraph_node, node "
+        with client(cmd + ["serve", "--mcp", *args], root, env) as send:
+            assert sorted(t["name"] for t in send.tools) == [
+                "codegraph_explore",
+                "codegraph_node",
+            ]
+            assert accepts(send, "node", node, 3)
+            assert not accepts(send, "callers", {"symbol": "sharedMarker"}, 4)
+            lookup(send, root, 5)
+        return profile, errors
 
 
 if __name__ == "__main__":

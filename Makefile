@@ -33,3 +33,15 @@ test: all
 	python3 tests/test_focus.py
 	python3 tests/test_progress.py
 	python3 -m unittest discover -s benchmarks -p "test_*.py"
+
+# Requires the two CodeGraph builds from benchmarks/LOOKUPS.md and a built pair.
+.PHONY: test-sessions
+test-sessions:
+	@test -n "$(NODE24)" || { echo 'Set NODE24 to an absolute Node 24 path' >&2; exit 1; }
+	python3 tests/test_snapshot.py
+	python3 tests/test_focus.py
+	python3 tests/coexist.py
+	python3 tests/profile.py --node "$(NODE24)"
+	python3 tests/bridge.py --node "$(NODE24)"
+	python3 tests/continuity.py --node "$(NODE24)"
+	python3 tests/handoff.py --node "$(NODE24)"
