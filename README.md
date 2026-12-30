@@ -19,6 +19,8 @@ The first build fetches pinned inputs into `.build/`, using `../codegraph` or `C
 
 ## Query a workspace
 
+Use `bloodgraph -h` to list commands and `bloodgraph help sync` or `bloodgraph sync --help` for one command. Help works without an index.
+
 Run the executable from the project root. Add `.bloodgraph/` to your local excludes before indexing. Use trusted workspaces; the index contains symbol names, signatures, paths and source hashes. Bloodgraph does not install hooks or change client registrations.
 
 ```sh
@@ -42,7 +44,7 @@ Start `bloodgraph serve --mcp` in the indexed root for fourteen read-only `blood
 
 Native `bloodgraph_callers` and `bloodgraph_callees` accept `{"symbol":"run","file":"worker.ts","line":17,"directOnly":true,"limit":20,"offset":0}`. The optional one-based declaration start line requires a file. Without these filters, same-name declarations are combined. `directOnly` excludes relationships marked as callback-only **before** paging. A mixed direct and callback relationship still counts. Unmarked edges may be inferred, not proven dispatch. The native page defaults to 100 neighbors, compatibility to 20.
 
-For small workspaces, append `--fresh` after the other MCP flags to allow **writes to the existing native Bloodgraph index**. On a tool request it scans all eligible paths and hashes their contents. If needed it syncs. It checks the files against the same read transaction before and after computing an answer and discards the answer if the second check fails. Retry after writes finish. It refuses incomplete results and will not automatically migrate a stale CodeGraph import. Fix diagnostics or run an explicit sync. This is not a watcher or an atomic snapshot of concurrent filesystem writes. Both scans add latency even on unchanged projects. Edits between scans or after a file's last check can go undetected.
+For small workspaces, append `--fresh` after the other MCP flags to allow **writes to the existing native Bloodgraph index**. On a tool request it scans all eligible paths and hashes their contents. If needed it syncs. If a peer commits first, a waiting reader [retries on the new snapshot](docs/adr/051.md) rather than waiting for its own turn to write. It checks the files against the same read transaction before and after computing an answer and discards the answer if the second check fails. Retry after writes finish. It refuses incomplete results and will not automatically migrate a stale CodeGraph import. Fix diagnostics or run an explicit sync. This is not a watcher or an atomic snapshot of concurrent filesystem writes. Both scans add latency even on unchanged projects. Edits between scans or after a file's last check can go undetected.
 
 Each worker may retain up to 8 MiB of verified source text (256 entries maximum) in memory until eviction or disconnect. A source request still reads the file and checks all bytes against the version verified for its indexed hash. No timestamps or cached replies stand in for the check.
 
@@ -56,7 +58,7 @@ Run `python3 scripts/progress.py` for a live GitHub issue summary. Add `--watch`
 
 ## Inspect Blood contracts
 
-Run `sync` once to rebuild indexes from before v28. Use `bloodgraph needs example.total` to list explicit service requirements and `bloodgraph implementations example.Counter.count` to find implementing layer operations. Use `bloodgraph fails example.measured` for explicitly declared failure types. `bloodgraph providers example.main` shows directly named layers in provide blocks; for a service it shows the named default. These are declarations, not observed runtime choices. The corresponding native MCP tools take a `symbol` argument. The compatibility catalog does not advertise them.
+Use `bloodgraph needs example.total` to list explicit service requirements and `bloodgraph implementations example.Counter.count` to find implementing layer operations. Use `bloodgraph fails example.measured` for explicitly declared failure types. `bloodgraph providers example.main` shows directly named layers in provide blocks; for a service it shows the named default. These are declarations, not observed runtime choices. The corresponding native MCP tools take a `symbol` argument. The compatibility catalog does not advertise them.
 
 The index distinguishes a call to a service from its possible implementations. A layer or trait implementation is not evidence that a call used it. Generic calls with explicit arguments can link to their declarations. Arbitrary receiver inference, cross-package imports and generic specialization are not established.
 

@@ -16,6 +16,35 @@ from coexist import BG, client
 
 
 class Fresh(unittest.TestCase):
+    def test_reused_scan_buffer_preserves_file_boundaries(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            payload = root / "a.ts"
+            tail = root / "z.ts"
+            maximum = b"//" + b"x" * (4 * 1024 * 1024 - 2)
+            payload.write_bytes(maximum)
+            tail.write_text("export function marker(){return 'α'}")
+            env = dict(os.environ, PATH="", CODEGRAPH_MCP_TOOLS="explore")
+            sp.run([BG, "index"], cwd=root, env=env, check=True, capture_output=True)
+            server = [BG, "serve", "--mcp", "--compat", "codegraph", "--fresh"]
+            with client(server, root, env) as send:
+
+                def ask(n):
+                    return send(
+                        "tools/call",
+                        {"name": "codegraph_explore", "arguments": {"query": "marker"}},
+                        n,
+                    )
+
+                self.assertIn("return 'α'", ask(3)["content"][0]["text"])
+                payload.write_bytes(maximum + b"x")
+                self.assertTrue(ask(4)["isError"])
+                payload.write_bytes(b"//\xff")
+                self.assertTrue(ask(5)["isError"])
+                payload.write_bytes(b"")
+                tail.write_text("export function marker(){return 'β'}")
+                self.assertIn("return 'β'", ask(6)["content"][0]["text"])
+
     def test_active_atomic_replacement_and_recovery(self):
         with TemporaryDirectory() as tmp, ExitStack() as stack:
             root = Path(tmp).resolve()

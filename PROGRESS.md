@@ -514,3 +514,17 @@ Full tests including 58 benchmark tests after the diagnostics follow-up, both re
 [Portable CI](https://github.com/RobLe3/bloodgraph/actions/runs/52812889620) passed on 5f2f19c. Its scope is [source-only controls](docs/SUPPORT.md#continuous-integration-scope), not a Linux product build. The monitor now shows the five development method floors separately from milestone counts. Missing, duplicate or wrong-sized cells cannot earn a pass.
 
 [Strict edit replay on eaa606a](benchmarks/EDITS.md) failed: 29/30 dense Microsoft TS edits within two seconds with eight clients. One correct answer took 2,031 ms. The other eight cells met every deadline. All 270 answers, all live controls and nine rebuilds were correct. Preserve this failure independently of subsequent runs.
+
+## M5: measuring the cost of freshness
+
+Added [paired writer and live-client checks](benchmarks/EDITS.md). Rejected larger writer caches: the 16 MiB experiment met all 270 deadlines but increased sampled sync RSS by 59%. Sorting only integer keys in the resolver did not establish a speedup and still missed a Microsoft TypeScript deadline at 2,042 ms. Kept the regression test for duplicate binding paths versus ambiguous targets. Neither prototype changes the shipped query or cache settings.
+
+A new two-writer test exposed readers waiting for a second writer even after a peer commit. Fast polling fixed the wait and passed 270/270 with all nine rebuilds equal. A separate alternating comparison found 13–19% more CPU on high fan-in Microsoft edits, so the 15 ms approach is not a release fix. Keep the failed results. These comparisons are between Bloodgraph builds, not head-to-head CodeGraph scores.
+
+## M5 and M6: verified reads and command help
+
+A CPU profile placed most of the excess in clients rescanning together, not waiting on SQLite. [ADR 051](docs/adr/051.md) combines peer-commit detection with bounded reads and a reusable scan buffer. [Paired Microsoft TypeScript changes](benchmarks/EDITS.md#cpu-profile) took 9.1–11.0% less median elapsed time than eaa606a. Both sides passed 30/30. CPU medians ranged from −1.7% to +2.2% with all intervals including equality. Smaller regressions remain possible. No competitive speed claim.
+
+[Blood-native command help](docs/PARITY.md#command-help-without-a-workspace) works without a worker, index or Node. Seven help forms passed on the candidate and both pins in disposable projects. The CLI still lacks nine upstream command names. The current build matched all seven canonical tables across 1,444 input files against eaa606a. Dispatch, basic languages, method scores and named bindings were unchanged. The full local suite includes ten worker tests, ten native Blood tests across two packages and 61 benchmark tests.
+
+Both reference session suites, SDK, distribution migration and rollback from v40, upstream drift, language and framework checks passed. The two development replays stayed at 284/300 and 294/300, the latter versus 260/300 on each pin. No retired holdout was used. The complete nine-cell edit run and cold indexing on the combined build are separate checks. M5 and M6 remain open. No cutover.

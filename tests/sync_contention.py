@@ -99,6 +99,39 @@ class Sync(unittest.TestCase):
             self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 9999)
             self.assertEqual(self.names(), ["earlier"])
 
+    def test_fresh_reader_rechecks_peer_commit_behind_second_writer(self):
+        # A committed WAL snapshot is readable while the next writer holds
+        # IMMEDIATE. A commit alone does not establish source freshness.
+        worker = BG.with_name("bloodgraph-worker")
+        for restored in [True, False]:
+            with (
+                self.subTest(restored=restored),
+                closing(sqlite3.connect(self.db)) as db,
+            ):
+                self.src.write_text("export function later(){}")
+                db.execute("BEGIN IMMEDIATE")
+                db.execute(f"CREATE TABLE signal{int(restored)}(id)")
+                with sp.Popen(
+                    [worker, "--fresh-session"], stdin=sp.PIPE, **self.opts
+                ) as proc:
+                    try:
+                        with self.assertRaises(sp.TimeoutExpired):
+                            proc.communicate(b'["query","earlier"]\n', timeout=0.25)
+                        if restored:
+                            self.src.write_text("export function earlier(){}")
+                        db.commit()
+                        db.execute("BEGIN IMMEDIATE")
+                        out, err = proc.communicate(timeout=1.5)
+                    finally:
+                        db.rollback()
+                    self.assertEqual(proc.returncode, 0, err)
+                    reply = json.loads(out)
+                    if restored:
+                        self.assertEqual([r["name"] for r in reply], ["earlier"])
+                    else:
+                        self.assertIn("workspace changed", reply["error"])
+                    self.assertEqual(self.names(), ["earlier"])
+
 
 def live_sync(args):
     # Only public CLI behavior is shared. The engines coordinate writers differently.

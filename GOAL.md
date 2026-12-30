@@ -33,6 +33,8 @@ On the frozen [method and bound-function control](benchmarks/RECEIVERS.md), requ
 
 Prioritize a macOS ARM64 side-by-side pilot. Verify freshness, coexistence, recovery and rollback before any proposed cutover. Then complete cross-platform validation. No installation switch, client change, release or tag without explicit owner approval.
 
+On the [live edit matrix](benchmarks/EDITS.md), require 30/30 correct edits within two seconds **in every workload**, continued use of all clients and nine matching rebuilds. Preserve failed runs. Compare elapsed time and CPU with alternating build order for contested paths. A faster explicit sync cannot stand in for freshness on a live connection.
+
 ## Language depth evidence
 
 Use the [README-driven language audit](benchmarks/DEPTH.md) alongside the seven M4 controls. Treat discovery, declaration recovery, directed links, framework behavior, edits and performance as separate questions. Document each difference against both pins. A single correct example or two empty graphs cannot establish language parity. Recheck repaired cases on new independent projects before release qualification.

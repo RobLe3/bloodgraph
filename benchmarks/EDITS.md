@@ -13,3 +13,80 @@ The last addition in the Microsoft TypeScript eight-client high fan-in test took
 ## Investigating the writer
 
 On a disposable copy of the Microsoft snapshot, a temporary instrumented worker timed discovery, extraction, graph resolution and commit separately. For a change to the most imported file, deleting and repopulating derived edges and bindings dominated the update. A 16 MiB SQLite page cache in the writer reduced the median of four exploratory syncs from 1.230 s to 1.122 s. A 32 MiB cache took 1.117 s. These were single-worker probes, not a live benchmark. Try the smaller setting only when recomputing the full graph. No extra cache for readers or for a no-change sync. Do not relax file verification, durability, transactions or timeouts.
+
+## Whole-graph writer follow-up
+
+[Second matrix](edits-v41-writer.csv): **30/30 in all nine cells**, with all nine fresh-index comparisons equal. In this experimental build the only change was the connection-local cache target for a writer that must recompute the full graph in an existing database. Existing readers and no-op updates do not acquire this cache. Index format stays v41.
+
+| Eight clients, dense | Importers | Prior median → new median | New p95 | New maximum |
+|---|---:|---:|---:|---:|
+| CodeGraph | 157 | 1,209 → 1,068 ms | 1,176 ms | 1,251 ms |
+| Microsoft TypeScript | 213 | 1,696 → 1,572 ms | 1,839 ms | 1,860 ms |
+| Excalidraw | 143 | 866 → 811 ms | 950 ms | 967 ms |
+
+The two complete matrix runs were sequential. They show a passing rerun, not a causal speed estimate. Linked results were mixed. CodeGraph single-client and Microsoft eight-client medians rose 1.3% and 1.4%. Excalidraw's one-client maximum rose 25% on a rename, although its rename median fell from 158 to 154 ms. Its eight-client p95 rose 11.2% while the median fell 1.0%. The linked projects exercise smaller dependency components. Keep the tail changes open for repeated paired runs rather than ascribing them to the full-graph cache.
+
+To isolate one writer, run:
+
+```sh
+python3 benchmarks/sync_cost.py --previous /path/to/eaa606a/dist --project typescript
+```
+
+This separate diagnostic alternates the order of ten paired explicit syncs. It replaces a synthetic exported function on the same high fan-in path in each copy. It checks the expected marker and compares persisted graph tables after every pair, outside the timed interval. It includes CLI startup but not the source write, MCP, concurrent readers or automatic freshness. Sampled process-tree RSS can miss short spikes. The paired intervals use the same bootstrap as the cold comparison.
+
+### Writer cache trade-off
+
+All settings passed the graph comparisons against eaa606a. The initial local benchmark reader failed to open the WAL-mode disposable database read-only. Like the rebuild checker, the reader now permits SQLite to reopen its own temporary shared-memory file, then enables query-only mode. No user database is opened. Discarded the incomplete attempt.
+
+| Writer page cache | Median elapsed | CPU | Sampled process-tree RSS |
+|---|---:|---:|---:|
+| [4 MiB](sync-v41-4m.csv) | −3.1% | −2.7% | +15.1% |
+| [8 MiB](sync-v41-8m.csv) | −8.3% | −8.3% | +33.1% |
+| [16 MiB](sync-v41-16m.csv) | −9.3% | −9.5% | +59.1% |
+
+Each row has its own alternating baseline. The 16 MiB run was the one that passed the second live matrix. **Do not ship these settings based on the time improvement.** The memory increase is material even in a single writer. These are Bloodgraph build comparisons, not measurements against CodeGraph.
+
+### Integer lexical keys
+
+A second prototype sorted only reference rowid, symbol rowid and scope depth. It rejected conflicting targets by comparing the minimum and maximum rowids at the nearest depth, then looked up text fields for insertion. A new resolver test distinguishes repeated paths to the same target from genuine ambiguity.
+
+[Ten paired syncs](sync-v41-integers.csv) showed median elapsed −1.3%, CPU −0.8%, sampled RSS −2.4% and storage −0.05%. All four intervals include equality. [The live run](edits-v41-integers.csv) still missed the Microsoft deadline: the eighth rename took 2,042 ms. The previous miss was an addition. Do not retain the extra joins without a demonstrated benefit. Both experiments leave the existing writer configuration and statement in place.
+
+## Retry a committed snapshot without queuing for a second writer
+
+A temporary instrumented build timed eight readers during an add, rename and removal in Microsoft TypeScript. On removal the updating process finished its sync at about 1,351 ms. The last waiting client acquired a write lock at about 1,535 ms, only to learn it did not need to write. These are elapsed times on separate clients, not a paired speed estimate.
+
+[ADR 051](../docs/adr/051.md) lets a waiting client retry a read after another connection commits. The [contention test](../tests/sync_contention.py) held a second writer open. Both source variants timed out on the previous implementation. The new reader returns the expected symbol if the source matches again and refuses the stale answer otherwise. It still checks every hash. The default read path, explicit sync and cold indexing are unchanged.
+
+For a matched comparison with eight live MCP clients per build:
+
+```sh
+python3 benchmarks/fresh_cost.py --previous /path/to/eaa606a/dist --project typescript
+```
+
+The two copies receive the same 30 changes, alternating which build goes first. Each action goes first five times per build. The timer includes writing the edit, all eight lookup responses and the CLI callee check. CPU sums the live clients and workers plus the reaped CLI child tree. Liveness controls and first-cycle rebuilds run outside the timed interval. A wrong answer, client loss or divergent rebuild invalidates the comparison. A missed candidate deadline returns failure with the scores intact. With ten pairs per action, p95 is the observed maximum. Treat the intervals as exploratory because edits share state within each build.
+
+[Strict matrix with 15 ms polling](edits-v41-wait.csv): all nine workloads met 30/30 and all nine rebuilds matched. The slowest high fan-in change took 1,260 ms on CodeGraph, 1,677 ms on Microsoft TypeScript and 830 ms on Excalidraw. These repository names describe the inputs, not the engines. Every median was lower than the earlier eaa606a matrix, including all three single-client cases where there was no competing writer. That is a reason to compare interleaved runs rather than credit the change for the full difference.
+
+
+### Fast polling cost
+
+[Alternating against eaa606a](fresh-v41-poll.csv), the 15 ms retry version met all 30 Microsoft deadlines. So did eaa606a in this run. The new implementation improved median time by 1.8% for additions, 7.7% for renames and 3.5% for removals. **CPU increased by 17.9%, 19.2% and 12.9% respectively.** All three CPU intervals exclude equality. Addition p95 also rose from 1,752 to 1,843 ms. Reject fast polling. Retain the second-writer control and measure whether allowing SQLite to back off between version checks addresses the CPU cost.
+
+[Allowing SQLite 75 ms of backoff](fresh-v41-backoff.csv) between checks improved elapsed medians by 4.5% for additions, 3.9% for renames and 9.8% for removals against a new alternating baseline. But CPU still increased by 13.5%, 17.9% and 16.9%. Each side met all 30 deadlines again. Less frequent polling did not resolve the CPU regression.
+
+### CPU profile
+
+To locate that cost, temporary builds read the process CPU clock around the stale check, lock acquisition, refresh and verified retry on six Microsoft edits each. In the 75 ms build the seven non-updating workers together spent 6–8 ms of CPU between detecting stale source and retrying. In contrast, the eight workers together spent **1,250–1,378 ms** on the retry, compared with **850–1,169 ms** in the original build. Those ranges come from separate profiling runs, not paired estimates. The problem was concentrated in rechecking files after a peer commit, not the wait loop itself.
+
+The next version reuses a string buffer for one verification pass. It checks metadata once per path, bounds the actual read to detect a growing file and reads the project root once at the beginning and again at the end of the pass. It still checks the canonical path and hashes each file before and after the query. No content cache replaces a read.
+
+[Ten new pairs per action](fresh-v41-scan.csv) against eaa606a on Microsoft TypeScript, eight clients. Both builds met all 30 deadlines and each passed three rebuild controls. This tested the revised worker before the separate CLI help change.
+
+| Edit | Elapsed median, ms | 95% ratio interval | CPU median, ms | 95% ratio interval |
+|---|---:|---:|---:|---:|
+| Add | 1,663 → 1,480 | 0.844–0.921 | 2,505 → 2,555 | 0.948–1.062 |
+| Rename | 1,678 → 1,526 | 0.864–0.958 | 2,574 → 2,530 | 0.934–1.066 |
+| Remove | 1,723 → 1,535 | 0.841–0.968 | 2,530 → 2,587 | 0.958–1.091 |
+
+Elapsed medians fell **11.0%, 9.1% and 10.9%**. The previously clear CPU penalty was no longer detected. CPU medians moved +2.0%, −1.7% and +2.2% respectively, and the intervals still allow smaller regressions. Do not claim a CPU improvement, a twofold speedup or a win over CodeGraph.

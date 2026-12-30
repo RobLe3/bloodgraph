@@ -962,3 +962,47 @@ fn import_call_lookup_uses_alias_and_path() {
         "{rows:?}"
     );
 }
+
+#[test]
+fn lexical_ties_and_repeated_bindings_are_not_the_same() {
+    let db = Connection::open_in_memory().unwrap();
+    db.execute_batch(SCHEMA).unwrap();
+    db.execute_batch(
+        "INSERT INTO files VALUES('a.ts','','typescript',''),('b.ts','','typescript','');
+         INSERT INTO symbols(id,path,kind,name,q,exported,end_col) VALUES
+           ('caller','a.ts','function','caller','scope::caller',0,1),
+           ('global','a.ts','function','run','run',0,1),
+           ('local','a.ts','function','run','scope::run',0,1),
+           ('remote','b.ts','function','work','work',1,1),
+           ('other','b.ts','function','second','second',1,1);
+         INSERT INTO refs VALUES
+           ('a.ts','caller','run','calls',2),
+           ('a.ts','caller','work','callback_calls',3),
+           ('a.ts','caller','uncertain','calls',4);
+         INSERT INTO bindings VALUES
+           ('a.ts','work','b.ts','work'),('a.ts','work','b.ts','work'),
+           ('a.ts','uncertain','b.ts','work'),('a.ts','uncertain','b.ts','second');",
+    )
+    .unwrap();
+    db.execute_batch(CALLS).unwrap();
+    let result = db
+        .prepare("SELECT dst,kind,line FROM edges ORDER BY line")
+        .unwrap()
+        .query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, i64>(2)?,
+            ))
+        })
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    assert_eq!(
+        result,
+        vec![
+            ("local".into(), "calls".into(), 2),
+            ("remote".into(), "callback_calls".into(), 3)
+        ]
+    );
+}

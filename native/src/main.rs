@@ -102,16 +102,31 @@ fn detected(p: &str, text: &str) -> Option<&'static str> {
 fn digest(data: &[u8]) -> String {
     format!("{:x}", Sha256::digest(data))
 }
-fn source(path: &str) -> Res<String> {
+fn read_source(root: &Path, path: &str, buf: &mut String) -> Res<()> {
+    use std::io::Read;
     let p = Path::new(path);
     if p.components().any(|c| !matches!(c, Component::Normal(_)))
-        || p.canonicalize()? != std::env::current_dir()?.join(p)
-        || !p.is_file()
-        || p.metadata()?.len() > LIMIT
+        || p.canonicalize()? != root.join(p)
     {
         return Err("invalid or oversized source".into());
     }
-    Ok(fs::read_to_string(p)?)
+    let meta = p.metadata()?;
+    if !meta.is_file() || meta.len() > LIMIT {
+        return Err("invalid or oversized source".into());
+    }
+    // A concurrent replacement can outgrow the metadata we just checked.
+    buf.clear();
+    buf.reserve(meta.len() as usize);
+    if fs::File::open(p)?.take(LIMIT + 1).read_to_string(buf)? as u64 > LIMIT {
+        return Err("invalid or oversized source".into());
+    }
+    Ok(())
+}
+
+fn source(path: &str) -> Res<String> {
+    let mut buf = String::new();
+    read_source(&std::env::current_dir()?, path, &mut buf)?;
+    Ok(buf)
 }
 fn discover() -> Res<(Vec<String>, HashSet<String>)> {
     let mut frameworks = HashSet::new();
@@ -615,18 +630,22 @@ fn current(db: &Connection) -> Res<bool> {
     if next::stored(db)? != roots {
         return Ok(false);
     }
+    // Reuse storage, not evidence. Verify every byte on each pass.
+    let root = std::env::current_dir()?;
+    let mut buf = String::new();
     for path in paths {
         let Some(row) = rows.next()? else {
             return Ok(false);
         };
-        if row.get::<_, String>(0)? != path
-            || !row.get::<_, String>(2)?.is_empty()
-            || row.get::<_, String>(1)? != digest(source(&path)?.as_bytes())
-        {
+        if row.get_ref(0)?.as_str()? != path || !row.get_ref(2)?.as_str()?.is_empty() {
+            return Ok(false);
+        }
+        read_source(&root, &path, &mut buf)?;
+        if row.get_ref(1)?.as_str()? != digest(buf.as_bytes()) {
             return Ok(false);
         }
     }
-    Ok(rows.next()?.is_none())
+    Ok(rows.next()?.is_none() && std::env::current_dir()? == root)
 }
 
 fn checked_read<T>(
@@ -682,14 +701,41 @@ fn fresh_read(op: &str, q: &str, verified: &mut node::Verified) -> Res<Value> {
         if version != INDEX_VERSION {
             return Err("index version changed; run sync".into());
         }
-        // A peer may have committed while this client waited. Compare
-        // data_version on the same reader under the writer lock. Even on
-        // a peer commit we must verify every hash in the next transaction.
-        let lock = writer.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-        schema_version(&lock, false)?;
-        let now: i64 = reader.query_row("PRAGMA data_version", [], |row| row.get(0))?;
-        if now == observed {
-            index(lock, false, true)?;
+        // A peer commit makes it possible to retry the read, even if a
+        // second writer already holds the WAL lock. Never use data_version
+        // as proof of freshness: the next pass still checks every hash.
+        let changed = || -> rusqlite::Result<bool> {
+            reader.query_row("PRAGMA data_version", [], |r| {
+                Ok(r.get::<_, i64>(0)? != observed)
+            })
+        };
+        use std::time::{Duration, Instant};
+        let budget = Duration::from_secs(5);
+        let start = Instant::now();
+        // Let SQLite back off inside each wait rather than rebuilding the
+        // transaction and reading the WAL on every lock retry.
+        let window = Duration::from_millis(75);
+        loop {
+            writer.busy_timeout(window.min(budget.saturating_sub(start.elapsed())))?;
+            match writer.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate) {
+                Ok(lock) => {
+                    lock.busy_timeout(budget)?;
+                    schema_version(&lock, false)?;
+                    if !changed()? {
+                        index(lock, false, true)?;
+                    }
+                    break;
+                }
+                Err(e) if e.sqlite_error_code() == Some(rusqlite::ErrorCode::DatabaseBusy) => {
+                    if start.elapsed() >= budget {
+                        return Err(e.into());
+                    }
+                    if changed()? {
+                        break;
+                    }
+                }
+                Err(e) => return Err(e.into()),
+            }
         }
     }
     Err("could not verify workspace".into())

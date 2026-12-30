@@ -57,7 +57,7 @@ def snapshot(root):
     return out
 
 
-def run(args):
+def measurements(args, sample_cpu=None):
     check_inputs(args.source)
     src = args.source / args.project
     bg = args.bin_dir.resolve() / "bloodgraph"
@@ -89,7 +89,7 @@ def run(args):
             f.write(client_src)
         if command(bg, "sync")["incomplete"]:
             raise ValueError("incomplete fixture")
-        emit(
+        header = dict(
             event="start",
             project=args.project,
             path=path,
@@ -119,6 +119,7 @@ def run(args):
             for r in ask(name, path, line)
         ):
             raise ValueError("probe conflict or failed control")
+        yield header
         for i in range(args.cycles):
             for action, name in [
                 ("add", marker),
@@ -128,11 +129,14 @@ def run(args):
                 data = original
                 if name:
                     data += f"\nexport function {name}(){{return {i}}}\n".encode()
+                if sample_cpu:
+                    before = sample_cpu()
                 start = perf_counter_ns()
                 target.write_bytes(data)
                 hits = ask(name or alternate, path, line)
                 rows = command(bg, "callees", caller, "--json")
                 elapsed = ms(start)
+                stats = {"cpu_ms": sample_cpu() - before} if sample_cpu else {}
                 correct = all(
                     not h["error"]
                     and (h["items"] == [(path, line)] if name else h["no_results"])
@@ -153,11 +157,12 @@ def run(args):
                     left, right = snapshot(work), snapshot(fresh)
                     same = left == right
                     if not same:
-                        emit(
+                        yield dict(
                             event="mismatch",
                             tables=[k for k in left if left[k] != right[k]],
                         )
-                emit(
+                yield dict(
+                    **stats,
                     event="edit",
                     cycle=i,
                     action=action,
@@ -167,7 +172,12 @@ def run(args):
                     wall_ms=elapsed,
                     passed=correct and alive and same is not False and elapsed <= 2000,
                 )
-        emit(event="complete")
+        yield dict(event="complete")
+
+
+def run(args):
+    for event in measurements(args):
+        emit(**event)
 
 
 if __name__ == "__main__":
