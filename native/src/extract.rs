@@ -21,6 +21,7 @@ fn text<'a>(b: &[u8], i: usize, arena: &'a [u8]) -> Res<&'a str> {
 }
 fn put(
     db: &Connection,
+    staged: bool,
     path: &str,
     id: &str,
     kind: &str,
@@ -36,13 +37,17 @@ fn put(
     if id.is_empty() || start == 0 || end < start {
         return Err("invalid symbol".into());
     }
-    db.prepare_cached("INSERT INTO symbols VALUES(?,?,?,?,?,?,?,?,?,?,?)")?
-        .execute(params![
-            id, path, kind, name, q, start, end, col, sig, exported, end_col
-        ])?;
+    db.prepare_cached(if staged {
+        "INSERT INTO temp.next_symbols VALUES(?,?,?,?,?,?,?,?,?,?,?)"
+    } else {
+        "INSERT INTO symbols VALUES(?,?,?,?,?,?,?,?,?,?,?)"
+    })?
+    .execute(params![
+        id, path, kind, name, q, start, end, col, sig, exported, end_col
+    ])?;
     Ok(())
 }
-pub fn parse(db: &Connection, path: &str, src: &str, lang: &str) -> Res<String> {
+pub fn parse(db: &Connection, path: &str, src: &str, lang: &str, staged: bool) -> Res<String> {
     if lang == "blood" {
         return blood(db, path, src).map(|_| String::new());
     }
@@ -96,8 +101,28 @@ pub fn parse(db: &Connection, path: &str, src: &str, lang: &str) -> Res<String> 
         }
         other => other,
     }?;
-    if let Some(message) = decode(db, path, &out)? {
+    if staged {
+        db.execute_batch(
+            "CREATE TEMP TABLE IF NOT EXISTS next_symbols AS SELECT * FROM main.symbols WHERE 0;
+            CREATE UNIQUE INDEX IF NOT EXISTS temp.next_id ON next_symbols(id);
+            DELETE FROM temp.next_symbols;",
+        )?;
+    }
+    if let Some(message) = decode(db, path, &out, staged)? {
         diagnostic.push_str(&message);
+    }
+    if staged {
+        // Compare every persisted column; the same ID can move, change its
+        // signature or lose an export. Keep the rowid and FTS entry only
+        // for exact matches. A foreign file's conflicting ID still fails.
+        db.prepare_cached("DELETE FROM symbols WHERE path=?1 AND id IN (
+            SELECT id FROM (SELECT * FROM symbols WHERE path=?1 EXCEPT SELECT * FROM temp.next_symbols)
+        )")?.execute([path])?;
+        db.prepare_cached(
+            "INSERT INTO symbols SELECT * FROM temp.next_symbols
+            EXCEPT SELECT * FROM symbols WHERE path=?",
+        )?
+        .execute([path])?;
     }
     if lang == "rust" {
         rust::supplement(db, path, src)?;
@@ -105,7 +130,7 @@ pub fn parse(db: &Connection, path: &str, src: &str, lang: &str) -> Res<String> 
     Ok(diagnostic)
 }
 
-fn decode(db: &Connection, path: &str, out: &EmitOut) -> Res<Option<String>> {
+fn decode(db: &Connection, path: &str, out: &EmitOut, staged: bool) -> Res<Option<String>> {
     let m = &out.meta;
     if m.len() != 36
         || m[0] != 3
@@ -148,6 +173,7 @@ fn decode(db: &Connection, path: &str, out: &EmitOut) -> Res<Option<String>> {
         }
         put(
             db,
+            staged,
             path,
             id,
             NODE_KINDS.get(row[0] as usize).ok_or("bad kind")?,
@@ -247,6 +273,7 @@ fn blood(db: &Connection, path: &str, src: &str) -> Res<()> {
     let file = format!("file:{path}");
     put(
         db,
+        false,
         path,
         &file,
         "file",
@@ -376,6 +403,7 @@ fn blood(db: &Connection, path: &str, src: &str) -> Res<()> {
                 let sig = slice(n).lines().next().unwrap_or("");
                 put(
                     db,
+                    false,
                     path,
                     &id,
                     kind,
@@ -453,7 +481,7 @@ mod tests {
         change(&mut out);
         let db = Connection::open_in_memory()?;
         db.execute_batch(include_str!("schema.sql"))?;
-        decode(&db, "x.ts", &out).map(|_| ())
+        decode(&db, "x.ts", &out, false).map(|_| ())
     }
     #[test]
     fn dart_duplicate_ids_preserve_local_index_integrity() {
@@ -463,7 +491,7 @@ mod tests {
         rows.meta[4..8].copy_from_slice(&n.to_le_bytes());
         let db = Connection::open_in_memory().unwrap();
         db.execute_batch(include_str!("schema.sql")).unwrap();
-        decode(&db, "x.dart", &rows).unwrap();
+        decode(&db, "x.dart", &rows, false).unwrap();
         let count: i64 = db
             .query_row("SELECT count(*) FROM symbols", [], |r| r.get(0))
             .unwrap();
@@ -473,7 +501,7 @@ mod tests {
             [],
         )
         .unwrap();
-        assert!(decode(&db, "y.dart", &rows).is_err());
+        assert!(decode(&db, "y.dart", &rows, false).is_err());
     }
     #[test]
     fn valid_kernel_and_corrupt_rows() {

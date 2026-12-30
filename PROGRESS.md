@@ -276,3 +276,11 @@ After `5b90cca`, v21 recovered the last lost Vite caller in the [development pas
 ## 1e5d550: second development load passed; one late edit
 
 [Two-order results and edit matrix](benchmarks/ROUND2.md#1e5d550-development-passed-freshness-failed). The matched run scored 293/300 versus 260/300 for each reference at both loads and in both orders. All 270 edits answered correctly, but a high fan-in TypeScript rename took 2,115 ms. The gate requires every one to finish in two seconds. The second sample stays sealed. The terminal monitor now shows both samples, labels the order and leaves the last block empty for incomplete bars.
+
+## Reduce work on large edited files
+
+A regression test showed that editing one declaration also deleted unchanged symbol rows and their search entries. Incremental JS/TS extraction now compares all symbol columns inside the write transaction and only replaces differing rows. Invalid input removes old declarations. A body-only edit no longer guarantees a symbol insert, so the rollback test now blocks the mandatory file-hash insert and verifies the previous hash.
+
+On the same TypeScript copy, alternating additions and removals in the most imported file (16 explicit syncs per binary, ABBA order) reduced median worker wall time from 1.220 to 1.055 seconds. This diagnostic excludes the eight-client round trip. Increasing the SQLite cache was not adopted: a separate 16 MiB trial raised median peak RSS from 42 to 65 MiB.
+
+`make test`, both reference profiles, continuity, WAL import, coexistence, dependencies, context, Rust and quiet-sync checks passed. Original development accuracy stayed at 283/300. At `1959025` the optional handoff adapter also rejects visible source replacement during either request, including an equal-size replacement with restored mtime. The second sample still needs a new full edit matrix and matched replay on the optimized binaries.

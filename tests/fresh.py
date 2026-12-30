@@ -130,12 +130,24 @@ class Fresh(unittest.TestCase):
                 self.assertIn("return 3", ask(12)["content"][0]["text"])
                 db = sqlite3.connect(root / ".bloodgraph/index.sqlite")
                 try:
+                    # A body-only edit may keep every symbol row. File hashes,
+                    # unlike those rows, must change on every source edit.
+                    previous = db.execute(
+                        "SELECT hash FROM files WHERE path='worker.ts'"
+                    ).fetchone()
+                    self.assertIsNotNone(previous)
                     db.execute(
-                        "CREATE TRIGGER reject_test BEFORE INSERT ON symbols BEGIN SELECT RAISE(ABORT,'no write'); END"
+                        "CREATE TRIGGER reject_test BEFORE INSERT ON files BEGIN SELECT RAISE(ABORT,'no write'); END"
                     )
                     db.commit()
                     data.write_text("export function marker(){return 4}")
                     self.assertTrue(ask(9)["isError"])
+                    self.assertEqual(
+                        previous,
+                        db.execute(
+                            "SELECT hash FROM files WHERE path='worker.ts'"
+                        ).fetchone(),
+                    )
                     db.execute("DROP TRIGGER reject_test")
                     db.commit()
                     self.assertIn("return 4", ask(10)["content"][0]["text"])

@@ -142,6 +142,48 @@ class Contract(unittest.TestCase):
         )
         self.assertEqual(cli(self.root, "callers", "Other::speak"), [])
 
+    def test_edit_preserves_identical_symbol_rows(self):
+        stable = "export function stay(){ return 1 }\n"
+        self.put("a.ts", stable + "export function removeMe(){}")
+        self.put("b.ts", stable + "export function alsoRemove(){}")
+        cli(self.root, "index")
+        with sqlite3.connect(self.root / ".bloodgraph/index.sqlite") as db:
+            db.executescript("""CREATE TABLE audit(path TEXT);
+            CREATE TRIGGER seen_delete AFTER DELETE ON symbols
+            WHEN old.name='stay' BEGIN INSERT INTO audit VALUES(old.path); END;""")
+        db.close()
+        self.put("a.ts", stable + "export function replacement(){stay()}")
+        self.put("b.ts", stable + "export function nearby(){}")
+        cli(self.root, "sync")
+        with sqlite3.connect(self.root / ".bloodgraph/index.sqlite") as db:
+            self.assertEqual(list(db.execute("SELECT * FROM audit")), [])
+            db.execute("INSERT INTO terms(terms,rank) VALUES('integrity-check',1)")
+        db.close()
+        self.assertFalse(cli(self.root, "query", "removeMe"))
+        self.assertFalse(cli(self.root, "query", "alsoRemove"))
+        self.assertEqual(
+            [x["name"] for x in cli(self.root, "callees", "replacement")], ["stay"]
+        )
+        before = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(before, canonical(self.root))
+
+    def test_reused_symbols_do_not_survive_bad_input(self):
+        for ext in ("ts", "tsx", "js", "jsx"):
+            self.put("a." + ext, f"export function previously_{ext}(){{}}")
+        cli(self.root, "index")
+        for ext in ("ts", "tsx", "js", "jsx"):
+            (self.root / ("a." + ext)).write_bytes(b"\xff")
+        self.assertEqual(cli(self.root, "sync")["incomplete"], 4)
+        self.assertFalse(cli(self.root, "query", "previously"))
+        for ext in ("ts", "tsx", "js", "jsx"):
+            self.put("a." + ext, f"export function restored_{ext}(){{}}")
+        self.assertEqual(cli(self.root, "sync")["incomplete"], 0)
+        self.assertEqual(len(cli(self.root, "query", "restored")), 4)
+        before = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(before, canonical(self.root))
+
     def test_export_source(self):
         self.put(
             "inline.ts",

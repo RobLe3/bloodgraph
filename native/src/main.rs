@@ -190,14 +190,21 @@ fn index(tx: rusqlite::Transaction<'_>, full: bool, automatic: bool) -> Res<Valu
             continue;
         }
         changed.insert(p.clone());
-        forget(&tx, p)?;
+        let reuse = !full
+            && old.contains_key(p)
+            && matches!(lang, "typescript" | "tsx" | "javascript" | "jsx");
+        forget(&tx, p, reuse)?;
         tx.execute_batch("SAVEPOINT unit")?;
-        let error = match data.and_then(|s| extract::parse(&tx, p, &s, lang)) {
+        let error = match data.and_then(|s| extract::parse(&tx, p, &s, lang, reuse)) {
             Ok(diagnostic) => diagnostic,
             Err(e) => {
                 tx.execute_batch("ROLLBACK TO unit")?;
                 if e.is::<rusqlite::Error>() {
                     return Err(e);
+                }
+                if reuse {
+                    // A failed parse must not retain declarations from the old file.
+                    tx.execute("DELETE FROM symbols WHERE path=?", [p])?;
                 }
                 e.to_string()
             }
@@ -210,7 +217,7 @@ fn index(tx: rusqlite::Transaction<'_>, full: bool, automatic: bool) -> Res<Valu
     }
     for p in old.keys() {
         if paths.binary_search(p).is_err() {
-            forget(&tx, p)?;
+            forget(&tx, p, false)?;
             changed.insert(p.clone());
         }
     }
@@ -229,7 +236,7 @@ fn index(tx: rusqlite::Transaction<'_>, full: bool, automatic: bool) -> Res<Valu
     tx.commit()?;
     Ok(report)
 }
-fn forget(db: &Connection, p: &str) -> Res<()> {
+fn forget(db: &Connection, p: &str, retain_symbols: bool) -> Res<()> {
     for table in [
         "edges",
         "refs",
@@ -238,6 +245,9 @@ fn forget(db: &Connection, p: &str) -> Res<()> {
         "files",
         "bindings",
     ] {
+        if retain_symbols && table == "symbols" {
+            continue;
+        }
         db.prepare_cached(&format!("DELETE FROM {table} WHERE path=?"))?
             .execute([p])?;
     }
