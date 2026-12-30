@@ -35,6 +35,21 @@ def export(connection, root, revision, destination):
         stage = Path(tmp) / "snapshot.sqlite"
         with closing(sqlite3.connect(stage)) as output:
             connection.backup(output)
+            # Check the copied schema, not a separate observation of a live DB.
+            tables = {
+                name
+                for (name,) in output.execute(
+                    "SELECT name FROM sqlite_schema WHERE type='table'"
+                )
+            }
+            if (
+                not {"schema_versions", "project_metadata", "nodes", "files", "edges"}
+                <= tables
+            ):
+                raise ValueError(
+                    "incomplete CodeGraph schema; no export created. "
+                    "Leave the index in place and consult the owning session."
+                )
             if output.execute("PRAGMA journal_mode=DELETE").fetchone()[0] != "delete":
                 raise ValueError("could not checkpoint the export")
             output.execute(

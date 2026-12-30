@@ -35,3 +35,9 @@ Add `--candidate` to the drift command to compare the trusted local build’s he
 | Quality and cost | Narrow positive results with call and scope gaps | Apply [paired gates](../benchmarks/README.md) per engine, project, language, task and load. Include accuracy, recall, precision, source, coverage, cold/warm tails, edits, CPU, RSS, disk and equivalent bytes. Use Veins and CBM as historical targets separately; no direct win without matched runs. |
 
 Every row stays open until executable checks and matched results support it. Any proposed difference needs an explicit owner decision, not a silent reduction in scope. Publication still requires separate approval.
+
+## Interrupted initialization
+
+[Upstream 3f966944](https://github.com/colbymchenry/codegraph/commit/3f96694477b95b18306e263cb5f72c589fd7cb20) adds recovery advice to setup for a partial database. The README and release did not change. Source and tests distinguish an active rebuild, writers, locks and leftover journals from an idle index. This review did not run the new upstream revision.
+
+Bloodgraph does not manage CodeGraph setup. The owner-supplied export now rejects a copied schema missing core tables before creating the destination. Run `python3 tests/test_snapshot.py` for interrupted initialization in WAL and DELETE modes. It checks the main file, any WAL or journal, the synthetic lock and continued use of the owner connection, not SQLite shared-memory bytes. Run `tests/bridge.py` for complete producers. Native initialization and recovery guidance, including live writers and interrupted rebuilds, remain separate CLI gaps.

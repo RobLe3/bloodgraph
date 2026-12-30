@@ -191,3 +191,7 @@ The native development pass recovered the last missing Excalidraw caller endpoin
 The strict worker now discards the answer if the workspace fails a second check in the same read transaction. The injected edit test failed before the change. `make test` passed, including three live clients with 50 equal-size, fixed-mtime replacements. The 42 concurrent requests can fail explicitly or return a generation that overlapped the request. All clients must answer before and after the writes. This is not an atomic filesystem snapshot.
 
 The TypeScript high fan-in retest passed 30/30 at eight clients, with a median of 1,637 ms, a maximum of 1,917 ms and 3/3 matching rebuilds. Repeat on the other projects and check the cost of strict reads separately from ordinary warm reads.
+
+## Recovery review at upstream 3f966944
+
+[The upstream setup change](docs/PARITY.md#interrupted-initialization) distinguishes partial indexes from healthy ones. Our exporter previously produced unusable snapshots of interrupted setups. The WAL and DELETE tests failed before adding a copied-schema check and now pass. Both pinned complete producers still pass the live bridge controls. No setup, recovery, lock or journal operation on the existing CodeGraph installation was performed.
