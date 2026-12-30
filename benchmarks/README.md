@@ -29,3 +29,5 @@ python3 benchmarks/targets.py /path/to/report.html --json > benchmarks/results/t
 ```
 
 This reader accepts the Veins/CBM embedded JSON format. It never executes the page. Keep reports, identifying revisions and generated data local. The JSON includes observed baselines and thresholds, not Bloodgraph scores. `wall` is the median of question medians. `p95` is the median of per-question p95s, **not** a pooled tail percentile. CPU and elapsed times are milliseconds, memory MiB, disk and response sizes bytes. Missing timings on failed questions count as infinite; unavailable metrics are not wins. Precision excludes undefined answers and includes its denominator. Exact requires a known answer key, no failure and zero missed or extra items as reported. Aggregate records do not supply item identities or guarantee repeat-level correctness.
+
+See [M1 lookup reproduction](LOOKUPS.md) for the frozen questions, runner, scoring and edit controls.
