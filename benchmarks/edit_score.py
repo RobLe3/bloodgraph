@@ -10,9 +10,10 @@ from statistics import median
 import sys
 
 from m1 import MANIFEST, ROOT, PROJECTS
+from score import percentile
 
 
-def audit(rows, binaries):
+def audit(rows, binaries, *, percentiles=False):
     header, *body, end = rows
     project, clients = header["project"], header["clients"]
     dense = "importers" in header
@@ -77,6 +78,14 @@ def audit(rows, binaries):
         edits=len(elapsed),
         rebuilds=3 if dense else 0,
         median_ms=round(median(elapsed), 3),
+        **(
+            {
+                "p95_ms": round(percentile(elapsed, 95), 3),
+                "p99_ms": round(percentile(elapsed, 99), 3),
+            }
+            if percentiles
+            else {}
+        ),
         max_ms=round(max(elapsed), 3),
     )
 
@@ -98,6 +107,7 @@ def matrix(cells):
 if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--bin-dir", type=Path, default=ROOT / "dist")
+    parser.add_argument("--percentiles", action="store_true")
     parser.add_argument("logs", nargs="+", type=Path)
     args = parser.parse_args()
     binaries = {
@@ -107,7 +117,13 @@ if __name__ == "__main__":
     cells = []
     for file in args.logs:
         with file.open() as stream:
-            cells.append(audit(list(map(json.loads, stream)), binaries))
+            cells.append(
+                audit(
+                    list(map(json.loads, stream)),
+                    binaries,
+                    percentiles=args.percentiles,
+                )
+            )
     passed = matrix(cells)
     writer = csv.DictWriter(sys.stdout, fieldnames=list(cells[0]), lineterminator="\n")
     writer.writeheader()

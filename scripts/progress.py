@@ -175,6 +175,46 @@ def compatibility(cells, split):
     return lines
 
 
+# Frozen development cells, not an aggregate accuracy gate. A better
+# peer can raise the half-error target, never lower the owner's floor.
+METHODS = {
+    ("typescript", ".ts"): (3066, 2925, "Microsoft TS"),
+    ("codegraph", ".ts"): (5040, 5002, "CodeGraph TS"),
+    ("excalidraw", ".ts"): (3116, 3105, "Excalidraw TS"),
+    ("excalidraw", ".tsx"): (1121, 1091, "Excalidraw TSX"),
+    ("codegraph", ".js"): (188, 187, "Commander vendor JS"),
+}
+
+
+def method_progress(rows):
+    scores = {}
+    engines = ("bloodgraph", "release", "development")
+    for row in rows:
+        key = (row["project"], row["caller_extension"])
+        engine = row["engine"]
+        n, exact = int(row["sites"]), int(row["exact"])
+        if (
+            key not in METHODS
+            or n != METHODS[key][0]
+            or engine not in engines
+            or not 0 <= exact <= n
+            or (key, engine) in scores
+        ):
+            raise ValueError("unexpected method cell")
+        scores[key, engine] = exact
+    if len(scores) != len(METHODS) * len(engines):
+        raise ValueError("incomplete method comparison")
+    passed = []
+    details = []
+    for key, (n, floor, label) in METHODS.items():
+        current, a, b = (scores[key, e] for e in engines)
+        required = max(floor, n - (n - max(a, b)) // 2)
+        passed.append(current >= required)
+        gap = max(0, required - current)
+        details.append(f"  {label}: {current}/{n} exact; target {required}; gap {gap}")
+    return [bar("M5 method floors", passed), *details]
+
+
 def display(rows, milestones):
     if set(rows) != set(range(1, 26)):
         raise ValueError("unexpected M1 issue list")
@@ -204,6 +244,20 @@ def display(rows, milestones):
                     print(line)
         except (OSError, KeyError, ValueError, TypeError, csv.Error) as error:
             print(f"M2 matched {split} unavailable: {error}")
+    try:
+        # Never silently fall back to an older passing version.
+        files = [
+            (int(m[1]), p)
+            for p in summary.parent.glob("members-v*.csv")
+            if (m := re.fullmatch(r"members-v(\d+)\.csv", p.name))
+        ]
+        version, report = max(files)
+        with report.open(newline="") as stream:
+            lines = method_progress(csv.DictReader(stream))
+        print(f"Recorded method controls (index v{version}, not live qualification):")
+        print(*lines, sep="\n")
+    except (OSError, KeyError, ValueError, TypeError, csv.Error) as error:
+        print(f"M5 method comparison unavailable: {error}")
     print(
         "Tracker counts, not effort or parity. Owner approval and publication are separate.",
         flush=True,

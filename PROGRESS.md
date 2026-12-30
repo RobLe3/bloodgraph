@@ -508,3 +508,9 @@ Fresh indexes for both pinned CodeGraph builds and Bloodgraph reproduced all 15 
 Index v41 recovered [134 directed pairs per reference](benchmarks/DEPTH.md#local-relationships-v41) across ten language groups. No existing pair was lost. An early patch falsely treated an unnamed Dart extension as a declaration of Map. The corrected build requires declaration evidence and passes the new negative control. The new worklist still shows 335/334 peer-only calls, 58 candidate-only calls, 617 other peer-only links and three other candidate-only links. Warnings remain on 17 files despite matching declaration tuples. Do not copy cross-language name collisions.
 
 Full tests including 58 benchmark tests after the diagnostics follow-up, both reference sessions, distribution migration/rollback from v40, upstream and language checks passed. Method scores, named bindings, both development replays and 35/35 and 18/18 controls stayed unchanged. [Cold Microsoft TS medians](benchmarks/RECEIVERS.md#cold-check-after-v40-and-v41) rose 0.30% elapsed and 0.39% CPU vs 53f4f47; all four intervals include equality. Real-world language depth, competitive timing and release qualification are still open.
+
+## Portable checks and live edit regression
+
+[Portable CI](https://github.com/RobLe3/bloodgraph/actions/runs/52812889620) passed on 5f2f19c. Its scope is [source-only controls](docs/SUPPORT.md#continuous-integration-scope), not a Linux product build. The monitor now shows the five development method floors separately from milestone counts. Missing, duplicate or wrong-sized cells cannot earn a pass.
+
+[Strict edit replay on eaa606a](benchmarks/EDITS.md) failed: 29/30 dense Microsoft TS edits within two seconds with eight clients. One correct answer took 2,031 ms. The other eight cells met every deadline. All 270 answers, all live controls and nine rebuilds were correct. Preserve this failure independently of subsequent runs.

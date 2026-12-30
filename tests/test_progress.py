@@ -7,10 +7,26 @@ import unittest
 
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "scripts"))
-from progress import bar, compatibility, development, gates  # noqa: E402
+from progress import bar, compatibility, development, gates, method_progress  # noqa: E402
 
 
 class Monitor(unittest.TestCase):
+    def test_no_pooling_or_partial_method_reports(self):
+        with (root / "benchmarks/members-v40.csv").open(newline="") as stream:
+            rows = list(csv.DictReader(stream))
+        lines = method_progress(rows)
+        self.assertTrue(lines[0].endswith("2/5"))
+        self.assertEqual(
+            [int(line.rsplit(" ", 1)[1]) for line in lines[1:]], [113, 131, 64, 0, 0]
+        )
+        stronger = [
+            dict(r, exact=r["sites"]) if r["engine"] == "release" else r for r in rows
+        ]
+        self.assertTrue(method_progress(stronger)[0].endswith("1/5"))
+        for bad in (rows[:-1], rows + [rows[0]], [dict(rows[0], sites="1"), *rows[1:]]):
+            with self.assertRaises(ValueError):
+                method_progress(bad)
+
     def test_gate_scope(self):
         self.assertIn("░", bar("partial", [True] * 99 + [False]))
         self.assertNotIn("░", bar("done", [True] * 100))

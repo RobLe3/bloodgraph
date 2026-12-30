@@ -43,6 +43,13 @@ class Edits(unittest.TestCase):
                 audit([rows[0], dict(rows[1], **{key: value}), *rows[2:]], bins)
         rows[1].update(wall_ms=2001, passed=False)
         self.assertEqual(audit(rows, bins)["passed"], 29)
+        self.assertNotIn("p95_ms", audit(rows, bins))
+        for i, row in enumerate(rows[2:-1], start=1):
+            row.update(wall_ms=i)
+        cell = audit(rows, bins, percentiles=True)
+        self.assertEqual(
+            (cell["p95_ms"], cell["p99_ms"], cell["passed"]), (29, 2001, 29)
+        )
 
     def test_missing_and_duplicate_cells(self):
         cells = [
