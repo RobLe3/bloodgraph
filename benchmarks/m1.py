@@ -67,7 +67,7 @@ def definitions(text, bg):
 
 
 @contextmanager
-def session(cmd, root, env, bg):
+def session(cmd, root, env, bg, *, raw=False):
     argv = cmd + ["serve", "--mcp"]
     if not bg:
         argv += ["--path", str(root), "--no-watch", "--no-telemetry"]
@@ -149,7 +149,7 @@ def session(cmd, root, env, bg):
             rpc("notifications/initialized", {}, True)
             if tool not in {t["name"] for t in rpc("tools/list", {})["tools"]}:
                 raise RuntimeError("missing tool: " + tool)
-            yield ask
+            yield rpc if raw else ask
         finally:
             proc.stdin.close()
             try:

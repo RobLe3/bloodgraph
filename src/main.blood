@@ -10,6 +10,7 @@ priv struct Hit {
     first: u64
     last: u64
     column: u64
+    body_column: u64
     body: str
     callers: u64
     matched: u64
@@ -53,7 +54,7 @@ priv fn present(raw: str, query: str, json: bool, max_files: u64 = 20) -> str fa
     for h in hits {
         if paths.len() >= max_files && !paths.contains(h.path) { continue }
         let _ = paths.insert(h.path.clone())
-        let header = "${h.path}:${h.first}:${h.column}  ${h.kind} ${h.qualified}\n"
+        let header = "${h.path}:${h.first}:${h.body_column}  ${h.kind} ${h.qualified}\n"
         if shown >= 20 || result.len() + header.len() + h.body.len() > 15936 { break }
         result.push(header)
         if !h.body.is_empty() {

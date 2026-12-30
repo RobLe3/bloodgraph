@@ -204,6 +204,7 @@ fn rows(db: &Connection, op: &str, q: &str) -> Res<Value> {
         let start: usize = r.get(5)?;
         let end: usize = r.get(6)?;
         let mut body = String::new();
+        let mut body_column: usize = r.get(7)?;
         if op == "explore" || op == "node" {
             if !cache.contains_key(&path) {
                 let hash: String =
@@ -214,17 +215,25 @@ fn rows(db: &Connection, op: &str, q: &str) -> Res<Value> {
                 }
                 cache.insert(path.clone(), src);
             }
-            body = evidence::slice(
+            let include_export = matches!(
+                language(&path),
+                Some("typescript" | "javascript" | "tsx" | "jsx")
+            ) && matches!(
+                r.get::<_, String>(1)?.as_str(),
+                "function" | "class" | "interface" | "enum" | "type_alias"
+            );
+            (body, body_column) = evidence::slice(
                 &cache[&path],
                 start,
                 r.get(7)?,
                 end,
                 r.get(8)?,
                 r.get::<_, String>(1)? == "file",
+                include_export,
             )?;
         }
         let string = |i| r.get::<_, String>(i);
-        out.push(json!({"id":string(0)?,"kind":string(1)?,"name":string(2)?,"qualified":string(3)?,"path":path,"first":start,"last":end,"column":r.get::<_,usize>(7)?,"body":body,"callers":r.get::<_,usize>(9)?,"matched":r.get::<_,usize>(10)?}));
+        out.push(json!({"id":string(0)?,"kind":string(1)?,"name":string(2)?,"qualified":string(3)?,"path":path,"first":start,"last":end,"column":r.get::<_,usize>(7)?,"body":body,"body_column":body_column,"callers":r.get::<_,usize>(9)?,"matched":r.get::<_,usize>(10)?}));
     }
     Ok(Value::Array(out))
 }

@@ -32,11 +32,11 @@ See the [decision register](adr/README.md) for individual proposals and verifica
 
 ## Implemented boundary
 
-`src/main.blood` owns query dispatch and scoring. `src/server.blood` owns each client connection. `src/path.blood` builds a directed Blood graph over a single snapshot, then finds a shortest call path. The current transport starts a sibling worker for each operation. Paths are limited to 100,000 nodes and 500,000 distinct edges; ambiguous endpoints require IDs.
+`src/main.blood` owns query dispatch and scoring. `src/server.blood` owns each client connection. `src/path.blood` builds a directed Blood graph over a single snapshot, then finds a shortest call path. The CLI starts a worker per operation. MCP reuses one read-only worker per session with a fresh transaction per request. Paths are limited to 100,000 nodes and 500,000 distinct edges; ambiguous endpoints require IDs.
 
 `native/src/main.rs` discovers sources and runs an immediate transaction. It rehashes the manifest on sync, replaces changed units and recomputes derived edges. A failed parse removes that unit's previous facts and records a diagnostic. Storage errors abort the transaction. This is not yet a watcher or dependency-directed invalidation.
 
-`native/src/extract.rs` decodes the five kernel buffers or walks Blood syntax. `native/src/resolve.rs` links simple relative named imports, explicit same-file TS parameter receivers, simple Rust crate paths and calls within a Blood namespace. These are syntactic heuristics. `native/src/modules.rs` follows relative named re-exports and star exports through cycles. It rejects ambiguous targets. It is not a type checker: package export maps, macro expansion, Ruby runtime dispatch and dynamic service wiring remain unverified.
+`native/src/extract.rs` decodes the five kernel buffers or walks Blood syntax. `native/src/resolve.rs` links simple relative named imports, explicit same-file TS parameter receivers, simple Rust crate paths and calls within a Blood namespace. `native/src/rust.rs` recovers scoped aliases, concrete typed receivers and trait relations. Blood service requirements and implementations are separate from call edges. These are syntactic heuristics. `native/src/modules.rs` follows relative named re-exports and star exports through cycles. It rejects ambiguous targets. It is not a type checker: package export maps, macro expansion, Ruby runtime dispatch and dynamic service wiring remain unverified.
 
 ## Session boundaries
 

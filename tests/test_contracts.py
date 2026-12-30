@@ -135,6 +135,25 @@ class Contract(unittest.TestCase):
         )
         self.assertEqual(cli(self.root, "callers", "Other::speak"), [])
 
+    def test_export_source(self):
+        self.put(
+            "inline.ts",
+            "/*😀*/ export function red() {} export default function blue() {}\r\n",
+        )
+        cli(self.root, "index")
+        for key, prefix, body in [
+            ("red", "/*😀*/ ", "export function red() {}"),
+            (
+                "blue",
+                "/*😀*/ export function red() {} ",
+                "export default function blue() {}",
+            ),
+        ]:
+            hit = cli(self.root, "node", key)[0]
+            self.assertEqual(hit["body"], body)
+            self.assertEqual(hit["body_column"], len(prefix.encode("utf-16-le")) // 2)
+            self.assertEqual(hit["column"], hit["body_column"] + body.index("function"))
+
     def test_precise_source(self):
         self.put(
             "same.ts",

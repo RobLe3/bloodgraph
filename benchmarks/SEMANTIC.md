@@ -1,0 +1,22 @@
+# M2 development and holdout protocol
+
+Use the [frozen M1 sources and compiler](LOOKUPS.md). Run `python3 benchmarks/freeze.py --node "$NODE24"` once per new experiment. It generates a new split, not a reconstruction of another machine's holdout. Keep the original local files and publish their fingerprints before testing a candidate. The generator refuses to replace an existing destination.
+
+The compiler reads only the source manifest, without standard library definitions or host dependencies. It never loads an engine. It collects uniquely named functions and methods with bodies, excludes M1 question names and uses resolved call signatures. It does not attribute nested functions' calls to the enclosing function. This is a partial static oracle, not ground truth for dynamic dispatch, callbacks or external packages.
+
+| Snapshot | Development per task | Withheld per task |
+|---|---:|---:|
+| CodeGraph | 30 | 10 |
+| TypeScript | 30 | 10 |
+| Excalidraw | 15 | 5 |
+| Total across four tasks | 300 | 100 |
+
+Within each project, source files are randomly partitioned before question selection. No queried declaration or scored graph endpoint belongs to both partitions. The engines still index the same complete public source snapshots. This withholds evaluation questions, not source code.
+
+Run `python3 benchmarks/semantic.py` for a candidate development pass. Add `--paired --node "$NODE24"` for both reference builds. Redirect output to a local JSONL file under `benchmarks/results/`. The runner checks the development fingerprint and has no option to open the holdout. Directory and file permissions discourage accidental reads and changes; the same OS user is not an independent evaluator.
+
+- **Lookup:** the first returned location must match path and first line.
+- **Source:** the reply must contain the entire compiler-selected declaration byte for byte. Verify the frozen source digest first. Only declarations up to 4,096 bytes qualify. This checks inclusion, not absence of extraneous context.
+- **Callers and callees:** compare returned name/file pairs within the same eligible partition. Require exact set equality and report missing and extra endpoints. Exclude marked callback registrations and other non-call relationships. These are bounded first-page answers, not unbounded database queries. Inspect disagreements before changing the resolver.
+
+The first development measurements are single-client correctness runs, not latency evidence. Freeze a candidate and the evaluation protocol before a separate holdout run. Do not select fixes from withheld cases or reuse an exposed holdout for a new acceptance claim.
