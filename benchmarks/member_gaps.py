@@ -1,6 +1,6 @@
 """Classify failures without changing the members control, key or score."""
 
-from argparse import ArgumentParser
+from argparse import ArgumentParser, Namespace
 from collections import Counter, defaultdict
 from contextlib import closing
 import csv
@@ -59,8 +59,21 @@ def classify(expected, actual, refs, anchors):
                 yield file, category
 
 
-def diagnose(db, files, key):
+def by_declaration(key, actual, labels):
+    if set(labels) != key:
+        raise ValueError("classification changed compiler control")
+    extras = {r[:2] for r in actual - key}
+    return Counter(
+        (Path(r[0]).suffix, labels[r])
+        for r in key
+        if r not in actual or r[:2] in extras
+    )
+
+
+def diagnose(db, files, key, labels=None):
     nodes, _, actual = facts(db, True, files, owners=True)
+    if labels is not None:
+        return by_declaration(key, actual, labels)
     anchors = {n[:3] for n in nodes.values()}
     refs = defaultdict(set)
     for file, line, name in db.execute(
@@ -79,6 +92,7 @@ def main():
     parser.add_argument("--oracle", type=Path, default=ROOT / ".build/oracle")
     parser.add_argument("--source", type=Path, default=ROOT / ".build/m1-src")
     parser.add_argument("--bin-dir", type=Path, default=ROOT / "dist")
+    parser.add_argument("--by-declaration", action="store_true")
     parser.set_defaults(control="members")
     args = parser.parse_args()
     manifest = check_inputs(args.source)
@@ -87,6 +101,14 @@ def main():
         key = oracle(args, project)
         if len(key) != len({r[:2] for r in key}):
             raise ValueError("ambiguous compiler key")
+        labels = None
+        if args.by_declaration:
+            annotated = oracle(
+                Namespace(**(vars(args) | {"control": "receiver-types"})), project
+            )
+            if len(annotated) != len(key):
+                raise ValueError("inconsistent compiler control")
+            labels = {r[:-1]: r[-1] for r in annotated}
         with TemporaryDirectory() as tmp:
             work = Path(tmp).resolve() / "project"
             shutil.copytree(args.source / project, work)
@@ -105,7 +127,7 @@ def main():
                     0
                 ]:
                     raise ValueError("incomplete index")
-                counts = diagnose(db, manifest[project]["files"], key)
+                counts = diagnose(db, manifest[project]["files"], key, labels)
                 for (ext, category), n in sorted(counts.items()):
                     result.append((project, ext, category, n))
     writer = csv.writer(sys.stdout, lineterminator="\n")

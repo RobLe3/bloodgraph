@@ -454,3 +454,11 @@ Re-estimate after the next full comparison. Additional elapsed time for unavaila
 Index v34 [recovered 328 selected method and binding lines](benchmarks/RECEIVERS.md), with no selected losses. Commander reached 188/188 versus 185 for each reference. The other four groups still need 525 additional exact answers to reach their respective floors. A new diagnostic traces 60 TSX failures to differing line anchors with matching files and names. Check source spans next. The cold Microsoft TypeScript median rose 2.0% versus 8dd47f3; the interval includes equality.
 
 After changing a CommonJS export, an incremental test caught a stale edge. Both incremental shortcuts now include these dependencies. Sync an older companion index. Full tests, live reference sessions, language and library controls, Next.js, embedded and CFML probes, SDK, contention, migration and rollback passed. Development remained 284/300 and 294/300. The interface mismatch remains open. Reviewed [upstream writer recovery](docs/PARITY.md#busy-windows-writer-records) after the strict check detected drift. The rerun passed. Windows behavior is unverified.
+
+## M5: multiline function bindings and compiler diagnostics
+
+Index v35 [corrects 61 declaration locations](benchmarks/RECEIVERS.md#multiline-bindings-v35). Fresh Excalidraw TSX scored 1,120/1,121 versus 1,061 for each pin. TS reached 3,034/3,116. No selected losses. The change moved 17 position-based IDs. Sync only the companion and reselect moved declarations before handing off focus.
+
+Two of five method floors now pass. The other three require at least 493 additional exact answers. The [compiler breakdown](benchmarks/receiver-types-v35.csv) identifies 169 misses involving call-initialized variables and 68 involving outer parameters with named types. Next test factory return types and captured parameters without inferring from bare names. The interface mismatch remains open.
+
+Full tests, reference sessions, library and language checks, Rust, Next.js, CFML, embedded, SDK, contention, migration and rollback and strict upstream review passed. Development remained 284/300 and 294/300. No protected replay, approval or switch.

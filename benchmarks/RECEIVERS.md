@@ -46,3 +46,32 @@ The diagnostic classifies each nonexact line once. Its labels describe visible e
 ## Cost of v34
 
 [Ten alternating Microsoft TypeScript pairs](cost-v33-v34.csv) against 8dd47f3 using [the candidate comparison protocol](COLD.md#cost-of-namespace-resolution) measured median elapsed time of 2,430 ms versus 2,381 ms (+2.0%, ratio interval 0.980–1.038). CPU rose 1.2%, sampled RSS 0.4% and storage 0.08%. All four paired 95% intervals include equality. The candidate indexed 214 additional call rows. These measurements do not measure JavaScript parsing cost or show a speed improvement.
+
+## Multiline bindings, v35
+
+[Exact results](members-v35.csv) · [Receiver categories](receiver-types-v35.csv) · [Source tests](../tests/test_contracts.py)
+
+For a directly bound multiline arrow or function expression, the name can occur well before the executable body. The compiler key starts at the variable name. Both peer graphs and v34 started at the initializer instead. Bloodgraph now starts at the matching variable declarator and ends at the end of the initializer. This preserves the annotation and excludes neighboring declarators. Same-line arrows retain the original navigation anchor.
+
+| Project | v34 | v35 | Each CodeGraph pin | Minimum |
+|---|---:|---:|---:|---:|
+| Excalidraw TSX | 1,060/1,121 | **1,120/1,121** | 1,061/1,121 | 1,091 |
+| Excalidraw TS | 3,033/3,116 | 3,034/3,116 | 3,093/3,116 | 3,105 |
+
+A fresh Excalidraw replay against both pins confirmed both rows. All 61 line discrepancies became exact without a selected loss. This is better navigation, **not 61 new calls**. The graph retained all edge tuples when compared by endpoint paths, qualified names, end lines, edge kind and call line, including multiplicity. Seventeen position-derived IDs changed in Excalidraw. On the other two snapshots no symbol IDs or selected results changed.
+
+After sync, re-query affected declarations. Do not rely on an old ID or assume a saved focus moved safely. If a location no longer agrees, stop the handoff and select the new declaration explicitly. This changes only the companion index.
+
+### What the compiler sees in the remaining 684 misses
+
+Run `python3 benchmarks/member_gaps.py --node "$NODE24" --by-declaration`. This [second pass](receiver_types.cjs) requires an exact match to the original key before grouping the failed lines by the compiler's receiver declaration. The largest categories are:
+
+| Evidence | CodeGraph TS | Microsoft TS | Excalidraw TS + TSX | Next discriminating test |
+|---|---:|---:|---:|---|
+| Variable initialized by a call | 70 | 96 | 3 | Resolve a declared factory return through imports, reject competing overloads and unrelated methods with the same name. |
+| Variable with explicit annotation | 25 | 44 | 3 | Check assignment order, local shadows and nullable branches. |
+| Outer parameter with a named type | 24 | 30 | 14 | Follow the enclosing declaration unless a local or callback rebinds the name. |
+| Property declaration | 45 | 19 | 2 | Resolve the type in the field owner's module, not the calling file. |
+| Variable initialized with new | 42 | 6 | 8 | Check constructor identity in enclosing blocks and through aliases. |
+
+These categories describe the receiver, not proven defects or guaranteed gains. For example, an untyped factory might require body and control-flow analysis. Keep unresolved targets explicit rather than promoting a global name match. Recheck all five cells individually. The TSX and vendor JS floors are met, but 228 CodeGraph TS, 194 Microsoft TS and 71 Excalidraw TS additional exact lines are still needed to meet the other floors.

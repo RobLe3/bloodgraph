@@ -1,5 +1,5 @@
 import unittest
-from member_gaps import classify
+from member_gaps import classify, by_declaration
 
 
 class GapCategories(unittest.TestCase):
@@ -26,3 +26,15 @@ class GapCategories(unittest.TestCase):
             list(classify({pair(7)}, set(), refs, set())),
             [("a.ts", "absent_declaration_anchor")],
         )
+
+    def test_labels_must_not_change_endpoint_keys(self):
+        row = ("a.ts", 3, "top", 1, "b.ts", "send", 5)
+        extra = (*row[:-1], 6)
+        with self.assertRaises(ValueError):
+            by_declaration({row}, set(), {extra: "wrong"})
+        labels = {row: "method"}
+        self.assertEqual(by_declaration({row}, {row}, labels), {})
+        for actual in [set(), {row, extra}, {extra}]:
+            self.assertEqual(
+                by_declaration({row}, actual, labels), {(".ts", "method"): 1}
+            )

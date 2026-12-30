@@ -1566,6 +1566,41 @@ class Page { renderDoc() {} }
             cli(fresh, "index")
             self.assertEqual(canonical(fresh), incremental)
 
+    def test_multiline_function_value_starts_at_its_own_binding(self):
+        source = """function value(){return 1}
+/*🙂*/ export const Panel: (
+  input: number
+) => number =
+  (input) => value() + input;
+const first = 0, later =
+  () => value();
+function unrelated(){return first}
+"""
+        self.put("panel.tsx", source.replace("\n", "\r\n"))
+        cli(self.root, "index")
+        hit = cli(self.root, "node", "Panel")[0]
+        self.assertEqual((hit["first"], hit["last"]), (2, 5))
+        self.assertEqual(hit["body_column"], 7)
+        self.assertEqual(
+            hit["body"],
+            source[source.index("export") : source.index(";")].replace("\n", "\r\n"),
+        )
+        later = cli(self.root, "node", "later")[0]
+        self.assertEqual(later["first"], 6)
+        self.assertEqual(later["body"], "later =\r\n  () => value()")
+        self.assertEqual(
+            sorted(x["first"] for x in cli(self.root, "callers", "value")), [2, 6]
+        )
+        self.put(
+            "panel.tsx",
+            source.replace("input: number", "input: number,\n  optional?: string"),
+        )
+        cli(self.root, "sync")
+        self.assertEqual(cli(self.root, "node", "Panel")[0]["first"], 2)
+        before = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(before, canonical(self.root))
+
     def test_arrow_evidence_retains_binding_and_navigation_anchor(self):
         for ext, key in zip(
             ("jsx", "js", "tsx", "ts"), ("Tab", "Card", "Panel", "Menu")

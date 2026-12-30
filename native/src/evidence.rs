@@ -45,8 +45,12 @@ fn declaration_start(before: &str) -> usize {
 // Only recover a plain same-line variable declaration for the indexed
 // binding. Never copy a neighboring assignment, other declarator or scope.
 fn binding_start(before: &str, name: &str) -> Option<usize> {
-    let left = before.trim_end().strip_suffix('=')?.trim_end();
-    let head = left.strip_suffix(name)?;
+    let head = if let Some(left) = before.trim_end().strip_suffix('=') {
+        left.trim_end().strip_suffix(name)?
+    } else {
+        // Multiline initializers are anchored at the binding itself.
+        before
+    };
     if name.is_empty() || !head.ends_with(char::is_whitespace) {
         return None;
     }

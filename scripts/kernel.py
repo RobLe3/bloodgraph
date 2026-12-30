@@ -145,7 +145,19 @@ if not marker.exists() or marker.read_text() != stamp:
         raise ValueError("unexpected function walker")
     original = original.replace(
         fn_marker,
-        fn_marker
+        """// A multiline initializer can begin many lines below its name.
+        // Anchor only a direct, matching variable binding. Its byte range
+        // ends at the initializer, excluding sibling declarations.
+        let anchor = node.parent().filter(|p|
+            matches!(node.kind(), "arrow_function" | "function_expression")
+            && p.kind() == "variable_declarator"
+            && p.start_position().row < node.start_position().row
+            && p.child_by_field_name("value").is_some_and(|v| v.id() == node.id())
+            && p.child_by_field_name("name").is_some_and(|k|
+                k.kind() == "identifier" && self.text(k) == name)
+        ).unwrap_or(node);
+        """
+        + fn_marker.replace("&name, node, extra", "&name, anchor, extra")
         + """
         if (node.parent().is_some_and(|p| p.kind() == "pair")
             && node.child_by_field_name("name").is_none())
