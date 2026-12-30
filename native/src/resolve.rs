@@ -134,10 +134,42 @@ fn receivers(db: &Connection) -> Res<()> {
     Ok(())
 }
 
+// Effect requirements are contracts, not concrete runtime calls. Only link
+// operations inside a matched implementation and its declared interface.
+fn blood_contracts(db: &Connection) -> Res<()> {
+    db.execute_batch(
+        "
+        INSERT INTO edges
+        SELECT r.path,r.src,min(s.id),r.kind,r.line,1 FROM refs r
+        JOIN symbols owner ON owner.id=r.src
+        JOIN files f ON f.path=r.path AND f.lang='blood'
+        JOIN symbols s ON s.q=r.name
+        JOIN files d ON d.path=s.path AND d.lang='blood'
+        WHERE (r.kind='needs' AND s.kind='service')
+           OR (r.kind='implements' AND ((owner.kind='impl' AND s.kind='trait')
+               OR (owner.kind='layer' AND s.kind='service')))
+        GROUP BY r.rowid HAVING count(*)=1;
+
+        INSERT INTO edges
+        SELECT m.path,m.id,min(op.id),'implements',m.start,1
+        FROM edges pair
+        JOIN edges child ON child.src=pair.src AND child.kind='contains'
+        JOIN symbols m ON m.id=child.dst AND m.kind='function'
+        JOIN edges member ON member.src=pair.dst AND member.kind='contains'
+        JOIN symbols op ON op.id=member.dst AND op.kind='function' AND op.name=m.name
+        JOIN files f ON f.path=m.path AND f.lang='blood'
+        WHERE pair.kind='implements' AND pair.derived=1
+        GROUP BY m.id HAVING count(DISTINCT op.id)=1;
+    ",
+    )?;
+    Ok(())
+}
+
 pub fn resolve(db: &Connection, paths: &[String]) -> Res<()> {
     db.execute_batch("DELETE FROM edges WHERE derived=1; DELETE FROM bindings;")?;
     let all: HashSet<_> = paths.iter().map(String::as_str).collect();
     rust_bindings(db, &all)?;
+    blood_contracts(db)?;
     receivers(db)?;
     owner_calls(db)?;
     modules::bind(db, &all)?;

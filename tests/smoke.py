@@ -131,6 +131,31 @@ class Workspace(unittest.TestCase):
         self.assertEqual(len(self.run_cli("node", "example.Counter.Fixed.count")), 1)
         self.assertEqual(self.run_cli("callers", "example.Counter.Fixed.count"), [])
 
+        def related(op, name):
+            return [x["qualified"] for x in self.run_cli(op, "example." + name)]
+
+        self.assertEqual(related("callees", "dispatch"), ["example.echo"])
+        self.assertEqual(related("needs", "total"), ["example.Counter"])
+        self.assertEqual(
+            related("implementations", "Counter"), ["example.Counter.Fixed"]
+        )
+        self.assertEqual(
+            related("implementations", "Weight"), ["example.Weight_for_Parcel"]
+        )
+        self.assertEqual(
+            related("implementations", "Weight.weight"),
+            ["example.Weight_for_Parcel.weight"],
+        )
+        self.assertEqual(
+            related("implementations", "Counter.count"), ["example.Counter.Fixed.count"]
+        )
+        self.assertFalse(related("callers", "Weight_for_Parcel.weight"))
+        self.assertFalse(related("node", "weight"))
+        (self.root / "types.blood").unlink()
+        self.run_cli("sync")
+        self.assertFalse(related("needs", "total"))
+        self.assertFalse(related("implementations", "Counter"))
+
     def test_self_index(self):
         for folder, pattern in (("src", "*.blood"), ("native/src", "*.rs")):
             for src in (ROOT / folder).glob(pattern):
@@ -216,7 +241,7 @@ class Workspace(unittest.TestCase):
                         send("notifications/initialized", {})
                         names = [t["name"] for t in send("tools/list", {}, 2)["tools"]]
                         prefix = "codegraph_" if compat else "bloodgraph_"
-                        self.assertEqual(len(names), 1 if compat else 8)
+                        self.assertEqual(len(names), 1 if compat else 10)
                         self.assertTrue(all(n.startswith(prefix) for n in names))
 
                         def explore(root, n, **kwargs):

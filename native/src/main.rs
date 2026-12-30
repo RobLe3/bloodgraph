@@ -13,7 +13,7 @@ use std::{
     path::{Component, Path},
 };
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
-const INDEX_VERSION: i32 = 4;
+const INDEX_VERSION: i32 = 5;
 const LIMIT: u64 = 4 * 1024 * 1024;
 fn language(p: &str) -> Option<&'static str> {
     match p.rsplit_once('.')?.1 {
@@ -164,6 +164,13 @@ fn rows(db: &Connection, op: &str, q: &str) -> Res<Value> {
         count(*) OVER ()";
     let filter = "s.kind NOT IN ('file','import','export','module')";
     let query=match op{
+        "implementations"|"needs"=>{
+            let (a,b,kind)=if op=="needs"{("src","dst","needs")}else{("dst","src","implements")};
+            format!("{projection} FROM symbols s WHERE s.id IN (
+                SELECT e.{b} FROM edges e JOIN symbols t ON e.{a}=t.id
+                WHERE e.kind='{kind}' AND (t.name=?1 OR t.q=?1 OR t.id=?1))
+                ORDER BY s.path,s.start,s.col,s.id LIMIT 100")
+        },
         "callers"|"callees"|"impact"=>{
             let (a,b)=if op=="callees"{("src","dst")}else{("dst","src")};
             let depth=if op=="impact"{3}else{1};

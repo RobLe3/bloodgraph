@@ -14,6 +14,7 @@ test: all
 	cd native && CFLAGS=-fsigned-char cargo test --release --locked
 	blood test --engine native
 	cd tests/fixtures/blood && blood check && blood test --engine native
+	python3 tests/blood_compiler.py
 	python3 tests/smoke.py
 	python3 tests/test_contracts.py
 	python3 -m unittest discover -s benchmarks -p "test_*.py"

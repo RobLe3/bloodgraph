@@ -1,0 +1,22 @@
+namespace example
+
+pub trait Weight {
+    fn weight(item: Self) -> u64;
+}
+
+pub struct Parcel { size: u64 }
+
+impl Weight for Parcel {
+    fn weight(item: Parcel) -> u64 { item.size }
+}
+
+pub fn echo<T>(move item: T) -> T { move item }
+
+pub fn dispatch() -> u64 {
+    let box = echo<Parcel>(Parcel { size: 12 })
+    box.weight()
+}
+
+test "generic result and trait implementation" {
+    assert dispatch() == 12
+}

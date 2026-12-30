@@ -40,3 +40,7 @@ M1 remains open. See [the milestone](https://github.com/RobLe3/bloodgraph/milest
 - [First results](benchmarks/M1.md) for runtime `68df002` and [reproduction steps](benchmarks/LOOKUPS.md) at `37f1e1b`. Two independent preparations produced the same input and question hashes. The scored runs used 30 repetitions at one and eight clients: 21,600 replies. Bloodgraph answered 99/100 application questions first; each reference answered 96/100. Both references excluded the vendor files. All three passed 30/30 tiny explicit-sync changes.
 - Only one fresh index was timed per project and engine in this run. The separate ten-trial clean-clone check remains open. Bloodgraph still has fewer call rows on every snapshot. Investigate those differences before attributing the indexing gap to optimization.
 - Next: check clean-run coverage and intervals, verify language-specific resolution and expand the independently scored tasks. The frozen lookup set is now development evidence, not a holdout.
+
+## Blood compiler follow-up
+
+The compiler exposed a missing `impl` container: a member appeared as a namespace function. The v5 extractor now matches all 11 top-level names, paths and kinds from `blood map --json --sig 'example.*'` on the compiler-checked fixture. The CLI tests check generic calls, trait and service implementations, explicit requirements, negative call edges and deletion. This does not qualify every Blood construct. Run `make test` and `python3 tests/profile.py --node /path/to/node24`.
