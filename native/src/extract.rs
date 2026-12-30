@@ -274,7 +274,21 @@ fn blood(db: &Connection, path: &str, src: &str) -> Res<()> {
                 continue;
             }
             "impl_item" => "impl",
-            "needs_clause" => {
+            "test_item" => "test",
+            "provide_expr" => {
+                let body = n.child_by_field_name("body");
+                for value in n.named_children(&mut n.walk()) {
+                    if Some(value) == body {
+                        continue;
+                    }
+                    let name = slice(value);
+                    if name.split('.').all(crate::resolve::identifier) {
+                        reference(&owner, name, "provides", value.start_position().row + 1)?;
+                    }
+                }
+                ""
+            }
+            "needs_clause" | "fails_clause" => {
                 if n.parent()
                     .is_some_and(|p| matches!(p.kind(), "fn_item" | "layer_item"))
                 {
@@ -285,7 +299,12 @@ fn blood(db: &Connection, path: &str, src: &str) -> Res<()> {
                             .map(str::trim)
                         {
                             if !term.is_empty() {
-                                reference(&owner, term, "needs", n.start_position().row + 1)?;
+                                let relation = if n.kind() == "fails_clause" {
+                                    "fails"
+                                } else {
+                                    "needs"
+                                };
+                                reference(&owner, term, relation, n.start_position().row + 1)?;
                             }
                         }
                     }
@@ -309,7 +328,15 @@ fn blood(db: &Connection, path: &str, src: &str) -> Res<()> {
             _ => "",
         };
         if !kind.is_empty() {
-            let name = if kind == "impl" {
+            let name = if kind == "test" {
+                n.child_by_field_name("name").map(|name| {
+                    let raw = slice(name);
+                    serde_json::from_str::<String>(raw)
+                        .ok()
+                        .filter(|label| !label.chars().any(char::is_control))
+                        .unwrap_or_else(|| raw.trim_matches('"').to_owned())
+                })
+            } else if kind == "impl" {
                 let t = n.child_by_field_name("trait").ok_or("missing trait")?;
                 let ty = n.child_by_field_name("type").ok_or("missing impl type")?;
                 Some(format!("{}_for_{}", slice(t), slice(ty)))
@@ -348,7 +375,11 @@ fn blood(db: &Connection, path: &str, src: &str) -> Res<()> {
                     path,
                     &id,
                     kind,
-                    name.rsplit('.').next().unwrap(),
+                    if kind == "test" {
+                        name
+                    } else {
+                        name.rsplit('.').next().unwrap()
+                    },
                     &q,
                     start.row + 1,
                     n.end_position().row + 1,
@@ -361,6 +392,16 @@ fn blood(db: &Connection, path: &str, src: &str) -> Res<()> {
                 )?;
                 db.prepare_cached("INSERT INTO edges VALUES(?,?,?,'contains',?,0)")?
                     .execute(params![path, owner, id, start.row + 1])?;
+                if kind == "service" {
+                    if let Some(default) = n.child_by_field_name("default") {
+                        reference(
+                            &id,
+                            slice(default),
+                            "default_layer",
+                            default.start_position().row + 1,
+                        )?;
+                    }
+                }
                 if matches!(kind, "impl" | "layer") {
                     let field = if kind == "impl" { "trait" } else { "service" };
                     let mut cursor = n.walk();

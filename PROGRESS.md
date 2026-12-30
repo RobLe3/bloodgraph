@@ -243,3 +243,9 @@ The [single-use evaluation](benchmarks/SEMANTIC.md#single-use-m2-evaluation) wil
 ## Protected result at 463f4bd
 
 The registered single-use run completed all 36,000 replies. The [report and per-order cells](benchmarks/M2.md) show why M2 stays open. Warm TypeScript timing cleared the 20% threshold, but recall failed on the TypeScript and Excalidraw snapshots. The monitor now displays each order and client load separately. Preserve the private reservation. Do not select fixes by opening the raw results.
+
+## Independent language and companion checks (index v17)
+
+- The [Rust and Blood compiler checks](benchmarks/LANGUAGES.md#independent-compiler-checks) caught a shadowed unit-struct call and incorrect ownership of calls inside Blood tests. Both regressions passed after the fixes. Named Blood failures and layers have separate queries. Run `sync` on older experimental Bloodgraph indexes, not on CodeGraph.
+- [Seven-language controls](benchmarks/language-cells.csv) passed for all 14 tiny Bloodgraph cases. CodeGraph passed all six applicable application cases per build; the vendor controls were not indexed. Not an M4 qualification.
+- The [optional companion](docs/SNAPSHOTS.md#compatibility-limits-at-index-v17) now reports tool hints, checks validation keywords against both references, tests focus rereads on a detached import and accepts unique graph path suffixes. The new hint and suffix tests failed before implementation. `make test`, coexistence, live profile, bridge, continuity, context, dependency and Rust comparisons passed. Online parity review: no new drift. One development compatibility pass remained 283/300. No repeat of the retired sample.

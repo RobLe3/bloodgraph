@@ -365,6 +365,8 @@ fn blood_contracts(db: &Connection) -> Res<()> {
         JOIN symbols s ON s.q=r.name
         JOIN files d ON d.path=s.path AND d.lang='blood'
         WHERE (r.kind='needs' AND s.kind='service')
+           OR (r.kind='fails' AND s.kind IN ('struct','enum','type_alias'))
+           OR (r.kind IN ('provides','default_layer') AND s.kind='layer')
            OR (r.kind='implements' AND ((owner.kind='impl' AND s.kind='trait')
                OR (owner.kind='layer' AND s.kind='service')))
         GROUP BY r.rowid HAVING count(*)=1;

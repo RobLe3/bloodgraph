@@ -220,6 +220,74 @@ class Contract(unittest.TestCase):
         cli(self.root, "sync")
         self.assertEqual(initial, canonical(self.root))
 
+    def test_rust_receiver_let_order_and_invalidation(self):
+        self.put(
+            "src/types.rs", "pub struct Other;\nimpl Other { pub fn run(&self) {} }"
+        )
+        self.put(
+            "src/lib.rs",
+            """mod types;
+use crate::types::Other as Imported;
+struct First;
+impl First { fn run(&self) {} }
+struct Tuple(u32);
+impl Tuple { fn run(&self) {} }
+struct Named { count: u32 }
+impl Named { fn run(&self) {} }
+fn both(x: &First) {let x = {x.run(); Imported}; x.run()}
+fn before(x: &First) { x.run(); let x = Imported; x.run() }
+fn after(x: &First) { let _ = x; let x = Imported; x.run() }
+fn unrelated(x: &First) {let _k=1; x.run()}
+fn constructor() {let x=Imported; x.run()}
+fn tuple_not_unit() {let x=Tuple; x.run()}
+fn not_unit() {let x=Named; x.run()}
+fn reassign(x: &First) {let x = unknown(); x.run()}
+fn nested(x: &First) {{let x = Imported; x.run()}}
+fn no_bleed(x: &First) {let x = other; x.run()}
+""",
+        )
+        cli(self.root, "index")
+
+        def targets(name):
+            return sorted(x["qualified"] for x in cli(self.root, "callees", name))
+
+        self.assertEqual(targets("before"), ["First::run", "Other::run"])
+        self.assertEqual(targets("after"), ["Other::run"])
+        self.assertEqual(targets("unrelated"), ["First::run"])
+        self.assertEqual(targets("constructor"), ["Other::run"])
+        self.assertEqual(targets("both"), ["First::run"])
+        for name in ("tuple_not_unit", "not_unit", "reassign", "nested", "no_bleed"):
+            self.assertEqual(targets(name), [], name)
+        self.put(
+            "src/types.rs",
+            "pub struct Other(u32);\nimpl Other { pub fn run(&self) {} }",
+        )
+        cli(self.root, "sync")
+        self.assertEqual(targets("after"), [])
+        self.assertEqual(targets("before"), ["First::run"])
+        updated = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(updated, canonical(self.root))
+
+    def test_rust_trait_bound_is_not_a_concrete_receiver(self):
+        self.put(
+            "src/lib.rs",
+            """trait Read { fn read(&self); }
+trait Other {}
+fn single<T:Read>(x:&T){x.read()}
+fn multi<T:Read+Other>(x:&T){x.read()}
+fn unknown<T>(x:&T){x.read()}
+fn clause<T>(x:&T) where T:Read {x.read()}
+fn not_method<T:Read>(x:&T){x.missing()}
+fn same_name<T:Read>(x:&T){let x=other; x.read()}
+""",
+        )
+        cli(self.root, "index")
+        for key in ("single", "multi", "unknown", "clause", "not_method", "same_name"):
+            actual = [x["qualified"] for x in cli(self.root, "needs", key)]
+            self.assertEqual(actual, ["Read::read"] if key == "single" else [], key)
+            self.assertFalse(cli(self.root, "callees", key))
+
     def test_rust_contracts(self):
         for f in (APP.parents[1] / "tests/fixtures/rust/src").glob("*.rs"):
             self.put("src/" + f.name, f.read_text())
@@ -234,7 +302,7 @@ class Contract(unittest.TestCase):
         )
         self.assertEqual(names("callees", "apply"), ["Brush::amount", "Brush::paint"])
         self.assertEqual(names("callees", "apply_ink"), ["Ink::paint"])
-        self.assertEqual(names("callees", "shadow"), [])
+        self.assertEqual(names("callees", "shadow"), ["Ink::paint"])
         self.assertEqual(names("callees", "render"), [])
         self.assertEqual(
             [x["path"] for x in cli(self.root, "callees", "local")], ["src/lib.rs"]

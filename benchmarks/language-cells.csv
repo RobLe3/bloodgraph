@@ -1,0 +1,43 @@
+engine,group,language,coverage,declarations,expected_declarations,call,extra,exact
+bloodgraph,src,ts,indexed,3,3,1,0,1
+bloodgraph,src,tsx,indexed,3,3,1,0,1
+bloodgraph,src,js,indexed,3,3,1,0,1
+bloodgraph,src,jsx,indexed,3,3,1,0,1
+bloodgraph,src,rs,indexed,3,3,1,0,1
+bloodgraph,src,blood,indexed,3,3,1,0,1
+bloodgraph,src,rb,indexed,3,3,1,0,1
+bloodgraph,vendor,ts,indexed,3,3,1,0,1
+bloodgraph,vendor,tsx,indexed,3,3,1,0,1
+bloodgraph,vendor,js,indexed,3,3,1,0,1
+bloodgraph,vendor,jsx,indexed,3,3,1,0,1
+bloodgraph,vendor,rs,indexed,3,3,1,0,1
+bloodgraph,vendor,blood,indexed,3,3,1,0,1
+bloodgraph,vendor,rb,indexed,3,3,1,0,1
+release,src,ts,indexed,3,3,1,0,1
+release,src,tsx,indexed,3,3,1,0,1
+release,src,js,indexed,3,3,1,0,1
+release,src,jsx,indexed,3,3,1,0,1
+release,src,rs,indexed,3,3,1,0,1
+release,src,blood,not applicable,,,,,
+release,src,rb,indexed,3,3,1,0,1
+release,vendor,ts,not indexed,0,3,0,0,0
+release,vendor,tsx,not indexed,0,3,0,0,0
+release,vendor,js,not indexed,0,3,0,0,0
+release,vendor,jsx,not indexed,0,3,0,0,0
+release,vendor,rs,not indexed,0,3,0,0,0
+release,vendor,blood,not applicable,,,,,
+release,vendor,rb,not indexed,0,3,0,0,0
+development,src,ts,indexed,3,3,1,0,1
+development,src,tsx,indexed,3,3,1,0,1
+development,src,js,indexed,3,3,1,0,1
+development,src,jsx,indexed,3,3,1,0,1
+development,src,rs,indexed,3,3,1,0,1
+development,src,blood,not applicable,,,,,
+development,src,rb,indexed,3,3,1,0,1
+development,vendor,ts,not indexed,0,3,0,0,0
+development,vendor,tsx,not indexed,0,3,0,0,0
+development,vendor,js,not indexed,0,3,0,0,0
+development,vendor,jsx,not indexed,0,3,0,0,0
+development,vendor,rs,not indexed,0,3,0,0,0
+development,vendor,blood,not applicable,,,,,
+development,vendor,rb,not indexed,0,3,0,0,0

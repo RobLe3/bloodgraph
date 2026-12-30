@@ -41,9 +41,10 @@ fn uses(node: Node, src: &str) -> Vec<(String, String)> {
     out
 }
 
-// Without type checking, do not propagate a parameter type into nested
-// scopes or past binding constructs that may shadow it.
-fn calls(node: Node, src: &str) -> Vec<(String, usize)> {
+// Inspect top-level statements in source order. A simple let shadows the
+// previous receiver only after its initializer. Unit constructor names
+// are hypotheses until the file graph proves the referenced struct shape.
+fn calls(node: Node, src: &str) -> Vec<(String, usize, &'static str)> {
     let mut out = Vec::new();
     let Some(params) = node.child_by_field_name("parameters") else {
         return out;
@@ -51,11 +52,41 @@ fn calls(node: Node, src: &str) -> Vec<(String, usize)> {
     let Some(body) = node.child_by_field_name("body") else {
         return out;
     };
-    if node.child_by_field_name("type_parameters").is_some() {
-        return out;
-    }
     let text = |n: Node| &src[n.byte_range()];
+    // A single, inline trait bound establishes an obligation, not the
+    // concrete method selected at monomorphization.
+    let mut bounds = HashMap::new();
+    if let Some(parameters) = node.child_by_field_name("type_parameters") {
+        if node
+            .named_children(&mut node.walk())
+            .any(|x| x.kind() == "where_clause")
+        {
+            return out;
+        }
+        for parameter in parameters.named_children(&mut parameters.walk()) {
+            if parameter.kind() != "type_parameter" {
+                return out;
+            }
+            let (Some(name), Some(traits)) = (
+                parameter.child_by_field_name("name"),
+                parameter.child_by_field_name("bounds"),
+            ) else {
+                return out;
+            };
+            if traits.named_child_count() != 1 {
+                return out;
+            }
+            let Some(bound) = traits
+                .named_child(0)
+                .filter(|n| n.kind() == "type_identifier")
+            else {
+                return out;
+            };
+            bounds.insert(text(name), text(bound));
+        }
+    }
     let mut types = HashMap::new();
+    let mut locals = HashSet::new();
     for arg in params.named_children(&mut params.walk()) {
         let Some(pat) = arg.child_by_field_name("pattern") else {
             continue;
@@ -69,39 +100,77 @@ fn calls(node: Node, src: &str) -> Vec<(String, usize)> {
             };
             ty = inner;
         }
-        if pat.kind() == "identifier" && ty.kind() == "type_identifier" {
-            types.insert(text(pat), text(ty));
+        if pat.kind() != "identifier" {
+            return Vec::new();
+        }
+        locals.insert(text(pat));
+        if ty.kind() == "type_identifier" {
+            if let Some(bound) = bounds.get(text(ty)) {
+                types.insert(text(pat), (*bound, "rust_bound"));
+            } else if bounds.is_empty() {
+                types.insert(text(pat), (text(ty), "rust_receiver"));
+            }
         }
     }
-    if types.is_empty() {
-        return out;
-    }
-    let mut stack = vec![body];
-    while let Some(n) = stack.pop() {
-        match n.kind() {
-            "let_declaration" | "let_condition" | "closure_expression" | "match_expression"
-            | "for_expression" | "function_item" | "macro_invocation" => return Vec::new(),
-            "call_expression" => {
-                if let Some(f) = n
-                    .child_by_field_name("function")
-                    .filter(|v| v.kind() == "field_expression")
-                {
-                    if let (Some(recv), Some(method)) = (
-                        f.child_by_field_name("value"),
-                        f.child_by_field_name("field"),
-                    ) {
-                        if let Some(ty) = types.get(text(recv)) {
-                            out.push((
-                                format!("{ty}::{}", text(method)),
-                                f.start_position().row + 1,
-                            ));
+    for statement in body.named_children(&mut body.walk()) {
+        let binding = statement.kind() == "let_declaration";
+        let value = if binding {
+            statement.child_by_field_name("value")
+        } else {
+            Some(statement)
+        };
+        let mut stack: Vec<_> = value.into_iter().collect();
+        while let Some(n) = stack.pop() {
+            match n.kind() {
+                "let_declaration" | "let_condition" | "closure_expression" | "match_expression"
+                | "for_expression" | "function_item" | "macro_invocation" | "use_declaration"
+                | "struct_item" | "const_item" | "static_item" | "mod_item" | "enum_item"
+                | "type_item" => return Vec::new(),
+                "call_expression" => {
+                    if let Some(f) = n
+                        .child_by_field_name("function")
+                        .filter(|v| v.kind() == "field_expression")
+                    {
+                        if let (Some(recv), Some(method)) = (
+                            f.child_by_field_name("value"),
+                            f.child_by_field_name("field"),
+                        ) {
+                            if let Some(&(ty, relation)) = types.get(text(recv)) {
+                                out.push((
+                                    format!("{ty}::{}", text(method)),
+                                    f.start_position().row + 1,
+                                    relation,
+                                ));
+                            }
                         }
                     }
                 }
+                _ => {}
             }
-            _ => {}
+            stack.extend(n.named_children(&mut n.walk()));
         }
-        stack.extend(n.named_children(&mut n.walk()));
+        if binding {
+            let Some(pat) = statement.child_by_field_name("pattern") else {
+                return Vec::new();
+            };
+            if pat.kind() == "_" {
+                continue;
+            }
+            if pat.kind() != "identifier" || statement.child_by_field_name("alternative").is_some()
+            {
+                return Vec::new();
+            }
+            let key = text(pat);
+            types.remove(key);
+            if statement.child_by_field_name("type").is_none() {
+                if let Some(init) =
+                    value.filter(|x| x.kind() == "identifier" && !locals.contains(text(*x)))
+                {
+                    types.insert(key, (text(init), "rust_unit_call"));
+                }
+            }
+            locals.insert(key);
+        }
     }
     out
 }
@@ -175,7 +244,11 @@ fn canonical_import(path: &str, full: String) -> Option<String> {
 }
 
 pub fn supplement(db: &Connection, path: &str, src: &str) -> Res<()> {
-    if !src.contains("use ") && !src.contains('.') && !src.contains("impl ") {
+    if !src.contains("use ")
+        && !src.contains('.')
+        && !src.contains("impl ")
+        && !src.contains("struct")
+    {
         return Ok(());
     }
     let mut parser = tree_sitter::Parser::new();
@@ -193,6 +266,24 @@ pub fn supplement(db: &Connection, path: &str, src: &str) -> Res<()> {
         }
         let line = n.start_position().row + 1;
         match n.kind() {
+            "struct_item"
+                if n.child_by_field_name("body").is_none()
+                    && n.child_by_field_name("type_parameters").is_none() =>
+            {
+                let Some(name) = n.child_by_field_name("name") else {
+                    continue;
+                };
+                let mut ids = lookup.query(params![path, text(name), line])?;
+                if let Some(id) = ids.next()? {
+                    insert.execute(params![
+                        path,
+                        id.get::<_, String>(0)?,
+                        text(name),
+                        "rust_unit",
+                        line
+                    ])?;
+                }
+            }
             "mod_item" => {
                 if let Some(body) = n.child_by_field_name("body") {
                     inline_module(db, path, src, body)?;
@@ -223,12 +314,12 @@ pub fn supplement(db: &Connection, path: &str, src: &str) -> Res<()> {
                 }
                 let mut ids = lookup.query(params![path, text(name), line])?;
                 if let Some(id) = ids.next()? {
-                    for (target, site) in refs {
+                    for (target, site, relation) in refs {
                         insert.execute(params![
                             path,
                             id.get::<_, String>(0)?,
                             target,
-                            "rust_receiver",
+                            relation,
                             site
                         ])?;
                     }
@@ -278,7 +369,7 @@ pub fn relations(db: &Connection) -> Res<()> {
     let mut refs = db.prepare(
         "SELECT r.path,r.src,r.name,r.kind,r.line FROM refs r
         JOIN files f ON f.path=r.path AND f.lang='rust'
-        WHERE r.kind IN ('rust_receiver','rust_override','implements')",
+        WHERE r.kind IN ('rust_receiver','rust_unit_call','rust_bound','rust_override','implements')",
     )?;
     let mut rows = refs.query([])?;
     let mut candidates=db.prepare_cached("
@@ -286,11 +377,12 @@ pub fn relations(db: &Connection) -> Res<()> {
            SELECT ?1,?2 UNION SELECT target,name FROM bindings WHERE path=?1 AND alias=?2
         ), types AS MATERIALIZED (
            SELECT s.id,s.q,s.path FROM scope b CROSS JOIN symbols s INDEXED BY sym_q ON s.path=b.path AND s.q=b.name
-           WHERE (CASE WHEN ?3='rust_receiver' THEN s.kind IN ('struct','enum','union') ELSE s.kind='trait' END)
+           WHERE (CASE WHEN ?3 IN ('rust_receiver','rust_unit_call') THEN s.kind IN ('struct','enum','union') ELSE s.kind='trait' END)
         ), owner AS (SELECT * FROM types WHERE (SELECT count(*) FROM types)=1)
         SELECT id FROM owner WHERE ?4=''
         UNION SELECT m.id FROM owner t CROSS JOIN symbols m INDEXED BY sym_q ON m.path=t.path AND m.q=t.q||'::'||?4
-           WHERE ?4<>'' AND m.kind='method'")?;
+           WHERE ?4<>'' AND m.kind='method' AND (?3!='rust_unit_call' OR EXISTS(
+             SELECT 1 FROM refs u WHERE u.path=t.path AND u.src=t.id AND u.kind='rust_unit'))")?;
     let mut insert = db.prepare_cached("INSERT INTO edges VALUES(?,?,?,?,?,1)")?;
     while let Some(row) = rows.next()? {
         let path: String = row.get(0)?;
@@ -310,7 +402,9 @@ pub fn relations(db: &Connection) -> Res<()> {
         };
         let dst: String = first.get(0)?;
         if hits.next()?.is_none() {
-            let edge = if kind == "rust_receiver" {
+            let edge = if kind == "rust_bound" {
+                "needs"
+            } else if matches!(kind.as_str(), "rust_receiver" | "rust_unit_call") {
                 "calls"
             } else {
                 "implements"

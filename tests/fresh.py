@@ -39,6 +39,11 @@ class Fresh(unittest.TestCase):
             server = [BG, "serve", "--mcp", "--compat", "codegraph", "--fresh"]
             peers = [stack.enter_context(client(server, root, env)) for _ in range(3)]
 
+            for peer in peers:
+                self.assertTrue(peer.tools)
+                for tool in peer.tools:
+                    self.assertIs(tool["annotations"]["readOnlyHint"], False)
+
             def ask(send, seq):
                 with lock:
                     earliest = version

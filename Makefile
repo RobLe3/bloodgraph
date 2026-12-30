@@ -17,6 +17,7 @@ test: all
 	blood test --engine native
 	cd tests/fixtures/blood && blood check && blood test --engine native
 	python3 tests/blood_compiler.py
+	python3 tests/rust_compiler.py
 	python3 tests/smoke.py
 	python3 tests/fresh.py
 	python3 tests/node_profile.py

@@ -19,7 +19,7 @@ use std::{
     path::{Component, Path},
 };
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
-const INDEX_VERSION: i32 = 16;
+const INDEX_VERSION: i32 = 17;
 const LIMIT: u64 = 4 * 1024 * 1024;
 fn language(p: &str) -> Option<&'static str> {
     match p.rsplit_once('.')?.1 {
@@ -330,6 +330,13 @@ fn rows_filtered(
         ) ELSE 0 END AS interface_member";
     let filter = "s.kind NOT IN ('file','import','export','module')";
     let query=match op{
+        "providers"|"fails"=>{
+            let kinds=if op=="providers" {"'provides','default_layer'"} else {"'fails'"};
+            format!("{projection} FROM symbols s WHERE s.id IN (
+                SELECT e.dst FROM edges e JOIN symbols s ON e.src=s.id
+                WHERE e.kind IN ({kinds}) AND {EXACT})
+                ORDER BY s.path,s.start,s.col,s.id LIMIT 100")
+        },
         "implementations"|"needs"=>{
             let (a,b,kind)=if op=="needs"{("src","dst","needs")}else{("dst","src","implements")};
             format!("{projection} FROM symbols s WHERE s.id IN (
@@ -608,6 +615,8 @@ fn session(fresh: bool) -> Res<()> {
                     | "file_count"
                     | "implementations"
                     | "needs"
+                    | "providers"
+                    | "fails"
             ) || q.len()
                 > if op.starts_with("compat_") {
                     16384

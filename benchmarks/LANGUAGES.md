@@ -36,3 +36,22 @@ Reproduce after the [M1 setup](LOOKUPS.md) and `make test`:
 All **203/203** trees matched, including 161 trees with syntax errors: five patterns × ten characters × four language routes, plus three previously deferred CodeGraph files. The audit compares 71,650 nodes in preorder by kind, field, UTF-16 offsets, flags and child count. It measures the recovery parse, not the clean UTF-8 path or binding semantics. The runtime test checks declaration spans on malformed input with CRLF and non-ASCII text.
 
 Rebuilding the 362-file CodeGraph snapshot reduced incomplete files from three to zero without changing any of 19,212 symbol, 47,298 edge, 93,316 reference or 2,737 binding rows compared with v13. All 4,782 development fixture tuples still match. **16/202 fixture files still have diagnostics.** The broader release differences remain open.
+
+## Seven-language development controls (index v17)
+
+Run `make test`, then use the [two pinned references](LOOKUPS.md):
+
+```sh
+python3 tests/rust_compiler.py --node "$NODE24"
+python3 benchmarks/language_cells.py --node "$NODE24"
+```
+
+[Cells by engine, extension and directory](language-cells.csv). One authored file per language per directory contains three expected declarations, a directed call and an unused declaration. Source checks use TypeScript with JS checking and preserved JSX, Rust metadata compilation, Ruby syntax checking and a separate Blood package. These checks do not prove the graph. The authored key checks name and line, the expected edge and extra neighbors.
+
+Bloodgraph passed 7/7 application and 7/7 vendor controls. Both CodeGraph builds passed all six applicable application controls and indexed none of the six applicable vendor files. Blood is not applicable to either reference. These are tiny synthetic files in a directory called `vendor`, not representative dependencies. No timing, general language qualification or ranking follows.
+
+### Independent compiler checks
+
+Rust 1.101.0: offline Cargo metadata identified one dependency-free library. The fixture's unoptimized textual MIR contained 12 concrete call occurrences across 11 caller/target/file tuples outside tests. The previous worker missed one after a parameter was shadowed. All three builds now match those 12 calls. CodeGraph also reports the generic trait operation and two possible implementations as calls. Bloodgraph distinguishes one obligation (`needs`) and two implementation relationships. Do not equate any of these with a concrete runtime choice. The MIR reader is fixture-specific and rejects unfamiliar formats.
+
+Blood 0.0.28: the compiler's signature map supplies top-level declarations other than tests. `blood show --json --callers --kind calls` independently checks top-level function callers, including test names and locations. Previously test calls were attributed to the file. The broader compiler relation view also checks incoming references to a service, its layer and a failure type. That comparison verifies endpoints, not edge semantics. The CLI controls check the specific relationship kinds. This does not resolve arbitrary imports, generic specializations or runtime layer selection.

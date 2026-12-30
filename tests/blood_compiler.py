@@ -41,8 +41,70 @@ class Compiler(unittest.TestCase):
                  SELECT s.path,s.q,s.kind FROM symbols s
                  JOIN edges e ON e.dst=s.id AND e.kind='contains'
                  JOIN symbols parent ON parent.id=e.src AND parent.kind='file'
+                 WHERE s.kind!='test'
                 """)
                 )
+                names = [x["name"] for x in data["sigs"] if x["kind"] == "fn"]
+                graph = json.loads(
+                    sp.check_output(
+                        [
+                            "blood",
+                            "show",
+                            "--json",
+                            "--callers",
+                            "--kind",
+                            "calls",
+                            *names,
+                        ],
+                        cwd=src,
+                    )
+                )
+                self.assertEqual({x["target"] for x in graph["items"]}, set(names))
+                for item in graph["items"]:
+                    self.assertEqual(item["edges"], "calls")
+                    self.assertEqual(item["mode"], "direct")
+                    self.assertEqual(item["count"], len(item["callers"]))
+                    observed = db.execute(
+                        """
+                      SELECT a.q,a.path,a.start FROM edges e JOIN symbols a ON a.id=e.src
+                      JOIN symbols b ON b.id=e.dst WHERE b.q=? AND e.kind='calls'""",
+                        (item["target"],),
+                    ).fetchall()
+                    self.assertCountEqual(
+                        observed,
+                        [(x["name"], x["file"], x["line"]) for x in item["callers"]],
+                        item["target"],
+                    )
+                contracts = json.loads(
+                    sp.check_output(
+                        [
+                            "blood",
+                            "show",
+                            "--json",
+                            "--callers",
+                            "--kind",
+                            "all",
+                            "example.Counter",
+                            "example.Counter.Fixed",
+                            "example.InvalidSize",
+                        ],
+                        cwd=src,
+                    )
+                )
+                self.assertEqual(len(contracts["items"]), 3)
+                for item in contracts["items"]:
+                    edges = db.execute(
+                        """
+                      SELECT a.q FROM edges e JOIN symbols a ON a.id=e.src
+                      JOIN symbols b ON b.id=e.dst WHERE b.q=? AND e.kind IN
+                        ('provides','default_layer','fails','needs','implements')""",
+                        (item["target"],),
+                    ).fetchall()
+                    self.assertCountEqual(
+                        [row[0] for row in edges],
+                        [x["name"] for x in item["callers"]],
+                        item["target"],
+                    )
             self.assertCountEqual(expected, actual)
 
 

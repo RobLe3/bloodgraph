@@ -1,0 +1,13 @@
+namespace example
+
+pub struct InvalidSize { value: u64 }
+
+pub fn measured(size: u64) -> u64 fails { InvalidSize } {
+    if size == 0 { fail InvalidSize { value: size } }
+    size
+}
+
+test "reports zero" {
+    let count = measured(0) ?? 42
+    assert count == 42
+}

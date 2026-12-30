@@ -7,7 +7,7 @@ priv fn argument(op: str) -> str {
 }
 
 priv fn tools() -> Vec<str> {
-    ["query", "node", "explore", "callers", "callees", "impact", "needs", "implementations", "status", "files"]
+    ["query", "node", "explore", "callers", "callees", "impact", "needs", "providers", "fails", "implementations", "status", "files"]
 }
 
 priv fn tool_name(op: str, compat: bool) -> str {
@@ -25,11 +25,11 @@ priv fn listed(op: str, filters: str) -> bool {
     false
 }
 
-priv fn catalog(compat: bool) -> mcp.Catalog needs { std.sys.Env } fails { mcp.Error } {
+priv fn catalog(compat: bool, fresh: bool) -> mcp.Catalog needs { std.sys.Env } fails { mcp.Error } {
     let filters = std.sys.Env.var("CODEGRAPH_MCP_TOOLS") ?? ""
     let list: Vec<mcp.Tool> = []
     for op in tools() {
-        if compat && (op == "needs" || op == "implementations") { continue }
+        if compat && (op == "needs" || op == "providers" || op == "fails" || op == "implementations") { continue }
         if compat && !listed(op, filters) { continue }
         let key = argument(op)
         let fields = r#""projectPath":{"type":"string","description":"Must match server root"}"#
@@ -75,12 +75,23 @@ priv fn catalog(compat: bool) -> mcp.Catalog needs { std.sys.Env } fails { mcp.E
             "impact" => "Find callers up to three hops away."
             "callers" => "Find callers, marking calls inside anonymous callbacks."
             "callees" => "Find callees, marking calls inside anonymous callbacks."
-            "needs" => "Find declared Blood service requirements."
+            "needs" => "Find declared Blood service requirements and Rust single-bound method obligations."
+            "providers" => "Find explicitly named Blood layers in provide blocks or service defaults."
+            "fails" => "Find named Blood failure types on declarations."
             "implementations" => "Find implementations of services, traits and operations."
             "files" => "List up to 1000 indexed files and parse diagnostics."
             _ => "Count files, symbols, calls and incomplete files."
         }
-        list.push(mcp.Tool.new(tool_name(op, compat), description, mcp.Schema.parse(schema)?))
+        let tool = mcp.Tool.new(tool_name(op, compat), description, mcp.Schema.parse(schema)?)
+        // A freshness check may sync the companion index. Never present it
+        // to clients as a read-only operation.
+        let hints = mcp.Tool.Annotations {
+            read_only_hint: .Some(!fresh),
+            destructive_hint: .Some(false),
+            idempotent_hint: .Some(true),
+            open_world_hint: .Some(false)
+        }
+        list.push(mcp.Tool.with_annotations(move tool, move hints))
     }
     mcp.Catalog.new(mcp.Catalog.Spec { tools: move list })?
 }
@@ -185,7 +196,7 @@ priv fn handle(mut worker: std.sys.IoChild, mut session: mcp.Session, line: std.
 priv fn serve(compat: bool, fresh: bool) -> u8 needs { std.sys.Process, std.sys.Stdio, std.sys.Fs, std.sys.Env }
     fails { std.sys.IoError, mcp.Error } {
     let config = mcp.Session.Config.new("bloodgraph", VERSION.clone())
-    let session = mcp.Session.new(move config, catalog(compat)?)?
+    let session = mcp.Session.new(move config, catalog(compat, fresh)?)?
     let root = std.sys.Fs.resolve(".")?
     let dir = std.path.parent(std.sys.Process.self_path()?) ?? "."
     let cmd = std.sys.command(std.path.join(dir, "bloodgraph-worker"))

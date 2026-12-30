@@ -1,0 +1,8 @@
+[package]
+name = "bloodgraph-rust-fixture"
+edition = "2021"
+version = "0.0.0"
+publish = false
+
+[lib]
+path = "src/lib.rs"

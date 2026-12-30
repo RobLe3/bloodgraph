@@ -136,6 +136,12 @@ class Workspace(unittest.TestCase):
 
         self.assertEqual(related("callees", "dispatch"), ["example.echo"])
         self.assertEqual(related("needs", "total"), ["example.Counter"])
+        self.assertEqual(related("providers", "Counter"), ["example.Counter.Fixed"])
+        self.assertEqual(related("providers", "main"), ["example.Counter.Fixed"])
+        self.assertEqual(related("providers", "total"), [])
+        self.assertEqual(related("fails", "measured"), ["example.InvalidSize"])
+        self.assertEqual(related("callers", "measured"), ["example.reports zero"])
+        self.assertFalse(related("callees", "measured"))
         self.assertEqual(
             related("implementations", "Counter"), ["example.Counter.Fixed"]
         )
@@ -241,7 +247,7 @@ class Workspace(unittest.TestCase):
                         send("notifications/initialized", {})
                         names = [t["name"] for t in send("tools/list", {}, 2)["tools"]]
                         prefix = "codegraph_" if compat else "bloodgraph_"
-                        self.assertEqual(len(names), 1 if compat else 10)
+                        self.assertEqual(len(names), 1 if compat else 12)
                         self.assertTrue(all(n.startswith(prefix) for n in names))
 
                         def explore(root, n, **kwargs):

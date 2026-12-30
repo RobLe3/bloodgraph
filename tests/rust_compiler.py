@@ -1,0 +1,205 @@
+"""Small independent Rust MIR oracle for the dependency-free Paint fixture."""
+
+from collections import Counter
+import argparse
+import os
+import sys
+import json
+from pathlib import Path
+import re
+import shutil
+import sqlite3
+import subprocess as sp
+from contextlib import closing
+from tempfile import TemporaryDirectory
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+APP = ROOT / "dist/bloodgraph"
+
+
+def calls(mir):
+    # Textual MIR is unstable. Fail on unfamiliar syntax or an incomplete
+    # fixture rather than treating an unreadable graph as an empty one.
+    found = Counter()
+    generic = []
+    caller = None
+    for line in mir.splitlines():
+        if line.startswith("fn "):
+            caller = line[3:].split("(")[0]
+            if "<impl at " in caller:
+                owner = re.search(r"\(_1: &(\w+)\)", line)
+                if not owner:
+                    raise ValueError("unrecognized method owner")
+                caller = owner[1] + "::" + caller.split("::")[-1]
+        elif " -> [return:" in line:
+            m = re.fullmatch(r"\s*_\d+ = (.+?)\(.*\) -> \[return: .+\];", line)
+            if not m or not caller:
+                raise ValueError("unrecognized call in compiler evidence")
+            target = m[1]
+            trait = re.fullmatch(r"<(\w+) as Paint>::paint", target)
+            if trait:
+                if trait[1] == "T":
+                    generic.append(caller)
+                    continue
+                target = trait[1] + "::paint"
+            if target.startswith("painter::"):
+                file, target = "src/painter.rs", target.split("::", 1)[1]
+            elif target.startswith("Ink::"):
+                file = "src/painter.rs"
+            elif re.fullmatch(r"(?:Brush::)?\w+", target):
+                file = "src/lib.rs"
+            else:
+                raise ValueError("unrecognized fixture target")
+            found[caller, target, file] += 1
+    if generic != ["render"] or len(found) != 11 or sum(found.values()) != 12:
+        raise ValueError(
+            f"review fixture or rustc MIR format: {len(found)}, {sum(found.values())}, {generic}"
+        )
+    return found
+
+
+def reference(cmd, root, expected):
+    work = root / "work"
+    home = root / "home"
+    home.mkdir(parents=True)
+    shutil.copytree(
+        ROOT / "tests/fixtures/rust",
+        work,
+        ignore=shutil.ignore_patterns("target", ".bloodgraph", ".codegraph"),
+    )
+    env = dict(
+        os.environ,
+        HOME=str(home),
+        CODEGRAPH_TELEMETRY="0",
+        CODEGRAPH_NO_DAEMON="1",
+        CODEGRAPH_NO_UPDATE_CHECK="1",
+    )
+    sp.run(
+        cmd + ["init", "--local-only", "-y", "."],
+        cwd=work,
+        env=env,
+        capture_output=True,
+        check=True,
+        timeout=60,
+    )
+    with closing(
+        sqlite3.connect(
+            (work / ".codegraph/codegraph.db").as_uri() + "?mode=rw", uri=True
+        )
+    ) as db:
+        db.execute("PRAGMA query_only=ON")
+        rows = Counter(
+            db.execute("""SELECT a.qualified_name,b.qualified_name,b.file_path
+             FROM edges e JOIN nodes a ON a.id=e.source JOIN nodes b ON b.id=e.target
+             WHERE e.kind='calls' AND a.qualified_name NOT IN ('dispatch','separate_imports')""")
+        )
+    # CodeGraph represents the generic bound and possible implementations as
+    # call edges. Compare those separately rather than counting them as extras.
+    dispatch = Counter(
+        {
+            ("render", "Paint::paint", "src/painter.rs"): 1,
+            ("Paint::paint", "Brush::paint", "src/lib.rs"): 1,
+            ("Paint::paint", "Ink::paint", "src/painter.rs"): 1,
+        }
+    )
+    return rows - (dispatch + expected), (dispatch + expected) - rows
+
+
+REFERENCES = {}
+
+
+class RustCompiler(unittest.TestCase):
+    def test_module_and_method_calls(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            work = root / "fixture"
+            shutil.copytree(
+                ROOT / "tests/fixtures/rust",
+                work,
+                ignore=shutil.ignore_patterns("target", ".bloodgraph"),
+            )
+
+            def run(*cmd):
+                return sp.check_output(cmd, cwd=work, text=True, timeout=60)
+
+            manifest = json.loads(
+                run(
+                    "cargo",
+                    "metadata",
+                    "--format-version",
+                    "1",
+                    "--offline",
+                    "--no-deps",
+                )
+            )
+            (package,) = manifest["packages"]
+            (target,) = package["targets"]
+            self.assertEqual(package["dependencies"], [])
+            self.assertEqual(Path(target["src_path"]), work / "src/lib.rs")
+            dest = root / "compiled.mir"
+            run(
+                "rustc",
+                "--edition=" + target["edition"],
+                "--crate-type=lib",
+                "--emit=mir",
+                "-A",
+                "dead_code",
+                "src/lib.rs",
+                "-o",
+                dest,
+            )
+            expected = calls(dest.read_text())
+            for label, cmd in REFERENCES.items():
+                with self.subTest(reference=label):
+                    self.assertEqual(
+                        reference(cmd, root / label, expected), (Counter(), Counter())
+                    )
+            self.assertEqual(json.loads(run(APP, "index"))["incomplete"], 0)
+            with closing(
+                sqlite3.connect(
+                    (work / ".bloodgraph/index.sqlite").as_uri() + "?mode=rw", uri=True
+                )
+            ) as db:
+                db.execute("PRAGMA query_only=ON")
+                actual = Counter(
+                    db.execute("""SELECT a.q,b.q,b.path FROM edges e
+                  JOIN symbols a ON a.id=e.src JOIN symbols b ON b.id=e.dst
+                  WHERE e.kind='calls' AND a.q NOT IN ('dispatch','separate_imports')""")
+                )
+            self.assertEqual(
+                (expected - actual, actual - expected), (Counter(), Counter())
+            )
+            self.assertEqual(json.loads(run(APP, "callees", "render", "--json")), [])
+            self.assertEqual(
+                [
+                    x["qualified"]
+                    for x in json.loads(run(APP, "needs", "render", "--json"))
+                ],
+                ["Paint::paint"],
+            )
+            self.assertEqual(
+                sorted(
+                    x["qualified"]
+                    for x in json.loads(
+                        run(APP, "implementations", "Paint::paint", "--json")
+                    )
+                ),
+                ["Brush::paint", "Ink::paint"],
+            )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--node", help="also compare both pinned CodeGraph builds")
+    parser.add_argument("--oracle", type=Path, default=ROOT / ".build/oracle")
+    args = parser.parse_args()
+    if args.node:
+        REFERENCES.update(
+            release=["codegraph"],
+            development=[
+                args.node,
+                str(args.oracle.resolve() / "dist/bin/codegraph.js"),
+            ],
+        )
+    unittest.main(argv=[sys.argv[0]])

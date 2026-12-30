@@ -30,17 +30,26 @@ def request_node(connection, focus, request_id):
     )
 
 
-def schema(send):
-    return {
-        t["name"]: (
-            sorted(t["inputSchema"].get("required", [])),
-            {
-                k: (v["type"], v.get("default"), v.get("enum"))
-                for k, v in t["inputSchema"]["properties"].items()
-            },
-        )
-        for t in send.tools
-    }
+def schema(send, *, companion=False):
+    """Compare every validation keyword after checking two deliberate restrictions."""
+    tools = {}
+    for tool in send.tools:
+        name = tool["name"]
+        assert name not in tools
+        spec = dict(tool["inputSchema"])
+        spec["required"] = sorted(spec.get("required", []))
+        fields = {
+            k: {key: value for key, value in v.items() if key != "description"}
+            for k, v in spec["properties"].items()
+        }
+        spec["properties"] = fields
+        if companion:
+            assert spec.pop("additionalProperties") is False
+            if name == "codegraph_explore":
+                assert fields["maxFiles"].pop("minimum") == 1
+                assert fields["maxFiles"].pop("maximum") == 20
+        tools[name] = (tool.get("annotations"), spec)
+    return tools
 
 
 def body(reply):
@@ -100,7 +109,7 @@ def check(cmd, label):
             first = request_node(original, focus, 3)
             assert "return 4123" in body(first)
             with client(companion, root, local) as secondary:
-                actual, expected = schema(secondary), schema(original)
+                actual, expected = schema(secondary, companion=True), schema(original)
                 assert len(actual) == 8 and actual == expected, {
                     key: (actual.get(key), expected.get(key))
                     for key in actual.keys() | expected.keys()
