@@ -57,3 +57,4 @@
 - [055 Keep the automatic writer through the verified read](055.md)
 - [056 Resolve an accessor in its declaring module](056.md)
 - [057 Build secondary indexes in batches on first creation](057.md)
+- [058 Verify both executables from separate source exports](058.md)

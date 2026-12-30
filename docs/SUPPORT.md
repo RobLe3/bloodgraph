@@ -70,3 +70,11 @@ The CFML and embedded-document integration tests need a built binary and remain 
 Run `python3 tests/crash_recovery.py` after building the local pair. In three fresh temporary projects the test stops only its own writer during `sync`, `index` and an on-demand fresh read. A test-only SQLite trigger delays commit until the test observes at least 1 MiB written to a previously empty write-ahead log. A read-only MCP session stays connected throughout.
 
 On macOS ARM64 with a4413e4, all three cases retained the old seven graph tables, passed the SQLite integrity check and rejected stale source both before and after the interruption. Explicit sync then exposed the new source in the same session and matched a clean rebuild. A synthetic CodeGraph marker survived. This tests a killed writer, not power loss, disk failure, a live CodeGraph installation or recovery of an interrupted client.
+
+## Local reproducibility rehearsal
+
+Run `python3 scripts/repro.py` from a trusted checkout on macOS with the build prerequisites and Python 3.12. It uses committed HEAD, not working changes. It fetches build inputs as needed and runs the build and relocation test twice in temporary directories. Logs go to stderr. Keep those local; they can contain absolute paths. The JSON summary goes to stdout. The temporary builds are discarded. Nothing is signed, installed or published.
+
+Use `python3 scripts/repro.py --check dist` for the separate local-path check. This does **not** rebuild anything or compare against a trusted checksum. The ordinary developer worker at 7815578 failed that check. Do not distribute it. See [ADR 058](adr/058.md) for what changed in the rehearsal.
+
+The [d448568 report](repro-d448568.json) covers a single macOS 27.3 ARM64 host, Blood 0.0.28, rustc and Cargo 1.101.0, Apple Clang 21.0.0, Node 20.20.2 for build tooling and Python 3.12.8. Both clean exports used the same host toolchains and dependency caches. The relocation smoke test runs without Node on PATH. The three checks requiring previous or compatible versions are skipped in that smoke test. They passed separately with the matching development pair, v45 and the ordinary v46 build. The remapped and ordinary v46 workers also produced identical rows in all seven compared graph tables across 1,444 input paths. This does not transfer benchmark timings to the rebuilt executables.

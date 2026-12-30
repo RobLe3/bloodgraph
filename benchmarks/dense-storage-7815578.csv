@@ -1,0 +1,7 @@
+project,build,edits,last_index_bytes,nonempty_post_edit_logs,largest_post_edit_log,last_post_edit_log
+codegraph,previous,30,37822464,0,0,0
+codegraph,candidate,30,37625856,0,0,0
+typescript,previous,30,67223552,0,0,0
+typescript,candidate,30,66842624,1,26611112,0
+excalidraw,previous,30,24023040,1,5574392,0
+excalidraw,candidate,30,23764992,0,0,0

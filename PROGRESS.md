@@ -21,9 +21,13 @@
 
 ### Current verification at 7815578
 
-- [Recorded edit matrix](benchmarks/edits-7815578.csv): 30/30 on each workload, 270/270 overall and 9/9 rebuilds matched. Maximum 1,428 ms. All six linked medians fell in separate runs, but all three dense medians rose. [Keep the comparisons separate](benchmarks/EDITS.md#7815578-batch-construction).
+- [Recorded edit matrix](benchmarks/edits-7815578.csv): 30/30 on each workload, 270/270 overall and 9/9 rebuilds matched. Maximum 1,428 ms. All six linked medians fell in separate runs, but all three dense medians rose. [90 alternating dense pairs](benchmarks/EDITS.md#7815578-batch-construction) then passed on both builds with no clear median regression. Several CPU and elapsed maxima increased. Investigate longer sessions and removal costs.
 - [Rebuild handover review](docs/PARITY.md#rebuild-handover-after-pid-reuse): upstream 2df8817f reviewed, no README or release change. Both pins remain fixed. On the Bloodgraph build, 8/8 contention checks passed, including automatic writes with the same PID as a synthetic foreign record. This is not daemon parity.
 - [Local lifecycle](docs/SUPPORT.md#rehearsing-a-failed-migration-and-same-format-fallback): 4/4 disposable macOS ARM64 checks passed. These include a failed migration, a successful retry and alternating v46 readers and writers. No real installation, editor or client registration was modified.
+
+### M6 development rehearsal, not a release candidate
+
+[Two clean d448568 exports](docs/SUPPORT.md#local-reproducibility-rehearsal) produced byte-identical CLI and worker binaries on one macOS ARM64 host, matching a separate two-build trial. Both passed local relocation smoke tests. The ordinary developer worker contains build paths. Path rewriting alone failed to reproduce the worker. A [temporary Cargo workspace](docs/adr/058.md) above both local crates resolved the observed discrepancy. Do not distribute `dist/`. Independent builders, the final candidate, packaging, notices, verification on each platform and release approval remain outstanding.
 
 ### Batch construction, index v46 unchanged
 

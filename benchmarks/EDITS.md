@@ -194,3 +194,9 @@ Microsoft TS dense p95 rose 248 ms and maximum rose 350 ms. Its first cycle acco
 ## 7815578: batch construction
 
 [Full macOS ARM64 matrix](edits-7815578.csv): all nine cells passed 30/30 and all nine dense rebuilds matched. No stale or incorrect answers. The largest elapsed time was 1,428 ms for Microsoft TS, compared with 1,776 ms in the separate f63981d run. Each linked median and p95 was lower. Dense medians were higher by 4 ms on CodeGraph, 18 ms on Microsoft TS and 10 ms on Excalidraw. CodeGraph dense p95 rose 16 ms, Excalidraw p95 rose 3 ms and Microsoft p95 fell 240 ms. The two matrices alone cannot establish that the build caused these changes.
+
+[90 alternating dense pairs](dense-7815578.csv) against f63981d: both builds passed all edits and each of the nine full-rebuild comparisons. Of 18 median intervals, 16 included equality. The Excalidraw rename was the exception: median elapsed fell 3.6% and CPU fell 5.5%. The higher medians from the separate runs did not recur consistently.
+
+At ten pairs per action, p95 is the maximum. Elapsed maxima increased for CodeGraph rename and removal, Microsoft rename and Excalidraw removal by 3–14 ms. All three Microsoft CPU maxima increased (5–63 ms), as did Excalidraw removal CPU (+145 ms). Keep the tails open even though every edit passed.
+
+[Storage after edits](dense-storage-7815578.csv): after the thirtieth edit, the candidate main database was smaller by 192 KiB on CodeGraph, 372 KiB on Microsoft and 252 KiB on Excalidraw. Both builds had an empty or absent log at the final check. The candidate had one nonempty post-edit sample on Microsoft (26.6 MB) and the previous build had one on Excalidraw (5.6 MB). These observations after responding are not peak storage estimates or an upgrade test.

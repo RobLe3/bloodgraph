@@ -23,6 +23,7 @@ jobs:
           python3 tests/test_parity.py
           python3 tests/test_progress.py
           python3 tests/test_index_format.py
+          python3 tests/test_repro.py
       - name: Check dispatch labels against compiler output
         run: |
           rustc --version

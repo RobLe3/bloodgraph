@@ -44,6 +44,7 @@ test: all
 	python3 tests/test_focus.py
 	python3 tests/test_progress.py
 	python3 tests/test_index_format.py
+	python3 tests/test_repro.py
 	python3 -m unittest discover -s benchmarks -p "test_*.py"
 
 # Requires the two CodeGraph builds from benchmarks/LOOKUPS.md and a built pair.
