@@ -137,3 +137,9 @@ Blood now computes import components with Tarjan's algorithm and uses reverse br
 Against `585580d`, the worker now keeps a bounded per-session copy of previously verified files. A hit compares a new read of every byte rather than repeating the digest. A live MCP test rejects a same-size, same-timestamp change after two reads and sees the new body after sync. All 18,000 native development answers retained the same correctness fields and byte counts.
 
 On the TypeScript snapshot, one-client source median/p95 fell from 0.795/0.892 ms to 0.218/0.274 ms. At eight clients they fell from 0.980/1.134 ms to 0.432/0.991 ms. This is a sequential diagnostic, not a paired win. Budget up to 8 MiB of retained source per connection; measure process-tree memory before qualification.
+
+## Typed receiver resolution
+
+The v13 worker follows a single field of a typed structural parameter, resolving that field in the declaring module. It also handles leading line comments and quoted literal types in other parameters. Three new positive cases failed before the change and passed afterward; union types, deeper chains and unrelated receivers remained unresolved. Removal and rebuild agreed. Run `sync` to refresh earlier indexes.
+
+The development pass recovered three previously missing Excalidraw callers. Exact caller sets rose to 67/75 (13/15 on Excalidraw); callees stayed at 66/75. Lookup and source stayed at 75/75 each. One missing endpoint and 18 extra remain under the original scorer. No holdout data used.

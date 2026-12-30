@@ -107,7 +107,8 @@ fn parameter_type<'a>(sig: &'a str, receiver: &str) -> Option<Option<&'a str>> {
     let mut stack = Vec::new();
     let mut start = 0;
     let mut bound = None;
-    for (i, c) in args.char_indices() {
+    let mut chars = args.char_indices();
+    while let Some((i, c)) = chars.next() {
         match c {
             '(' => stack.push(')'),
             '[' => stack.push(']'),
@@ -141,6 +142,23 @@ fn parameter_type<'a>(sig: &'a str, receiver: &str) -> Option<Option<&'a str>> {
                     return None;
                 }
             }
+            // Skip leading line comments only. Never splice pieces of
+            // an identifier or annotation across a comment.
+            '/' if args[i..].starts_with("//") && args[start..i].trim().is_empty() => {
+                start = chars.find(|(_, ch)| *ch == '\n')?.0 + 1;
+            }
+            // Literal types, e.g. Pick<Props, "key">, can contain commas
+            // and delimiters that do not end a parameter.
+            '\'' | '"' if args[start..i].contains(':') => loop {
+                match chars.next()?.1 {
+                    '\\' => {
+                        chars.next()?;
+                    }
+                    '\n' | '\r' => return None,
+                    ch if ch == c => break,
+                    _ => {}
+                }
+            },
             '=' | '/' | '\'' | '"' | '`' => return None,
             _ => {}
         }
@@ -158,9 +176,21 @@ fn receivers(db: &Connection) -> Res<()> {
     let mut field = db.prepare_cached(
         "SELECT min(sig) FROM symbols WHERE path=? AND q=? AND kind='property' HAVING count(*)=1",
     )?;
+    // A structural field is declared in the host's module. Its type
+    // must resolve in that module too, not the caller's import scope.
+    let mut structural = db.prepare_cached(
+        "WITH candidates(path,name) AS (
+           SELECT ?1,?2 UNION SELECT target,name FROM temp.type_bindings WHERE path=?1 AND alias=?2
+         ), owners AS MATERIALIZED (
+           SELECT t.q,t.path FROM candidates b CROSS JOIN symbols t INDEXED BY sym_q
+           ON t.path=b.path AND t.q=b.name AND t.kind IN ('type_alias','interface')
+         ) SELECT min(o.path),min(p.sig) FROM owners o CROSS JOIN symbols p INDEXED BY sym_q
+           ON p.path=o.path AND p.q=o.q||'::'||?3 AND p.kind='property'
+           WHERE (SELECT count(*) FROM owners)=1 HAVING count(*)=1",
+    )?;
     let mut insert = db.prepare_cached(
         "WITH candidates(path,name) AS (
-           SELECT ?1,?4 UNION SELECT target,name FROM temp.type_bindings WHERE path=?1 AND alias=?4
+           SELECT ?6,?4 UNION SELECT target,name FROM temp.type_bindings WHERE path=?6 AND alias=?4
          ), owners AS MATERIALIZED (
            SELECT t.q,t.path FROM candidates b CROSS JOIN symbols t INDEXED BY sym_q ON t.path=b.path AND t.q=b.name
            WHERE t.kind IN ('class','interface')
@@ -191,6 +221,8 @@ fn receivers(db: &Connection) -> Res<()> {
         let path: String = row.get(0)?;
         let sig: String = row.get(4)?;
         let property: String;
+        let module: String;
+        let mut scope = &path;
         let ty = if let Some(key) = receiver.strip_prefix("this.") {
             if !identifier(key) || row.get::<_, String>(6)? != "method" {
                 continue;
@@ -208,6 +240,26 @@ fn receivers(db: &Connection) -> Res<()> {
                 continue;
             };
             if !identifier(ty) || field_name != key {
+                continue;
+            }
+            ty
+        } else if let Some((base, key)) = receiver.split_once('.') {
+            if !identifier(base) || !identifier(key) {
+                continue;
+            }
+            let Some(Some(host)) = parameter_type(&sig, base) else {
+                continue;
+            };
+            let mut props = structural.query(params![path, host, key])?;
+            let Some(hit) = props.next()? else { continue };
+            module = hit.get(0)?;
+            scope = &module;
+            property = hit.get(1)?;
+            let Some((field_name, ty)) = property.split_once(':') else {
+                continue;
+            };
+            let ty = ty.trim();
+            if field_name.trim() != key || !identifier(ty) {
                 continue;
             }
             ty
@@ -235,7 +287,8 @@ fn receivers(db: &Connection) -> Res<()> {
             row.get::<_, String>(1)?,
             row.get::<_, i64>(3)?,
             ty,
-            method
+            method,
+            scope
         ])?;
     }
     Ok(())

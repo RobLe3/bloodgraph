@@ -435,6 +435,47 @@ function invalid(){api.read()}""",
         self.assertEqual(display.count(b"  function "), 100)
         self.assertLessEqual(len(display), 16000)
 
+    def test_typed_parameter_chains(self):
+        self.put("impl.ts", "export class Store { renderDoc() {} }")
+        self.put(
+            "types.ts",
+            """import type { Store as Remote } from './impl';
+export type Host = { view: Remote; other: Remote | string; };
+""",
+        )
+        self.put(
+            "app.ts",
+            """import type { Host as Panel } from './types';
+import type { Store as View } from './impl';
+class Store { renderDoc() {} }
+type Page = { view: View; };
+function direct(filter: Pick<State, "a,b">, store: View) {store.renderDoc()}
+function draw(
+  // comment with ), " and <
+  flag: boolean, page: Page
+) {page.view.renderDoc()}
+function remote(panel: Panel) {panel.view.renderDoc()}
+function unknown(panel: Panel) {panel.other.renderDoc()}
+function deep(panel: Panel) {panel.view.child.renderDoc()}
+function shadow(panel: string) {panel.view.renderDoc()}
+function ambiguous(panel: Page | Panel) {panel.view.renderDoc()}
+""",
+        )
+        cli(self.root, "index")
+        for key in ["direct", "draw", "remote"]:
+            with self.subTest(key=key):
+                self.assertEqual(
+                    [x["path"] for x in cli(self.root, "callees", key)], ["impl.ts"]
+                )
+        for key in ["unknown", "deep", "shadow", "ambiguous"]:
+            self.assertFalse(cli(self.root, "callees", key), key)
+        self.put("types.ts", "export type Host = { view: string };")
+        cli(self.root, "sync")
+        self.assertFalse(cli(self.root, "callees", "remote"))
+        before = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(before, canonical(self.root))
+
     def test_imported_typed_fields(self):
         self.put("real.ts", "export class Store { renderDoc() {} }")
         self.put("barrel.ts", "export { Store as Renderer } from './real';")
