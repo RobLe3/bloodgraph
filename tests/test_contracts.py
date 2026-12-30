@@ -1457,6 +1457,93 @@ function shadow(app: string){app.cache.clear()}
         cli(self.root, "index")
         self.assertEqual(before, canonical(self.root))
 
+    def test_nullable_and_generic_receivers(self):
+        self.put("remote.ts", "export class Ledger<T> { post(value:T){} }")
+        self.put(
+            "app.ts",
+            """import type { Ledger as Book } from "./remote";
+class Other { post(n:number){} }
+class Folder {
+  constructor(private book: Book<number> | null = null) {}
+  send() { this.book?.post(1) }
+}
+class Desk {
+  book: Book<number> | undefined;
+  save() { this.book?.post(2) }
+}
+function forward(book: Book<number>) { book.post(3) }
+function maybe(book: null | Book<number>) { book?.post(4) }
+function two(book: Other | Book<number>) { book.post(5) }
+function composite(book: Book<number> & Other) { book.post(6) }
+function callable(book: () => Book<number>) { book().post(7) }
+""",
+        )
+        cli(self.root, "index")
+        for caller in ("Folder::send", "Desk::save", "forward", "maybe"):
+            with self.subTest(caller=caller):
+                self.assertEqual(
+                    [x["qualified"] for x in cli(self.root, "callees", caller)],
+                    ["Ledger::post"],
+                )
+        for caller in ("two", "composite", "callable"):
+            self.assertFalse(cli(self.root, "callees", caller), caller)
+        self.put("remote.ts", "export class Ledger<T> { replace(value:T){} }")
+        cli(self.root, "sync")
+        self.assertFalse(cli(self.root, "callees", "Folder::send"))
+        synced = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(canonical(self.root), synced)
+
+    def test_structural_fields_and_defaults(self):
+        self.put("remote.ts", "export class Worker { act() {} }")
+        schema = """import type { Worker as Handler } from './remote';
+export interface Page { tool: Handler; }
+export type Widget = { tool: Handler; };
+export interface Mixed { tool: Handler | Date; }
+"""
+        self.put("schema.ts", schema)
+        self.put(
+            "use.ts",
+            """import type { Page, Widget, Mixed } from './schema';
+class Handler { act() {} }
+function viaPage(p: Page) { p.tool.act() }
+function viaWidget(w: Widget) { w.tool.act() }
+function uncertain(p: Mixed) { p.tool.act() }
+function direct(h: Handler, opts?: { /** ' , ) */ label: string }) { h.act() }
+function withSet(h: Handler, ids = new Set()) { h.act() }
+const config = { value: "hi" };
+function choose(s: string) { return s.length }
+class Owner {
+ constructor(private h: Handler, count = choose(config.value), fn = () => {}) {}
+ invoke() { this.h.act() }
+}
+function masked(h = new Handler()) { h.act() }
+function invalidUnion(h: Handler | Date) { h.act() }
+""",
+        )
+        cli(self.root, "index")
+
+        def targets(name):
+            return [
+                x["path"] for x in cli(self.root, "callees", name) if x["name"] == "act"
+            ]
+
+        for caller in ("viaPage", "viaWidget"):
+            with self.subTest(caller=caller):
+                self.assertEqual(targets(caller), ["remote.ts"])
+        for caller in ("direct", "withSet", "Owner::invoke"):
+            with self.subTest(caller=caller):
+                self.assertEqual(targets(caller), ["use.ts"])
+        for caller in ("uncertain", "masked", "invalidUnion"):
+            self.assertEqual(targets(caller), [], caller)
+        self.put("schema.ts", schema.replace("tool: Handler;", "tool: Date;"))
+        cli(self.root, "sync")
+        self.assertEqual(targets("viaPage"), [])
+        self.assertEqual(targets("viaWidget"), [])
+        synced = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(canonical(self.root), synced)
+
     def test_imported_typed_fields(self):
         self.put("real.ts", "export class Store { renderDoc() {} }")
         self.put("barrel.ts", "export { Store as Renderer } from './real';")

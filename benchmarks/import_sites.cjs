@@ -35,6 +35,35 @@ const program = ts.createProgram([...files.keys()], options, {
 });
 const checker = program.getTypeChecker();
 const mode = process.argv[5] ?? "imports";
+if (mode === "call-targets") {
+  // Select lines, not destinations. Report every call on each selected line,
+  // including calls without a declaration in this source-only program.
+  const selected = new Map(JSON.parse(fs.readFileSync(0, "utf8")));
+  const rows = [];
+  for (const source of program.getSourceFiles()) {
+    const file = source.fileName.slice(root.length);
+    if (!selected.has(file)) continue;
+    const lines = new Set(selected.get(file));
+    function visit(node) {
+      if (ts.isCallExpression(node)) {
+        const row = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+        if (lines.has(row)) {
+          const decl = checker.getResolvedSignature(node)?.declaration;
+          const dest = decl?.getSourceFile();
+          const target = dest && decl.name?.text ? [
+            dest.fileName.slice(root.length), decl.name.text,
+            dest.getLineAndCharacterOfPosition(decl.getStart(dest)).line + 1,
+          ] : null;
+          rows.push([file, row, target]);
+        }
+      }
+      ts.forEachChild(node, visit);
+    }
+    visit(source);
+  }
+  process.stdout.write(JSON.stringify(rows));
+  return;
+}
 if (mode === "receiver-types") {
   const key = require("./owned_sites.cjs")(ts, program, checker, root, true);
   const rows = require("./receiver_types.cjs")(ts, program, checker, root, key);

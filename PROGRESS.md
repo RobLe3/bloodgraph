@@ -494,3 +494,11 @@ The online check flagged [a new upstream daemon fix](docs/PARITY.md#slow-daemon-
 [Ten alternating Microsoft TS pairs](benchmarks/RECEIVERS.md#cold-export-lookup-v39) showed 4.4% less median elapsed time and 3.3% less CPU vs 13e39de. All seven canonical tables matched across 1,444 input files. Compared directly with v35, timing intervals include equality and storage rose 0.28% with 177 more call rows. Do not count this as a CodeGraph speed win. Rejected a separate index experiment that raised sampled RSS by about 11%.
 
 Full tests, reference sessions, distribution, strict drift and development replays passed without score changes. Dispatch stayed 18/18, basic links 35/35. M5 and M6 remain open.
+
+## M5: nullable and structural TypeScript receivers
+
+Index v40 added [79 exact answers](benchmarks/RECEIVERS.md#interface-fields-and-nullable-receivers-v40) with no selected losses. Still needed: 113 Microsoft TS, 131 CodeGraph TS and 64 Excalidraw TS. TSX and vendor JS stayed above their floors. Of 306 changed call tuples, all additions, 217 target matches came from single-call lines and 89 from lines with multiple calls. These checks do not qualify whole-project accuracy.
+
+Full tests, both session references, distribution migration and rollback from v39, strict drift and the surrounding language, SDK and framework checks passed. The two development sets stayed 284/300 and 294/300. The benchmark suite now has 56 tests. Both holdouts remain retired.
+
+Fresh indexes for both pinned CodeGraph builds and Bloodgraph reproduced all 15 method rows across 1,233 files. The raw comparison differed only in engine ordering.

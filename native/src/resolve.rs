@@ -150,6 +150,56 @@ fn receiver_type(ty: &str) -> bool {
     ty.split('.').all(identifier)
 }
 
+// A successful call cannot dispatch on null or undefined. Accept one
+// remaining nominal owner, never a choice between different implementations.
+// Simple generic arguments don't change where a member is declared.
+fn nominal_owner(ty: &str) -> Option<&str> {
+    let mut concrete = ty
+        .split('|')
+        .map(str::trim)
+        .filter(|v| !matches!(*v, "null" | "undefined"));
+    let owner = concrete.next()?;
+    if concrete.next().is_some() {
+        return None;
+    }
+    let base = if let Some((name, params)) = owner.split_once('<') {
+        let params = params.strip_suffix('>')?;
+        if !params.split(',').all(|v| receiver_type(v.trim())) {
+            return None;
+        }
+        name.trim_end()
+    } else {
+        owner
+    };
+    receiver_type(base).then_some(base)
+}
+
+// A default on a different parameter cannot bind the receiver. Accept
+// only simple expressions whose boundaries are unambiguous in a signature.
+fn unrelated_default(value: &str) -> bool {
+    if identifier(value) || matches!(value, "{}" | "[]" | "() => {}") {
+        return true;
+    }
+    let expr = value.strip_prefix("new ").unwrap_or(value);
+    let Some((function, args)) = expr.strip_suffix(')').and_then(|v| v.split_once('(')) else {
+        return false;
+    };
+    receiver_type(function)
+        && (args.is_empty() || args.split(',').all(|arg| receiver_type(arg.trim())))
+}
+
+// The kernel serializes interface fields as "Type field" and object
+// type literals as "field: Type". Keep the declaring module in both cases.
+fn field_type<'a>(sig: &'a str, key: &str) -> Option<&'a str> {
+    let (name, ty) = if let Some((name, ty)) = sig.split_once(':') {
+        (name.trim(), ty.trim())
+    } else {
+        let (ty, name) = sig.rsplit_once(' ')?;
+        (name, ty)
+    };
+    (name == key).then_some(ty).and_then(nominal_owner)
+}
+
 fn parameter_type<'a>(sig: &'a str, receiver: &str, usage: Annotation) -> Option<Option<&'a str>> {
     let args = sig.strip_prefix('(')?;
     let mut stack = Vec::new();
@@ -168,7 +218,7 @@ fn parameter_type<'a>(sig: &'a str, receiver: &str, usage: Annotation) -> Option
                 // skip simple defaults on *other* parameters.
                 let end = if let Some(at) = default_at.take() {
                     let value = args[at + 1..i].trim();
-                    if !identifier(value) && !matches!(value, "{}" | "[]") {
+                    if !unrelated_default(value) {
                         return None;
                     }
                     at
@@ -216,7 +266,10 @@ fn parameter_type<'a>(sig: &'a str, receiver: &str, usage: Annotation) -> Option
                         return None;
                     }
                     if key == receiver {
-                        if rest.is_some() || end != i {
+                        let null_default = end != i
+                            && matches!(args[end + 1..i].trim(), "null" | "undefined")
+                            && ty.split('|').any(|v| v.trim() == args[end + 1..i].trim());
+                        if rest.is_some() || (end != i && !null_default) {
                             return None;
                         }
                         if matches!(usage, Annotation::Property) && !property {
@@ -224,7 +277,7 @@ fn parameter_type<'a>(sig: &'a str, receiver: &str, usage: Annotation) -> Option
                         }
                         let ty = match usage {
                             Annotation::Constructor => ty.trim().strip_prefix("typeof ")?.trim(),
-                            _ => ty.trim(),
+                            _ => nominal_owner(ty)?,
                         };
                         if bound.is_some()
                             || !receiver_type(ty)
@@ -247,6 +300,12 @@ fn parameter_type<'a>(sig: &'a str, receiver: &str, usage: Annotation) -> Option
                 if stack.pop() != Some(c) {
                     return None;
                 }
+            }
+            // Comments inside a nested type may contain delimiters.
+            // Leave their bytes in the annotation so they cannot join names.
+            '/' if !stack.is_empty() && args[i..].starts_with("/*") => {
+                let end = i + 2 + args[i + 2..].find("*/")? + 2;
+                chars.find(|(pos, _)| *pos == end - 1)?;
             }
             // Skip leading comments only. Never splice pieces of
             // an identifier or annotation across a comment.
@@ -531,12 +590,9 @@ fn receivers(db: &Connection, mut types: modules::QualifiedTypes) -> Res<()> {
                     continue;
                 }
                 property = hit.get(0)?;
-                let Some((ty, field_name)) = property.split_once(' ') else {
+                let Some(ty) = field_type(&property, key) else {
                     continue;
                 };
-                if !receiver_type(ty) || field_name != key {
-                    continue;
-                }
                 ty
             } else {
                 let mut methods = ctor.query(params![path, owner, key])?;
@@ -544,10 +600,8 @@ fn receivers(db: &Connection, mut types: modules::QualifiedTypes) -> Res<()> {
                 while let Some(hit) = methods.next()? {
                     let sig = hit.get_ref(1)?.as_str()?;
                     if hit.get_ref(2)?.as_str()? == "property" {
-                        if let Some((ty, field)) = sig.split_once(' ') {
-                            if field == key && receiver_type(ty) {
-                                found = Some((hit.get::<_, String>(0)?, ty.to_owned()));
-                            }
+                        if let Some(ty) = field_type(sig, key) {
+                            found = Some((hit.get::<_, String>(0)?, ty.to_owned()));
                         }
                         break;
                     }
@@ -604,13 +658,9 @@ fn receivers(db: &Connection, mut types: modules::QualifiedTypes) -> Res<()> {
             module = hit.get(0)?;
             scope = &module;
             property = hit.get(1)?;
-            let Some((field_name, ty)) = property.split_once(':') else {
+            let Some(ty) = field_type(&property, key) else {
                 continue;
             };
-            let ty = ty.trim();
-            if field_name.trim() != key || !receiver_type(ty) {
-                continue;
-            }
             ty
         } else {
             if receiver == "this" || !identifier(receiver) {

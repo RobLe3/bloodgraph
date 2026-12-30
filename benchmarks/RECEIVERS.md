@@ -110,3 +110,24 @@ Ten alternating fresh-index pairs per comparison on the same host, with 321 file
 Against 13e39de the medians fell **4.4% elapsed and 3.3% CPU**. Neither sampled RSS nor index size changed conclusively. The candidate matched all seven [canonical tables](../tests/test_contracts.py) including duplicates on the three project snapshots and the language corpus (1,444 files in total). The v35 comparison includes 177 more call rows. Its timing intervals cross equality, so the prior slowdown was not detected but a small regression is still possible. Index size rose 0.28% vs v35. Neither comparison is against CodeGraph.
 
 A separate experiment delayed the path and destination edge indexes until resolution completed. Sampled RSS rose about 11% and both timing intervals included equality. Rejected.
+
+## Interface fields and nullable receivers (v40)
+
+[Method controls](members-v40.csv) · [Changed call targets](call-delta-v40.csv) · [Tests](../tests/test_contracts.py)
+
+| Caller | Sites | v39 exact | v40 exact | CodeGraph, each | Still needed |
+|---|---:|---:|---:|---:|---:|
+| CodeGraph vendor JS | 188 | 188 | 188 | 185 | 0 |
+| CodeGraph TS | 5,040 | 4,822 | 4,871 | 4,963 | 131 |
+| Microsoft TypeScript | 3,066 | 2,789 | 2,812 | 2,784 | 113 |
+| Excalidraw TS | 3,116 | 3,034 | 3,041 | 3,093 | 64 |
+| Excalidraw TSX | 1,121 | 1,120 | 1,120 | 1,061 | 0 |
+
+All 79 gains were new exact answers with no selected losses or selected extra targets. The separate 33,359 named binding sites stayed exact. The parser adapter represents interface properties as `Type field` but object type properties as `field: Type`. Resolve either form in its declaring module. A successful call cannot dispatch on null or undefined. Accept one remaining named owner, including simple generic arguments. Do not select among competing concrete types. Unrelated simple defaults and block comments nested in parameter types no longer hide a receiver.
+
+The new diagnostic checks the full delta, not just the frozen controls. Compare distinct file, line, caller and destination tuples, including callback calls. On changed lines, ask the source-only compiler for every call's signature without giving it any candidate destinations. Of 306 added tuples, 217 matched the sole call's destination and 89 matched one of several calls on that line. No tuple was removed. Multiple calls on a line prevent attribution to a specific expression. This does not certify caller ownership, dynamic dispatch or completeness. It is not a new independent holdout.
+
+```sh
+python3 benchmarks/call_scope.py --node "$NODE24" --control members
+python3 benchmarks/call_delta.py --node "$NODE24" --previous /path/to/53f4f47/dist
+```
