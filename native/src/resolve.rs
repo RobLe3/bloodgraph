@@ -167,7 +167,31 @@ fn parameter_type<'a>(sig: &'a str, receiver: &str) -> Option<Option<&'a str>> {
     None
 }
 
+// A direct new-expression is stronger evidence than a matching name.
+// Resolve constructors through runtime imports, never type-only imports.
+// Keep only one unambiguous class per variable or field.
+fn constructors(db: &Connection) -> Res<()> {
+    db.execute_batch(
+        "
+    CREATE TEMP TABLE IF NOT EXISTS constructions(id TEXT PRIMARY KEY, target TEXT, class TEXT);
+    DELETE FROM temp.constructions;
+    WITH init AS MATERIALIZED (
+        SELECT path,src,name FROM refs WHERE kind='direct_new'
+    ), candidates AS (
+        SELECT src,path,name FROM init
+        UNION ALL
+        SELECT i.src,b.target,b.name FROM init i CROSS JOIN bindings b INDEXED BY bind_path
+          ON b.path=i.path AND b.alias=i.name
+    ) INSERT INTO temp.constructions
+      SELECT c.src,min(s.path),min(s.q) FROM candidates c CROSS JOIN symbols s INDEXED BY sym_q
+        ON s.path=c.path AND s.q=c.name AND s.kind='class'
+      GROUP BY c.src HAVING count(*)=1;",
+    )?;
+    Ok(())
+}
+
 fn receivers(db: &Connection) -> Res<()> {
+    constructors(db)?;
     let mut stmt = db.prepare(
         "SELECT r.path,r.src,r.name,r.line,a.sig,a.q,a.kind,r.kind FROM refs r
          JOIN files f ON f.path=r.path JOIN symbols a ON a.id=r.src
@@ -199,6 +223,24 @@ fn receivers(db: &Connection) -> Res<()> {
            FROM owners o CROSS JOIN symbols m INDEXED BY sym_q ON m.path=o.path AND m.q=o.q||'::'||?5 AND m.kind='method'
            WHERE (SELECT count(*) FROM owners)=1 AND NOT EXISTS (SELECT 1 FROM static_members WHERE id=m.id)
            HAVING count(*)=1",
+    )?;
+    // An imported singleton may own a constructed service. Match
+    // both actual initializers before following a method on that field.
+    let mut singleton=db.prepare_cached(
+        "INSERT INTO edges SELECT ?1,?2,min(m.id),?7,?3,1
+         FROM bindings b CROSS JOIN symbols holder INDEXED BY sym_q
+          ON holder.path=b.target AND holder.q=b.name AND holder.kind='constant' AND holder.exported=1
+         CROSS JOIN temp.constructions owner ON owner.id=holder.id
+         CROSS JOIN symbols prop INDEXED BY sym_q
+          ON prop.path=owner.target AND prop.q=owner.class||'::'||?5 AND prop.kind='property'
+         CROSS JOIN temp.constructions field ON field.id=prop.id
+         CROSS JOIN symbols m INDEXED BY sym_q
+          ON m.path=field.target AND m.q=field.class||'::'||?6 AND m.kind='method'
+         WHERE b.path=?1 AND b.alias=?4
+          AND NOT EXISTS (SELECT 1 FROM static_members WHERE id=m.id)
+          AND NOT EXISTS (SELECT 1 FROM symbols x WHERE x.path=?1 AND x.name=?4
+                          AND x.kind IN ('variable','constant','function','class'))
+         HAVING count(*)=1",
     )?;
     let mut static_call = db.prepare_cached(
         "WITH candidates(path,name) AS (
@@ -249,6 +291,20 @@ fn receivers(db: &Connection) -> Res<()> {
                 continue;
             }
             let Some(Some(host)) = parameter_type(&sig, base) else {
+                if !sig
+                    .split(|c: char| !c.is_alphanumeric() && c != '_' && c != '$')
+                    .any(|word| word == base)
+                {
+                    singleton.execute(params![
+                        path,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, i64>(3)?,
+                        base,
+                        key,
+                        method,
+                        row.get::<_, String>(7)?
+                    ])?;
+                }
                 continue;
             };
             let mut props = structural.query(params![path, host, key])?;

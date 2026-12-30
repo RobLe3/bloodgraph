@@ -205,6 +205,8 @@ fn decode(db: &Connection, path: &str, out: &EmitOut) -> Res<Option<String>> {
         } else if r[4] == 201 {
             // Private code in the pinned TS/JS walker, not an upstream ABI kind.
             "callback_calls"
+        } else if r[4] == 202 {
+            "direct_new"
         } else {
             *EDGE_KINDS.get(r[4] as usize).ok_or("bad ref")?
         };

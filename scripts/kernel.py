@@ -145,6 +145,25 @@ if not marker.exists() or marker.read_text() != stamp:
             raise ValueError("unexpected call reference walker")
         module = module.replace(before, after)
     scope.write_text(module)
+    # Keep ordinary instantiation references. Only a bare constructor
+    # directly initializing a variable or non-static field supplies a
+    # receiver type. A nested factory argument is not that evidence.
+    instantiate = 'self.push_ref(from, &class_name, edge_kind_index("instantiates").unwrap(), node);'
+    if original.count(instantiate) != 1:
+        raise ValueError("unexpected instantiation walker")
+    original = original.replace(
+        instantiate,
+        instantiate
+        + """
+            if ctor.kind() == "identifier" && node.parent().is_some_and(|p|
+                matches!(p.kind(), "public_field_definition" | "field_definition" | "variable_declarator")
+                && p.child_by_field_name("value").is_some_and(|v| v.id()==node.id())
+                && p.child_by_field_name("type").is_none()
+                && !self.is_static(p).unwrap_or(false)
+            ) {
+                self.push_ref(from, &class_name, 202, node);
+            }""",
+    )
     walker.write_text(
         original.replace(
             branch,

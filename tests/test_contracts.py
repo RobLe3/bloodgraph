@@ -608,6 +608,44 @@ function ambiguous(panel: Page | Panel) {panel.view.renderDoc()}
         cli(self.root, "index")
         self.assertEqual(before, canonical(self.root))
 
+    def test_constructed_import_fields(self):
+        self.put("lib.ts", "export class Cache { clear(){} static flush(){} }")
+        self.put(
+            "state.ts",
+            """import {Cache as Local} from './lib';
+class Registry {
+  readonly cache = new Local(this);
+  wrapped = decorate(new Local(this));
+  static shared = new Local();
+}
+export const registry = new Registry();
+export const unknown = factory(new Registry());
+""",
+        )
+        self.put("api.ts", "export { registry as shared, unknown } from './state';")
+        self.put(
+            "app.ts",
+            """import {shared as app, unknown} from './api';
+function refresh(...options:string[]){app.cache.clear()}
+function wrapped(){app.wrapped.clear()}
+function invalid(){app.shared.clear()}
+function wrong(){app.cache.flush()}
+function opaque(){unknown.cache.clear()}
+function shadow(app: string){app.cache.clear()}
+""",
+        )
+        cli(self.root, "index")
+        self.assertEqual(
+            [x["name"] for x in cli(self.root, "callers", "Cache::clear")], ["refresh"]
+        )
+        self.assertEqual(cli(self.root, "callees", "wrong"), [])
+        self.put("lib.ts", "export class Cache { reset(){} }")
+        cli(self.root, "sync")
+        self.assertEqual(cli(self.root, "callees", "refresh"), [])
+        before = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(before, canonical(self.root))
+
     def test_imported_typed_fields(self):
         self.put("real.ts", "export class Store { renderDoc() {} }")
         self.put("barrel.ts", "export { Store as Renderer } from './real';")

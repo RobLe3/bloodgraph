@@ -179,3 +179,9 @@ M5 now uses the supplied Veins and Codebase Memory results as [historical qualit
 At [ab37f26](benchmarks/SEMANTIC.md#repeat-at-ab37f26) all three eight-client stress runs cleared 30/30 within two seconds. All nine sampled rebuilds agreed. The TypeScript maximum was 1,901 ms. The plan regression test failed before the binding fix and now passes. These are development results; no gate changed.
 
 The [upstream review](docs/PARITY.md) still found release 1.6.7 and main at a31b01cc. Ten registered command names remain absent. Keep existing clients on CodeGraph.
+
+## Constructed receiver chains
+
+The v16 resolver follows `importedInstance.field.method()` when both the exported constant and its field have direct, unambiguous constructors. It excludes static fields, calls through factory arguments and parameter shadows in the fixture. The positive test failed on v15; `make test` now passes. Run `sync` to refresh existing prototype indexes.
+
+The native development pass recovered the last missing Excalidraw caller endpoint. Original scores: 68/75 caller sets, 66/75 callee sets, 75/75 locations and 75/75 source checks (284/300). All expected graph endpoints were returned, but 18 extras remain. The separate callback diagnostic leaves five extra endpoints. These are not new paired timings or holdout results.
