@@ -16,7 +16,7 @@ Before closing **each milestone**, after upstream drift and before proposing a r
 
 The [fourth change](https://github.com/colbymchenry/codegraph/commit/a31b01cca455e6f0c6ef4d13130f14cff363e368) alters a Rust test and changelog, not the resolver or README. It measures the same search distance at each size instead of comparing different partial blocks. Our 500/2,000/8,000/32,000-line fixture checks correct method locations at the last full block and partial tail. It does not measure the upstream helper or establish equal scaling.
 
-Add `--candidate` to the drift command to compare the trusted local build’s help with upstream CLI registrations. Currently 16 names overlap and 10 are missing. Run `python3 benchmarks/fixtures.py --all` for executable [extension coverage](../benchmarks/LANGUAGES.md). Run `python3 tests/continuity.py --node /path/to/node24` for the eight MCP input profiles. Neither a name match nor a matching schema earns a behavioral pass.
+Add `--candidate` to the drift command to compare the trusted local build’s help with upstream CLI registrations. Currently 17 names overlap and nine are missing. Run `python3 benchmarks/fixtures.py --all` for executable [extension coverage](../benchmarks/LANGUAGES.md). Run `python3 tests/continuity.py --node /path/to/node24` for the eight MCP input profiles. Neither a name match nor a matching schema earns a behavioral pass.
 
 ## What must be demonstrated
 
@@ -30,7 +30,7 @@ Add `--candidate` to the drift command to compare the trusted local build’s he
 | Freshness and concurrency | Explicit sync, source hash checks, one/eight client lookup replay | Test automatic watching, pending-change notices, connect-time catch-up, lock contention, root changes, daemon recovery and stale-read denial. Explicit sync alone fails automatic freshness. |
 | CLI and configuration | Prototype subset, not argument-compatible | Replay every registered command, help, JSON formats, flags, filters, errors, exits, project settings and lifecycle operations in disposable roots. Include hidden commands and interactive paths. |
 | MCP and session continuity | [Profile and coexistence](../PROGRESS.md#mcp-profile-and-warm-reads) | Verify optional catalogs, full schemas, responses, cancellations, authorized multi-project access, snapshots, cooperative handoff, reconnect and rollback. Keep cross-root denial unless explicitly authorized. |
-| Library, viewer and agents | [Read-only Node subset](../sdk/node/README.md); no viewer or installation suite | Exercise library entry points, asynchronous and synchronous calls, events, UI, agent config and hooks. Verify install and removal without damaging other registrations. |
+| Library, viewer and agents | [Read-only Node subset](../sdk/node/README.md); offline call viewer only, no installation suite | Exercise library entry points, asynchronous and synchronous calls, events, UI, agent config and hooks. Verify install and removal without damaging other registrations. |
 | Distribution, privacy and operations | Local macOS ARM64 build; no Node required at runtime | Verify Windows, Linux and macOS x64/ARM64, resource limits, local data handling, telemetry choices, dependencies, licenses, provenance, update and rollback. Do not introduce tracking merely for parity. |
 | Quality and cost | Narrow positive results with call and scope gaps | Apply [paired gates](../benchmarks/README.md) per engine, project, language, task and load. Include accuracy, recall, precision, source, coverage, cold/warm tails, edits, CPU, RSS, disk and equivalent bytes. Use Veins and CBM as historical targets separately; no direct win without matched runs. |
 
@@ -55,3 +55,9 @@ Run `python3 tests/sync_contention.py --node "$NODE24"` on the pinned setup. All
 [Upstream e01c7d75](https://github.com/colbymchenry/codegraph/commit/e01c7d756a8eed3a493ffc5c6b19b067d43e34bd) changes the two Rust readers, TypeScript extractor, tests and changelog, not the README or latest release. It masks nested delimiters for one attempted parse and validates the whole tag, closing name and expressions before accepting it. It reads call locations from the original text. Unconfirmed substitutions must not hide malformed tags.
 
 The [component control](../benchmarks/cfml_scope.py) reproduced six cases in v25 where the nested tag lost method scope. Run it with `--node "$NODE24"` in the pinned setup. Measure declaration ranges and the owner, line, name and multiplicity of calls to undeclared functions. Call columns, all damaged forms and actual invocation targets remain separate gaps. Neither reference moves to the newer commit.
+
+## Viewer boundary
+
+Both pinned CLIs refused `ui --help` by default. With `CODEGRAPH_UI=1` both showed the experimental server options, including read-only mode. See the [viewer gate](https://github.com/colbymchenry/codegraph/blob/84428f98/src/bin/viewer-gate.ts). These were help checks, not interactive tests of CodeGraph.
+
+Bloodgraph exports a local, bounded graph instead. `python3 tests/viewer.py --chrome /path/to/chrome` tests a new, isolated browser profile. It renders the exact export, then checks navigation and filtering in a copy with one additional test script. The CLI test also checks opt-in source, embedded markup, truncation and stale-source rejection. Live project browsing, outline, path search, map, saved trails and refresh are still gaps.

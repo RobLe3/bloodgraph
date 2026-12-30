@@ -96,6 +96,12 @@ Run `dist/bloodgraph context explain updateView --format json --max-nodes 8` or 
 
 Bloodgraph searches for up to three entry points, follows one hop of calls in both directions and reports omissions. It includes up to five complete declaration spans of at most 1,500 UTF-16 units each. A requested source read fails if the file no longer matches the index. Structure-only queries use the last sync. If the response would exceed 64 KiB, Bloodgraph keeps a smaller set of nodes from the same snapshot and removes dangling edges and unrelated source blocks. It reports omissions and refuses the request if even one entry point will not fit. This is not CodeGraph's full ranking, metadata or graph expansion.
 
+### Offline call viewer
+
+From an indexed root, run `dist/bloodgraph ui updateView --html > /path/to/new-private-file.html` and open the file in a browser. Use a new, private destination outside the project. Even without source the file contains the query, paths and symbol names. Add `--include-code` to embed up to five verified declarations. The file stays unchanged when the project changes.
+
+Press `/` to filter by symbol or file, Enter to jump, Escape to clear. Select a caller or callee to change focus. The snapshot contains one hop around up to three matches, not every edge of every neighbor. Use `--max-nodes 1…100` to control the size. The alias `web` has the same behavior. No web server, live refresh or saved trails.
+
 ### Callback attribution
 
 In JS and TS, `function[callback]` means the edge comes from a call inside an anonymous function argument. The enclosing symbol remains searchable. JSON graph rows use `via_callback`, and context edges use `callback_calls`. If both a direct and a callback path reach a result, the direct path takes precedence. Impact and shortest paths still include callbacks. This is lexical evidence, not proof the callback runs. It does not cover every wrapper, event or dynamic dispatch pattern. Imported graphs lack this additional attribution until rebuilt.

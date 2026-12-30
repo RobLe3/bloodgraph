@@ -375,3 +375,7 @@ The [full upstream fixtures](benchmarks/FRAMEWORKS.md#flow-regression-caught-on-
 Implemented an optional [Node 24 adapter](sdk/node/README.md) against the v28 companion database. The Blood CLI still owns ranked queries and verified source. No Node dependency enters CLI or MCP. The typed CommonJS and ESM surface covers explicit read-only opens, nodes, calls, paths, bounded impact and source. No write, watch, full context or viewer parity yet.
 
 `make test-sdk` passed against the npm 1.6.7 and 84428f98 library entries in separate temporary homes. Selected identity, coordinates, source, two-hop results, cycle, impact and shortest path matched on five functions. Local controls verified stale-source refusal, an explicit sync, close during a pending read and linked-index refusal. This is not a full SDK qualification or a library speed comparison.
+
+## M6: offline call viewer
+
+The Blood CLI can export a read-only [call snapshot](docs/PARITY.md#viewer-boundary) with source omitted by default. Caller and callee navigation, keyboard filtering, source display and literal markup passed in an isolated Chromium profile. `make test`, both reference context checks, `make test-sdk` and online inventory review passed. Neither CodeGraph build offers its viewer by default. The opt-in server has features the snapshot lacks. No live viewer parity claim.

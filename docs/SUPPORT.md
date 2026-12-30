@@ -15,7 +15,7 @@ For **each cell**, retain the build revision, pinned tools and dependencies, nat
 | Languages | [Seven qualified routes](../benchmarks/LANGUAGES.md) at a recorded checkpoint; other readers experimental | Replay on the candidate. Verify every upstream language and embedded mode separately. |
 | CLI and MCP | Partial command overlap and an eight-tool compatibility catalog | Compare arguments, responses, errors, lifecycle and cancellation. |
 | Sessions | [Cooperative focus handoff](SNAPSHOTS.md), not conversation transfer | Recheck reconnect, rollback, access boundaries and source freshness. |
-| SDK and viewer | [Partial Node reader](../sdk/node/README.md); no viewer | Replay public methods, events and interactive tasks. |
+| SDK and viewer | [Partial Node reader](../sdk/node/README.md); [offline snapshot](PARITY.md#viewer-boundary) only | Replay public methods, events and interactive tasks. |
 | Editors and agents | No installer parity | Exercise each advertised client in an isolated profile, including removal and preservation of user edits. |
 
 Do not register an editor, redirect a client or replace a working installation as part of these tests. Use only disposable roots until the owner approves a switch. See the [replacement checklist](PARITY.md) for the open behavior comparisons.

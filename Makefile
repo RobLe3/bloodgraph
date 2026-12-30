@@ -30,6 +30,7 @@ test: all
 	python3 tests/next_routes.py
 	python3 tests/dependencies.py
 	python3 tests/context_cli.py
+	python3 tests/viewer.py
 	python3 tests/test_parity.py
 	python3 tests/test_snapshot.py
 	python3 tests/test_focus.py
