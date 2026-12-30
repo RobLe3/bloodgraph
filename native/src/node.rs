@@ -21,7 +21,7 @@ fn resolve_file(db: &Connection, file: &str) -> Res<String> {
     Ok(path)
 }
 
-pub fn select(db: &Connection, request: &str) -> Res<Value> {
+pub fn select(db: &Connection, request: &str, verified: &mut Verified) -> Res<Value> {
     let (symbol, file, line, code, offset, limit, outline): (
         String,
         String,
@@ -47,12 +47,13 @@ pub fn select(db: &Connection, request: &str) -> Res<Value> {
                 code,
                 ..Default::default()
             },
+            verified,
         );
     }
     if offset == 0 || !(1..=2000).contains(&limit) {
         return Err("invalid range".into());
     }
-    let text = verified(db, &path)?;
+    let text = verified.read(db, &path)?;
     let mut data = Vec::new();
     let mut truncated = false;
     let mut bytes = 0;
@@ -98,13 +99,61 @@ pub fn select(db: &Connection, request: &str) -> Res<Value> {
     Ok(json!({"path":path,"data":data,"importers":deps,"truncated":truncated}))
 }
 
-pub fn verified(db: &Connection, path: &str) -> Res<String> {
-    let hash: String = db.query_row("SELECT hash FROM files WHERE path=?", [path], |r| r.get(0))?;
-    let text = source(path)?;
-    if digest(text.as_bytes()) != hash {
-        return Err("stale source: run sync".into());
+// One cache per stdio process, never shared across workspaces. Re-read
+// the entire file even on a hit: mtime and size cannot prove freshness.
+#[derive(Default)]
+pub struct Verified {
+    bytes: usize,
+    entries: std::collections::VecDeque<(String, std::rc::Rc<String>)>,
+}
+
+impl Verified {
+    fn check(&mut self, hash: String, text: String) -> Res<std::rc::Rc<String>> {
+        if let Some((_, cached)) = self.entries.iter().find(|(h, _)| h == &hash) {
+            if cached.as_str() != text {
+                return Err("stale source: run sync".into());
+            }
+            return Ok(cached.clone());
+        }
+        if digest(text.as_bytes()) != hash {
+            return Err("stale source: run sync".into());
+        }
+        let data = std::rc::Rc::new(text);
+        const CAP: usize = 8 * 1024 * 1024;
+        if (4096..=CAP).contains(&data.capacity()) {
+            while self.bytes + data.capacity() > CAP || self.entries.len() >= 256 {
+                if let Some((_, old)) = self.entries.pop_front() {
+                    self.bytes -= old.capacity();
+                }
+            }
+            self.bytes += data.capacity();
+            self.entries.push_back((hash, data.clone()));
+        }
+        Ok(data)
     }
-    Ok(text)
+
+    pub fn read(&mut self, db: &Connection, path: &str) -> Res<std::rc::Rc<String>> {
+        let hash: String = db
+            .prepare_cached("SELECT hash FROM files WHERE path=?")?
+            .query_row([path], |r| r.get(0))?;
+        self.check(hash, source(path)?)
+    }
+}
+
+#[test]
+fn check_all_bytes_and_bound_the_session_cache() {
+    let mut verified = Verified::default();
+    let data = "x".repeat(8192);
+    let hash = digest(data.as_bytes());
+    let first = verified.check(hash.clone(), data.clone()).unwrap();
+    let second = verified.check(hash.clone(), data).unwrap();
+    assert!(std::rc::Rc::ptr_eq(&first, &second));
+    assert!(verified.check(hash, "y".repeat(8192)).is_err());
+    for i in 0..10 {
+        let s = i.to_string().repeat(1024 * 1024);
+        verified.check(digest(s.as_bytes()), s).unwrap();
+        assert!(verified.bytes <= 8 * 1024 * 1024);
+    }
 }
 
 pub fn graph(db: &Connection, request: &str) -> Res<Value> {
@@ -140,5 +189,6 @@ pub fn graph(db: &Connection, request: &str) -> Res<Value> {
             offset,
             ..Default::default()
         },
+        &mut Verified::default(),
     )
 }

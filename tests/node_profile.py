@@ -23,6 +23,9 @@ class NodeProfile(unittest.TestCase):
                 "import { render } from './lib/read'; export function show(){return render()}"
             )
             (root / ".hidden.ts").write_text("function hidden() {}")
+            large = root / "large.ts"
+            content = "//" + "x" * 5000 + "\nfunction large(){return 1}"
+            large.write_text(content)
             env = dict(os.environ, PATH="", CODEGRAPH_MCP_TOOLS="explore,node")
             sp.run([BG, "index"], cwd=root, env=env, capture_output=True, check=True)
             with client(
@@ -69,6 +72,17 @@ class NodeProfile(unittest.TestCase):
                     {"file": "app.ts", "line": 2},
                 ]:
                     call(fail=True, **args)
+                args = dict(symbol="large", includeCode=True)
+                for _ in range(2):
+                    self.assertIn("return 1", call(**args))
+                stat = large.stat()
+                large.write_text(content.replace("1", "2"))
+                os.utime(large, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+                call(fail=True, **args)
+                call(fail=True, file="large.ts", offset=2)
+                sp.run([BG, "sync"], cwd=root, env=env, capture_output=True, check=True)
+                self.assertIn("return 2", call(**args))
+                self.assertIn("return 2", call(file="large.ts", offset=2))
                 data.write_text("export function render(){return 300}")
                 call(fail=True, file="lib/read.ts")
                 call(fail=True, file="lib/read.ts", symbolsOnly=True)

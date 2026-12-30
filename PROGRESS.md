@@ -131,3 +131,9 @@ On the same 321-file snapshot plus controls, 30/30 isolated edits passed per loa
 ## CLI file graph checks
 
 Blood now computes import components with Tarjan's algorithm and uses reverse breadth-first traversal to find affected tests. Run `python3 tests/dependencies.py --node /path/to/node24`. Both references and Bloodgraph passed a five-file case covering a cycle, its exit code, transitive test discovery, depth, stdin and removal after sync. Version flag checks also passed. As of the latest review, 15/26 registered upstream CLI names appear in local help; 11 do not. This checks names, not option or language parity.
+
+## Repeated source checks
+
+Against `585580d`, the worker now keeps a bounded per-session copy of previously verified files. A hit compares a new read of every byte rather than repeating the digest. A live MCP test rejects a same-size, same-timestamp change after two reads and sees the new body after sync. All 18,000 native development answers retained the same correctness fields and byte counts.
+
+On the TypeScript snapshot, one-client source median/p95 fell from 0.795/0.892 ms to 0.218/0.274 ms. At eight clients they fell from 0.980/1.134 ms to 0.432/0.991 ms. This is a sequential diagnostic, not a paired win. Budget up to 8 MiB of retained source per connection; measure process-tree memory before qualification.

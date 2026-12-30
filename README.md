@@ -40,6 +40,8 @@ Start `bloodgraph serve --mcp` in the indexed root for ten read-only `bloodgraph
 
 For small workspaces, append `--fresh` after the other MCP flags to allow **writes to the existing native Bloodgraph index**. On a tool request it scans all eligible paths and hashes their contents. If needed it syncs, checks again and answers from a read transaction. It refuses incomplete results and will not automatically migrate a stale CodeGraph import. Fix diagnostics or run an explicit sync. This is not a watcher or an atomic snapshot of concurrent filesystem writes. The full scan adds latency even on unchanged projects.
 
+Each worker may retain up to 8 MiB of verified source text (256 entries maximum) in memory until eviction or disconnect. A source request still reads the file and checks all bytes against the version verified for its indexed hash. No timestamps or cached replies stand in for the check.
+
 Leave existing sessions on CodeGraph. Bloodgraph neither reads their private history nor takes over their sockets. To stop using it, close its connection. Test coexistence with `python3 tests/coexist.py` and CodeGraph 1.6.7 on PATH.
 
 [v1.0.0 goal](GOAL.md) · [Release tracker](https://github.com/RobLe3/bloodgraph/issues/26) · [Roadmap](ROADMAP.md) · [Architecture](docs/architecture.md) · [Progress](PROGRESS.md)

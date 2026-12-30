@@ -295,7 +295,7 @@ impl Default for Selection<'_> {
         }
     }
 }
-fn rows(db: &Connection, op: &str, q: &str) -> Res<Value> {
+fn rows(db: &Connection, op: &str, q: &str, verified: &mut node::Verified) -> Res<Value> {
     let opts = Selection {
         limit: if matches!(op, "query" | "explore") {
             64
@@ -304,9 +304,15 @@ fn rows(db: &Connection, op: &str, q: &str) -> Res<Value> {
         },
         ..Default::default()
     };
-    rows_filtered(db, op, q, opts)
+    rows_filtered(db, op, q, opts, verified)
 }
-fn rows_filtered(db: &Connection, op: &str, q: &str, opts: Selection<'_>) -> Res<Value> {
+fn rows_filtered(
+    db: &Connection,
+    op: &str,
+    q: &str,
+    opts: Selection<'_>,
+    verified: &mut node::Verified,
+) -> Res<Value> {
     let projection = "SELECT s.id,s.kind,s.name,s.q,s.path,s.start,s.end,s.col,s.end_col,
         (SELECT count(DISTINCT e.src) FROM edges e WHERE e.dst=s.id AND e.kind='calls' AND e.src<>s.id) AS fan_in,
         count(*) OVER (),
@@ -367,7 +373,7 @@ fn rows_filtered(db: &Connection, op: &str, q: &str, opts: Selection<'_>) -> Res
         let mut body_column: usize = r.get(7)?;
         if op == "explore" || (op == "node" && opts.code) {
             if !cache.contains_key(&path) {
-                cache.insert(path.clone(), node::verified(db, &path)?);
+                cache.insert(path.clone(), verified.read(db, &path)?);
             }
             let include_export = matches!(
                 language(&path),
@@ -427,16 +433,28 @@ fn open(write: bool, create: bool) -> Res<(Connection, i32)> {
     Ok((db, version))
 }
 
-fn read(conn: &mut Connection, op: &str, q: &str, target: &str) -> Res<Value> {
+fn read(
+    conn: &mut Connection,
+    op: &str,
+    q: &str,
+    target: &str,
+    verified: &mut node::Verified,
+) -> Res<Value> {
     // Drop the read transaction even when the query fails. A subsequent
     // request on this connection must see the latest committed sync.
     let db = conn.transaction()?;
-    read_snapshot(&db, op, q, target)
+    read_snapshot(&db, op, q, target, verified)
 }
 
-fn read_snapshot(db: &Connection, op: &str, q: &str, target: &str) -> Res<Value> {
+fn read_snapshot(
+    db: &Connection,
+    op: &str,
+    q: &str,
+    target: &str,
+    verified: &mut node::Verified,
+) -> Res<Value> {
     match op {
-        "compat_node" => node::select(db, q),
+        "compat_node" => node::select(db, q, verified),
         "compat_graph" => node::graph(db, q),
         "compat_files" => listing::select(db, q),
         "status" => status(db),
@@ -448,7 +466,7 @@ fn read_snapshot(db: &Connection, op: &str, q: &str, target: &str) -> Res<Value>
             let result=stmt.query_map([],|r| Ok(json!({"path":r.get::<_,String>(0)?,"language":r.get::<_,String>(1)?,"error":r.get::<_,String>(2)?})))?.collect::<Result<Vec<_>,_>>()?;
             Ok(Value::Array(result))
         }
-        _ => rows(db, op, q),
+        _ => rows(db, op, q, verified),
     }
 }
 
@@ -471,13 +489,13 @@ fn current(db: &Connection) -> Res<bool> {
     Ok(rows.next()?.is_none())
 }
 
-fn fresh_read(op: &str, q: &str) -> Res<Value> {
+fn fresh_read(op: &str, q: &str, verified: &mut node::Verified) -> Res<Value> {
     let (mut reader, _) = open(false, false)?;
     for attempt in 0..2 {
         let tx = reader.transaction()?;
         let observed: i64 = tx.query_row("PRAGMA data_version", [], |row| row.get(0))?;
         if current(&tx)? {
-            return read_snapshot(&tx, op, q, "");
+            return read_snapshot(&tx, op, q, "", verified);
         }
         if attempt > 0 {
             return Err("workspace changed or index incomplete; retry after sync".into());
@@ -504,6 +522,7 @@ fn session(fresh: bool) -> Res<()> {
     let mut input = io::stdin().lock();
     let mut output = io::stdout().lock();
     let mut db = None;
+    let mut verified = node::Verified::default();
     let mut line = Vec::new();
     loop {
         line.clear();
@@ -541,7 +560,7 @@ fn session(fresh: bool) -> Res<()> {
                 return Err("unsupported session request".into());
             }
             if fresh && op != "file_count" {
-                return fresh_read(&op, &q);
+                return fresh_read(&op, &q, &mut verified);
             }
             if db.is_none() {
                 db = Some(open(false, false)?.0);
@@ -551,7 +570,7 @@ fn session(fresh: bool) -> Res<()> {
                 let count: i64 = conn.query_row("SELECT count(*) FROM files", [], |r| r.get(0))?;
                 return Ok(json!(count));
             }
-            read(conn, &op, &q, "")
+            read(conn, &op, &q, "", &mut verified)
         })();
         let reply = result.unwrap_or_else(|e| json!({"error":e.to_string()}));
         let encoded = serde_json::to_string(&reply)?;
@@ -584,7 +603,7 @@ fn run() -> Res<Value> {
     if !matches!(op, "files" | "status" | "file_graph") && args.len() < 3 {
         return Err("missing query".into());
     }
-    read(&mut db, op, arg(2), arg(3))
+    read(&mut db, op, arg(2), arg(3), &mut node::Verified::default())
 }
 fn main() {
     let mode = std::env::args().nth(1);
