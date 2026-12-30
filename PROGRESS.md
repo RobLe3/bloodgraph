@@ -1,6 +1,6 @@
 # Progress
 
-**Release:** [v1.0.0](GOAL.md) has verified M1–M3. M4 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. The terminal monitor shows verified milestones, M1 issue counts and the last reviewed development replay separately.
+**Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. The terminal monitor shows verified milestones, M1 issue counts and the last reviewed development replay separately.
 
 ## Current evidence and next work
 
@@ -8,7 +8,8 @@
 - **M2 failed for 463f4bd.** [The protected comparison](benchmarks/M2.md) scored 95/100 versus 90/100 but lost one exact answer and showed lower callee recall in two groups. This holdout is retired. Continue with independent compiler fixtures and a new evaluation corpus. Do not retry or tune on the protected records.
 - **M2 passed for 815c281** on the [second independent split](benchmarks/ROUND2.md#815c281-m2-passed-on-the-second-sample). Both holdouts are retired.
 - **M3 verified** for [cooperative focus handoff](docs/SNAPSHOTS.md#m3-verification-on-815c281), not chat history or live socket transfer.
-- **M4–M6 open.** Keep CodeGraph installed. No cutover, release or change to client registrations.
+- **M4 verified for the seven specified languages** at [319ffc2](benchmarks/LANGUAGES.md#m4-checks-on-index-v22).
+- **M5–M6 open.** Keep CodeGraph installed. No cutover, release or change to client registrations.
 
 ## First working slice
 
@@ -318,3 +319,7 @@ The upstream README and MCP handler distinguish listed tools from callable tools
 Fixed two regressions reproduced before the change: missing same-line arrow bindings in source and Blood attributes stored as signatures, hiding public visibility. The [library replay](benchmarks/LANGUAGES.md#m4-checks-on-index-v22) corrected all six JSX misses in every original layout. A fourth layout verified the CodeGraph README's vendor opt-in against both builds. At matched coverage all engines passed all applicable groups except one Rust first location on each reference.
 
 The full suite, live Rust compiler comparison and session suite passed. The seven-language graph matrix reproduced exactly. The two development samples scored 283/300 and 293/300. Neither protected sample was rerun. Use `sync` with a disposable copy to upgrade a v21 prototype index. No CodeGraph installation changes.
+
+## M5: measure gaps independently
+
+The upstream review through e8a53e98 and M4 replays are recorded in [#26](https://github.com/RobLe3/bloodgraph/issues/26). The [private diagnostic](benchmarks/README.md#second-sample-development-diagnostic) separates paired requirements and historical planning lines. Do not rank unmatched workloads. Next address false outgoing edges in object literals, verify framework and embedded coordinates, and measure costs with matched opt-in vendor scope.

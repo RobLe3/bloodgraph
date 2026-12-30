@@ -45,3 +45,13 @@ This reader accepts the Veins/CBM embedded JSON format. It never executes the pa
 See [M1 lookup reproduction](LOOKUPS.md) for the frozen questions, runner, scoring and edit controls.
 
 The [M2 semantic split](SEMANTIC.md) uses separate development and withheld questions. Do not mix its graph-set and source scores with M1 lookup accuracy.
+
+### Second-sample development diagnostic
+
+For a pair of completed development replays, with the original local commitments intact:
+
+```sh
+python3 benchmarks/competition.py /path/to/report.html FORWARD.jsonl REVERSE.jsonl > benchmarks/results/competition.csv
+```
+
+This private report separates project, task, language, vendor status, load and order. The exact target uses the stronger reference, with a single rounding step. Graph metrics give equal weight to each question and track undefined precision. Source uses the registered location check. Only application TS rows have historical planning lines. A blank is unmeasured, not zero. Check reference and candidate errors, instability, lost answers, coverage and abstentions before interpreting any ratio. The code does not award passes, compare clocks to historical reports or evaluate protected data.
