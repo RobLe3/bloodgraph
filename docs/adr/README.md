@@ -51,3 +51,4 @@
 - [049 Test language depth independently of file discovery](049.md)
 - [050 Resolve local dispatch only with receiver evidence](050.md)
 - [051 Let fresh readers retry after a peer commit](051.md)
+- [052 Keep typed captures separate from construction](052.md)

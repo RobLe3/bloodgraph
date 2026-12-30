@@ -292,11 +292,11 @@ if not marker.exists() or marker.read_text() != stamp:
         ),
         (
             "stack: Vec<Scope>,",
-            "stack: Vec<Scope>, callback_owner: Option<u32>, bg_locals: std::collections::HashMap<usize, extractors::Locals<'t>>,",
+            "stack: Vec<Scope>, callback_owner: Option<u32>, bg_locals: std::collections::HashMap<usize, extractors::Locals<'t>>, bg_type_masks: std::collections::HashMap<usize, std::collections::HashSet<&'t str>>,",
         ),
         (
             "stack: Vec::new(),",
-            "stack: Vec::new(), callback_owner: None, bg_locals: Default::default(),",
+            "stack: Vec::new(), callback_owner: None, bg_locals: Default::default(), bg_type_masks: Default::default(),",
         ),
         (
             'self.push_ref(self.top_row(), name, edge_kind_index("calls").unwrap(), node);',
@@ -355,6 +355,7 @@ if not marker.exists() or marker.read_text() != stamp:
     original = original.replace(
         simple,
         """match self.local_receiver(r) {
+                                Some(Some(Init::Declared(ty))) => callee_name = format!("<declared {ty}>.{method_name}"),
                                 Some(Some(Init::Coalesce(a,b))) => callee_name = format!("<fallback {a} {b}>.{method_name}"),
                                 Some(Some(Init::Factory(line,name))) => callee_name = format!("<factory {line} {name}>.{method_name}"),
                                 Some(Some(Init::New(class))) => callee_name = format!("new {class}().{method_name}"),

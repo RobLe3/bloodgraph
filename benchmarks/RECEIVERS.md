@@ -153,3 +153,30 @@ A flat object pattern can rename a receiver. For `{ account: local }: Page`, res
 All 19 gains were new exact answers with no selected extras or losses. The gains were from previously blocked parameter, namespace and class lookups. The local destructuring example tests a separate path. All 33,359 named binding sites stayed exact. The method controls remain development evidence, not a holdout.
 
 Across the three snapshots 57 distinct call tuples were added and none removed. The [first audit](call-delta-v42-before-fields.csv) had eight unknowns in Excalidraw. The compiler points to anonymous arrow initializers. The [revised diagnostic](import_sites.cjs) uses the declared name and span of the immediately enclosing class field only when that arrow is its initializer. The [compiler check](../tests/call_targets.py) leaves computed names, anonymous calls and missing methods unresolved. Neither the five method answer sets nor their scoring changed. Of 57 additions, 43 matched single-call lines and 14 matched one compiler target among multiple calls on the line. Those 14 are not unique confirmations.
+
+## Typed locals and captured parameters (v43)
+
+[Method controls](members-v43.csv) · [Changed calls](call-delta-v43.csv) · [Decision](../docs/adr/052.md) · [Compiler check](../tests/call_targets.py)
+
+| Caller | v42 | v43 | CodeGraph, each | Floor | Still needed |
+|---|---:|---:|---:|---:|---:|
+| CodeGraph TS | 4,873 | 4,906/5,040 | 4,963 | 5,002 | 96 |
+| Microsoft TS | 2,819 | 2,850/3,066 | 2,784 | 2,925 | 75 |
+| Excalidraw TS | 3,051 | 3,054/3,116 | 3,093 | 3,105 | 51 |
+| Excalidraw TSX | 1,120 | 1,120/1,121 | 1,061 | 1,091 | 0 |
+| Commander JS | 188 | 188/188 | 185 | 187 | 0 |
+
+An annotation can locate the declaration that a closure calls. In the compiler check, a nested function captures an interface parameter, a second shadows it with a class parameter and a third captures a local declared as that interface but constructed with the class. The fourth shadows it with `any`. TypeScript 5.9.3 and the index agree: contract, class, contract, no known target. No fixture code runs.
+
+The first version gained 67 exact method answers while losing ten other compiler-supported call tuples. Anonymous callbacks shared their caller's row but hid its destructured parameters. A second attempt restored those ten but missed six additions when default expressions made the stored signature too complex. Use the actual parameter node for captures and keep the stored signature for its own destructured arguments. All 67 gains remain, with no selected extras or losses. The separate 33,359 named binding sites stayed exact.
+
+On the three snapshots, 794 distinct tuples were added versus v42, none removed. Of those, 506 matched a single call on the line and 288 matched one of several calls. The latter are ambiguous. This diagnostic cannot certify runtime dispatch, caller attribution or unselected omissions. Remaining gaps include factory returns, namespaces and deeper property chains. Neither retired holdout was used.
+
+[Site preservation by project, extension and control](preservation-v43.csv). A gain at one location must not hide a loss at another, even when both builds have the same total. This command checks exact answers including the absence of competing destinations on each selected line. It prints all rows before failing on a lost answer or a new extra. Also run the default full delta: the ten losses during development were outside these selected sites.
+
+```sh
+python3 benchmarks/call_delta.py --node "$NODE24" --previous /path/to/a4413e4/dist --preservation
+python3 benchmarks/call_delta.py --node "$NODE24" --previous /path/to/a4413e4/dist
+```
+
+[Ten alternating Microsoft TS cold pairs against v42](cost-v42-v43.csv): wall median 2,196 → 2,228 ms (+1.44%, paired 95% ratio 1.011–1.020), CPU 2,880 → 2,924 ms (+1.54%, 1.013–1.020). Both regressed. Storage rose by 256 KiB (+0.40%). Sampled RSS was inconclusive. The graph gained 627 call rows but 626 distinct tuples. Profile scope walking and additional edge resolution separately. Do not remove supported relationships to recover time. This comparison is not against CodeGraph.

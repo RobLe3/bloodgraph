@@ -3,6 +3,7 @@
 #[derive(Clone, Copy)]
 pub(super) enum Init<'t> {
     New(&'t str),
+    Declared(&'t str),
     Factory(usize, &'t str),
     Coalesce(&'t str, &'t str),
 }
@@ -63,7 +64,118 @@ impl<'t> Walker<'t> {
         }
     }
 
-    fn block_locals(&self, block: Node<'t>) -> Locals<'t> {
+    // Keep an explicit static contract distinct from a constructor. Only
+    // the resolver decides whether this annotation has one nominal owner.
+    fn declaration(&mut self, binding: Node<'t>) -> Option<Init<'t>> {
+        let annotation = binding.child_by_field_name("type")?;
+        let ty = self.text(annotation).strip_prefix(':')?.trim();
+        if ty.len() > 256
+            || !ty.chars().all(|c| {
+                c.is_alphanumeric()
+                    || c.is_whitespace()
+                    || matches!(c, '_' | '$' | '.' | '|' | '<' | '>' | ',')
+            })
+        {
+            return None;
+        }
+        let name = ty
+            .split('|')
+            .map(str::trim)
+            .find(|v| !matches!(*v, "null" | "undefined"))?
+            .split(['<', '.'])
+            .next()?
+            .trim();
+        let mut scope = binding.parent();
+        while let Some(node) = scope {
+            if let Some(params) = node.child_by_field_name("type_parameters") {
+                if params.named_children(&mut params.walk()).any(|p| {
+                    p.child_by_field_name("name")
+                        .is_some_and(|n| self.text(n) == name)
+                }) {
+                    return None;
+                }
+            }
+            if node.kind() == "statement_block" {
+                // A large function can contain thousands of bindings. Inspect
+                // its type declarations once, not once for every annotation.
+                let src = self.src;
+                let masks = self.bg_type_masks.entry(node.id()).or_insert_with(|| {
+                    node.named_children(&mut node.walk())
+                        .filter(|stmt| {
+                            matches!(
+                                stmt.kind(),
+                                "class_declaration"
+                                    | "abstract_class_declaration"
+                                    | "interface_declaration"
+                                    | "type_alias_declaration"
+                                    | "enum_declaration"
+                                    | "internal_module"
+                            )
+                        })
+                        .filter_map(|stmt| stmt.child_by_field_name("name"))
+                        .map(|n| &src[n.byte_range()])
+                        .collect()
+                });
+                if masks.contains(name) {
+                    return None;
+                }
+            }
+            scope = node.parent();
+        }
+        Some(Init::Declared(ty))
+    }
+
+    // Named functions have a stored signature. Anonymous callbacks can
+    // share a row with an outer function, but never share its parameters.
+    fn stored_signature(&self, owner: Node<'t>) -> bool {
+        // Value scopes are appended in node creation (row) order.
+        let Ok(i) = self
+            .value_scopes
+            .binary_search_by_key(&self.top_row(), |v| v.row)
+        else {
+            return false;
+        };
+        let anchor = self.value_scopes[i].node;
+        anchor == owner
+            || (anchor.kind() == "variable_declarator"
+                && anchor.child_by_field_name("value") == Some(owner))
+    }
+
+    // Some(None) is a shadow, not permission to try a more distant scope.
+    fn captured_argument(&self, owner: Node<'t>, name: &str) -> Option<Option<Node<'t>>> {
+        if owner
+            .child_by_field_name("name")
+            .is_some_and(|n| self.text(n) == name)
+            || owner
+                .child_by_field_name("parameter")
+                .is_some_and(|n| self.text(n) == name)
+        {
+            return Some(None);
+        }
+        let params = owner.child_by_field_name("parameters")?;
+        for param in params.named_children(&mut params.walk()) {
+            if param.kind() == "comment" {
+                continue;
+            }
+            let Some(pattern) = param.child_by_field_name("pattern") else {
+                return Some(None);
+            };
+            let key = self.text(pattern);
+            if pattern.kind() == "identifier" {
+                if key == name {
+                    return Some(Some(param));
+                }
+            } else if key
+                .split(|c: char| !c.is_alphanumeric() && !matches!(c, '_' | '$'))
+                .any(|part| part == name)
+            {
+                return Some(None);
+            }
+        }
+        None
+    }
+
+    fn block_locals(&mut self, block: Node<'t>) -> Locals<'t> {
         let mut locals = Locals::new();
         for stmt in block.named_children(&mut block.walk()) {
             match stmt.kind() {
@@ -88,12 +200,15 @@ impl<'t> Walker<'t> {
                             }
                             continue;
                         }
-                        let init = binding
-                            .child_by_field_name("value")
-                            .filter(|_| stmt.child(0).is_some_and(|tok| tok.kind() == "const"))
-                            .filter(|_| binding.child_by_field_name("type").is_none())
-                            .and_then(|value| self.initializer(value))
-                            .map(|init| (binding.end_byte(), init));
+                        let init = if binding.child_by_field_name("type").is_some() {
+                            self.declaration(binding)
+                        } else {
+                            binding
+                                .child_by_field_name("value")
+                                .filter(|_| stmt.child(0).is_some_and(|tok| tok.kind() == "const"))
+                                .and_then(|value| self.initializer(value))
+                        }
+                        .map(|init| (binding.end_byte(), init));
                         locals
                             .entry(self.text(name))
                             .and_modify(|v| *v = None)
@@ -106,21 +221,38 @@ impl<'t> Walker<'t> {
         locals
     }
 
-    // A const can be visible in a nested statement block. Never infer
-    // through a function, loop binding, catch parameter or class boundary.
+    // Cross function boundaries only for explicit annotations. Constructors
+    // and factories need value-scope evidence and stay in the local function.
     fn local_receiver(&mut self, recv: Node<'t>) -> Option<Option<Init<'t>>> {
         if !self.variant.is_ts() {
             return None;
         }
         let mut p = recv;
         let mut blocks = 0;
+        let mut captured = false;
         while let Some(parent) = p.parent() {
             p = parent;
             match p.kind() {
                 "statement_block" => (),
                 "program" | "for_statement" | "for_in_statement" | "catch_clause"
-                | "method_definition" | "class_body" | "switch_body" => return None,
-                kind if super::is_function_type(kind) => return None,
+                | "class_body" | "switch_body" => return None,
+                kind if super::is_function_type(kind) || kind == "method_definition" => {
+                    if let Some(param) = self.captured_argument(p, self.text(recv)) {
+                        let same = self.stored_signature(p);
+                        // For a captured binding the AST still has the exact
+                        // annotation even if a sibling's default is complex.
+                        if captured || !same {
+                            if let Some(ty) = param.and_then(|n| self.declaration(n)) {
+                                return Some(Some(ty));
+                            }
+                        }
+                        // Preserve the signature parser for object patterns.
+                        // A shadow from a different signature blocks fallback.
+                        return if same { None } else { Some(None) };
+                    }
+                    captured = true;
+                    continue;
+                }
                 _ => continue,
             }
             blocks += 1;
@@ -136,8 +268,12 @@ impl<'t> Walker<'t> {
             let Some(binding) = locals.get(self.text(recv)) else {
                 continue;
             };
+            if captured && !matches!(binding, Some((_, Init::Declared(_)))) {
+                return None;
+            }
             return Some(binding.and_then(|(end, init)| {
                 let unshadowed = match init {
+                    Init::Declared(_) => true,
                     Init::New(class) => !locals.contains_key(class),
                     Init::Factory(_, name) => {
                         let head = name.split('.').next()?;

@@ -31,6 +31,8 @@ Before closing each milestone, run the [CodeGraph drift and parity review](docs/
 
 On the frozen [method and bound-function control](benchmarks/RECEIVERS.md), require at least 2,925/3,066 Microsoft TS, 5,002/5,040 CodeGraph TS, 3,105/3,116 Excalidraw TS, 1,091/1,121 Excalidraw TSX and 187/188 Commander JS exact. Preserve previous correct answers, audit extra edges and verify new unseen samples. These floors supplement the competitive gates; they never replace them.
 
+Run [both receiver checks](benchmarks/RECEIVERS.md#typed-locals-and-captured-parameters-v43) against the preceding verified pair. Use `call_delta.py --preservation` for exact site identity, then inspect the full delta without that flag. A net gain does not offset a lost answer. Investigate removals and ambiguous additions outside the selected controls as well.
+
 Prioritize a macOS ARM64 side-by-side pilot. Verify freshness, coexistence, recovery and rollback before any proposed cutover. Then complete cross-platform validation. No installation switch, client change, release or tag without explicit owner approval.
 
 On the [live edit matrix](benchmarks/EDITS.md), require 30/30 correct edits within two seconds **in every workload**, continued use of all clients and nine matching rebuilds. Preserve failed runs. Compare elapsed time and CPU with alternating build order for contested paths. A faster explicit sync cannot stand in for freshness on a live connection.

@@ -10,7 +10,7 @@ import subprocess as sp
 import sys
 from tempfile import TemporaryDirectory
 
-from call_scope import facts
+from call_scope import facts, oracle, owned_scores
 from cold_scope import POLICY
 from language_cells import indexed
 from m1 import PROJECTS, ROOT, check_inputs
@@ -32,6 +32,41 @@ def classify(sites, rows):
     return {k: stats[k] for k in ("single", "among_multiple", "different", "unknown")}
 
 
+def preservation(project, control, expected, before, after):
+    """Compare exact site identities, not just totals that can hide swaps."""
+
+    def exact(graph):
+        # Share the main scorer's validation and reject competing endpoints.
+        scores = list(owned_scores(project, control, expected, graph))
+        scope = {x[:2] for x in expected}
+        extras = {x for x in graph - expected if x[:2] in scope}
+        conflicts = {x[:2] for x in extras}
+        hits = {x for x in expected & graph if x[:2] not in conflicts}
+        if len(hits) != sum(r["exact"] for r in scores):
+            raise ValueError("inconsistent exact-site count")
+        return hits, extras
+
+    old, old_extra = exact(before)
+    new, new_extra = exact(after)
+    for ext in sorted({Path(x[0]).suffix for x in expected}):
+
+        def count(sites):
+            return sum(Path(x[0]).suffix == ext for x in sites)
+
+        yield dict(
+            project=project,
+            control=control,
+            caller_extension=ext,
+            sites=count(expected),
+            previous=count(old),
+            candidate=count(new),
+            gained=count(new - old),
+            lost=count(old - new),
+            added_extras=count(new_extra - old_extra),
+            removed_extras=count(old_extra - new_extra),
+        )
+
+
 def compare(args, project, files):
     with TemporaryDirectory() as tmp:
         base = Path(tmp).resolve()
@@ -50,6 +85,13 @@ def compare(args, project, files):
 
         before = observe(args.previous, "before")
         after = observe(args.candidate, "after")
+    if args.preservation:
+        for control in ("owned", "members"):
+            options = argparse.Namespace(**vars(args), control=control)
+            yield from preservation(
+                project, control, oracle(options, project), before, after
+            )
+        return
     selected = defaultdict(set)
     for file, line, *_ in before ^ after:
         selected[file].add(line)
@@ -81,12 +123,19 @@ def main():
     parser.add_argument("--node", required=True)
     parser.add_argument("--oracle", type=Path, default=ROOT / ".build/oracle")
     parser.add_argument("--source", type=Path, default=ROOT / ".build/m1-src")
+    parser.add_argument(
+        "--preservation",
+        action="store_true",
+        help="rescore compiler development controls and fail on lost answers or new extras",
+    )
     args = parser.parse_args()
     manifest = check_inputs(args.source)
     rows = [r for p in PROJECTS for r in compare(args, p, manifest[p]["files"])]
     writer = csv.DictWriter(sys.stdout, fieldnames=list(rows[0]), lineterminator="\n")
     writer.writeheader()
     writer.writerows(rows)
+    if args.preservation and any(r["lost"] or r["added_extras"] for r in rows):
+        sys.exit("lost exact site or new competing target; inspect the full delta")
 
 
 if __name__ == "__main__":

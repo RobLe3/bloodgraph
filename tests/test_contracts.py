@@ -1401,6 +1401,99 @@ function escaped() { { const item = new Brush() } item.apply() }
         cli(self.root, "index")
         self.assertEqual(before, canonical(self.root))
 
+    def test_typed_locals_and_lexical_capture(self):
+        self.put("types.ts", "export interface Channel<T> { post(value: T): void }")
+        self.put(
+            "app.ts",
+            """import type {Channel as Service} from './types';
+class Real { post(value: number) {} }
+function outer(port: Service<number> | undefined) {
+    function inner() {port?.post(1)}
+    function swap(port: Real) {port.post(1)}
+    function masked(port: any) {port.post(1)}
+    function destructured({port}: any) {port.post(1)}
+    function redeclared() {const port = unknown(); port.post(1)}
+    function nested() {
+        const invoke = () => port!.post(1);
+        return invoke;
+    }
+    function catches() {try {} catch(port) {port.post(1)}}
+}
+interface Group { port: Service<number> }
+function cbDefault(port: Service<number> = preferred) {timer(() => port.post(1))}
+function cbSibling(port: Service<number>, flags = Flags.none) {timer(() => port.post(1))}
+function cbGroup({port}: Group) {timer(() => port.post(1))}
+function cbMask(port: Service<number>) {timer(port => port.post(1))}
+function cbTyped(port: Service<number>) {timer((port: Real) => port.post(1))}
+function cbInner(port: Service<number>) {timer(() => {const port = unknown(); port.post(1)})}
+function cbNested(port: Service<number>) {timer(port => timer(() => port.post(1)))}
+function typedLocal() {
+    const port: Service<number> = new Real();
+    port.post(1);
+}
+function held() {
+    let port: Service<number> | null = null;
+    port = new Real();
+    if (port) {port.post(1)}
+    function later() {port?.post(1)}
+}
+function localType() {
+    type Service = Real;
+    const port: Service = new Real();
+    port.post(1);
+}
+function generic<Service>(port: Service) {function blocked() {port.post(1)}}
+function choices(port: Service<number> | Real) {function ambiguous() {port.post(1)}}
+function before() {port.post(1); const port: Service<number> = new Real()}
+function clash() { const port: Real = new Real(); {const port: any = unknown(); port.post(1)} }
+""",
+        )
+        cli(self.root, "index")
+
+        def owners(name):
+            return sorted(
+                x["qualified"]
+                for x in cli(self.root, "callees", name)
+                if x["name"] == "post"
+            )
+
+        for key in ["inner", "invoke", "typedLocal", "held", "later"]:
+            with self.subTest(key=key):
+                self.assertEqual(owners(key), ["Channel::post"])
+        for key, expected in [
+            ("cbDefault", ["Channel::post"]),
+            ("cbSibling", ["Channel::post"]),
+            ("cbGroup", ["Channel::post"]),
+            ("cbTyped", ["Real::post"]),
+            ("cbMask", []),
+            ("cbInner", []),
+            ("cbNested", []),
+        ]:
+            with self.subTest(key=key):
+                self.assertEqual(owners(key), expected)
+        self.assertEqual(owners("swap"), ["Real::post"])
+        for key in [
+            "masked",
+            "destructured",
+            "redeclared",
+            "catches",
+            "localType",
+            "blocked",
+            "ambiguous",
+            "before",
+            "clash",
+        ]:
+            with self.subTest(key=key):
+                self.assertEqual(owners(key), [])
+        self.put("types.ts", "export interface Channel<T> { cancel(): void }")
+        cli(self.root, "sync")
+        self.assertEqual(owners("inner"), [])
+        self.assertEqual(owners("held"), [])
+        self.assertEqual(owners("swap"), ["Real::post"])
+        before = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(before, canonical(self.root))
+
     def test_typed_parameter_chains(self):
         self.put("impl.ts", "export class Store { renderDoc() {} }")
         self.put(

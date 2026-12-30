@@ -624,7 +624,15 @@ fn receivers(db: &Connection, mut types: modules::QualifiedTypes) -> Res<()> {
             ])?;
             Ok(())
         };
-        let ty = if let Some(class) = receiver
+        let ty = if let Some(annotation) = receiver
+            .strip_prefix("<declared ")
+            .and_then(|r| r.strip_suffix('>'))
+        {
+            let Some(ty) = nominal_owner(annotation) else {
+                continue;
+            };
+            ty
+        } else if let Some(class) = receiver
             .strip_prefix("new ")
             .and_then(|v| v.strip_suffix("()"))
             .filter(|v| identifier(v))
