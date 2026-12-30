@@ -272,3 +272,7 @@ After `5b90cca`, v21 recovered the last lost Vite caller in the [development pas
 ## Upstream review after c63f4bf
 
 [Upstream e8a53e98](docs/PARITY.md#short-sync-contention) changes sync contention, not the README or latest release. Reproduced a separate Bloodgraph issue: an existing reader and a waiting writer accepted an index upgraded by another process. Added transaction-bound version checks, a bounded CLI sync wait and quiet sync flags. Four contention tests and `make test` passed. Both pinned CodeGraph builds and Bloodgraph applied both quiet edits without output. Online inventory is current. Full rebuild detection remains different.
+
+## 1e5d550: second development load passed; one late edit
+
+[Two-order results and edit matrix](benchmarks/ROUND2.md#1e5d550-development-passed-freshness-failed). The matched run scored 293/300 versus 260/300 for each reference at both loads and in both orders. All 270 edits answered correctly, but a high fan-in TypeScript rename took 2,115 ms. The gate requires every one to finish in two seconds. The second sample stays sealed. The terminal monitor now shows both samples, labels the order and leaves the last block empty for incomplete bars.

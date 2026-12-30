@@ -41,3 +41,13 @@ The first run lost three exact answers despite a higher total. After the object-
 Run the two load orders into new private JSONL files on the same clean revision. Use `python3 benchmarks/matched.py --round2 FORWARD REVERSE` to audit aggregates. Then run `python3 benchmarks/qualification.py plan --round2 FORWARD REVERSE --node "$NODE24"` outside the registration file. If it succeeds and separate freshness checks pass, review the output and commit it as `benchmarks/M2-second-candidate.json` in a dedicated registration commit. Only the progress note may accompany it.
 
 Only after recording that registration in #26, replace `plan` with `evaluate-once` on the same inputs. The command consumes the attempt before reading the private sample, including on failure. Review only aggregate cells. Never feed an individual withheld answer back into development. The CLI refuses evaluation on the retired first corpus.
+
+## 1e5d550: development passed, freshness failed
+
+[Matched development cells](m2-second-development.csv) · [Edit matrix](m2-second-edits.csv)
+
+All four combinations of order and load scored 293/300 versus 260/300 on both references: 33 gains, no exact losses, no tool errors and no varying pass/fail results. The 108,000 answers cover two orders, one and eight clients, 30 rounds and three engines. No measured cell lost precision or recall. The largest upper bounds of the application TypeScript timing ratios were 0.369 (p50) and 0.336 (p95). A single-question group cannot support a paired interval.
+
+The 180 linked edits passed. All 90 high fan-in answers were correct and all nine sampled rebuilds agreed, but one TypeScript rename took 2,115 ms. **No registration or protected run.** The previous worker's 30/30 on this workload cannot qualify this binary. The host was shared.
+
+Use `python3 benchmarks/edit_score.py --bin-dir DIR LOGS...` with the nine complete JSONL edit files. This checks the binaries, M1 source manifest, per-client locations on the linked workload, ordered edit sequence, rebuild controls and time limit. The high fan-in log records the runner's all-client verdict, not each raw reply. A timing miss produces the aggregate report and a nonzero exit.

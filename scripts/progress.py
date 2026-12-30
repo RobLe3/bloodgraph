@@ -74,7 +74,7 @@ def bar(name, values):
     if not total:
         return f"{name:<21} unavailable"
     done = sum(values)
-    blocks = round(20 * done / total)
+    blocks = 20 * done // total
     return f"{name:<21} {'█' * blocks}{'░' * (20 - blocks)} {100 * done / total:5.1f}%  {done}/{total}"
 
 
@@ -118,7 +118,16 @@ def development(cells):
 def compatibility(cells, split):
     """Report each order/load; never fill a missing result from another run."""
     counts = {"development": (30, 30, 15), "holdout": (10, 10, 5)}[split]
-    projects = dict(zip(("codegraph", "typescript", "excalidraw"), counts, strict=True))
+    second = ("vite", "core", "router")
+    names = {c["project"] for c in cells}
+    if names == set(second):
+        projects = dict(zip(second, counts, strict=True))
+        label = "second sample"
+    else:
+        projects = dict(
+            zip(("codegraph", "typescript", "excalidraw"), counts, strict=True)
+        )
+        label = "original sample"
     revisions = {c["revision"] for c in cells}
     if len(revisions) != 1 or not re.fullmatch(r"[a-f0-9]{12}", next(iter(revisions))):
         raise ValueError("missing or mixed revisions")
@@ -150,7 +159,7 @@ def compatibility(cells, split):
     if actual != expected or len(seen) != 12 * len(sample):
         raise ValueError("incomplete compatibility comparison")
     lines = [
-        f"M2 matched {split} at {next(iter(revisions))} (located source, not a gate):"
+        f"M2 matched {split} ({label}) at {next(iter(revisions))} (located source, not a gate):"
     ]
     total = 4 * sum(counts)
     for clients in ("1", "8"):
@@ -180,8 +189,13 @@ def display(rows, milestones):
                 print(line)
     except (OSError, KeyError, ValueError, TypeError, csv.Error) as error:
         print(f"M2 replay unavailable: {error}")
-    for split in ("development", "holdout"):
-        report = summary.with_name(f"m2-{split}.csv")
+    for prefix, split in (
+        ("m2", "development"),
+        ("m2", "holdout"),
+        ("m2-second", "development"),
+        ("m2-second", "holdout"),
+    ):
+        report = summary.with_name(f"{prefix}-{split}.csv")
         if not report.exists():
             continue
         try:

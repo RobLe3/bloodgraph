@@ -7,11 +7,13 @@ import unittest
 
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "scripts"))
-from progress import compatibility, development, gates  # noqa: E402
+from progress import bar, compatibility, development, gates  # noqa: E402
 
 
 class Monitor(unittest.TestCase):
     def test_gate_scope(self):
+        self.assertIn("░", bar("partial", [True] * 99 + [False]))
+        self.assertNotIn("░", bar("done", [True] * 100))
         body = "\n".join(f"- [ ] M{i} — next" for i in range(1, 7))
         self.assertEqual(sum(gates(body + "\n- [x] release approval")), 0)
         with self.assertRaises(ValueError):
@@ -34,6 +36,15 @@ class Monitor(unittest.TestCase):
                 compatibility(wrong, "development")
         with self.assertRaises(ValueError):
             compatibility(rows, "holdout")
+
+    def test_second_pool_cannot_mix_with_original(self):
+        with (root / "benchmarks/matched.csv").open(newline="") as stream:
+            rows = list(csv.DictReader(stream))
+        names = {"codegraph": "vite", "typescript": "core", "excalidraw": "router"}
+        new = [dict(r, project=names[r["project"]]) for r in rows]
+        self.assertIn("second sample", compatibility(new, "development")[0])
+        with self.assertRaises(ValueError):
+            compatibility(rows[:1] + new[1:], "development")
 
     def test_paired_coverage(self):
         with (root / "benchmarks/development.csv").open(newline="") as f:
