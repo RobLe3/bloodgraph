@@ -32,3 +32,20 @@ Run `python3 benchmarks/call_scope.py --node "$NODE24"` on the same inputs. This
 The [positive control](import_sites.cjs) uses TypeScript 5.9.3 without ambient packages. Count a resolved call through a relative named import when its aliased value declaration is the concrete function body. Match caller file and line plus destination file, name and declaration line. Collapse repeats at the same key. This checks presence, not caller ownership, precision or dispatch through receivers. It excludes package imports, overload signatures, namespace imports and many JSX calls. In particular, 126 imports cannot stand in for all of Excalidraw.
 
 A nested object property could previously compete with a real export behind a star barrel. The binder now checks module scope separately from the visibility flag. TypeScript still misses 24 positive sites, including collisions between declarations inside and outside namespaces. The two CodeGraph builds each miss five. No release credit for the unresolved differences.
+
+## Replay after bounded parsing and module binding
+
+[2bf32cf](https://github.com/RobLe3/bloodgraph/tree/2bf32cf) · [All measured cells](cold-2bf32cf.csv). Same protocol and hardware. Ten trials per build per project, all paths and 40 declarations present every time. Each interval compares with the lower peer median for that metric.
+
+| Snapshot | Metric | Bloodgraph | Better CodeGraph | Ratio [95%] | Target |
+|---|---|---:|---:|---:|---:|
+| CodeGraph | elapsed | 1.754 s | 5.217 s | .336 [.332, .348] | .50 |
+| | CPU | 2.402 s | 18.693 s | .129 [.126, .132] | .50 |
+| | sampled RSS | 140.6 MB | 1,764.2 MB | .080 [.078, .081] | .70 |
+| | index | 37.1 MB | 72.3 MB | .513 [.513, .513] | .70 |
+| Excalidraw | elapsed | 0.733 s | 3.186 s | .230 [.228, .234] | .50 |
+| | CPU | 1.164 s | 9.173 s | .127 [.126, .128] | .50 |
+| | sampled RSS | 58.4 MB | 861.8 MB | .068 [.067, .069] | .70 |
+| | index | 23.6 MB | 43.4 MB | .544 [.544, .544] | .70 |
+
+Both snapshots now meet the numeric cost thresholds for these medians. **Trade-off:** Bloodgraph's own sampled RSS rose from 97.2 to 140.6 MB and from 32.3 to 58.4 MB between runs. Parsing can now overlap the writer and new indexes have a larger SQLite cache. This is not an isolated attribution of cost to either change. The call-pair gaps above remain, so neither result qualifies as a replacement win. No Microsoft TypeScript timing is claimed in this replay.

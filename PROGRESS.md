@@ -359,3 +359,7 @@ All seven sorted graph tables matched the 6b2b3a0 worker on each of the three M1
 A failing barrel fixture confirmed that a nested member could displace a real export. Index v27 separates module names from public members in named and namespace imports. Replacing the member with an actual conflicting export correctly removes both links on sync and rebuild.
 
 [Compiler control](benchmarks/COLD.md#call-coverage-after-indexing): gained 1,423 TypeScript import sites without losing a positive on any snapshot. Still 16,153/16,177 versus 16,172/16,177 for both peers. This does not measure precision. Verified the full tests, sessions, language and framework replays, quiet sync, Rust and online drift; both development samples held at 283/300 and 295/300. Next: isolate namespace collisions and remeasure fresh indexes.
+
+## M5 cost replay and M6 preparation
+
+[2bf32cf replay](benchmarks/COLD.md#replay-after-bounded-parsing-and-module-binding): 60 indexes. Both snapshots met the numeric median cost thresholds; Bloodgraph's own sampled RSS increased. Distinct call-pair differences still block a replacement claim. [Proposed support matrix](docs/SUPPORT.md): the macOS ARM64 relocation and index 26 → 27 → 26 rehearsal passed in temporary directories. No user installations changed. Platform qualification and distribution remain open.
