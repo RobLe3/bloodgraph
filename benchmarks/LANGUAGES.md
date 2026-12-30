@@ -71,3 +71,15 @@ Run `python3 benchmarks/language_queries.py --node "$NODE24"`. The [152 task row
 | Ruby | 43/43 | 43/43 | 43/43 | 0/43 |
 
 No tool errors. The vendor difference reflects default file selection, not better resolution at equal coverage. The same small graph shapes repeat across languages. Syntax and compiler checks run before scoring, but do not validate the edge key. These results do not establish accuracy on real libraries, complex dispatch or performance.
+
+## Real library development probes
+
+[Manifest and runner](library_probes.py) · [Initial reviewed results](libraries-815c281.csv)
+
+Run `python3 benchmarks/library_probes.py --fetch --node "$NODE24"` with an empty cache. Omit `--fetch` for later runs. Fetch reads six pinned Git repositories without checking out or running their code. Each trial copies 21 ordinary source blobs to a fresh root. The same bytes appear under `src/`, `vendor/` and `deps/` in separate runs. The neutral dependency path controls for the default vendor exclusion. These are isolated library excerpts, not installed or buildable applications.
+
+The key has ten reviewed names per language from Radix Primitives, Preact, React Tabs, regex, Rake and Blood's standard library. Score the first location and the first line of the declaration at that location, not the entire body. An attached Blood attribute must appear with the keyword line. The runner checks these against `blood show`.
+
+**Key audit:** the exploratory list mistakenly counted a Rust function inside a block comment. All engines correctly omitted it. Replace it with the live helper at line 276. Eight Blood attributes precede their function keywords. An independent compiled caller fixture placed the function on the attribute line, and the compiler's source included both lines. The reviewed key uses those bounds. These corrections are development work, not a held-out result or engine improvements.
+
+At 815c281 all seven routes located 10/10 declarations in each path. The source probe found **4/10 JSX**: six arrow functions lacked their bindings. All other source groups scored 10/10. Each reference scored 9/10 Rust locations and 10/10 on every other applicable task outside vendor. Each scored zero on the vendor path. The runner does not ask CodeGraph about Blood.

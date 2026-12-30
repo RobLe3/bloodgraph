@@ -308,3 +308,7 @@ The upstream README and MCP handler distinguish listed tools from callable tools
 ## M4: controlled seven-language queries
 
 [Application and vendor controls](benchmarks/LANGUAGES.md#seven-language-mcp-controls-on-815c281) passed on the 815c281 binary pair: 43/43 per language and directory. Both references matched each applicable application group but not the vendor groups. These are authored graph shapes. Next check pinned third-party files both inside and outside the vendor directory before drawing conclusions about dependency coverage.
+
+## M4: real library probes expose a JSX regression
+
+[Six pinned libraries](benchmarks/LANGUAGES.md#real-library-development-probes) reproduce a difference that the synthetic graph missed. For six React Tabs declarations, Bloodgraph returned an arrow body without the binding. Both references returned the declaration outside vendor. An audit also caught a commented-out Rust example and corrected the Blood attribute bounds against the compiler. Keep this key separate from held-out tests. Fix the source span without changing symbol identity.
