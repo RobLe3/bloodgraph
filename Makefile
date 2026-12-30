@@ -22,6 +22,7 @@ test: all
 	python3 tests/cli_help.py
 	python3 tests/test_bulk.py
 	python3 tests/fresh.py
+	python3 tests/crash_recovery.py
 	python3 tests/sync_contention.py
 	python3 tests/node_profile.py
 	python3 tests/graph_profile.py

@@ -175,3 +175,26 @@ A parameter or field can refer to an exported class through a qualified type suc
 The candidate recovered 377 selected lines without losing a selected endpoint or adding a selected extra. Another 461 new call records are outside this sample. The earlier function-only scores were unchanged. Results compare rebuilt candidate graphs with the retained peer indexes verified in the v32 replay. This control measures exact answers on the five fixed sets, not whole-project precision. All five remain short of the target.
 
 A separate bounded caller query exposed a ranking problem. Extra callback edges could push direct calls past a page limit. Both caller and callee lists now rank direct neighbors first, preserve file order within each group and count a mixed neighbor once. Callbacks remain visible when the page permits or through the next page. This is not a change to the answer key.
+
+## Index v42: CodeGraph and Excalidraw
+
+[Revision a4413e4](https://github.com/RobLe3/bloodgraph/tree/a4413e4) · [Both reference comparisons](cold-a4413e4.csv) · [All 60 measured trials](cold-a4413e4-trials.csv) · [Ranges and percentiles](cold-a4413e4-tail.csv)
+
+Ten fresh indexes per engine and project, rotating and reversing the three builds on the same macOS ARM64 host. Each engine covered all paths and all 40 selected declarations on every trial. This is a whole-repository workload, including opted-in vendor paths, not an isolated vendor timing. Neither warm lookups nor edit latency are included. Both references are unchanged. Release 1.6.7 had the lower median of the two CodeGraph builds for each metric.
+
+| Input | Measure | Bloodgraph median | Better peer | Ratio [paired 95%] |
+|---|---|---:|---:|---:|
+| CodeGraph | Wall | 1,814 ms | 4,857 ms | 0.374 [0.371, 0.375] |
+| | CPU | 2,427 ms | 17,654 ms | 0.137 [0.137, 0.138] |
+| | Sampled RSS | 138.3 MB | 1,749.9 MB | 0.079 [0.076, 0.080] |
+| | Index | 37.4 MB | 72.3 MB | 0.517 [0.517, 0.517] |
+| Excalidraw | Wall | 767 ms | 2,998 ms | 0.256 [0.254, 0.258] |
+| | CPU | 1,173 ms | 8,770 ms | 0.134 [0.133, 0.134] |
+| | Sampled RSS | 58.8 MB | 861.9 MB | 0.068 [0.068, 0.069] |
+| | Index | 23.7 MB | 43.4 MB | 0.547 [0.547, 0.547] |
+
+Median elapsed time was 2.68× and 3.91× faster respectively. The observed p95 and p99 were both the maximum at this sample size: 1,823 vs 4,945 ms on CodeGraph and 773 vs 3,022 ms on Excalidraw. These are not production tail estimates. Sampled process-tree RSS can miss peaks.
+
+**Not a replacement pass.** CodeGraph had 24,489 call rows vs 25,681 per reference. Excalidraw had 8,261 vs 14,240. Some rows may be inferred or duplicate relationships, but those differences remain unqualified. The [method controls](RECEIVERS.md#object-parameters-and-typed-defaults-v42) also show accuracy gaps. Do not credit smaller indexes as equivalent storage until these differences are explained. Do not reuse the earlier Microsoft TypeScript timing as a v42 result.
+
+Run `python3 benchmarks/cold_tail.py LOG...` with completed cold-scope logs for the ranges and `--trials` for the individual observations. The reporter first applies the original coverage and order checks, then refuses mixed hosts, revisions or binary sets and duplicate projects.

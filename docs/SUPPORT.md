@@ -52,3 +52,9 @@ python3 benchmarks/dispatch_compilers.py
 ```
 
 The CFML and embedded-document integration tests need a built binary and remain in `make test`. The last command needs rustc, Go and a JDK. These checks do not build Bloodgraph, run the sibling CodeGraph checkout, validate the SDK or qualify a platform. Those still require separate evidence on the exact candidate.
+
+## Interrupted writer rehearsal
+
+Run `python3 tests/crash_recovery.py` after building the local pair. In three fresh temporary projects the test stops only its own writer during `sync`, `index` and an on-demand fresh read. A test-only SQLite trigger delays commit until the test observes at least 1 MiB written to a previously empty write-ahead log. A read-only MCP session stays connected throughout.
+
+On macOS ARM64 with a4413e4, all three cases retained the old seven graph tables, passed the SQLite integrity check and rejected stale source both before and after the interruption. Explicit sync then exposed the new source in the same session and matched a clean rebuild. A synthetic CodeGraph marker survived. This tests a killed writer, not power loss, disk failure, a live CodeGraph installation or recovery of an interrupted client.

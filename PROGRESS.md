@@ -544,3 +544,9 @@ Index v42 gained [19 exact method answers](benchmarks/RECEIVERS.md#object-parame
 Local tests, both reference sessions, distribution migration and rollback from v41, SDK, upstream, framework and language checks passed. The two development replays stayed at 284/300 and 294/300. All 33,359 named binding sites, 18/18 advanced dispatch and 35/35 basic controls stayed exact. The language corpus still has 17 diagnostics. Do not assign v41 timing or edit results to v42.
 
 Fresh indexes of all 1,233 files on both pinned CodeGraph builds and Bloodgraph matched all 15 retained method rows. This used the development selector, not either retired holdout.
+
+## a4413e4: measured cold indexing, not equivalent work yet
+
+[Sixty fresh indexes](benchmarks/COLD.md) on two snapshots, ten per engine per repository, included the same source files and vendor policy. Against the faster median on each snapshot, Bloodgraph took 1,814 vs 4,857 ms on CodeGraph and 767 vs 2,998 ms on Excalidraw. CPU, sampled RSS and storage were also lower. The candidate recorded 1,192 and 5,979 fewer call rows respectively. Row counts do not measure correctness. Do not credit speed or storage as equivalent until those differences are explained. Microsoft TypeScript needs a separate cold run. The new reporter retains trial order and maxima without exporting local paths.
+
+[Strict edits](benchmarks/EDITS.md#a4413e4-v42-edit-replay): 30/30 within two seconds in each of nine workloads, 270/270 overall. All nine dense rebuild comparisons matched. Worst edit 1,643 ms. [Interrupted writer](docs/SUPPORT.md#interrupted-writer-rehearsal): 3/3 temporary indexes recovered, a connected MCP reader refused stale source and returned the new source after sync. These results do not qualify an installer or a live cutover.
