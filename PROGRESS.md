@@ -284,3 +284,9 @@ A regression test showed that editing one declaration also deleted unchanged sym
 On the same TypeScript copy, alternating additions and removals in the most imported file (16 explicit syncs per binary, ABBA order) reduced median worker wall time from 1.220 to 1.055 seconds. This diagnostic excludes the eight-client round trip. Increasing the SQLite cache was not adopted: a separate 16 MiB trial raised median peak RSS from 42 to 65 MiB.
 
 `make test`, both reference profiles, continuity, WAL import, coexistence, dependencies, context, Rust and quiet-sync checks passed. Original development accuracy stayed at 283/300. At `1959025` the optional handoff adapter also rejects visible source replacement during either request, including an equal-size replacement with restored mtime. The second sample still needs a new full edit matrix and matched replay on the optimized binaries.
+
+## Register 815c281 for the second M2 evaluation
+
+[Registration](benchmarks/M2-second-candidate.json) binds the candidate, binaries, both development replays and prior commitments. Each order at one and eight clients scored 293/300 versus 260/300 on both references. Across 108,000 replies there were no exact losses, unstable scores, tool errors or graph precision/recall regressions. The largest upper timing ratios for application TypeScript were 0.373 at p50 and 0.380 at p95.
+
+All 270 edits met the two-second limit, including 30/30 on the most imported TypeScript file (maximum 1,642.176 ms). All nine rebuild comparisons agreed. These results permit one protected evaluation after recording this registration in #26. They do not establish a pass.
