@@ -35,7 +35,20 @@ const program = ts.createProgram([...files.keys()], options, {
 });
 const checker = program.getTypeChecker();
 const mode = process.argv[5] ?? "imports";
-if (mode === "call-targets") {
+if (mode === "call-targets" || mode === "call-implementations") {
+  // Secondary diagnostic only. Never convert an interface contract into
+  // a class method or guess a body by name across modules.
+  function implementation(decl) {
+    if (!decl?.name || decl.body || !ts.isIdentifier(decl.name)) return decl;
+    if (!ts.isFunctionDeclaration(decl) &&
+        !(ts.isMethodDeclaration(decl) && ts.isClassLike(decl.parent))) return decl;
+    const symbol = checker.getSymbolAtLocation(decl.name);
+    const group = symbol?.declarations ?? [];
+    if (!group.includes(decl)) return decl;
+    const bodies = group.filter(d => d.kind === decl.kind &&
+      d.parent === decl.parent && d.body && d.name?.text === decl.name.text);
+    return bodies.length === 1 ? bodies[0] : decl;
+  }
   // Select lines, not destinations. Report every call on each selected line,
   // including calls without a declaration in this source-only program.
   const selected = new Map(JSON.parse(fs.readFileSync(0, "utf8")));
@@ -49,6 +62,7 @@ if (mode === "call-targets") {
         const row = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
         if (lines.has(row)) {
           let decl = checker.getResolvedSignature(node)?.declaration;
+          if (mode === "call-implementations") decl = implementation(decl);
           // A class field owns the name and declaration span; its arrow
           // initializer supplies the resolved signature. Do not infer a
           // target from the call spelling or from anonymous callbacks.

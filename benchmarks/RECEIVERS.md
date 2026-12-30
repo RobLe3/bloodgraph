@@ -199,3 +199,25 @@ Three disposable, instrumented Microsoft TypeScript indexes at 5883c8e each visi
 python3 benchmarks/graph_equivalence.py --previous /path/to/5883c8e/dist
 python3 benchmarks/candidate_cost.py --previous /path/to/5883c8e/dist --project typescript
 ```
+
+## Sibling defaults and overload diagnostics (v44)
+
+[Method controls](members-v44.csv) · [Site preservation](preservation-v44.csv) · [Raw signature delta](call-delta-v44.csv) · [Separate body diagnostic](call-bodies-v44.csv)
+
+A parameter with a simple default can share a signature with a known receiver. Accept dotted constants, plain quoted strings, flat object values and a zero-argument factory followed by a field. Do not infer the receiver's type from any of these defaults. Skip delimiters inside quoted strings so a later shadow cannot disappear. [Tests](../tests/test_contracts.py) include a hidden class name, a union, a missing annotation and stale targets after a definition changes.
+
+| Caller | v43 | v44 | CodeGraph, each | Floor | Still needed |
+|---|---:|---:|---:|---:|---:|
+| CodeGraph TS | 4,906 | 4,906/5,040 | 4,963 | 5,002 | 96 |
+| Microsoft TS | 2,850 | 2,856/3,066 | 2,784 | 2,925 | 69 |
+| Excalidraw TS | 3,054 | 3,065/3,116 | 3,093 | 3,105 | 40 |
+| Excalidraw TSX | 1,120 | 1,120/1,121 | 1,061 | 1,091 | 0 |
+| Commander JS | 188 | 188/188 | 185 | 187 | 0 |
+
+No selected answer was lost and no competing target was added. Across the snapshots, 31 distinct call tuples were added and none removed. On the original signature diagnostic, 24 matched a single call, five matched one of several calls, one differed and one was unknown.
+
+Both exceptions involve `ts.map` in Microsoft's `src/harness/fourslashImpl.ts` at lines 957 and 959. The compiler selected the overload at `src/compiler/core.ts:316`. Bloodgraph returned the implementation at line 320. On line 957 there are also unresolved calls. Preserve these as signature discrepancies.
+
+The additional `call_delta.py --implementations` report checks for exactly one body of the same symbol, syntax kind and parent. [Compiler tests](../tests/call_targets.py) cover two signatures each for a function and class method, and an interface contract that must not become a class call. On this separate diagnostic 25 matched single-call lines and six matched one of multiple calls. It does not update the signature result, method floors or production graph. A user asking for the selected overload still needs a distinct answer from one asking for executable code.
+
+[Ten alternating Microsoft TS pairs vs ff90e3c](cost-v43-v44.csv) included 14 more call rows. Elapsed median fell 1.11% (paired 95% ratio 0.981–1.001), CPU fell 0.71% (0.986–1.003) and sampled RSS rose 0.19% (0.988–1.033). None establishes a change. The index used 36 KiB fewer in every pair despite the additional calls. This does not establish a general storage reduction.

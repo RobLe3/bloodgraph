@@ -11,11 +11,11 @@
 - **M4 verified for the seven specified languages** at [319ffc2](benchmarks/LANGUAGES.md#m4-checks-on-index-v22).
 - **M5–M6 open.** Keep CodeGraph installed. No cutover, release or change to client registrations.
 
-### Current development checkpoint: ff90e3c, index v43
+### Current development checkpoint: index v44
 
-- [Receiver controls](benchmarks/RECEIVERS.md#typed-locals-and-captured-parameters-v43): 2/5 floors. Need another 75 exact answers on Microsoft TS, 96 on CodeGraph TS and 51 on Excalidraw TS. Preserve caller identity and reject ambiguous owner guesses. Next investigate imported namespace types, factory returns and property chains. Do not retry retired holdouts.
+- [Receiver controls](benchmarks/RECEIVERS.md#sibling-defaults-and-overload-diagnostics-v44): 2/5 floors. Need another 69 exact answers on Microsoft TS, 96 on CodeGraph TS and 40 on Excalidraw TS. Preserve caller identity and reject ambiguous owner guesses. Next investigate imported namespace types, factory returns and property chains. Do not retry retired holdouts.
 - [Language audit](benchmarks/DEPTH.md#six-foreign-name-collisions-v43): 35/35 simple and 18/18 dispatch controls, not language parity. Reconcile remaining differences across 31 language groups and 17 diagnostics. Do not copy cross-language collisions.
-- [Edit matrix](benchmarks/edits-ff90e3c.csv): 270/270 correct and on time. The [cold optimization](benchmarks/RECEIVERS.md#profiling-typed-and-static-receivers) is relative to earlier Bloodgraph builds. Rerun competitive measurements on equivalent work before any replacement claim.
+- [Previous edit matrix](benchmarks/edits-ff90e3c.csv): 270/270 correct and on time at ff90e3c. The [cold optimization](benchmarks/RECEIVERS.md#profiling-typed-and-static-receivers) is relative to earlier Bloodgraph builds. Rerun competitive measurements on equivalent work before any replacement claim.
 - [Support matrix](docs/SUPPORT.md): macOS ARM64 local builds only. Independent candidate review, platform delivery, full integration parity and a reversible authorized pilot remain open.
 
 ## First working slice
@@ -585,3 +585,9 @@ The optimized pair passed local tests, both reference sessions, SDK, distributio
 ## ff90e3c: matched linked edits
 
 [All six linked cells](benchmarks/EDITS.md#alternating-linked-edits-5883c8e-vs-ff90e3c) passed 30/30 per build. No paired interval established a median slowdown. Repeating three cells with higher maxima added 90/90 successful pairs. The Excalidraw eight-client addition maximum was still higher for CPU, and the wall maximum changed direction. More independent tail samples are needed. Both builds are Bloodgraph; this is not a CodeGraph watcher comparison.
+
+## M5: sibling defaults and overload diagnostics
+
+[Version 44](benchmarks/RECEIVERS.md#sibling-defaults-and-overload-diagnostics-v44) gained six exact Microsoft TS and eleven Excalidraw TS answers. The [site check](benchmarks/preservation-v44.csv) found no losses or new competing targets. All 15 method rows reproduced on fresh indexes. No call tuple was removed. Two added calls in the Microsoft snapshot point to the unique body of an overloaded function, not the selected signature. Both discrepancies remain in the original diagnostic. The separate body report is explanatory only.
+
+Local tests passed, including 57 contracts, 69 benchmark checks, both reference sessions, v43 rollback, SDK, strict upstream checks and the separate compiler test. Both development replays stayed at 284/300 and 294/300. The 35 basic and 18 dispatch controls stayed exact; the 17 matrix diagnostics remain. Sync a previous Bloodgraph index before reading it with the v44 pair. Do not modify CodeGraph indexes or sessions.

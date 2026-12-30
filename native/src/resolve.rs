@@ -177,11 +177,33 @@ fn nominal_owner(ty: &str) -> Option<&str> {
 // A default on a different parameter cannot bind the receiver. Accept
 // only simple expressions whose boundaries are unambiguous in a signature.
 fn unrelated_default(value: &str) -> bool {
-    if identifier(value)
-        || value.strip_prefix("this.").is_some_and(identifier)
-        || matches!(value, "{}" | "[]" | "() => {}")
-    {
+    if receiver_type(value) || matches!(value, "{}" | "[]" | "() => {}") {
         return true;
+    }
+    // Accept literal values only after the lexer has skipped their contents.
+    // Expressions that concatenate strings are not a single literal.
+    for quote in ['\'', '"'] {
+        if let Some(body) = value
+            .strip_prefix(quote)
+            .and_then(|v| v.strip_suffix(quote))
+        {
+            return !body.contains([quote, '\\']);
+        }
+    }
+    if let Some(fields) = value.strip_prefix('{').and_then(|v| v.strip_suffix('}')) {
+        let fields = fields.trim();
+        return fields
+            .strip_suffix(',')
+            .unwrap_or(fields)
+            .split(',')
+            .all(|field| {
+                field.split_once(':').is_some_and(|(key, value)| {
+                    identifier(key.trim()) && receiver_type(value.trim())
+                })
+            });
+    }
+    if let Some((factory, field)) = value.split_once("().") {
+        return receiver_type(factory) && receiver_type(field);
     }
     let expr = value.strip_prefix("new ").unwrap_or(value);
     let Some((function, args)) = expr.strip_suffix(')').and_then(|v| v.split_once('(')) else {
@@ -381,7 +403,7 @@ fn binding<'a>(sig: &'a str, receiver: &str, usage: Annotation) -> Option<Option
             }
             // Literal types, e.g. Pick<Props, "key">, can contain commas
             // and delimiters that do not end a parameter.
-            '\'' | '"' if args[start..i].contains(':') => loop {
+            '\'' | '"' if default_at.is_some() || args[start..i].contains(':') => loop {
                 match chars.next()?.1 {
                     '\\' => {
                         chars.next()?;

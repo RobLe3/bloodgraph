@@ -103,7 +103,7 @@ def compare(args, project, files):
                 args.oracle.resolve() / "node_modules/typescript/lib/typescript.js",
                 args.source.resolve(),
                 project,
-                "call-targets",
+                "call-implementations" if args.implementations else "call-targets",
             ],
             input=json.dumps([(p, sorted(lines)) for p, lines in selected.items()]),
             text=True,
@@ -112,7 +112,11 @@ def compare(args, project, files):
     )
     for label, sites in (("added", after - before), ("removed", before - after)):
         yield dict(
-            project=project, change=label, sites=len(sites), **classify(sites, rows)
+            project=project,
+            change=label,
+            sites=len(sites),
+            **({"diagnostic": "implementation"} if args.implementations else {}),
+            **classify(sites, rows),
         )
 
 
@@ -123,7 +127,13 @@ def main():
     parser.add_argument("--node", required=True)
     parser.add_argument("--oracle", type=Path, default=ROOT / ".build/oracle")
     parser.add_argument("--source", type=Path, default=ROOT / ".build/m1-src")
-    parser.add_argument(
+    reports = parser.add_mutually_exclusive_group()
+    reports.add_argument(
+        "--implementations",
+        action="store_true",
+        help="separate diagnostic: use the unique overload body where available; not an exact signature score",
+    )
+    reports.add_argument(
         "--preservation",
         action="store_true",
         help="rescore compiler development controls and fail on lost answers or new extras",

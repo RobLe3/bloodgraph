@@ -15,7 +15,7 @@ from test_contracts import cli
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def compiler_calls(base, files, caller, lines):
+def compiler_calls(base, files, caller, lines, mode="call-targets"):
     work = base / "probe"
     work.mkdir()
     for name, src in files.items():
@@ -34,7 +34,7 @@ def compiler_calls(base, files, caller, lines):
                 args.oracle / "node_modules/typescript/lib/typescript.js",
                 base,
                 "probe",
-                "call-targets",
+                mode,
             ],
             input=json.dumps([[caller, lines]]),
             text=True,
@@ -44,6 +44,42 @@ def compiler_calls(base, files, caller, lines):
 
 
 class CallTargets(unittest.TestCase):
+    def test_overload_body_is_not_a_contract_or_a_second_signature(self):
+        files = {
+            "sample.ts": """function send(value: number): number;
+function send(value: string): string;
+function send(value: number | string) {return value}
+interface Port { send(value: number): number }
+class Direct {
+    send(value: number): number;
+    send(value: string): string;
+    send(value: number | string) {return value}
+}
+const service = new Direct();
+declare const port: Port;
+send(1);
+send("a");
+port.send(2);
+service.send(3);
+service.send("b");
+"""
+        }
+        for mode, expected in [
+            ("call-targets", [1, 2, 4, 6, 7]),
+            ("call-implementations", [3, 3, 4, 8, 8]),
+        ]:
+            with self.subTest(mode=mode), TemporaryDirectory() as tmp:
+                rows = compiler_calls(
+                    Path(tmp), files, "sample.ts", list(range(12, 17)), mode
+                )
+                self.assertEqual(
+                    rows,
+                    [
+                        ["sample.ts", i, ["sample.ts", "send", line]]
+                        for i, line in enumerate(expected, 12)
+                    ],
+                )
+
     def test_contract_versus_implementation_in_captured_calls(self):
         files = {
             "ports.ts": """export interface Output<T> {

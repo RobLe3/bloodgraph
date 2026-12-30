@@ -554,6 +554,49 @@ function notPublic(){privateChoice(); standalone.privateChoice()}""",
         cli(self.root, "index")
         self.assertEqual(before, canonical(self.root))
 
+    def test_sibling_default_does_not_hide_receiver(self):
+        self.put("remote.ts", "export class Ledger { post(){} static create(){} }")
+        self.put(
+            "caller.ts",
+            """import {Ledger as Book} from './remote';
+enum Mode { Idle, Ready }
+function flag(b: Book, mode: Mode = Mode.Ready) { b.post() }
+function label(b: Book, op: 'open' | 'close' = 'open') { b.post() }
+function opts(b: Book, flags = { first: false, extra: true, }) { b.post() }
+function chain(b: Book, body: unknown = Factory.empty().body) { b.post() }
+function constructBook(flags = { disabled: false }) { Book.create() }
+function withQuote(b: Book, label = "not ), an argument") {b.post()}
+function shadow(label = "not ), an argument", Book: unknown) { Book.create() }
+function mask(opts = { first: true }, { Book }: any) {Book.create()}
+function dynamic(b = Mode.Ready) { b.post() }
+function conflict(Book = Factory.empty().body) { Book.create() }
+function ambiguous(b: Book | Date, opts = { first:true }) { b.post() }
+""",
+        )
+        cli(self.root, "index")
+
+        def destinations(caller):
+            return [
+                x["qualified"]
+                for x in cli(self.root, "callees", caller)
+                if x["path"] == "remote.ts"
+            ]
+
+        for caller in ["flag", "label", "opts", "chain", "withQuote"]:
+            with self.subTest(caller=caller):
+                self.assertEqual(destinations(caller), ["Ledger::post"])
+        self.assertEqual(destinations("constructBook"), ["Ledger::create"])
+        for caller in ["shadow", "mask", "dynamic", "conflict", "ambiguous"]:
+            with self.subTest(caller=caller):
+                self.assertFalse(destinations(caller))
+        self.put("remote.ts", "export class Ledger { }")
+        cli(self.root, "sync")
+        self.assertFalse(destinations("chain"))
+        self.assertFalse(destinations("constructBook"))
+        before = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(before, canonical(self.root))
+
     def test_receiver_annotation_with_unrelated_defaults_and_comments(self):
         self.put(
             "defaults.ts",
