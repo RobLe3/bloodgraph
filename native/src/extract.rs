@@ -400,7 +400,18 @@ fn blood(db: &Connection, path: &str, src: &str) -> Res<()> {
                     .encode_utf16()
                     .count();
                 let id = format!("blood:{path}:{}:{col}:{q}", start.row + 1);
-                let sig = slice(n).lines().next().unwrap_or("");
+                // Blood includes attributes in a declaration span. Keep that
+                // compiler location, but read visibility from syntax, never a
+                // substring of the attribute, a comment or a string literal.
+                let head = n
+                    .children(&mut n.walk())
+                    .find(|c| !c.is_extra() && !matches!(c.kind(), "attribute" | "pin"))
+                    .unwrap_or(n);
+                let sig = src[head.start_byte()..n.end_byte()]
+                    .lines()
+                    .next()
+                    .unwrap_or("");
+                let exported = head.kind() == "visibility" && slice(head) == "pub";
                 put(
                     db,
                     false,
@@ -420,7 +431,7 @@ fn blood(db: &Connection, path: &str, src: &str) -> Res<()> {
                         .encode_utf16()
                         .count(),
                     sig,
-                    sig.contains("pub "),
+                    exported,
                 )?;
                 db.prepare_cached("INSERT INTO edges VALUES(?,?,?,'contains',?,0)")?
                     .execute(params![path, owner, id, start.row + 1])?;

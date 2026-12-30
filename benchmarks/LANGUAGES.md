@@ -83,3 +83,23 @@ The key has ten reviewed names per language from Radix Primitives, Preact, React
 **Key audit:** the exploratory list mistakenly counted a Rust function inside a block comment. All engines correctly omitted it. Replace it with the live helper at line 276. Eight Blood attributes precede their function keywords. An independent compiled caller fixture placed the function on the attribute line, and the compiler's source included both lines. The reviewed key uses those bounds. These corrections are development work, not a held-out result or engine improvements.
 
 At 815c281 all seven routes located 10/10 declarations in each path. The source probe found **4/10 JSX**: six arrow functions lacked their bindings. All other source groups scored 10/10. Each reference scored 9/10 Rust locations and 10/10 on every other applicable task outside vendor. Each scored zero on the vendor path. The runner does not ask CodeGraph about Blood.
+
+## M4 checks on index v22
+
+[All routes, tasks and path controls](libraries-v22.csv). The only differences on the original layouts were the six corrected JSX source answers in each layout. The worker now includes a same-line simple variable binding in source and preserves the original column for navigation. It does not reconstruct destructuring, typed bindings or multi-line assignments. For attributed Blood declarations, the index now stores the actual visibility and signature while keeping the attribute location.
+
+The [upstream README](https://github.com/colbymchenry/codegraph/blob/84428f98/README.md) describes a `!vendor/` opt-in. The [directory policy](https://github.com/colbymchenry/codegraph/blob/84428f98/src/directory.ts) lists vendor as a default exclusion. A fourth run put precisely that negation in a temporary root .gitignore. Both CodeGraph builds then matched their non-vendor results. **The zero default score does not mean CodeGraph cannot index dependencies.**
+
+Each pair below is first location / located declaration prefix, out of ten **each**. The first three CodeGraph conditions scored identically, not pooled. Bloodgraph scored identically across all four.
+
+| Language | Bloodgraph, each layout | CodeGraph, src, deps or opt-in vendor, each build | CodeGraph, default vendor, each build |
+|---|---:|---:|---:|
+| TS | 10 / 10 | 10 / 10 | 0 / 0 |
+| TSX | 10 / 10 | 10 / 10 | 0 / 0 |
+| JS | 10 / 10 | 10 / 10 | 0 / 0 |
+| JSX | 10 / 10 | 10 / 10 | 0 / 0 |
+| Rust | 10 / 10 | 9 / 10 | 0 / 0 |
+| Blood | 10 / 10 | N/A | N/A |
+| Ruby | 10 / 10 | 10 / 10 | 0 / 0 |
+
+The [controlled MCP matrix](language-queries.csv) reproduced byte for byte. `make test` exercises Rust modules, aliases, methods and trait obligations and Blood namespaces, generics, services, effects, scoped providers and layers. The compiler tests compare static declarations and callers, not dynamic dispatch. The live Rust MIR comparison and cooperative session checks also passed. No evidence here qualifies other frameworks, embedded coordinates, unbounded graphs or M5 speed.

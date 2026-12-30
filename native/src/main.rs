@@ -19,7 +19,7 @@ use std::{
     path::{Component, Path},
 };
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
-const INDEX_VERSION: i32 = 21;
+const INDEX_VERSION: i32 = 22;
 const LIMIT: u64 = 4 * 1024 * 1024;
 fn language(p: &str) -> Option<&'static str> {
     match p.rsplit_once('.')?.1 {
@@ -426,7 +426,11 @@ fn rows_filtered(
                 end,
                 r.get(8)?,
                 r.get::<_, String>(1)? == "file",
-                include_export,
+                if include_export {
+                    Some(r.get_ref(2)?.as_str()?)
+                } else {
+                    None
+                },
             )?;
         }
         let via = matches!(op, "callers" | "callees" | "impact") && r.get::<_, bool>(12)?;

@@ -44,6 +44,34 @@ class Compiler(unittest.TestCase):
                  WHERE s.kind!='test'
                 """)
                 )
+                # The compiler includes the attribute in the source span.
+                # Its signature and visibility still describe the declaration.
+                public = {
+                    x["name"]
+                    for x in data["sigs"]
+                    if x["kind"] == "fn" and x["visibility"] == "pub"
+                }
+                self.assertIn("example.total", public)
+                self.assertEqual(
+                    public,
+                    {
+                        q
+                        for (q,) in db.execute(
+                            "SELECT q FROM symbols WHERE kind='function' AND exported=1"
+                        )
+                    },
+                )
+                total = next(x for x in data["sigs"] if x["name"] == "example.total")
+                sig = db.execute(
+                    "SELECT sig FROM symbols WHERE q='example.total'"
+                ).fetchone()[0]
+                self.assertEqual(
+                    sig.split("{", 1)[0].strip(),
+                    total["sig"]
+                    .replace("example.total", "total")
+                    .split("{", 1)[0]
+                    .strip(),
+                )
                 names = [x["name"] for x in data["sigs"] if x["kind"] == "fn"]
                 graph = json.loads(
                     sp.check_output(

@@ -154,10 +154,13 @@ def main():
         fetch(args.cache)
     report = []
     commands = references(args)
-    for group in ("src", "vendor", "deps"):
+    for layout in ("src", "vendor", "deps", "vendor-opt-in"):
+        group = "vendor" if layout == "vendor-opt-in" else layout
         with TemporaryDirectory() as tmp:
             base = Path(tmp).resolve()
             cases = prepare(base / "library", args.cache, group)
+            if layout == "vendor-opt-in":
+                (base / "library/.gitignore").write_text("!vendor/\n")
             for label, cmd in commands.items():
                 active = [
                     c
@@ -181,16 +184,18 @@ def main():
                 for r in replies:
                     if args.diagnose and not r.get("located_source", r["exact"]):
                         print(
-                            group,
+                            layout,
                             label,
                             r["task"],
                             r["name"],
                             r["error"],
                             file=sys.stderr,
                         )
-                report.extend(summarize(label, active, replies))
+                report.extend(
+                    dict(row, group=layout) for row in summarize(label, active, replies)
+                )
     if Counter(r["language"] for r in report) != Counter(
-        {ext: 6 if ext == "blood" else 18 for ext in EXTENSIONS}
+        {ext: 8 if ext == "blood" else 24 for ext in EXTENSIONS}
     ) or any(r["questions"] != 10 for r in report):
         raise ValueError("incomplete library comparison")
     writer = csv.DictWriter(sys.stdout, fieldnames=list(report[0]), lineterminator="\n")

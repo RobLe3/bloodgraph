@@ -42,6 +42,28 @@ fn declaration_start(before: &str) -> usize {
     before.len()
 }
 
+// Only recover a plain same-line variable declaration for the indexed
+// binding. Never copy a neighboring assignment, other declarator or scope.
+fn binding_start(before: &str, name: &str) -> Option<usize> {
+    let left = before.trim_end().strip_suffix('=')?.trim_end();
+    let head = left.strip_suffix(name)?;
+    if name.is_empty() || !head.ends_with(char::is_whitespace) {
+        return None;
+    }
+    let head = head.trim_end();
+    let prefix = ["const", "let", "var"]
+        .iter()
+        .find_map(|k| head.strip_suffix(k))?;
+    if !prefix.is_empty()
+        && !prefix.ends_with(char::is_whitespace)
+        && !prefix.ends_with([';', '{', '}'])
+        && !prefix.ends_with("*/")
+    {
+        return None;
+    }
+    Some(declaration_start(prefix))
+}
+
 pub fn slice(
     src: &str,
     first: usize,
@@ -49,7 +71,7 @@ pub fn slice(
     last: usize,
     end_col: usize,
     file: bool,
-    export: bool,
+    declaration: Option<&str>,
 ) -> Res<(String, usize)> {
     let mut body_col = col;
     let text = if file {
@@ -66,8 +88,9 @@ pub fn slice(
             lines.nth(last - first - 1).ok_or("invalid end line")?
         };
         let mut at = byte_at(left, col)?;
-        if export {
-            let earlier = declaration_start(&left[..at]);
+        if let Some(name) = declaration {
+            let before = &left[..at];
+            let earlier = binding_start(before, name).unwrap_or_else(|| declaration_start(before));
             body_col -= left[earlier..at].encode_utf16().count();
             at = earlier;
         }
@@ -89,10 +112,29 @@ pub fn slice(
 #[test]
 fn utf16_range_preserves_crlf() {
     let src = "😁abc\r\ndef!";
-    assert_eq!(
-        slice(src, 1, 2, 2, 3, false, false).unwrap().0,
-        "abc\r\ndef"
-    );
-    assert!(slice(src, 1, 1, 2, 3, false, false).is_err());
-    assert!(slice(src, 1, 4, 1, 3, false, false).is_err());
+    assert_eq!(slice(src, 1, 2, 2, 3, false, None).unwrap().0, "abc\r\ndef");
+    assert!(slice(src, 1, 1, 2, 3, false, None).is_err());
+    assert!(slice(src, 1, 4, 1, 3, false, None).is_err());
+}
+
+#[test]
+fn plain_binding_boundaries() {
+    for s in ["previous();const f=", "export let f = ", "  var f ="] {
+        let start = binding_start(s, "f").unwrap();
+        assert!(matches!(
+            &s[start..],
+            "const f=" | "export let f = " | "var f ="
+        ));
+    }
+    for s in [
+        "const other = ",
+        "let off=",
+        "f = ",
+        "const a=1,f=",
+        "reconst f=",
+        "const {f} = ",
+        "prop.f = ",
+    ] {
+        assert_eq!(binding_start(s, "f"), None);
+    }
 }

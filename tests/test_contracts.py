@@ -1085,6 +1085,45 @@ class Page { renderDoc() {} }
             cli(fresh, "index")
             self.assertEqual(canonical(fresh), incremental)
 
+    def test_arrow_evidence_retains_binding_and_navigation_anchor(self):
+        for ext, key in zip(
+            ("jsx", "js", "tsx", "ts"), ("Tab", "Card", "Panel", "Menu")
+        ):
+            self.put(
+                f"code.{ext}",
+                f"/*🌎*/ export const {key} = (props) => {{ return props }};\r\n",
+            )
+        cli(self.root, "index")
+        for key in ("Tab", "Card", "Panel", "Menu"):
+            row = cli(self.root, "node", key)[0]
+            self.assertEqual(
+                row["body"], f"export const {key} = (props) => {{ return props }}"
+            )
+            self.assertEqual(row["column"], 7 + len(f"export const {key} = "))
+            self.assertEqual(row["body_column"], 7)
+        self.put("code.jsx", "  const Tab=(p) => <div>{p}</div>;")
+        cli(self.root, "sync")
+        row = cli(self.root, "node", "Tab")[0]
+        self.assertEqual(row["body"], "const Tab=(p) => <div>{p}</div>")
+        self.assertEqual(row["body_column"], 2)
+
+    def test_blood_attribute_is_not_a_signature(self):
+        self.put(
+            "src/main.blood",
+            'namespace sample\n@inline(always)\npub fn read() -> u8 { 0 }\n@inline\npriv fn hidden() -> str { "pub value" }',
+        )
+        cli(self.root, "index")
+        row = cli(self.root, "node", "read")[0]
+        self.assertEqual(row["first"], 2)
+        self.assertTrue(row["body"].startswith("@inline(always)\npub fn read"))
+        with sqlite3.connect(self.root / ".bloodgraph/index.sqlite") as db:
+            data = db.execute(
+                "SELECT name,sig,exported FROM symbols WHERE kind='function' ORDER BY name"
+            ).fetchall()
+        self.assertEqual([x[2] for x in data], [0, 1])
+        self.assertTrue(data[1][1].startswith("pub fn read("))
+        self.assertTrue(data[0][1].startswith("priv fn hidden("))
+
     def test_multilingual_coordinates_and_edits(self):
         self.put(
             "src/main.rs", "mod helper;\nuse crate::helper::once;\nfn start(){once()}"

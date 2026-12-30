@@ -89,7 +89,15 @@ pub fn fetch(db: &Connection, request: &str, verified: &mut node::Verified) -> R
                 kind.as_str(),
                 "function" | "class" | "interface" | "enum" | "type_alias"
             );
-        let (body, _) = evidence::slice(&text, start, r.get(7)?, end, r.get(8)?, false, export)?;
+        let (body, _) = evidence::slice(
+            &text,
+            start,
+            r.get(7)?,
+            end,
+            r.get(8)?,
+            false,
+            export.then_some(name.as_str()),
+        )?;
         // Do not report a truncated declaration under its full range.
         if body.encode_utf16().take(1501).count() > 1500 {
             more = true;

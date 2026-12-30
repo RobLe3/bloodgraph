@@ -1,5 +1,6 @@
 namespace example
 
+@inline(always)
 pub fn total() -> u64 needs { Counter } {
     let point = Point.origin()
     Counter.count() + point.x

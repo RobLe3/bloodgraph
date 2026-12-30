@@ -312,3 +312,9 @@ The upstream README and MCP handler distinguish listed tools from callable tools
 ## M4: real library probes expose a JSX regression
 
 [Six pinned libraries](benchmarks/LANGUAGES.md#real-library-development-probes) reproduce a difference that the synthetic graph missed. For six React Tabs declarations, Bloodgraph returned an arrow body without the binding. Both references returned the declaration outside vendor. An audit also caught a commented-out Rust example and corrected the Blood attribute bounds against the compiler. Keep this key separate from held-out tests. Fix the source span without changing symbol identity.
+
+## M4 verification run, index v22
+
+Fixed two regressions reproduced before the change: missing same-line arrow bindings in source and Blood attributes stored as signatures, hiding public visibility. The [library replay](benchmarks/LANGUAGES.md#m4-checks-on-index-v22) corrected all six JSX misses in every original layout. A fourth layout verified the CodeGraph README's vendor opt-in against both builds. At matched coverage all engines passed all applicable groups except one Rust first location on each reference.
+
+The full suite, live Rust compiler comparison and session suite passed. The seven-language graph matrix reproduced exactly. The two development samples scored 283/300 and 293/300. Neither protected sample was rerun. Use `sync` with a disposable copy to upgrade a v21 prototype index. No CodeGraph installation changes.
