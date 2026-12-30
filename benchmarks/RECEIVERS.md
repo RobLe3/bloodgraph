@@ -263,3 +263,9 @@ A getter's annotation can identify the receiver of a subsequent call. Resolving 
 | Commander JS | 188/188 | 185 | 187 | 0 |
 
 [Ten alternating cold pairs](cost-v45-v46.csv) on the CodeGraph project vs 0d93795: median elapsed was 1,782 ms on both builds. CPU changed by −0.24%. Both intervals include equality. Sampled RSS rose by 1.09% (paired 95% ratio interval 1.002–1.026) and the main index grew 72 KiB on every trial. Keep both regressions open. The 103 additional calls change the stored graph, so this is not a matched performance comparison against CodeGraph.
+
+[Ten further pairs, reversing which build starts](cost-v46-v45.csv): now **v45** had 1.12% higher sampled RSS. In each series the build listed second had the higher median despite alternating individual trials. The initial memory regression did not reproduce consistently. Neither order supports a clear timing difference. Keep the two series separate.
+
+[Main file allocation](storage-v45-v46.csv) reproduced the 72 KiB increase on CodeGraph. Of that, 36 KiB went to the source index, 16 KiB to the destination index, 4 KiB to the edge path index, 12 KiB to the edges and 4 KiB to references. Total payload grew by 27,590 bytes. Unused space within allocated pages grew by 44,187 bytes, including 30,452 inside the source index. Microsoft TS grew 8 KiB and Excalidraw 4 KiB. These are separate fresh builds. No peak or WAL measurement.
+
+Run `python3 benchmarks/storage_cost.py --previous PREVIOUS --candidate CANDIDATE` with two binary directories and SQLite with dbstat. The check accounts for all main database pages, including free pages, and rejects incomplete snapshots. It does not check graph equivalence. Use `graph_equivalence.py` as a separate gate for optimizations.

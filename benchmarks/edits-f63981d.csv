@@ -1,0 +1,10 @@
+project,clients,workload,passed,edits,rebuilds,median_ms,p95_ms,p99_ms,max_ms
+codegraph,8,dense,30,30,3,752.735,764.768,767.121,767.121
+typescript,8,dense,30,30,3,1355.622,1665.85,1776.401,1776.401
+excalidraw,8,dense,30,30,3,649.913,691.29,697.028,697.028
+codegraph,1,linked,30,30,0,147.13,153.573,156.766,156.766
+typescript,1,linked,30,30,0,171.214,182.835,187.881,187.881
+excalidraw,1,linked,30,30,0,143.35,153.81,155.392,155.392
+codegraph,8,linked,30,30,0,232.551,250.41,278.038,278.038
+typescript,8,linked,30,30,0,245.779,259.596,264.324,264.324
+excalidraw,8,linked,30,30,0,323.943,341.072,355.259,355.259

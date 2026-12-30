@@ -126,3 +126,23 @@ All three engines indexed the same 211 paths in six separate copies each. In eac
 Both pins emitted all six foreign calls before renaming and none afterward. Bloodgraph emitted none in either condition. In the broken Kotlin fixture, both pins also **switched to the local helper** when only the Scala method changed. Bloodgraph kept the Kotlin target before and after. No project configuration or source in these isolated fixtures connects these declarations. Treat the six foreign calls per pin as name collisions, not calls to copy. Several sources are deliberately malformed: this describes recovery on these inputs, not every-language compiler behavior.
 
 The unchanged [v41 matrix](depth-v41.csv) reproduced at ff90e3c. Keep the original counts. Of 26 cross-language reference-only calls per pin, 20 were outside this experiment. No blanket exception for cross-language edges. The other discrepancies, including 31 cross-language non-call pairs per pin, still need review.
+
+## All 26 cross-language calls (v46)
+
+[78 observations](cross-v46.csv) · [Experiment](cross_language.py) · [Runtime f63981d](https://github.com/RobLe3/bloodgraph/tree/f63981d)
+
+Run `python3 benchmarks/cross_language.py --node "$NODE24" --all`. Before perturbing anything, compare the proposed cases with the cross-language call differences computed from three fresh indexes. Fail if either pin has a different inventory, an endpoint is missing or a caller cannot be identified. Reindex 17 copies per engine, each changing one target name without touching the caller. Check all 211 paths, the caller identity, the renamed declaration and a local ColdFusion call on every run. The original six cases reproduce.
+
+On both pins, **26/26 links disappeared** when the target was renamed. Bloodgraph had none before or after. The affected caller gained a different endpoint in three cases per pin:
+
+| Caller | Original target | New target |
+|---|---|---|
+| Kotlin method | Scala helper | Local Kotlin helper |
+| Svelte component | ArkTS select | Vue select |
+| TSX file | Flow render | ArkTS render |
+
+No other outgoing call disappeared from the probed callers. These are endpoint changes, not predictions of execution. A genuine imported function can also cease to resolve after a rename. Check the source before deciding which links should exist.
+
+For example, the Svelte file imports `format` from `$lib/utils`, not the Vue component. The Vue setup imports `useStore` from `@/stores/main`, not the TSX fixture. The C++ expression takes the address of `helper<int>`; the Objective-C declaration is a non-template C function. In contrast, the Scala and Kotlin files share the package name `com.example.torture` and both mention `Registry`. Neither the perturbation nor the shared spelling proves that the two Scala calls can invoke that Kotlin method. A mixed-language build and type check remain necessary.
+
+Keep all 26 in the raw difference counts. This experiment covers the cross-language **calls**, not the 31 cross-language non-call pairs, and does not settle every call's correctness. Several inputs are malformed. Do not copy the peers' fallback choices or block all mixed-language links.

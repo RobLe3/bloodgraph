@@ -1,7 +1,7 @@
 """Reject a performance-only change if a stored graph row differs."""
 
 import argparse
-from contextlib import closing, ExitStack
+from contextlib import closing, ExitStack, contextmanager
 import csv
 from pathlib import Path
 import shutil
@@ -50,7 +50,8 @@ def compare_table(left, right, name):
         count += len(before)
 
 
-def replay(project, folders, source, repo, manifest):
+@contextmanager
+def indexed_pair(project, folders, source, repo, manifest):
     with TemporaryDirectory() as tmp, ExitStack() as stack:
         root = Path(tmp).resolve()
         src = root / "input"
@@ -77,14 +78,18 @@ def replay(project, folders, source, repo, manifest):
             ):
                 raise ValueError(f"{project}: file coverage changed")
             graphs.append(db)
-        counts = {t: compare_table(*graphs, t) for t in TABLES}
-        warnings = (
-            graphs[0]
-            .execute("SELECT count(*) FROM files WHERE error!=''")
-            .fetchone()[0]
-        )
-        if warnings and project != "matrix":
+        warnings = [
+            db.execute("SELECT count(*) FROM files WHERE error!=''").fetchone()[0]
+            for db in graphs
+        ]
+        if any(warnings) and project != "matrix":
             raise ValueError(f"{project}: incomplete source snapshot")
+        yield graphs, warnings[0]
+
+
+def replay(project, folders, source, repo, manifest):
+    with indexed_pair(project, folders, source, repo, manifest) as (graphs, warnings):
+        counts = {t: compare_table(*graphs, t) for t in TABLES}
         return dict(project=project, **counts, diagnostics=warnings)
 
 

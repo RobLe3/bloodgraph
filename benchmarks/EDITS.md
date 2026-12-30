@@ -182,3 +182,9 @@ Relative to the separate 9116dbb matrix, all dense medians fell. Linked medians 
 [120 alternating linked pairs](linked-0d93795.csv) against 9116dbb passed on both builds. At one client the candidate took 3.4% longer on median additions to both CodeGraph and Excalidraw. These were the only two of 24 elapsed and CPU median ratio intervals excluding equality. On [60 more pairs](linked-repeat-0d93795.csv) both builds passed again. The same two medians changed by +1.5% and −2.2% respectively and all 12 intervals included equality. These are exploratory intervals, not a simultaneous significance test.
 
 The slowest single-client Excalidraw addition took longer on the candidate in both runs (163 vs 145 ms, then 167 vs 160 ms). With ten observations per action, p95 is the maximum. Keep that tail open. A trial removing explicit checkpoints while retaining the writer failed the idle-reader regression test (123,632 bytes left instead of zero). Discarded it and reran all seven contention tests on the restored, byte-identical worker.
+
+## f63981d: typed getters
+
+[Full matrix](edits-f63981d.csv) on macOS ARM64: 30/30 on each workload, 270/270 total and 9/9 matching dense rebuilds. No incorrect or silent stale responses. Compared with 0d93795 in separate runs, dense medians rose by 7.7 ms on CodeGraph and 29.5 ms on Microsoft TS and fell 16.3 ms on Excalidraw. Three of six linked p95s rose by more than 5 ms (Microsoft with one and eight clients and CodeGraph with eight).
+
+Microsoft TS dense p95 rose 248 ms and maximum rose 350 ms. Its first cycle accounted for all three slowest edits. The first rename took 1,776 ms including 1,766 ms waiting for live clients and 10 ms for a dependency check. All eight clients took at least 1,724 ms. The post-edit log was empty or absent. That is different from the earlier accumulating-log symptom.
