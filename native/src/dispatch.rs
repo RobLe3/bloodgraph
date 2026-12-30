@@ -4,14 +4,23 @@ use crate::*;
 use std::collections::HashMap;
 use tree_sitter::Node;
 
-pub fn capture(db: &Connection, path: &str, lang: &str, src: &str) -> Res<()> {
-    // Reparse only a file with relevant calls, not every indexed file.
+pub fn capture(
+    db: &Connection,
+    path: &str,
+    lang: &str,
+    src: &str,
+    sites: &[(&str, &str, u32, usize)],
+) -> Res<()> {
+    // Share one extra syntax tree across call and type checks.
+    if lang == "dart" && sites.is_empty() {
+        return Ok(());
+    }
     let probe = if lang == "java" {
         "SELECT EXISTS(SELECT 1 FROM symbols WHERE path=? AND kind='method' GROUP BY q HAVING count(*)>1)"
     } else {
         "SELECT EXISTS(SELECT 1 FROM refs WHERE path=? AND kind='calls' AND instr(name,'.')>0)"
     };
-    if !db.query_row(probe, [path], |r| r.get::<_, bool>(0))? {
+    if sites.is_empty() && !db.query_row(probe, [path], |r| r.get::<_, bool>(0))? {
         return Ok(());
     }
     let mut parser = tree_sitter::Parser::new();
@@ -20,6 +29,9 @@ pub fn capture(db: &Connection, path: &str, lang: &str, src: &str) -> Res<()> {
     let root = tree.root_node();
     if root.has_error() {
         return Ok(());
+    }
+    if !sites.is_empty() {
+        local_types(db, path, src, root, sites)?;
     }
     for item in root.named_children(&mut root.walk()) {
         match item.kind() {
@@ -258,6 +270,88 @@ fn java(db: &Connection, path: &str, src: &str, class: Node) -> Res<()> {
                     node.start_position().row + 1
                 ])?;
             }
+        }
+    }
+    Ok(())
+}
+
+// A type reference needs both the parser position and a local declaration.
+// Mask type parameters throughout the file rather than guess their scope.
+// In particular an unnamed Dart extension on Map does not declare Map.
+fn local_types(
+    db: &Connection,
+    path: &str,
+    src: &str,
+    root: Node,
+    sites: &[(&str, &str, u32, usize)],
+) -> Res<()> {
+    let mut declared = HashSet::new();
+    for item in root.named_children(&mut root.walk()) {
+        match item.kind() {
+            "class_definition" | "enum_declaration" => {
+                if let Some(n) = item.child_by_field_name("name") {
+                    declared.insert(&src[n.byte_range()]);
+                }
+            }
+            "type_declaration" => {
+                for ty in item.named_children(&mut item.walk()) {
+                    if let Some(n) = ty.child_by_field_name("name") {
+                        declared.insert(&src[n.byte_range()]);
+                    }
+                }
+            }
+            _ => (),
+        }
+    }
+    if declared.is_empty() {
+        return Ok(());
+    }
+    let mut positions = HashSet::new();
+    let mut masked = HashSet::new();
+    let mut stack = vec![root];
+    while let Some(node) = stack.pop() {
+        if node.kind() == "type_parameter_declaration" {
+            for n in node.children_by_field_name("name", &mut node.walk()) {
+                masked.insert(&src[n.byte_range()]);
+            }
+        }
+        if node.kind() == "type_declaration" && node.parent() != Some(root) {
+            for ty in node.named_children(&mut node.walk()) {
+                if let Some(n) = ty.child_by_field_name("name") {
+                    masked.insert(&src[n.byte_range()]);
+                }
+            }
+        }
+        if node.kind() == "type_identifier" {
+            let name = &src[node.byte_range()];
+            if node.parent().is_some_and(|p| p.kind() == "type_parameter") {
+                masked.insert(name);
+            } else if declared.contains(name)
+                && !node.parent().is_some_and(|p| p.kind() == "qualified_type")
+                && !node.prev_sibling().is_some_and(|n| n.kind() == ".")
+                && !node.next_sibling().is_some_and(|n| n.kind() == ".")
+            {
+                let pos = node.start_position();
+                let col = src[node.start_byte() - pos.column..node.start_byte()]
+                    .encode_utf16()
+                    .count();
+                positions.insert((name, (pos.row + 1) as u32, col));
+            }
+        }
+        stack.extend(node.named_children(&mut node.walk()));
+    }
+    let mut add = db.prepare_cached(
+        "INSERT INTO edges SELECT ?1,?2,min(t.id),'references',?4,0 FROM symbols t
+         WHERE t.path=?1 AND t.name=?3 AND t.q=t.name AND t.kind IN ('class','enum','type_alias','struct','interface')
+         HAVING count(*)=1 AND min(t.id)!=?2",
+    )?;
+    let mut seen = HashSet::new();
+    for &(owner, name, line, col) in sites {
+        if positions.contains(&(name, line, col))
+            && !masked.contains(name)
+            && seen.insert((owner, name, line))
+        {
+            add.execute(params![path, owner, name, line])?;
         }
     }
     Ok(())

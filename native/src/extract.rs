@@ -109,9 +109,7 @@ impl Parsed {
             )?
             .execute([path])?;
         }
-        if matches!(lang, "java" | "go") && diagnostic.is_empty() {
-            dispatch::capture(db, path, lang, &src)?;
-        } else if lang == "arkts" {
+        if lang == "arkts" {
             routes::components(db, path, &src)?;
         } else if lang == "dart" {
             routes::dart_scope(db, path)?;
@@ -291,6 +289,9 @@ fn decode(
         )
     )
     .then(|| source.lines().collect::<Vec<_>>());
+    let mut type_sites = Vec::new();
+    let typed = language(path)
+        .filter(|lang| matches!(*lang, "go" | "java" | "dart") && diagnostic.is_none());
     for r in out.refs.chunks_exact(40) {
         text(r, 24, arena)?;
         if r[5] & !REF_FLAG_FILE_PATH != 0
@@ -328,6 +329,9 @@ fn decode(
         let name = text(r, 16, arena)?;
         let line = word(r, 8)?;
         let column = word(r, 12)? as usize;
+        if matches!(typed, Some("go" | "dart")) && kind == "references" {
+            type_sites.push((owner, name, line, column));
+        }
         let owner_site = kind == "calls"
             && line > 0
             && !path.ends_with(".rb")
@@ -364,6 +368,9 @@ fn decode(
         if owner_site {
             refs.execute(params![path, owner, name, "owner_call", line])?;
         }
+    }
+    if let Some(lang) = typed {
+        dispatch::capture(db, path, lang, source, &type_sites)?;
     }
     Ok(diagnostic)
 }

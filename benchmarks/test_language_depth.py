@@ -1,12 +1,62 @@
 """Non-vacuity and scoring checks, including negative controls."""
 
 import sqlite3
+from collections import defaultdict
 import unittest
-from language_depth import routes, group
+from language_depth import routes, group, differences, diagnostics
 from language_links import examples, evaluate
 
 
 class Coverage(unittest.TestCase):
+    def test_relationship_audit_keeps_pin_direction_and_missing_endpoints(self):
+        files = {"a.ts": ("TypeScript", ".ts"), "b.rs": ("Rust", ".rs")}
+        graphs = {
+            name: defaultdict(set) for name in ("release", "development", "bloodgraph")
+        }
+        for label, g in graphs.items():
+            for n, path in enumerate(files):
+                if n == 1 and label == "development":
+                    continue
+                g[files[path], "declarations"].add(
+                    (str(n), "function", "f", "f", path, 1, 1, 0)
+                )
+        route = files["a.ts"]
+        graphs["bloodgraph"][route, "calls"].add(("0", "1", "calls"))
+        graphs["release"][route, "calls"].add(("0", "1", "calls"))
+        graphs["release"][route, "other"].add(("0", "0", "references"))
+        rows = list(differences(files, graphs))
+        self.assertEqual(
+            [
+                (r["reference"], r["only"], r["relation"], r["scope"], r["absent_ids"])
+                for r in rows
+            ],
+            [
+                ("release", "release", "references", "file", "neither"),
+                ("development", "bloodgraph", "calls", "cross-language", "target"),
+            ],
+        )
+
+    def test_warning_audit_includes_peer_only_and_same_route_neighbors(self):
+        route = ("Rust", ".rs")
+        files = {"a.rs": route, "b.rs": route}
+        graphs = {
+            name: defaultdict(set) for name in ("release", "development", "bloodgraph")
+        }
+        graphs["development"][route, "diagnostics"].add("a.rs")
+        for graph in graphs.values():
+            for n, path in enumerate(files):
+                graph[route, "declarations"].add(
+                    (str(n), "function", "f", "f", path, 1, 1, 0)
+                )
+            graph[route, "calls"].add(("1", "0", "calls"))
+        graphs["bloodgraph"][route, "calls"].add(("0", "1", "calls"))
+        rows = list(diagnostics(files, graphs))
+        self.assertEqual([r["path"] for r in rows], ["a.rs", "a.rs"])
+        self.assertEqual([r["ref_warning"] for r in rows], [0, 1])
+        self.assertEqual(rows[1]["nodes_shared"], 1)
+        self.assertEqual(rows[0]["outgoing_shared"], 0)
+        self.assertEqual(rows[1]["outgoing_bg_only"], 1)
+
     def test_routes(self):
         doc = """## Supported Languages
 | Language | Extension | Status |

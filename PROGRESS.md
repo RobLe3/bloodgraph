@@ -502,3 +502,9 @@ Index v40 added [79 exact answers](benchmarks/RECEIVERS.md#interface-fields-and-
 Full tests, both session references, distribution migration and rollback from v39, strict drift and the surrounding language, SDK and framework checks passed. The two development sets stayed 284/300 and 294/300. The benchmark suite now has 56 tests. Both holdouts remain retired.
 
 Fresh indexes for both pinned CodeGraph builds and Bloodgraph reproduced all 15 method rows across 1,233 files. The raw comparison differed only in engine ordering.
+
+## M5: local declarations and type references
+
+Index v41 recovered [134 directed pairs per reference](benchmarks/DEPTH.md#local-relationships-v41) across ten language groups. No existing pair was lost. An early patch falsely treated an unnamed Dart extension as a declaration of Map. The corrected build requires declaration evidence and passes the new negative control. The new worklist still shows 335/334 peer-only calls, 58 candidate-only calls, 617 other peer-only links and three other candidate-only links. Warnings remain on 17 files despite matching declaration tuples. Do not copy cross-language name collisions.
+
+Full tests including 58 benchmark tests after the diagnostics follow-up, both reference sessions, distribution migration/rollback from v40, upstream and language checks passed. Method scores, named bindings, both development replays and 35/35 and 18/18 controls stayed unchanged. [Cold Microsoft TS medians](benchmarks/RECEIVERS.md#cold-check-after-v40-and-v41) rose 0.30% elapsed and 0.39% CPU vs 53f4f47; all four intervals include equality. Real-world language depth, competitive timing and release qualification are still open.

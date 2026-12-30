@@ -29,6 +29,7 @@ test: all
 	python3 tests/test_inheritance.py
 	python3 tests/test_routes.py
 	python3 tests/test_typed_dispatch.py
+	python3 tests/test_heritage.py
 	python3 tests/test_jsdoc.py
 	python3 tests/language_routes.py
 	python3 tests/next_routes.py

@@ -173,12 +173,111 @@ def compare(files, graphs):
             yield row
 
 
+def differences(files, graphs):
+    """Classify endpoint availability, never infer correctness from agreement."""
+    nodes = {
+        label: {
+            row[0]: row
+            for (_, metric), rows in graph.items()
+            if metric == "declarations"
+            for row in rows
+        }
+        for label, graph in graphs.items()
+    }
+    for route in sorted(set(files.values())):
+        for ref in ("release", "development"):
+            for left, right in (("bloodgraph", ref), (ref, "bloodgraph")):
+                for metric in ("calls", "other", "contains"):
+                    delta = graphs[left][route, metric] - graphs[right][route, metric]
+                    for src, dst, kind in sorted(delta):
+                        a, b = nodes[left][src], nodes[left][dst]
+                        if a[4] == b[4]:
+                            scope = "file"
+                        elif files[a[4]][0] == files[b[4]][0]:
+                            scope = "language"
+                        else:
+                            scope = "cross-language"
+                        missing = [
+                            key
+                            for key, ident in (("source", src), ("target", dst))
+                            if ident not in nodes[right]
+                        ]
+                        yield dict(
+                            reference=ref,
+                            only=left,
+                            language=route[0],
+                            extension=route[1],
+                            relation=kind,
+                            scope=scope,
+                            absent_ids="+".join(missing) or "neither",
+                            source_file=a[4],
+                            source_line=a[5],
+                            source_kind=a[1],
+                            source_id=src,
+                            target_file=b[4],
+                            target_line=b[5],
+                            target_kind=b[1],
+                            target_id=dst,
+                        )
+
+
+def diagnostics(files, graphs):
+    """Compare every warned file, including warnings present only on a peer."""
+
+    def rows(graph, path):
+        route = files[path]
+        declarations = {
+            node for node in graph[route, "declarations"] if node[4] == path
+        }
+        ids = {node[0] for node in declarations}
+        outgoing = {
+            edge
+            for kind in ("calls", "contains", "other")
+            for edge in graph[route, kind]
+            if edge[0] in ids
+        }
+        return declarations, outgoing
+
+    for path, route in sorted(files.items()):
+        warned = {
+            label for label, g in graphs.items() if path in g[route, "diagnostics"]
+        }
+        if not warned:
+            continue
+        a, b = rows(graphs["bloodgraph"], path)
+        for label in ("release", "development"):
+            c, d = rows(graphs[label], path)
+            yield dict(
+                path=path,
+                reference=label,
+                bg_warning=int("bloodgraph" in warned),
+                ref_warning=int(label in warned),
+                nodes_shared=len(a & c),
+                nodes_bg_only=len(a - c),
+                nodes_ref_only=len(c - a),
+                outgoing_shared=len(b & d),
+                outgoing_bg_only=len(b - d),
+                outgoing_ref_only=len(d - b),
+            )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--node", required=True)
     parser.add_argument("--bin-dir", type=Path, default=ROOT / "dist")
     parser.add_argument("--oracle", type=Path, default=ROOT / ".build/oracle")
     parser.add_argument("--release-dist", type=Path)
+    reports = parser.add_mutually_exclusive_group()
+    reports.add_argument(
+        "--diagnostics",
+        action="store_true",
+        help="compare declarations and outgoing edges on every warned file",
+    )
+    reports.add_argument(
+        "--differences",
+        action="store_true",
+        help="emit one record per unshared directed relationship",
+    )
     args = parser.parse_args()
     repo = Path(os.environ.get("CODEGRAPH_SRC", ROOT.parent / "codegraph")).resolve()
     with TemporaryDirectory() as tmp:
@@ -216,7 +315,16 @@ def main():
                         ).fetchone()[0],
                         file=sys.stderr,
                     )
-        rows = list(compare(files, graphs))
+        report = (
+            diagnostics
+            if args.diagnostics
+            else differences
+            if args.differences
+            else compare
+        )
+        rows = list(report(files, graphs))
+        if not rows:
+            return
         writer = csv.DictWriter(
             sys.stdout, fieldnames=list(rows[0]), lineterminator="\n"
         )

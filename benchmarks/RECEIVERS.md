@@ -131,3 +131,7 @@ The new diagnostic checks the full delta, not just the frozen controls. Compare 
 python3 benchmarks/call_scope.py --node "$NODE24" --control members
 python3 benchmarks/call_delta.py --node "$NODE24" --previous /path/to/53f4f47/dist
 ```
+
+## Cold check after v40 and v41
+
+[Ten alternating Microsoft TS pairs vs 53f4f47](cost-v39-v41.csv) retained all 321 files with 159 additional call rows. Median wall time rose from 2,357 to 2,365 ms (+0.30%), CPU from 3,083 to 3,095 ms (+0.39%), sampled RSS by 0.21% and index size by 0.05%. All four paired 95% intervals include equality. The storage change is eight 4 KiB pages at the median. This check covers the combined cost of the new receiver rules and routing changes on TS; it does not measure the extra parser pass on Dart or Go.

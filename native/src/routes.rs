@@ -3,6 +3,32 @@
 use crate::*;
 
 pub fn link(db: &Connection) -> Res<()> {
+    // Only explicit header references within a single lexical owner.
+    // In colon-style declarations the target distinguishes a base class
+    // from an interface. No member copying or runtime dispatch is implied.
+    db.execute_batch(
+        "WITH candidates AS (
+           SELECT r.rowid AS site,r.path,r.src,r.line,t.id AS dst,
+             CASE WHEN r.kind='extends' AND a.kind='class' AND t.kind='interface'
+                  AND f.lang IN ('kotlin','csharp','swift') THEN 'implements'
+                  ELSE r.kind END AS relation
+           FROM files f CROSS JOIN refs r INDEXED BY refs_path ON r.path=f.path
+           JOIN symbols a ON a.id=r.src AND a.path=r.path
+           CROSS JOIN symbols t INDEXED BY sym_path ON t.path=r.path AND t.name=r.name
+           WHERE f.lang IN ('java','kotlin','swift','csharp','pascal','scala','dart','rust','arkts')
+             AND r.kind IN ('extends','implements') AND a.id!=t.id AND a.q!=t.q
+             AND substr(a.q,1,length(a.q)-length(a.name))=substr(t.q,1,length(t.q)-length(t.name))
+             AND (a.kind='class' AND t.kind IN ('class','interface')
+               OR a.kind='interface' AND t.kind='interface' AND r.kind='extends'
+               OR f.lang='rust' AND a.kind='trait' AND t.kind='trait' AND r.kind='extends'
+               OR f.lang='scala' AND a.kind IN ('class','module') AND t.kind='trait' AND r.kind='extends')
+             AND (f.lang!='pascal' OR
+               (SELECT count(*) FROM symbols s WHERE s.path=r.path AND s.name=t.name COLLATE NOCASE)=1)
+         )
+         INSERT INTO edges
+         SELECT path,src,min(dst),relation,line,1 FROM candidates
+         GROUP BY site HAVING count(*)=1;"
+    )?;
     // Limit a bare call to the declaring owner. Overloads require a
     // separate argument-type resolver: never choose by declaration order.
     db.execute_batch(

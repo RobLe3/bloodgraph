@@ -12,7 +12,7 @@ python3 benchmarks/dispatch_sites.py --node "$NODE24" --diagnose
 
 All inputs live in disposable copies. No downloaded project is run. Read the CSV values: successful execution means the audit ran, not that parity passed.
 
-[Latest dispatch and graph results (v39)](#typed-dispatch-v39)
+[Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
 
 ## Three different questions
 
@@ -77,3 +77,34 @@ Next compare Go's [receiver search by embedding depth](https://github.com/golang
 Run `python3 benchmarks/dispatch_compilers.py` with rustc, Go and a JDK (set JAVA_HOME for an unlinked JDK). It compiles only our three small fixtures in temporary output directories. Rust MIR distinguishes inherent calls from the explicit trait implementation and a generic contract. Java bytecode selects the int and String descriptors. Go assembly names the receiver with inlining disabled. Tested with rustc 1.101.0, Go 1.27.5 and javac 27.0.1.1. An unknown output format is a failed check, not a pass.
 
 These are compiler checks of existing labels, not unseen examples. [Additional tests](../tests/test_typed_dispatch.py) cover reversed declarations, ambiguous methods, masked receivers, and edits compared with rebuilds. The [implementation limits](../docs/adr/050.md) matter: these checks cannot certify arbitrary type inference.
+
+## Local relationships (v41)
+
+[Full matrix](depth-v41.csv) · [Warned files](diagnostics-v41.csv) · [Regression tests](../tests/test_heritage.py)
+
+Two rules recovered **134 previously unshared pairs per reference** without removing an existing pair or introducing a new disagreement. The first binds explicit base and interface declarations in the same file and lexical owner. For colon-style headers, the target kind distinguishes a superclass from an interface. The second matches Go and Dart type identifiers by exact source position to a local declaration. It rejects qualified imports and conservatively masks type parameters. The first Dart attempt misidentified an anonymous extension on Map as a declaration of Map. Requiring declaration syntax removed both false targets.
+
+The gains comprise 24 extends, 20 implements, 66 Dart references and 24 Go references. These are directed pairs, not calls or independent correctness labels. A Dart mixin can supply an interface; its implements edge does not identify a runtime method. Go embedding is not treated as inheritance.
+
+| Unshared pairs | Same file | Other file, same language | Other language | Total |
+|---|---:|---:|---:|---:|
+| Release calls | 246 | 63 | 26 | 335 |
+| Development calls | 245 | 63 | 26 | 334 |
+| Bloodgraph calls vs each | 58 | 0 | 0 | 58 |
+| Other, each pin | 489 | 97 | 31 | 617 |
+| Other, Bloodgraph vs each | 3 | 0 | 0 | 3 |
+
+All missing calls and other pairs have both endpoint IDs in the opposing graph. The 617 comprise 430 references, 130 instantiations, 21 imports, 20 extends, 12 implements and four decorators. Containment and declaration differences are separate. **31/35 language rows still differ.** Emit the worklist and the warning comparison with:
+
+```sh
+python3 benchmarks/language_depth.py --node "$NODE24" --differences
+python3 benchmarks/language_depth.py --node "$NODE24" --diagnostics
+```
+
+The worklist gives each unshared relation, direction, file pair, declaration positions, IDs and missing endpoints. File and language boundaries are review categories, not automatic exceptions. For example, both pins linked a ColdFusion call in `broken-template.cfm:2` to a Liquid section in `torture.liquid:12`. The inputs show a name collision, not a bridge between those languages. Both pins also selected a Scala helper for Kotlin's `broken-wide.kt:9` despite the local declaration on line 12. Do not copy these edges to improve overlap.
+
+### Recovery review
+
+All 17 warned files matched both pins on the measured declaration tuples. Four had warnings in both pins too: the Erlang app, the ColdFusion template, Visual Basic and the supplemental Delphi package. Only file nodes survived for the app, Visual Basic and package. Those three are not successful extractions. Fourteen files took native Unicode recovery, including Visual Basic. Keep the [recovery warning](../docs/adr/046.md).
+
+Six warned files differed in outgoing pairs. Besides the two collisions above, check the R helper against the loaded environment, the broken C++ call against its enclosing namespace, the Scala helper against the top-level declaration, and the Terraform resource self-reference against the output expression. Matching declarations alone does not establish correct recovery.
