@@ -1,6 +1,7 @@
 """Rebuild trusted HEAD in two temporary directories. Do not install or publish."""
 
 import argparse
+import csv
 from hashlib import sha256
 import json
 import os
@@ -103,6 +104,74 @@ def rebuild(archive, work, reference):
     return result
 
 
+def replay(first, expected, ordinary, previous, reference):
+    """Test the remapped pair, not a subsequent ordinary build."""
+    current = first / "dist"
+    folders = [current, ordinary, previous]
+    before = [inspect_pair(p, {}) for p in folders]
+    verify_inputs(before, expected)
+    lifecycle = sp.run(
+        [
+            sys.executable,
+            ROOT / "tests/distribution.py",
+            "--current",
+            current,
+            "--previous",
+            previous,
+            "--compatible",
+            ordinary,
+        ],
+        capture_output=True,
+        text=True,
+    )
+    print(lifecycle.stdout, lifecycle.stderr, file=sys.stderr)
+    lifecycle.check_returncode()
+    if "skipped" in lifecycle.stderr or lifecycle.stderr.count(" ... ok") < 4:
+        raise ValueError("incomplete distribution checks")
+    graph = sp.check_output(
+        [
+            sys.executable,
+            ROOT / "benchmarks/graph_equivalence.py",
+            "--previous",
+            ordinary,
+            "--candidate",
+            current,
+            "--repo",
+            reference,
+        ],
+        text=True,
+    )
+    rows = list(csv.DictReader(graph.splitlines()))
+    if sorted(row["project"] for row in rows) != [
+        "codegraph",
+        "excalidraw",
+        "matrix",
+        "typescript",
+    ]:
+        raise ValueError("incomplete graph comparison")
+    if before != [inspect_pair(p, {}) for p in folders]:
+        raise ValueError("build changed during lifecycle checks")
+    return dict(
+        lifecycle_tests=lifecycle.stderr.count(" ... ok"),
+        graph_tables=rows,
+        digests={
+            label: {name: pair[name]["sha256"] for name in TOOLS}
+            for label, pair in zip(
+                ("remapped", "ordinary", "previous"), before, strict=True
+            )
+        },
+    )
+
+
+def verify_inputs(pairs, expected):
+    clean, ordinary, previous = pairs
+    for name in TOOLS:
+        if clean[name]["sha256"] != expected[name]["sha256"]:
+            raise ValueError("rebuilt pair changed before replay")
+    if len({pair[TOOLS[1]]["sha256"] for pair in pairs}) != 3:
+        raise ValueError("supply three distinct workers")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -110,7 +179,15 @@ def main():
         type=Path,
         help="check an existing binary directory for local path strings only",
     )
+    parser.add_argument(
+        "--ordinary", type=Path, help="trusted development pair of the same format"
+    )
+    parser.add_argument(
+        "--previous", type=Path, help="trusted pair requiring migration"
+    )
     args = parser.parse_args()
+    if bool(args.ordinary) != bool(args.previous) or (args.check and args.previous):
+        parser.error("--ordinary and --previous must be used together without --check")
     if args.check:
         result = inspect_pair(
             args.check,
@@ -143,12 +220,18 @@ def main():
             for name in ("first", "second-checkout")
         ]
         verdict = compare(a, b)
-        print(
-            json.dumps(
-                dict(revision=revision, first=a, second=b, checks=verdict), indent=2
+        report = dict(revision=revision, first=a, second=b, checks=verdict)
+        passed = all(all(v.values()) for v in verdict.values())
+        if passed and args.previous:
+            report["replay"] = replay(
+                base / "first",
+                a,
+                args.ordinary.resolve(),
+                args.previous.resolve(),
+                reference,
             )
-        )
-        return int(not all(all(v.values()) for v in verdict.values()))
+        print(json.dumps(report, indent=2))
+        return int(not passed)
 
 
 if __name__ == "__main__":

@@ -78,3 +78,17 @@ Run `python3 scripts/repro.py` from a trusted checkout on macOS with the build p
 Use `python3 scripts/repro.py --check dist` for the separate local-path check. This does **not** rebuild anything or compare against a trusted checksum. The ordinary developer worker at 7815578 failed that check. Do not distribute it. See [ADR 058](adr/058.md) for what changed in the rehearsal.
 
 The [d448568 report](repro-d448568.json) covers a single macOS 27.3 ARM64 host, Blood 0.0.28, rustc and Cargo 1.101.0, Apple Clang 21.0.0, Node 20.20.2 for build tooling and Python 3.12.8. Both clean exports used the same host toolchains and dependency caches. The relocation smoke test runs without Node on PATH. The three checks requiring previous or compatible versions are skipped in that smoke test. They passed separately with the matching development pair, v45 and the ordinary v46 build. The remapped and ordinary v46 workers also produced identical rows in all seven compared graph tables across 1,444 input paths. This does not transfer benchmark timings to the rebuilt executables.
+
+### Verify migration on the rebuilt pair
+
+With the [benchmark inputs](../benchmarks/README.md) prepared, use this checkout's ordinary development build and a trusted pair requiring migration:
+
+```sh
+python3 scripts/repro.py --ordinary dist --previous /path/to/older-pair
+```
+
+This command **executes all three pairs** in disposable projects. It does not install anything. Use a trusted committed HEAD and keep all input builds unchanged. The reported revision identifies the exported sources. The checker comes from the working checkout. Record both when they differ.
+
+The two initial smoke tests still exercise relocation only. After matching their digests and checking paths, the additional replay runs all four distribution tests on the first rebuilt pair. It rejects duplicate workers and changed binaries. It compares all seven persisted graph tables, including duplicate rows, between the ordinary and remapped builds. A successful extended report includes `replay.lifecycle_tests`, graph counts and all three pairs' digests. The default command omits this replay. A passing test on one machine does not certify an installer or a release artifact.
+
+[28e3937 report](repro-28e3937.json): two local macOS ARM64 exports produced byte-identical CLI and worker binaries. Both matched a preceding two-export run. All four lifecycle tests passed, including a failed v47 migration, retry, rollback and alternating reads and writes with the other v48 worker. The two v48 builds produced the same stored rows on 1,444 input paths (362 CodeGraph, 321 Microsoft TS, 550 Excalidraw, 211 language fixtures), including the 16 known diagnostics. This compares the two Bloodgraph builds, not Bloodgraph with CodeGraph. Performance results from the ordinary build do not transfer to the remapped one.

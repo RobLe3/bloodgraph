@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from repro import TOOLS, compare, inspect_pair  # noqa: E402
+from repro import TOOLS, compare, inspect_pair, verify_inputs  # noqa: E402
 
 
 class BuildComparison(unittest.TestCase):
@@ -21,6 +21,23 @@ class BuildComparison(unittest.TestCase):
 
     def report(self):
         return inspect_pair(self.root, {"checkout": self.root})
+
+    def test_lifecycle_rejects_replaced_builds_and_duplicate_workers(self):
+        clean = self.report()
+        worker = self.root / TOOLS[1]
+        worker.write_bytes(b"ordinary")
+        ordinary = self.report()
+        worker.write_bytes(b"previous")
+        old = self.report()
+        verify_inputs([clean, ordinary, old], clean)
+        for pairs in (
+            [ordinary, clean, old],
+            [clean, ordinary, ordinary],
+            [clean, clean, old],
+            [clean, ordinary, clean],
+        ):
+            with self.assertRaises(ValueError):
+                verify_inputs(pairs, clean)
 
     def test_equal_binaries_can_still_contain_local_paths(self):
         before = self.report()

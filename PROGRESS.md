@@ -11,7 +11,9 @@
 - **M4 verified for the seven specified languages** at [319ffc2](benchmarks/LANGUAGES.md#m4-checks-on-index-v22).
 - **M5–M6 open.** Keep CodeGraph installed. No cutover, release or change to client registrations.
 
-### Current development checkpoint: index v48
+### Current development checkpoint: [28e3937](https://github.com/RobLe3/bloodgraph/tree/28e3937), index v48
+
+[Portable CI passed](https://github.com/RobLe3/bloodgraph/actions/runs/52852491811). Local checks passed for the core, isolated sessions, SDK, compiler probes, supported framework controls and both development replays. The [strict relationship review](benchmarks/DEPTH.md#delphi-packages-and-relationship-review-v48) still fails. Next isolate shared writer cost under load, then investigate the remaining receiver and cross-language differences.
 
 - [Receiver controls](benchmarks/RECEIVERS.md#captured-constructions-and-factory-chains-v48): 84 additional exact answers since v46, no selected losses. Still 2/5 floors. Need another 36 on Microsoft TS, 26 on CodeGraph TS and 32 on Excalidraw TS. Investigate reassigned factory locals, nested closures and the five unconfirmed Excalidraw targets. Keep compiler contracts distinct from implementations. Do not retry retired holdouts.
 - [Documentation checks](GOAL.md#keep-documentation-current): update the README and affected guides with every behavior change. `make test` checks the worker, SDK and both README format numbers, the first-run example and relative links and sections across the project guides and benchmark reports.
@@ -37,6 +39,8 @@
 - [Edit matrix at 0d93795](benchmarks/EDITS.md#0d93795-full-matrix-after-writer-changes): 270/270 correct and on time, 9/9 dense rebuilds matched, maximum 1,426 ms. [9116dbb failed](benchmarks/EDITS.md#9116dbb-failed-freshness-gate) at 3,143 ms. The writer change addressed accumulating log cost, not every possible cause of a slow edit. In 180 further alternating linked pairs, both builds passed all edits. Investigate Excalidraw single-client tails, longer sessions and retained readers before a pilot.
 
 ### M6 development rehearsal, not a release candidate
+
+[28e3937 rebuilt-pair replay](docs/SUPPORT.md#verify-migration-on-the-rebuilt-pair): four matching local exports across two runs, 4/4 lifecycle checks, identical rows in all seven compared tables on 1,444 paths. This is one macOS ARM64 host, not independent platform qualification. The new optional replay requires trusted ordinary and previous pairs. The ordinary worker is not a distributable.
 
 [Two clean d448568 exports](docs/SUPPORT.md#local-reproducibility-rehearsal) produced byte-identical CLI and worker binaries on one macOS ARM64 host, matching a separate two-build trial. Both passed local relocation smoke tests. The ordinary developer worker contains build paths. Path rewriting alone failed to reproduce the worker. A [temporary Cargo workspace](docs/adr/058.md) above both local crates resolved the observed discrepancy. Do not distribute `dist/`. Independent builders, the final candidate, packaging, notices, verification on each platform and release approval remain outstanding.
 
