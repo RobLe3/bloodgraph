@@ -401,3 +401,7 @@ Full tests, reference sessions, SDK, distribution rehearsal, Next.js probes, syn
 ## M5: checked callers as well as targets
 
 The [owned-call control](benchmarks/COLD.md#owned-typescript-call-sites-index-v30) on 0645cc2 found 26,173/26,402 exact Microsoft TypeScript sites, versus 25,410 for each peer. No extra pairs were found on these selected lines; the candidate missed 229. CodeGraph and Excalidraw were exact for all three engines within this narrow subset. All 49 benchmark tests passed. Next investigate the typed namespace receivers without guessing on unrelated variables or dynamic assignments.
+
+## M5: Microsoft TypeScript cold replay completed
+
+[30 fresh indexes at c21ef63](benchmarks/COLD.md#microsoft-typescript-cold-replay-at-c21ef63) matched the 321-file manifest and 40 declaration checks. Median elapsed time was 2.295 s versus 88.796 s for the faster reference. CPU, sampled RSS and index size also met the cost targets. The machine was shared and call coverage differed. No replacement pass or extrapolation to later revisions.

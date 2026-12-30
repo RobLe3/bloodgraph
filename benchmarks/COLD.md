@@ -80,3 +80,18 @@ Run `python3 benchmarks/call_scope.py --node "$NODE24" --control owned`. This [c
 Use TypeScript 5.9.3 without ambient packages. Require a single call starting on a source line, a named function declaration as the closest enclosing function, and an identifier or property whose value declaration agrees with the resolved signature and has a named function body. Exclude recursion, competing syntactic calls, nonunique declaration anchors and multiline callee expressions. Score the caller file and line plus both declaration names, files and start lines. Deduplicate identical tuples. A wrong endpoint costs a miss and an extra. No edge is a miss. An extra beside a correct answer fails exactness.
 
 On Microsoft TypeScript, Bloodgraph returned no edge on 229 lines. Each peer returned no edge on 919 lines and a different pair on 73. The first large cluster of candidate misses involves a variable typed as a possibly undefined namespace. These results do not score unselected lines, most receiver calls, nested callbacks or all framework code. They overlap the earlier positives. Zero extras on selected lines is not graph-wide precision.
+
+## Microsoft TypeScript cold replay at c21ef63
+
+[Measured revision](https://github.com/RobLe3/bloodgraph/tree/c21ef6305e520aad3ceb0603a661297f20db49a2) · [Both reference comparisons](cold-c21ef63-typescript.csv). Ten fresh indexes per build, 321 files per index, 30/30 file manifests matched, all 40 target declarations present each time. Bloodgraph reported zero incomplete files. There is no comparable peer diagnostic in this run.
+
+| Metric | Bloodgraph | Better CodeGraph | Ratio [paired 95%] | Target |
+|---|---:|---:|---:|---:|
+| elapsed | 2.295 s | 88.796 s | .0258 [.0247, .0263] | .50 |
+| CPU | 2.959 s | 231.746 s | .0128 [.0125, .0132] | .50 |
+| sampled process-tree RSS | 152.0 MB | 1,875.5 MB | .0811 [.0800, .0822] | .70 |
+| index | 65.7 MB | 99.8 MB | .6582 [.6580, .6583] | .70 |
+
+The benchmark ran in a separate checkout on the same macOS host. Other development, builds and tests continued on that host. Intervals describe variation across these trials, not the effect of contention or a machine change. Fresh indexes do not mean empty filesystem caches.
+
+**Cost thresholds met, graph equivalence not established.** Bloodgraph stored 55,730 call rows versus 63,782 per reference. See the [v28 endpoint audit](calls-v28.csv): 8,122 distinct pairs appeared only in each reference and 1,762 only in Bloodgraph. Row counts do not tell us which calls are correct. Do not combine this timing with the later v30 quality results to qualify a single binary. The release candidate needs its own matched replay.
