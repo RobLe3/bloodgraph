@@ -1,6 +1,8 @@
 """Score only the development split. No holdout option is exposed here."""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 import json
 import os
 import re
@@ -10,7 +12,7 @@ from collections import defaultdict
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from time import perf_counter_ns
+from time import perf_counter_ns, sleep
 
 from freeze import QUOTAS, TASKS
 from m1 import MANIFEST, ROOT, check_inputs, definitions, emit, ms, references, session
@@ -73,7 +75,7 @@ def assess(case, reply, root, bg, scope):
     )
 
 
-def run(label, cmd, project, snapshot, group):
+def run(label, cmd, project, snapshot, group, loads, rounds):
     bg = label == "bloodgraph"
     with TemporaryDirectory() as tmp:
         base = Path(tmp).resolve()
@@ -97,35 +99,79 @@ def run(label, cmd, project, snapshot, group):
             check=True,
             timeout=600,
         )
-        with session(cmd, work, env, bg, raw=True) as rpc:
-            names = {t["name"] for t in rpc("tools/list", {})["tools"]}
-            for case in group["cases"]:
-                op = case["task"]
-                tool = (
-                    "bloodgraph_" + op
-                    if bg
-                    else "codegraph_" + ("search" if op == "query" else op)
+        for clients in loads:
+            shared = clients > 1 and not bg
+            environment = dict(env)
+            if shared:
+                environment.update(
+                    CODEGRAPH_NO_DAEMON="0", CODEGRAPH_DAEMON_IDLE_TIMEOUT_MS="1000"
                 )
-                if tool not in names:
-                    raise RuntimeError("unavailable tool: " + tool)
-                args = {
-                    "projectPath": str(work),
-                    "query" if op == "query" else "symbol": case["name"],
-                }
-                if not bg and op == "node":
-                    args["includeCode"] = True
-                start = perf_counter_ns()
-                result = rpc("tools/call", {"name": tool, "arguments": args})
-                duration = ms(start)
-                record = assess(case, result, work, bg, group["scope"])
-                emit(
-                    event="answer",
-                    project=project,
-                    engine=label,
-                    wall_ms=duration,
-                    **record,
-                )
-                yield record
+            with ExitStack() as stack:
+                connections = []
+                for _ in range(clients):
+                    rpc = stack.enter_context(
+                        session(cmd, work, environment, bg, raw=True)
+                    )
+                    names = {t["name"] for t in rpc("tools/list", {})["tools"]}
+                    connections.append((rpc, names))
+
+                def request(connection, case):
+                    rpc, names = connection
+                    op = case["task"]
+                    tool = (
+                        "bloodgraph_" + op
+                        if bg
+                        else "codegraph_" + ("search" if op == "query" else op)
+                    )
+                    if tool not in names:
+                        raise RuntimeError("unavailable tool: " + tool)
+                    args = {
+                        "projectPath": str(work),
+                        "query" if op == "query" else "symbol": case["name"],
+                    }
+                    if not bg and op == "node":
+                        args["includeCode"] = True
+                    start = perf_counter_ns()
+                    result = rpc("tools/call", {"name": tool, "arguments": args})
+                    return result, ms(start)
+
+                cases = group["cases"]
+                if rounds > 1 or clients > 1:
+                    for idx, conn in enumerate(connections):
+                        request(conn, cases[idx % len(cases)])
+                pool = stack.enter_context(ThreadPoolExecutor(max_workers=clients))
+                for repeat in range(rounds):
+                    ordered = (
+                        cases[repeat % len(cases) :] + cases[: repeat % len(cases)]
+                    )
+                    for start in range(0, len(ordered), clients):
+                        batch = [
+                            (case, pool.submit(request, conn, case))
+                            for conn, case in zip(
+                                connections, ordered[start : start + clients]
+                            )
+                        ]
+                        # Keep source decoding and scoring outside concurrent requests.
+                        completed = [(case, future.result()) for case, future in batch]
+                        for case, (result, duration) in completed:
+                            record = assess(case, result, work, bg, group["scope"])
+                            emit(
+                                event="answer",
+                                project=project,
+                                engine=label,
+                                clients=clients,
+                                repeat=repeat,
+                                wall_ms=duration,
+                                **record,
+                            )
+                            yield clients, repeat, record
+            if shared:
+                for _ in range(150):
+                    if not (work / ".codegraph/daemon.pid").exists():
+                        break
+                    sleep(0.1)
+                else:
+                    raise RuntimeError("temporary reference daemon did not exit")
 
 
 def summarize(rows):
@@ -160,7 +206,13 @@ def main():
     parser.add_argument("--bin-dir", type=Path, default=ROOT / "dist")
     parser.add_argument("--release-dist", type=Path)
     parser.add_argument("--paired", action="store_true")
+    parser.add_argument(
+        "--load",
+        action="store_true",
+        help="one and eight clients; 30 repetitions after warmup",
+    )
     args = parser.parse_args()
+    loads, rounds = ([1, 8], 30) if args.load else ([1], 1)
     check_inputs(args.source)
     split = ROOT / ".build/semantic"
     raw = (split / "development.json").read_bytes()
@@ -181,6 +233,18 @@ def main():
     emit(
         event="start",
         development=fingerprint,
+        engines=list(cmds),
+        reference_files={
+            k: sha256(Path(cmd[-1]).read_bytes()).hexdigest()
+            for k, cmd in cmds.items()
+            if k != "bloodgraph"
+        },
+        clients=loads,
+        rounds=rounds,
+        manifest=MANIFEST,
+        revision=sp.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
+        ).strip(),
         binaries={
             k: sha256((args.bin_dir / k).read_bytes()).hexdigest()
             for k in ("bloodgraph", "bloodgraph-worker")
@@ -194,9 +258,21 @@ def main():
             raise ValueError("wrong development sample")
         labels = list(cmds)
         for label in labels[i:] + labels[:i]:
-            records = list(run(label, cmds[label], project, args.source, group))
-            for stats in summarize(records):
-                emit(event="score", engine=label, project=project, **stats)
+            records = defaultdict(list)
+            for clients, repeat, record in run(
+                label, cmds[label], project, args.source, group, loads, rounds
+            ):
+                records[clients, repeat].append(record)
+            for (clients, repeat), responses in records.items():
+                for stats in summarize(responses):
+                    emit(
+                        event="score",
+                        engine=label,
+                        project=project,
+                        clients=clients,
+                        repeat=repeat,
+                        **stats,
+                    )
     emit(event="complete")
 
 

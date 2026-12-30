@@ -20,3 +20,7 @@ Run `python3 benchmarks/semantic.py` for a candidate development pass. Add `--pa
 - **Callers and callees:** compare returned name/file pairs within the same eligible partition. Require exact set equality and report missing and extra endpoints. Exclude marked callback registrations and other non-call relationships. These are bounded first-page answers, not unbounded database queries. Inspect disagreements before changing the resolver.
 
 The first development measurements are single-client correctness runs, not latency evidence. Freeze a candidate and the evaluation protocol before a separate holdout run. Do not select fixes from withheld cases or reuse an exposed holdout for a new acceptance claim.
+
+## Development load test
+
+Run `python3 benchmarks/semantic.py --load --paired --node "$NODE24" > benchmarks/results/load.jsonl`. Without `--paired` the same workload runs on Bloodgraph alone. This is separate from the single-pass baseline. The runner warms each connection once, rotates requests across 30 repetitions and waits for each batch of one or eight clients before scoring. Each engine indexes a new disposable root per project. Engine order rotates by project. The references use direct mode at one client and their shared daemon at eight. Watching is disabled and the source tree is fixed throughout. This measures repeated reads, not strict freshness or cold query cost. Check every answer for correctness independently of latency.
