@@ -284,7 +284,15 @@ pub fn resolve(db: &Connection, paths: &[String]) -> Res<()> {
     // Only link calls with a single matching declaration. Never select by global popularity.
     db.execute_batch("WITH choices AS (
       SELECT r.rowid k,r.path,r.src,s.id dst,r.line FROM refs r JOIN symbols s ON s.path=r.path AND s.name=r.name
-       JOIN files local ON local.path=r.path AND local.lang!='blood' WHERE r.kind='calls' AND s.kind IN ('function','class','variable','constant')
+       JOIN files local ON local.path=r.path AND local.lang!='blood'
+       WHERE r.kind='calls' AND s.kind IN ('function','class','variable','constant')
+       -- An unqualified JS/TS call can reach a sibling declared by an
+       -- enclosing scope, but not a same-name property under another owner.
+       AND (local.lang NOT IN ('typescript','tsx','javascript','jsx') OR s.q=s.name OR
+         (substr(s.q,-length(s.name)-2)='::'||s.name AND EXISTS(
+             SELECT 1 FROM symbols caller WHERE caller.id=r.src AND caller.path=r.path
+             AND substr(caller.q||'::',1,length(s.q)-length(s.name)) =
+                 substr(s.q,1,length(s.q)-length(s.name)))))
       UNION ALL
       SELECT r.rowid,r.path,r.src,s.id,r.line FROM refs r JOIN bindings b ON b.path=r.path AND b.alias=r.name
        JOIN symbols s ON s.path=b.target AND s.name=b.name JOIN files target ON target.path=b.target

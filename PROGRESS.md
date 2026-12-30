@@ -105,3 +105,7 @@ After adding file-list options, `tests/continuity.py` matched both pinned server
 ## Namespace imports
 
 The v10 worker follows direct namespace calls through relative imports and re-exports. Tests cover ambiguous star exports, hidden names, a shadowing parameter, type-only imports and nested access. On the same development split, exact caller sets rose from 64 to 66 of 75; all 65 previously exact callee sets and all 150 lookup and source answers still passed. Five endpoints are missing and 18 extra by the frozen scorer. The previous timing evidence predates this resolver. Run `sync` to rebuild earlier data.
+
+## Lexical call visibility
+
+The v11 resolver excludes JS/TS locals in unrelated scopes and object members that share a bare function name. This corrected a TypeScript compiler call with two same-file declarations. Development results are 66/75 exact caller sets, 66/75 callee sets and 150/150 lookup and source checks. Four endpoints are missing and 18 extra under the original protocol. This is not a full lexical binder. Tests include same-name property and inaccessible nested function cases.

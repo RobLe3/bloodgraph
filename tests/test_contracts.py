@@ -334,6 +334,25 @@ function noRuntimeValue(){ Engine.send() }""",
             )
             self.assertEqual([x["name"] for x in cli(self.root, "node", q)], [q])
 
+    def test_sibling_and_inaccessible_local(self):
+        self.put(
+            "lexical.ts",
+            """function outer() {
+    const api = { lookup: () => lookup() };
+    function lookup() {return 1}
+    function useLocal() {return lookup()}
+    function secret() {return 42}
+}
+function wrongScope(){ return secret() }
+""",
+        )
+        cli(self.root, "index")
+        self.assertEqual(
+            [x["qualified"] for x in cli(self.root, "callees", "useLocal")],
+            ["outer::lookup"],
+        )
+        self.assertFalse(cli(self.root, "callees", "wrongScope"))
+
     def test_namespace_reexport_calls(self):
         self.put("lib.ts", "export function read() {}\nfunction write() {}")
         self.put("index.ts", "export * from './lib.js';")
