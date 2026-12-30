@@ -40,7 +40,7 @@ Start `bloodgraph serve --mcp` in the indexed root for eight read-only `bloodgra
 
 Leave existing sessions on CodeGraph. Bloodgraph neither reads their private history nor takes over their sockets. To stop using it, close its connection. Test coexistence with `python3 tests/coexist.py` and CodeGraph 1.6.7 on PATH.
 
-[Goal](GOAL.md) · [Roadmap](ROADMAP.md) · [Architecture](docs/architecture.md) · [Progress](PROGRESS.md)
+[v1.0.0 goal](GOAL.md) · [Release tracker](https://github.com/RobLe3/bloodgraph/issues/26) · [Roadmap](ROADMAP.md) · [Architecture](docs/architecture.md) · [Progress](PROGRESS.md)
 
 ## Follow the milestone
 

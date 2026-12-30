@@ -1,5 +1,7 @@
 # Progress
 
+**Release:** [v1.0.0](GOAL.md) is in M1. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. The terminal monitor counts M1 issues only.
+
 ## First working slice
 
 - Rebuilt both binaries from a clean staged tree with fetched upstream sources. Blood check and lint passed. All four native tests and seven integration tests passed. The CLI integration suite sets an empty PATH.

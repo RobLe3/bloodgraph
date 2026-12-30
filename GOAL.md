@@ -1,9 +1,22 @@
-# First goal: a benchmarkable port
+# Release goal: Bloodgraph v1.0.0
 
-Scope: TypeScript, TSX, JavaScript, JSX, Rust and Blood. Score each separately. Use independently checked fixtures where the comparator lacks a language.
+Build, test and optimize Bloodgraph until it is a reliable local replacement for CodeGraph. Work through all six milestones. **Do not stop at a runnable port, a successful benchmark or a release candidate.** Track evidence in [release issue #26](https://github.com/RobLe3/bloodgraph/issues/26). This goal defines the work; it does not start a background process.
 
-Keep implementing and testing until every M1 verification in [ROADMAP.md](ROADMAP.md) is supported by evidence and the [benchmark protocol](benchmarks/README.md) runs from a fresh clone. Do not count mocks, hard-coded answers or forwarding to CodeGraph. The core must work without Node. Keep both CodeGraph references independent, and leave existing indexes and sessions untouched.
+## How to continue
 
-Work in dependency order. Diagnose failures, reduce repeated failures to a reproducer and revisit the relevant decision. Record tested behavior, gaps and next actions in PROGRESS.md. Scan and review each public checkpoint. Pause at an authorization boundary or a genuine blocker. Do not publish private data or switch installations. A slower port can complete M1; replacement requires separate quality, performance and migration gates.
+Read [PROGRESS.md](PROGRESS.md) and [ROADMAP.md](ROADMAP.md). Pick the next unverified requirement with satisfied dependencies. Reproduce the gap, implement the smallest useful fix, run `make test` and the relevant comparison, then record the tested commit, remaining differences and next action. Review changes and scan for secrets before each public checkpoint. Keep private reports, local indexes and user data out of Git.
 
-Beyond M1, beat the strongest matched reference in every measured category by the [competitive margins](benchmarks/README.md#competitive-target-separate-from-m1). Keep accuracy and freshness as independent requirements. Neither a faster CLI pilot nor an imported historical report qualifies as a win.
+Use Blood for the application core and documented native adapters where justified. The installed runtime must work without Node, forwarding to CodeGraph, hard-coded answers or simulated results. Preserve independent reference builds. When blocked, continue independent work. If nothing can proceed, record the blocker, evidence and exact decision or input needed to resume.
+
+## Release gates
+
+1. **M1 — Reproducible port.** Complete all [M1 checks](ROADMAP.md). Rebuild from a clean checkout and run the three-repository, 120-question comparison against both pinned CodeGraph references. Report losses as well as wins.
+2. **M2 — Correctness under load.** Test the 400-question corpus with a protected 100-question holdout. Verify graph resolution, source fidelity, bounded context, warm MCP performance and one- and eight-client workloads. Require 30/30 small edits visible within two seconds, no silent stale answers and rebuild-equivalent graphs after moves or deletions.
+3. **M3 — Session continuity.** Verify compatibility schemas, read-only snapshot import into separate storage, simultaneous operation, authorized cooperative handoff, reconnects and rollback. Test same-root success and cross-root denial. Never take over live sockets or infer retained context from an index. Re-serve source when continuity cannot be proven.
+4. **M4 — Language qualification.** Score TypeScript, TSX, JavaScript, JSX, Rust, Blood and Ruby individually. Separate application and vendor code. Verify Rust modules, traits and methods, and Blood namespaces, generics, services, effects and layers against independent fixtures and compiler evidence.
+5. **M5 — Competitive performance.** Validate framework and embedded-source support. Apply the [benchmark protocol](benchmarks/README.md) against CodeGraph, Veins and Codebase Memory on matched hardware and workloads. Halve elapsed time, CPU and remaining errors against the strongest eligible reference per metric. Reduce memory, storage and equivalent output size by 30%. Match perfect scores. Missing evidence, unequal freshness and pooled wins cannot satisfy a gate.
+6. **M6 — Release candidate.** Test the CLI, MCP, SDK, viewer and editor integrations. Publish the proposed support matrix for review. Verify clean installation, upgrades, uninstallation and rollback on each claimed platform. Reproduce the candidate from pinned sources. Prepare checksums, dependency and license notices, migration instructions, release notes, known limitations and a test report. Resolve all release-blocking defects.
+
+## Finish line
+
+Present the exact candidate revision and evidence for owner approval. Do not waive a failed gate, tag or publish a release, replace an installation or change client registrations without explicit approval. If approved for release, publish only the reviewed artifacts, verify their checksums and smoke-test a fresh installation. Close the tracker only after that verification. Otherwise record **awaiting approval**, not **released**.
