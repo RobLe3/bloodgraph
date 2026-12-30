@@ -158,14 +158,14 @@ priv fn handle(mut worker: std.sys.IoChild, mut session: mcp.Session, line: std.
     }
 }
 
-priv fn serve(compat: bool) -> u8 needs { std.sys.Process, std.sys.Stdio, std.sys.Fs, std.sys.Env }
+priv fn serve(compat: bool, fresh: bool) -> u8 needs { std.sys.Process, std.sys.Stdio, std.sys.Fs, std.sys.Env }
     fails { std.sys.IoError, mcp.Error } {
     let config = mcp.Session.Config.new("bloodgraph", "0.1.0")
     let session = mcp.Session.new(move config, catalog(compat)?)?
     let root = std.sys.Fs.resolve(".")?
     let dir = std.path.parent(std.sys.Process.self_path()?) ?? "."
     let cmd = std.sys.command(std.path.join(dir, "bloodgraph-worker"))
-    cmd.args.push("--session")
+    cmd.args.push(if fresh { "--fresh-session" } else { "--session" })
     let options = std.sys.SpawnOptions.piped()
     options.stderr = .Inherit
     let worker = std.sys.spawn_io(cmd, options)?

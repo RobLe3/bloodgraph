@@ -69,3 +69,8 @@ On 2026-12-30, the local CodeGraph checkout matched `84428f98`. GitHub main was 
 ## Detached snapshot tests
 
 Both schema-17 producer fixtures (extraction 30 and 31) passed `tests/bridge.py`, including an active WAL, authorized same-root import, cross-root and stale refusal, failed-rebuild rollback and unchanged original DB, WAL and export bytes over import. [Limits and replay](docs/SNAPSHOTS.md). The tests used synthetic temporary projects only. No live session was transferred. Cooperative delivery-state handoff remains open.
+
+## Automatic refresh on request
+
+- Run `python3 benchmarks/edits.py --fresh --clients 1` and repeat with 8. Without an explicit sync, all clients returned correct first results for 30/30 small edits per condition. Worst edit to last reply: 3.7 ms and 95.6 ms respectively (rounded up). All unchanged controls passed. This is a synthetic two-file maximum, not large-project latency or a comparison against either reference.
+- `make test`, coexistence, profiles and both snapshot producers passed. Tests include same-size edits with preserved timestamps, refused cross-root writes, transaction failure and recovery, oversize sources and stale imports. The opt-in mode rereads every file. Default read-only sessions still require explicit sync.

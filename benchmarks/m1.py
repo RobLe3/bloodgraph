@@ -67,8 +67,12 @@ def definitions(text, bg):
 
 
 @contextmanager
-def session(cmd, root, env, bg, *, raw=False):
+def session(cmd, root, env, bg, *, raw=False, fresh=False):
     argv = cmd + ["serve", "--mcp"]
+    if fresh:
+        if not bg:
+            raise ValueError("fresh is a separate Bloodgraph-only condition")
+        argv += ["--fresh"]
     if not bg:
         argv += ["--path", str(root), "--no-watch", "--no-telemetry"]
     with sp.Popen(

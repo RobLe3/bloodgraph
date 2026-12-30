@@ -91,7 +91,7 @@ fn discover() -> Res<Vec<String>> {
     paths.sort();
     Ok(paths)
 }
-fn index(db: &mut Connection, full: bool) -> Res<Value> {
+fn index(db: &mut Connection, full: bool, automatic: bool) -> Res<Value> {
     let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     tx.execute_batch(include_str!("schema.sql"))?;
     if !tx.query_row(
@@ -111,6 +111,9 @@ fn index(db: &mut Connection, full: bool) -> Res<Value> {
         [],
         |row| row.get(0),
     )?;
+    if automatic && imported {
+        return Err("snapshot is stale; run sync explicitly".into());
+    }
     let full = full || imported;
     if imported {
         tx.execute_batch("DROP TABLE imported_snapshot;")?;
@@ -156,6 +159,9 @@ fn index(db: &mut Connection, full: bool) -> Res<Value> {
         resolve::resolve(&tx, &paths)?
     }
     let mut report = status(&tx)?;
+    if automatic && report["incomplete"] != 0 {
+        return Err("cannot automatically commit incomplete index".into());
+    }
     report["changed"] = json!(changed);
     tx.commit()?;
     Ok(report)
@@ -263,9 +269,9 @@ fn rows(db: &Connection, op: &str, q: &str) -> Res<Value> {
     }
     Ok(Value::Array(out))
 }
-fn open(write: bool) -> Res<(Connection, i32)> {
+fn open(write: bool, create: bool) -> Res<(Connection, i32)> {
     let dir = Path::new(".bloodgraph");
-    if write && !dir.exists() {
+    if create && !dir.exists() {
         fs::create_dir(dir)?
     }
     if dir.is_symlink() || !dir.is_dir() {
@@ -282,8 +288,10 @@ fn open(write: bool) -> Res<(Connection, i32)> {
             return Err("refusing linked index".into());
         }
     }
-    let db = if write {
+    let db = if create {
         Connection::open(path)?
+    } else if write {
+        Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?
     } else {
         Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?
     };
@@ -301,20 +309,63 @@ fn read(conn: &mut Connection, op: &str, q: &str, target: &str) -> Res<Value> {
     // Drop the read transaction even when the query fails. A subsequent
     // request on this connection must see the latest committed sync.
     let db = conn.transaction()?;
+    read_snapshot(&db, op, q, target)
+}
+
+fn read_snapshot(db: &Connection, op: &str, q: &str, target: &str) -> Res<Value> {
     match op {
-        "status" => status(&db),
-        "path" => snapshot::snapshot(&db, q, target),
+        "status" => status(db),
+        "path" => snapshot::snapshot(db, q, target),
         "files" => {
             let mut stmt =
                 db.prepare("SELECT path,lang,error FROM files ORDER BY path LIMIT 1000")?;
             let result=stmt.query_map([],|r| Ok(json!({"path":r.get::<_,String>(0)?,"language":r.get::<_,String>(1)?,"error":r.get::<_,String>(2)?})))?.collect::<Result<Vec<_>,_>>()?;
             Ok(Value::Array(result))
         }
-        _ => rows(&db, op, q),
+        _ => rows(db, op, q),
     }
 }
 
-fn session() -> Res<()> {
+// Full content checks catch moves, deletions and edits even when an editor
+// preserves mtime and size. This is intentionally separate from warm reads.
+fn current(db: &Connection) -> Res<bool> {
+    let mut stmt = db.prepare_cached("SELECT path,hash,error FROM files ORDER BY path")?;
+    let mut rows = stmt.query([])?;
+    for path in discover()? {
+        let Some(row) = rows.next()? else {
+            return Ok(false);
+        };
+        if row.get::<_, String>(0)? != path
+            || !row.get::<_, String>(2)?.is_empty()
+            || row.get::<_, String>(1)? != digest(source(&path)?.as_bytes())
+        {
+            return Ok(false);
+        }
+    }
+    Ok(rows.next()?.is_none())
+}
+
+fn fresh_read(op: &str, q: &str) -> Res<Value> {
+    let (mut reader, _) = open(false, false)?;
+    for attempt in 0..2 {
+        let tx = reader.transaction()?;
+        if current(&tx)? {
+            return read_snapshot(&tx, op, q, "");
+        }
+        if attempt > 0 {
+            return Err("workspace changed or index incomplete; retry after sync".into());
+        }
+        drop(tx);
+        let (mut writer, version) = open(true, false)?;
+        if version != INDEX_VERSION {
+            return Err("index version changed; run sync".into());
+        }
+        index(&mut writer, false, true)?;
+    }
+    Err("could not verify workspace".into())
+}
+
+fn session(fresh: bool) -> Res<()> {
     use std::io::{self, BufRead, Read, Write};
     let mut input = io::stdin().lock();
     let mut output = io::stdout().lock();
@@ -330,11 +381,28 @@ fn session() -> Res<()> {
         }
         let result = (|| -> Res<Value> {
             let [op, q]: [String; 2] = serde_json::from_slice(&line)?;
-            if matches!(op.as_str(), "index" | "sync" | "path") || q.len() > 4096 {
+            if !matches!(
+                op.as_str(),
+                "status"
+                    | "files"
+                    | "query"
+                    | "node"
+                    | "explore"
+                    | "callers"
+                    | "callees"
+                    | "impact"
+                    | "file_count"
+                    | "implementations"
+                    | "needs"
+            ) || q.len() > 4096
+            {
                 return Err("unsupported session request".into());
             }
+            if fresh && op != "file_count" {
+                return fresh_read(&op, &q);
+            }
             if db.is_none() {
-                db = Some(open(false)?.0);
+                db = Some(open(false, false)?.0);
             }
             let conn = db.as_mut().ok_or("missing connection")?;
             if op == "file_count" {
@@ -361,10 +429,10 @@ fn run() -> Res<Value> {
         return bridge::import(Path::new(args.get(2).ok_or("missing detached snapshot")?));
     }
     let write = matches!(op, "index" | "sync");
-    let (mut db, version) = open(write)?;
+    let (mut db, version) = open(write, write)?;
     if write {
         db.execute_batch("PRAGMA journal_mode=WAL;")?;
-        return index(&mut db, op == "index" || version != INDEX_VERSION);
+        return index(&mut db, op == "index" || version != INDEX_VERSION, false);
     }
     let arg = |i: usize| args.get(i).map(String::as_str).unwrap_or_default();
     if op == "path" && args.len() != 4 {
@@ -376,8 +444,9 @@ fn run() -> Res<Value> {
     read(&mut db, op, arg(2), arg(3))
 }
 fn main() {
-    if std::env::args().nth(1).as_deref() == Some("--session") {
-        if let Err(e) = session() {
+    let mode = std::env::args().nth(1);
+    if matches!(mode.as_deref(), Some("--session" | "--fresh-session")) {
+        if let Err(e) = session(mode.as_deref() == Some("--fresh-session")) {
             eprintln!("{e}");
             std::process::exit(1);
         }

@@ -1,5 +1,7 @@
 """Time explicit refresh plus the first live MCP read in synthetic roots."""
 
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 import os
 import subprocess as sp
 from argparse import ArgumentParser
@@ -15,7 +17,7 @@ def question(name, file):
     return dict(name=name, file=file, line=1, vendor=False)
 
 
-def run(label, cmd):
+def run(label, cmd, fresh=False, clients=1):
     bg = label == "bloodgraph"
     with TemporaryDirectory() as temp:
         base = Path(temp).resolve()
@@ -45,8 +47,19 @@ def run(label, cmd):
         control = question("persistentMarker", "control.ts")
         (work / control["file"]).write_text("export function persistentMarker() {}\n")
         command(["index"] if bg else ["init", "--local-only", "-y", "."])
-        with session(cmd, work, env, bg) as ask:
-            if not ask(control)["correct"]:
+        with ExitStack() as stack:
+            sessions = [
+                stack.enter_context(session(cmd, work, env, bg, fresh=fresh))
+                for _ in range(clients)
+            ]
+            pool = stack.enter_context(ThreadPoolExecutor(max_workers=clients))
+
+            def ask_all(q):
+                if clients == 1:
+                    return [sessions[0](q)]
+                return list(pool.map(lambda ask: ask(q), sessions))
+
+            if not all(r["correct"] for r in ask_all(control)):
                 raise RuntimeError("live control missing")
             for i in range(10):
                 name = "z" + sha256(f"edit:{i}".encode()).hexdigest()[:20]
@@ -60,19 +73,25 @@ def run(label, cmd):
                         src.rename(dst)
                     else:
                         dst.unlink()
-                    command(["sync"])
-                    elapsed = ms(start)
+                    elapsed = None
+                    if not fresh:
+                        command(["sync"])
+                        elapsed = ms(start)
                     expected = "before.ts" if action == "add" else "after.ts"
-                    answer = ask(question(name, expected))
+                    answers = ask_all(question(name, expected))
                     wall = ms(start)
-                    correct = not answer["error"] and (
-                        answer["no_results"]
-                        if action == "delete"
-                        else answer["items"] == [(expected, 1)]
+                    correct = all(
+                        not answer["error"]
+                        and (
+                            answer["no_results"]
+                            if action == "delete"
+                            else answer["items"] == [(expected, 1)]
+                        )
+                        for answer in answers
                     )
-                    alive = ask(control)["correct"]
+                    alive = all(r["correct"] for r in ask_all(control))
                     emit(
-                        event="edit",
+                        event="fresh_read" if fresh else "edit",
                         engine=label,
                         cycle=i,
                         action=action,
@@ -81,7 +100,10 @@ def run(label, cmd):
                         correct=correct,
                         alive=alive,
                         passed=correct and alive and wall <= 2000,
-                        items=answer["items"],
+                        items=answers[0]["items"]
+                        if clients == 1
+                        else [a["items"] for a in answers],
+                        **({"clients": clients} if fresh else {}),
                     )
 
 
@@ -91,7 +113,22 @@ def main():
     parser.add_argument("--oracle", type=Path, default=ROOT / ".build/oracle")
     parser.add_argument("--bin-dir", type=Path, default=ROOT / "dist")
     parser.add_argument("--release-dist", type=Path)
+    parser.add_argument(
+        "--fresh", action="store_true", help="candidate only; no explicit sync"
+    )
+    parser.add_argument("--clients", type=int, choices=[1, 8], default=1)
     args = parser.parse_args()
+    if args.clients != 1 and not args.fresh:
+        parser.error("--clients 8 requires --fresh")
+    if args.fresh:
+        run(
+            "bloodgraph",
+            [args.bin_dir.resolve() / "bloodgraph"],
+            fresh=True,
+            clients=args.clients,
+        )
+        emit(event="complete")
+        return
     cmds = references(args)
     for name in cmds:
         run(name, cmds[name])

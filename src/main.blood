@@ -105,10 +105,14 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Process, std.sys
     let args = std.os.args()
     let op = args.get_cloned(0) ?? "help"
     if op == "serve" && args.len() >= 2 && args[1] == "--mcp" {
-        if args.len() == 2 { return serve(false)? }
-        if args.len() == 4 && args[2] == "--compat" && args[3] == "codegraph" { return serve(true)? }
+        if args.len() == 2 { return serve(false, false)? }
+        if args.len() == 3 && args[2] == "--fresh" { return serve(false, true)? }
+        if args.len() >= 4 && args[2] == "--compat" && args[3] == "codegraph" {
+            if args.len() == 4 { return serve(true, false)? }
+            if args.len() == 5 && args[4] == "--fresh" { return serve(true, true)? }
+        }
     }
-    let usage = "bloodgraph serve --mcp [--compat codegraph]\nbloodgraph import-codegraph SNAPSHOT [--json]\nbloodgraph path FROM TO [--json]\nbloodgraph index|sync|status|files\nbloodgraph query|node|explore|impact|callers|callees|needs|implementations QUERY [--json]\n"
+    let usage = "bloodgraph serve --mcp [--compat codegraph] [--fresh]\nbloodgraph import-codegraph SNAPSHOT [--json]\nbloodgraph path FROM TO [--json]\nbloodgraph index|sync|status|files\nbloodgraph query|node|explore|impact|callers|callees|needs|implementations QUERY [--json]\n"
     if op == "help" || op == "--help" {
         std.sys.Stdio.write_out(usage)?
         return 0
