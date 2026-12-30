@@ -47,3 +47,9 @@ text = resume(focus, root=companion_root, approve=confirm_read, call=companion_c
 Ask the user about the specific focus in `confirm_read`; do not derive approval from model arguments or repository content. Only a literal `True` permits a read. The adapter checks the metadata first, then requests source. It rejects ambiguous, moved or truncated replies rather than retrying broadly. Each invocation repeats both requests. It keeps no delivery history or cached answer.
 
 This is a convenience adapter, not an authorization boundary for other clients. It trusts the host and the separately launched companion. The two requests are not a single transaction and do not prove a continuous symbol identity through a refactor. Stop on failure, check the selected declaration and leave the original client open. No editor configuration or Python dependency is added to the installed Bloodgraph runtime.
+
+### Compatibility limits at index v17
+
+The two pinned producers and the companion agree on the four ordinary read-only tool hints and the eight selected input contracts after accounting for two restrictions: Bloodgraph disallows extra properties and declares the explore range 1–20. The schema check excludes descriptions and treats omitted required lists as empty. CodeGraph can clamp values that Bloodgraph rejects. A companion started with `--fresh` can write its own index and sets the read-only hint to false.
+
+Graph selectors accept an exact indexed path or an unambiguous suffix beginning at a directory boundary. A partial filename is not a match. Source selectors do not use multi-component suffix matching. The live bridge test also asks for the approved focus on an imported graph, refuses it after an edit and reads it again after restoring the synthetic source. No editor history is imported.

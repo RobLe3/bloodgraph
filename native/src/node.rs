@@ -2,7 +2,7 @@
 // Resolve it against this transaction's indexed manifest first.
 use crate::*;
 
-fn resolve_file(db: &Connection, file: &str) -> Res<String> {
+fn resolve_file(db: &Connection, file: &str, graph: bool) -> Res<String> {
     if file.is_empty()
         || file.len() > 4096
         || Path::new(file)
@@ -11,12 +11,26 @@ fn resolve_file(db: &Connection, file: &str) -> Res<String> {
     {
         return Err("expected an indexed relative path".into());
     }
-    let mut stmt=db.prepare_cached(
-        "SELECT path FROM files WHERE path=?1 OR (instr(?1,'/')=0 AND substr(path,-length(?1)-1)='/'||?1) LIMIT 2")?;
+    // Resolve full project paths first so a nested duplicate cannot make
+    // a root-level file impossible to select. Only graph filters permit
+    // multi-component suffixes. Never use a substring as a file selector.
+    if db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM files WHERE path=?1)",
+        [file],
+        |r| r.get::<_, bool>(0),
+    )? {
+        return Ok(file.to_owned());
+    }
+    if !graph && file.contains('/') {
+        return Err("file not indexed".into());
+    }
+    let mut stmt = db.prepare_cached(
+        "SELECT path FROM files WHERE substr(path,-length(?1)-1)='/'||?1 LIMIT 2",
+    )?;
     let mut matches = stmt.query([file])?;
     let path = matches.next()?.ok_or("file not indexed")?.get(0)?;
     if matches.next()?.is_some() {
-        return Err("ambiguous basename; use the relative path".into());
+        return Err("ambiguous suffix; use the relative path".into());
     }
     Ok(path)
 }
@@ -34,7 +48,7 @@ pub fn select(db: &Connection, request: &str, verified: &mut Verified) -> Res<Va
     let path = if file.is_empty() && !symbol.is_empty() {
         String::new()
     } else {
-        resolve_file(db, &file)?
+        resolve_file(db, &file, false)?
     };
     if !symbol.is_empty() {
         return rows_filtered(
@@ -179,7 +193,7 @@ pub fn graph(db: &Connection, request: &str) -> Res<Value> {
     let path = if file.is_empty() {
         String::new()
     } else {
-        resolve_file(db, &file)?
+        resolve_file(db, &file, true)?
     };
     rows_filtered(
         db,

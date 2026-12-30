@@ -72,6 +72,12 @@ class GraphProfile(unittest.TestCase):
     def test_select_and_page(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
+            for sub, fn in [("one/ui", "renderOne"), ("two/backend", "renderTwo")]:
+                folder = root / sub
+                folder.mkdir(parents=True)
+                (folder / "api.ts").write_text(
+                    f"function send(){{}} function {fn}(){{send()}}"
+                )
             (root / "a.ts").write_text(
                 "export function send(){}\nfunction a(){send()}\nfunction b(){send()}\nfunction c(){a()}\nclass Sender {send(){}}"
             )
@@ -123,6 +129,11 @@ class GraphProfile(unittest.TestCase):
                 call("search", True, query="send", kind="invalid")
                 call("search", True, query="send", limit=0)
                 call("impact", True, symbol="send", depth=0)
+                suffix = call("callers", symbol="send", file="ui/api.ts")
+                self.assertIn("function renderOne", suffix)
+                self.assertNotIn("renderTwo", suffix)
+                call("callers", True, symbol="send", file="api.ts")
+                call("callers", True, symbol="send", file="i/api.ts")
                 call("callers", True, symbol="send", file="../a.ts")
                 call("callers", True, symbol="send", offset=-1)
                 call("callees", True, symbol="b", limit=0)

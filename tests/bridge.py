@@ -16,6 +16,7 @@ from coexist import BG, client
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+from focus import Focus, resume, Unavailable  # noqa: E402
 from snapshot import export  # noqa: E402
 from parity import BASE, RELEASE  # noqa: E402
 
@@ -134,19 +135,44 @@ def check(cmd, revision, extraction):
             with client(
                 [BG, "serve", "--mcp", "--compat", "codegraph", "--fresh"],
                 root,
-                dict(env, PATH="", CODEGRAPH_MCP_TOOLS="explore"),
+                dict(env, PATH="", CODEGRAPH_MCP_TOOLS="explore,node"),
             ) as send:
                 req = {
                     "name": "codegraph_explore",
                     "arguments": {"query": "freshMarker"},
                 }
                 assert "return 7" in send("tools/call", req, 3)["content"][0]["text"]
+                focus = Focus(root, "app.ts", 1, "freshMarker")
+
+                def refresh(start):
+                    ids = iter((start, start + 1))
+
+                    def call(tool, params):
+                        return send(
+                            "tools/call", dict(name=tool, arguments=params), next(ids)
+                        )
+
+                    return resume(
+                        focus,
+                        root=root,
+                        approve=lambda target: target == focus,
+                        call=call,
+                    )
+
+                assert "return 7" in refresh(10)
                 source = root / "app.ts"
                 original = source.read_bytes()
                 source.write_bytes(original.replace(b"return 7", b"return 8"))
                 assert send("tools/call", req, 4)["isError"]
+                try:
+                    refresh(12)
+                except Unavailable:
+                    pass
+                else:
+                    raise AssertionError("imported source reused after edit")
                 assert run("status")["origin"] == "codegraph"
                 source.write_bytes(original)
+                assert "return 7" in refresh(14)
                 assert "return 7" in send("tools/call", req, 5)["content"][0]["text"]
             target = root / ".bloodgraph/index.sqlite"
             with closing(sqlite3.connect(target)) as imported:
