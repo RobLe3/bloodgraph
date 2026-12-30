@@ -254,3 +254,7 @@ The registered single-use run completed all 36,000 replies. The [report and per-
 
 - At `9da42b9`, a new compiler-checked TypeScript fixture exposed eight missing calls. The v18 index now finds 11/11 vs 6/11 for each CodeGraph build. [Reproduction and limitations](benchmarks/SEMANTIC.md#receiver-regression-controls). No retry of the original holdout.
 - `make test` passed, including nine negative controls, an alias edit and a full rebuild. The previous 300 development questions stayed at 283 exact (no change to any exact outcome). The language-cell CSV reproduced. The online upstream review found no new drift. M2 remains open.
+
+## Second M2 corpus reserved
+
+After `627074b`, froze [a separate source pool and question fingerprints](benchmarks/ROUND2.md): 1,033 files, 300 development and 100 protected questions. No engine had run against the new split at registration. The second sample does not erase the first failure. The original 100 remain retired.

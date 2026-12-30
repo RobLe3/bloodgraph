@@ -12,6 +12,7 @@ from freeze import QUOTAS, TASKS
 from m1 import ROOT, MANIFEST
 from score import ENGINES, paired, percentile, read, unique
 from semantic import summarize
+import refresh
 
 
 def observation(samples, case):
@@ -66,6 +67,10 @@ def analyze(rows, raw, *, partition="development"):
         raise ValueError("unknown sample")
     setup = rows[0]
     split = json.loads(raw)
+    manifest = setup["manifest"]
+    if manifest not in (MANIFEST, refresh.MANIFEST):
+        raise ValueError("unknown source experiment")
+    quotas = QUOTAS if manifest == MANIFEST else refresh.COUNTS
     engines = setup["engines"]
     if (
         setup["event"] != "start"
@@ -76,9 +81,8 @@ def analyze(rows, raw, *, partition="development"):
         or ("holdout" in setup and "development" in setup)
         or setup.get("profile", "native") not in ("native", "compat", "direct")
         or (setup.get("profile") == "direct" and len(engines) != 1)
-        or set(split["projects"]) != set(QUOTAS)
-        or setup["manifest"] != MANIFEST
-        or split["manifest"] != MANIFEST
+        or set(split["projects"]) != set(quotas)
+        or split["manifest"] != manifest
     ):
         raise ValueError("unexpected setup or corpus")
     if any(r["event"] not in ("answer", "score") for r in rows[1:]):
@@ -88,7 +92,7 @@ def analyze(rows, raw, *, partition="development"):
         ("project", "engine", "clients", "name", "repeat"),
     )
     results = []
-    for project, counts in QUOTAS.items():
+    for project, counts in quotas.items():
         n = counts[0 if partition == "development" else 1]
         groups = defaultdict(list)
         cases = split["projects"][project]["cases"]

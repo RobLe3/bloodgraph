@@ -11,6 +11,7 @@ import sys
 from freeze import QUOTAS
 from load_score import analyze
 from m1 import ROOT
+import refresh
 from score import ENGINES, read
 
 
@@ -26,7 +27,8 @@ def check_pair(forward, reverse):
     ):
         raise ValueError("need matching compatibility builds in opposite orders")
     expected = []
-    for i, project in enumerate(QUOTAS):
+    projects = refresh.COUNTS if setup.get("manifest") == refresh.MANIFEST else QUOTAS
+    for i, project in enumerate(projects):
         order = ENGINES[i:] + ENGINES[:i]
         expected.append([(project, engine) for engine in order])
     for backwards, rows in enumerate((forward, reverse)):

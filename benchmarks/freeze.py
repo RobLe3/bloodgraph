@@ -70,12 +70,16 @@ def main():
     parser.add_argument("--dest", type=Path, default=ROOT / ".build/semantic")
     args = parser.parse_args()
     check_inputs(args.source)
+    freeze(args, MANIFEST, QUOTAS)
+
+
+def freeze(args, manifest, quotas):
     # Reserve the destination before generating anything. Never silently
     # reshuffle an existing holdout, even after a failed trial.
     args.dest.mkdir(mode=0o700, parents=True)
     seed = secrets.token_hex(32)
     parts = [{}, {}]
-    for project, quota in QUOTAS.items():
+    for project, quota in quotas.items():
         rows = json.loads(
             sp.check_output(
                 [
@@ -93,7 +97,7 @@ def main():
             part[project] = cases
     fingerprints = {}
     for filename, projects in zip(("development", "holdout"), parts, strict=True):
-        data = json.dumps(dict(manifest=MANIFEST, projects=projects), sort_keys=True)
+        data = json.dumps(dict(manifest=manifest, projects=projects), sort_keys=True)
         dest = args.dest / (filename + ".json")
         with dest.open("x") as f:
             f.write(data)

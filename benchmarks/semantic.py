@@ -305,13 +305,17 @@ def main():
         help="reverse engine order within each project",
     )
     args = parser.parse_args()
-    if args.profile == "direct" and args.paired:
-        parser.error("direct-only is a native diagnostic, not a paired comparison")
-    if args.reverse and not args.paired:
-        parser.error("--reverse needs --paired")
-    loads, rounds = ([1, 8], 30) if args.load else ([1], 1)
     check_inputs(args.source)
-    split = ROOT / ".build/semantic"
+    development(args, ROOT / ".build/semantic", MANIFEST, QUOTAS)
+
+
+def development(args, split, manifest, quotas, expected=None):
+    if args.profile == "direct" and args.paired:
+        raise ValueError("direct-only is a native diagnostic, not a paired comparison")
+    if args.reverse and not args.paired:
+        raise ValueError("--reverse needs --paired")
+    loads, rounds = ([1, 8], 30) if args.load else ([1], 1)
+
     raw = (split / "development.json").read_bytes()
     fingerprint = sha256(raw).hexdigest()
     if (
@@ -320,7 +324,9 @@ def main():
     ):
         raise ValueError("modified development corpus")
     data = json.loads(raw)
-    if data["manifest"] != MANIFEST:
+    if expected is not None and fingerprint != expected:
+        raise ValueError("development data differs from the public commitment")
+    if data["manifest"] != manifest:
         raise ValueError("unexpected source manifest")
     cmds = (
         references(args)
@@ -340,7 +346,7 @@ def main():
         },
         clients=loads,
         rounds=rounds,
-        manifest=MANIFEST,
+        manifest=manifest,
         revision=sp.check_output(
             ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
         ).strip(),
@@ -349,7 +355,7 @@ def main():
             for k in ("bloodgraph", "bloodgraph-worker")
         },
     )
-    for i, (project, (n, _)) in enumerate(QUOTAS.items()):
+    for i, (project, (n, _)) in enumerate(quotas.items()):
         group = data["projects"][project]
         if len(set(q["name"] for q in group["cases"])) != 4 * n or any(
             sum(q["task"] == task for q in group["cases"]) != n for task in TASKS

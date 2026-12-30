@@ -1,0 +1,23 @@
+# M2 second sample: commitments before comparison
+
+The [first attempt failed](M2.md). Its protected cases stay retired. This sample uses different repositories, not another partition of the same files. No Bloodgraph or CodeGraph results were used to select the projects, files, questions or quotas.
+
+| Project | Source | Files | Development / protected per task |
+|---|---|---:|---:|
+| Vite | `vitejs/vite`, plus `sindresorhus/ky` under `vendor/ky` | 138 + 31 | 30 / 10 |
+| Vue | `vuejs/core` | 234 | 30 / 10 |
+| TanStack Router | `TanStack/router` | 630 | 15 / 5 |
+
+[Preparation](refresh.py) pins the four Git revisions, reads ordinary source blobs without executing them, and excludes files matching any previous snapshot by SHA-256. No file digest occurs in two projects. Within a project the compiler excludes duplicate function names. The [same compiler, random file partition and four tasks](SEMANTIC.md) yield 300 development and 100 protected questions. Vendor files are present, not guaranteed to be sampled. Report empty cells as unmeasured.
+
+| SHA-256 | Commitment |
+|---|---|
+| Source manifest | `47c72f50490ee02f73853b3fcf99a19a804c122a45e632f1815ff57ca96c4f14` |
+| Development | `7e000be365aed62a8c737422ed4378082bb62583cd20d4258bcc9eb16b0a74cb` |
+| Protected | `911b24be0ecd07d282d4aa314d4ed1e798a09b8f726a70f8ba5e676ba7083cc9` |
+
+For a new experiment, clone the four repositories under `.build/round2/repos/` using the final component of each name, with the pinned commits available. Prepare M1 inputs and the compiler as before. Run `python3 benchmarks/refresh.py`, then `python3 benchmarks/round2.py freeze --node "$NODE24"` **once**. A new random split is a different experiment; it cannot substitute for these commitments. Keep the private keys and responses outside Git. The preparation and freeze steps refuse to overwrite existing directories.
+
+Run `python3 benchmarks/round2.py development --paired --node "$NODE24"` on the committed split. Add `--load` for 30 repetitions each at one and eight clients; repeat with `--reverse`. Use matching compatibility requests, located source and per-cell scoring. Require no lost exact answers, no unstable answers or tool errors, and no precision or recall regression in any comparable cell. For each project's application TypeScript tasks require upper 95% timing ratios of at most 0.8 for both p50 and p95 in both orders and loads. Report unmeasurable intervals separately, never as passes. Retain the original development comparison, freshness and rebuild checks.
+
+Do not run protected cases until a separate reviewed candidate registration binds the build, scoring code, two complete development runs and these commitments. A failed or interrupted evaluation consumes its single attempt. The original evaluation directory is not used for this experiment.
