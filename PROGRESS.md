@@ -167,3 +167,9 @@ At [7260304](benchmarks/DEVELOPMENT.md#repeat-at-7260304) the repeat passed the 
 ## Callback evidence
 
 The v15 walker distinguishes anonymous callback arguments from direct calls without dropping them from navigation. The [supplemental diagnostic](benchmarks/SEMANTIC.md#supplemental-callback-diagnostic) explains 13 of 18 extra endpoints. Original development accuracy remains 283/300. Rebuild with `sync` for the additional attribution.
+
+## Wider edit test and comparison scope
+
+A [high fan-in test](benchmarks/SEMANTIC.md#editing-a-heavily-imported-file) found a latency regression the isolated edit test missed. On TypeScript at 7260304 only 3/30 edits cleared two seconds, even though all results and the three sampled rebuilds were correct. Keep this failure visible when evaluating fixes.
+
+M5 now uses the supplied Veins and Codebase Memory results as [historical quality targets](benchmarks/README.md#historical-comparisons), not a requirement to reproduce inaccessible builds. The private comparison maps four TypeScript task families and separates exact questions, recall and precision. This does not relax the matched CodeGraph comparison or make unseen workloads passes.

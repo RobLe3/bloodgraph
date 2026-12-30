@@ -10,6 +10,18 @@ A working comparison may lose. Replacement requires zero unexplained graph diffe
 
 Report TS, TSX, JS, JSX and Rust separately. Add a Rust module and method corpus with Cargo metadata. For Blood, run self-indexing and a compiler-checked fixture suite covering namespaces, calls, services and edits. Record unsupported reference languages as not applicable rather than awarding points. The [first pilot](PILOT.md) covers TS and Rust only and cannot satisfy these gates.
 
+## Historical comparisons
+
+Use the supplied Veins and Codebase Memory report as given. Their original binaries and question harness are not required for release. Keep these observations separate from live paired CodeGraph tests. Compare accuracy by task and language, not by pooled totals across different samples. For reported exact rate *r* and local sample size *n*, the stretch target is the ceiling of *n × (1 + r) / 2*. Apply the same error reduction to recall and precision, recording undefined answers separately. A shortfall is useful even when sample difficulty is unknown. A favorable result is not proof of superiority.
+
+Generate a **private** Markdown comparison from the HTML and a completed [development load replay](SEMANTIC.md):
+
+```sh
+python3 benchmarks/historical.py /path/to/report.html benchmarks/results/load.jsonl > benchmarks/results/quality.md
+```
+
+The current mapping covers four TypeScript task families. It does not equate first locations with full name sets, declaration inclusion with full source answers, or bounded graph pages with uncapped neighborhoods. Mark every unmatched family as unmeasured. Do not mix screenshot and HTML cohorts, or compare timing across machines, client lifetimes or freshness contracts. No report contents, private revisions or local scores from this comparison belong in Git.
+
 ## Competitive target, separate from M1
 
 A runnable port can lose its first comparison. A claim of leadership cannot. For each workload, use the best eligible reference **per metric**, including the original implementation, published alternatives and their faster earlier variants. Compete against the stronger of these targets and the existing replacement criteria:

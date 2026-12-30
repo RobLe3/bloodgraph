@@ -54,3 +54,17 @@ The worker forms an undirected component using relative imports in both the prev
 The frozen Bloodgraph measure continues to score all returned name/file pairs including calls inside callbacks. As of index v15 the worker can label calls inside anonymous function arguments separately. The extra `direct_exact`, `direct_missed` and `direct_extra` fields remove only marked callback-only neighbors from native results. The scorer records both new misses and gains. No equivalent classification of anonymous callback bodies has been verified on the references. Do not rank engines with this supplemental measure.
 
 The first development pass retained 67/75 inclusive caller sets and 66/75 inclusive callee sets. Filtering the labels gave 73/75 and 71/75 respectively. Thirteen extra endpoints were attributed to callbacks. No previously exact answer was lost. This does not resolve interface or overload ambiguity.
+
+## Editing a heavily imported file
+
+Run `python3 benchmarks/dense.py --project typescript --clients 8` and repeat for `codegraph` and `excalidraw`. Use the default ten cycles; `--cycles 1` is a smoke test only. The driver chooses the non-vendor, non-declaration TS or TSX file with the most distinct importers in the candidate's file graph. It uses only disposable copies. It adds, renames and removes a synthetic exported function inside the file, leaving a separate caller in place.
+
+Each interval includes the write, the last of eight strict MCP lookup results and a CLI call-edge check. An unchanged control must also answer. Outside the timed interval, all six graph tables are compared with clean rebuilds after each first-cycle change.
+
+| At 7260304 | Importers | Correct | Within 2 s | Median / worst (ms) | Rebuilds |
+|---|---:|---:|---:|---:|---:|
+| CodeGraph | 157 | 30/30 | 28/30 | 1,390 / 2,642 | 3/3 |
+| TypeScript | 213 | 30/30 | 3/30 | 2,184 / 3,825 | 3/3 |
+| Excalidraw | 143 | 30/30 | 30/30 | 703 / 890 | 3/3 |
+
+These are separate stress diagnostics, not the small-component test above. The host was shared and compilation overlapped parts of this run. The exported name is synthetic, not a production refactor of all consumers.
