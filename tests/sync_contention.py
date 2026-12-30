@@ -1,0 +1,157 @@
+"""The CLI waits for a short SQLite writer and never repeats a partial sync."""
+
+from contextlib import closing
+import argparse
+import sys
+import json
+import os
+from pathlib import Path
+import sqlite3
+import subprocess as sp
+from tempfile import TemporaryDirectory
+import unittest
+
+BG = Path(__file__).resolve().parents[1] / "dist/bloodgraph"
+
+
+class Sync(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.src = self.root / "sample.ts"
+        self.src.write_text("export function earlier(){}")
+        self.opts = dict(
+            cwd=self.root, env=dict(os.environ, PATH=""), stdout=sp.PIPE, stderr=sp.PIPE
+        )
+        sp.run([BG, "index"], **self.opts, timeout=10, check=True)
+        self.src.write_text("export function later(){}")
+        self.db = self.root / ".bloodgraph/index.sqlite"
+
+    def names(self):
+        with closing(sqlite3.connect(self.db)) as db:
+            return [
+                r[0]
+                for r in db.execute("SELECT name FROM symbols WHERE kind='function'")
+            ]
+
+    def test_short_writer(self):
+        for i, flags in enumerate([[], ["--quiet"], ["-q"]]):
+            with self.subTest(flags=flags), closing(sqlite3.connect(self.db)) as db:
+                self.src.write_text(f"export function later{i}(){{}}")
+                db.execute("BEGIN IMMEDIATE")
+                with sp.Popen([BG, "sync", *flags], **self.opts) as proc:
+                    try:
+                        with self.assertRaises(sp.TimeoutExpired):
+                            proc.wait(timeout=0.20)
+                    finally:
+                        db.rollback()
+                    out, err = proc.communicate(timeout=4)
+                    self.assertEqual(proc.returncode, 0, err)
+                    if flags:
+                        self.assertEqual(out + err, b"")
+                    else:
+                        self.assertEqual(json.loads(out)["changed"], 1)
+                self.assertEqual(self.names(), [f"later{i}"])
+
+    def test_busy_writer_is_not_success(self):
+        with closing(sqlite3.connect(self.db)) as db:
+            db.execute("BEGIN IMMEDIATE")
+            result = sp.run([BG, "sync", "--quiet"], timeout=3, **self.opts)
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(result.stdout + result.stderr, b"")
+            self.assertEqual(self.names(), ["earlier"])
+        sp.run([BG, "sync", "-q"], timeout=4, check=True, **self.opts)
+        self.assertEqual(self.names(), ["later"])
+
+    def test_connected_reader_rejects_changed_version(self):
+        with sp.Popen(
+            [BG.with_name("bloodgraph-worker"), "--session"], stdin=sp.PIPE, **self.opts
+        ) as proc:
+
+            def ask():
+                proc.stdin.write(b'["status",""]\n')
+                proc.stdin.flush()
+                return json.loads(proc.stdout.readline())
+
+            try:
+                self.assertNotIn("error", ask())
+                with closing(sqlite3.connect(self.db)) as db:
+                    db.execute("PRAGMA user_version=9999")
+                self.assertIn("unsupported index version", ask().get("error", ""))
+            finally:
+                proc.stdin.close()
+                proc.wait(timeout=4)
+
+    def test_version_rechecked_after_wait(self):
+        with closing(sqlite3.connect(self.db)) as db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("PRAGMA user_version=9999")
+            with sp.Popen([BG, "sync"], **self.opts) as proc:
+                try:
+                    with self.assertRaises(sp.TimeoutExpired):
+                        proc.wait(timeout=0.20)
+                finally:
+                    db.commit()
+                _, err = proc.communicate(timeout=4)
+                self.assertEqual(proc.returncode, 1)
+                self.assertIn(b"unsupported index version", err)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 9999)
+            self.assertEqual(self.names(), ["earlier"])
+
+
+def live_sync(args):
+    # Only public CLI behavior is shared. The engines coordinate writers differently.
+    sys.path.insert(0, str(BG.parents[1] / "benchmarks"))
+    from m1 import references
+    from language_cells import indexed
+
+    with TemporaryDirectory() as tmp:
+        base = Path(tmp).resolve()
+        source = base / "source"
+        source.mkdir()
+        (source / "demo.ts").write_text("export function first(){}")
+        for label, cmd in references(args).items():
+            folder = base / label
+            root = folder / "work"
+            with indexed(label, cmd, source, folder) as (db, native):
+                env = dict(
+                    os.environ,
+                    HOME=str(folder / "home"),
+                    CODEGRAPH_TELEMETRY="0",
+                    CODEGRAPH_NO_DAEMON="1",
+                    CODEGRAPH_NO_UPDATE_CHECK="1",
+                )
+                if native:
+                    env["PATH"] = ""
+                for i, flag in enumerate(["--quiet", "-q"]):
+                    (root / "demo.ts").write_text(f"export function updated{i}(){{}}")
+                    result = sp.run(
+                        [*cmd, "sync", flag],
+                        cwd=root,
+                        env=env,
+                        capture_output=True,
+                        timeout=30,
+                        check=True,
+                    )
+                    if result.stdout or result.stderr:
+                        raise ValueError(f"{label} noisy sync")
+                    table = "symbols" if native else "nodes"
+                    current = db.execute(
+                        f"SELECT name FROM {table} WHERE kind='function'"
+                    ).fetchall()
+                    if current != [(f"updated{i}",)]:
+                        raise ValueError(f"{label} failed to apply change")
+                print(label, "2/2 silent changes verified")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--node", help="also compare silent CLI sync in isolated roots")
+    parser.add_argument("--oracle", type=Path, default=BG.parents[1] / ".build/oracle")
+    parser.add_argument("--release-dist", type=Path)
+    parser.set_defaults(bin_dir=BG.parent)
+    args, remaining = parser.parse_known_args()
+    if args.node:
+        live_sync(args)
+    unittest.main(argv=[sys.argv[0], *remaining])

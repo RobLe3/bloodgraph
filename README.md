@@ -32,7 +32,7 @@ bg=/absolute/path/to/dist/bloodgraph
 "$bg" sync                       # after edits, moves or deletions
 ```
 
-Run `sync` explicitly. Graph queries reflect the last committed index. `node` and `explore` verify content hashes before returning source. The scanner skips hidden and ignored files, nested Git roots, build directories and symlinks. Index linked worktrees separately. Files over 4 MiB are reported as incomplete. Positions use one-based lines and zero-based UTF-16 columns. Source results use exclusive end positions. Run `sync` to upgrade earlier prototype indexes; this rebuilds facts in a transaction. The new format is not readable by earlier binaries.
+Run `sync` explicitly. Use `sync --quiet` or `sync -q` for silent operation and check the exit status. Graph queries reflect the last committed index. `node` and `explore` verify content hashes before returning source. The scanner skips hidden and ignored files, nested Git roots, build directories and symlinks. Index linked worktrees separately. Files over 4 MiB are reported as incomplete. Positions use one-based lines and zero-based UTF-16 columns. Source results use exclusive end positions. Run `sync` to upgrade earlier prototype indexes; this rebuilds facts in a transaction. The new format is not readable by earlier binaries.
 
 ## Use alongside CodeGraph
 

@@ -127,7 +127,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Process, std.sys
             if args.len() == 5 && args[4] == "--fresh" { return serve(true, true)? }
         }
     }
-    let usage = "bloodgraph version\nbloodgraph context TASK... [--format markdown|json] [--max-nodes N] [--no-code] [--path .]\nbloodgraph serve --mcp [--compat codegraph] [--fresh]\nbloodgraph import-codegraph SNAPSHOT [--json]\nbloodgraph cycles [.] [--json]\nbloodgraph affected FILE... [--stdin] [--depth N] [--quiet|--json]\nbloodgraph path FROM TO [--json]\nbloodgraph index|sync|status|files\nbloodgraph query|node|explore|impact|callers|callees|needs|providers|fails|implementations QUERY [--json]\n"
+    let usage = "bloodgraph version\nbloodgraph context TASK... [--format markdown|json] [--max-nodes N] [--no-code] [--path .]\nbloodgraph serve --mcp [--compat codegraph] [--fresh]\nbloodgraph import-codegraph SNAPSHOT [--json]\nbloodgraph cycles [.] [--json]\nbloodgraph affected FILE... [--stdin] [--depth N] [--quiet|--json]\nbloodgraph path FROM TO [--json]\nbloodgraph index|status|files\nbloodgraph sync [--quiet|-q|--json]\nbloodgraph query|node|explore|impact|callers|callees|needs|providers|fails|implementations QUERY [--json]\n"
     if op == "help" || op == "--help" {
         std.sys.Stdio.write_out(usage)?
         return 0
@@ -135,13 +135,15 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Process, std.sys
     let meta = op == "index" || op == "sync" || op == "status" || op == "files"
     let count: u64 = if meta { 1 } else if op == "path" { 3 } else { 2 }
     let json = args.len() == count + 1 && args[count] == "--json"
-    if (!meta && op != "path" && op != "import-codegraph" && !search_op(op)) || (!json && args.len() != count) {
+    let quiet = op == "sync" && args.len() == 2 && (args[1] == "--quiet" || args[1] == "-q")
+    if (!meta && op != "path" && op != "import-codegraph" && !search_op(op)) || (!json && !quiet && args.len() != count) {
         std.sys.Stdio.eprintln(usage)
         return 2
     }
     let q = if meta { "" } else { args[1].clone() }
     let target = if op == "path" { args[2].clone() } else { "" }
     let answer = execute(op, q, json, target)?
+    if quiet { return if answer.ok { 0 } else { 1 } }
     if !answer.ok {
         std.sys.Stdio.eprintln(answer.text)
         return 1

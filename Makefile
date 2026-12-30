@@ -20,6 +20,7 @@ test: all
 	python3 tests/rust_compiler.py
 	python3 tests/smoke.py
 	python3 tests/fresh.py
+	python3 tests/sync_contention.py
 	python3 tests/node_profile.py
 	python3 tests/graph_profile.py
 	python3 tests/files_profile.py

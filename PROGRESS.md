@@ -268,3 +268,7 @@ One lost Vite caller still blocks qualification. Check inherited method resoluti
 ## Second sample: inherited fallback
 
 After `5b90cca`, v21 recovered the last lost Vite caller in the [development pass](benchmarks/ROUND2.md#development-observations). Bloodgraph scored 293/300 versus 260/300 for each reference; all 254 expected graph endpoints were returned, with seven extras. The original development set remained 283/300. The new fallback test failed before the change and passed after it, including override, shadowing, unrelated class and rebuild controls. `make test` and the separate compiler receiver regression passed. Run both paired load orders and the edit suites before considering registration.
+
+## Upstream review after c63f4bf
+
+[Upstream e8a53e98](docs/PARITY.md#short-sync-contention) changes sync contention, not the README or latest release. Reproduced a separate Bloodgraph issue: an existing reader and a waiting writer accepted an index upgraded by another process. Added transaction-bound version checks, a bounded CLI sync wait and quiet sync flags. Four contention tests and `make test` passed. Both pinned CodeGraph builds and Bloodgraph applied both quiet edits without output. Online inventory is current. Full rebuild detection remains different.

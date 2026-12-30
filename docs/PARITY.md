@@ -41,3 +41,11 @@ Every row stays open until executable checks and matched results support it. Any
 [Upstream 3f966944](https://github.com/colbymchenry/codegraph/commit/3f96694477b95b18306e263cb5f72c589fd7cb20) adds recovery advice to setup for a partial database. The README and release did not change. Source and tests distinguish an active rebuild, writers, locks and leftover journals from an idle index. This review did not run the new upstream revision.
 
 Bloodgraph does not manage CodeGraph setup. The owner-supplied export now rejects a copied schema missing core tables before creating the destination. Run `python3 tests/test_snapshot.py` for interrupted initialization in WAL and DELETE modes. It checks the main file, any WAL or journal, the synthetic lock and continued use of the owner connection, not SQLite shared-memory bytes. Run `tests/bridge.py` for complete producers. Native initialization and recovery guidance, including live writers and interrupted rebuilds, remain separate CLI gaps.
+
+## Short sync contention
+
+[Upstream e8a53e98](https://github.com/colbymchenry/codegraph/commit/e8a53e983f1ac99bf9bbddb0783964531ae010e7) changes CLI sync, not the README or latest release. Source and tests distinguish an existing file lock from other errors, retry refused acquisition for up to one second and check for a full rebuild on each attempt. This review did not execute that newer commit.
+
+Bloodgraph uses its own SQLite writer transaction, not CodeGraph's lock or daemon. A brief writer can finish first. A persistent conflict returns a failure rather than retrying an entire sync. The worker rechecks the index version inside the transaction so it cannot silently rewrite a newer schema committed during the wait. Unlike CodeGraph, Bloodgraph does not yet distinguish another sync from a full rebuild in the CLI.
+
+Run `python3 tests/sync_contention.py --node "$NODE24"` on the pinned setup. All three builds silently applied two edits with `--quiet` and `-q` in disposable roots. Only Bloodgraph ran the short and persistent SQLite writer, version change and connected reader controls. This does not test competing CodeGraph writers or authorize running hooks on existing installations.

@@ -451,14 +451,21 @@ fn open(write: bool, create: bool) -> Res<(Connection, i32)> {
     } else {
         Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?
     };
-    let version: i32 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+    let version = schema_version(&db, write)?;
+    Ok((db, version))
+}
+
+fn schema_version(db: &Connection, write: bool) -> Res<i32> {
+    let version: i32 = db
+        .prepare_cached("PRAGMA user_version")?
+        .query_row([], |r| r.get(0))?;
     if !write && (1..INDEX_VERSION).contains(&version) {
         return Err("outdated extractor; run sync".into());
     }
     if version != INDEX_VERSION && !(write && (0..INDEX_VERSION).contains(&version)) {
         return Err("unsupported index version".into());
     }
-    Ok((db, version))
+    Ok(version)
 }
 
 fn read(
@@ -471,6 +478,7 @@ fn read(
     // Drop the read transaction even when the query fails. A subsequent
     // request on this connection must see the latest committed sync.
     let db = conn.transaction()?;
+    schema_version(&db, false)?;
     read_snapshot(&db, op, q, target, verified)
 }
 
@@ -556,6 +564,7 @@ fn fresh_read(op: &str, q: &str, verified: &mut node::Verified) -> Res<Value> {
     let (mut reader, _) = open(false, false)?;
     for attempt in 0..2 {
         let tx = reader.transaction()?;
+        schema_version(&tx, false)?;
         let observed: i64 = tx.query_row("PRAGMA data_version", [], |row| row.get(0))?;
         if let Some(value) =
             checked_read(|| current(&tx), || read_snapshot(&tx, op, q, "", verified))?
@@ -574,6 +583,7 @@ fn fresh_read(op: &str, q: &str, verified: &mut node::Verified) -> Res<Value> {
         // data_version on the same reader under the writer lock. Even on
         // a peer commit we must verify every hash in the next transaction.
         let lock = writer.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        schema_version(&lock, false)?;
         let now: i64 = reader.query_row("PRAGMA data_version", [], |row| row.get(0))?;
         if now == observed {
             index(lock, false, true)?;
@@ -657,10 +667,16 @@ fn run() -> Res<Value> {
         return bridge::import(Path::new(args.get(2).ok_or("missing detached snapshot")?));
     }
     let write = matches!(op, "index" | "sync");
-    let (mut db, version) = open(write, write)?;
+    let (mut db, _) = open(write, write)?;
     if write {
         db.execute_batch("PRAGMA journal_mode=WAL;")?;
+        // Wait only on acquisition. Never restart index() after a partial write.
+        if op == "sync" {
+            db.busy_timeout(std::time::Duration::from_secs(1))?;
+        }
         let lock = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        // A concurrent writer may have upgraded the schema after open().
+        let version = schema_version(&lock, true)?;
         return index(lock, op == "index" || version != INDEX_VERSION, false);
     }
     let arg = |i: usize| args.get(i).map(String::as_str).unwrap_or_default();
