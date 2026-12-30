@@ -36,3 +36,5 @@ Prioritize a macOS ARM64 side-by-side pilot. Verify freshness, coexistence, reco
 ## Language depth evidence
 
 Use the [README-driven language audit](benchmarks/DEPTH.md) alongside the seven M4 controls. Treat discovery, declaration recovery, directed links, framework behavior, edits and performance as separate questions. Document each difference against both pins. A single correct example or two empty graphs cannot establish language parity. Recheck repaired cases on new independent projects before release qualification.
+
+Retain all 35/35 simple language controls and 18/18 directed dispatch controls, plus separate Blood coverage. Require zero unexplained graph differences. For every language, verify representative application and vendor projects, cross-file resolution, edits and recovery on malformed input. Keep historical controls separate from new independent evaluation.

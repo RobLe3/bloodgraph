@@ -49,3 +49,4 @@
 - [047 Reuse the read worker, not its answers](047.md)
 - [048 Resolve receiver evidence per index transaction](048.md)
 - [049 Test language depth independently of file discovery](049.md)
+- [050 Resolve local dispatch only with receiver evidence](050.md)

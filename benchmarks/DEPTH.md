@@ -12,7 +12,7 @@ python3 benchmarks/dispatch_sites.py --node "$NODE24" --diagnose
 
 All inputs live in disposable copies. No downloaded project is run. Read the CSV values: successful execution means the audit ran, not that parity passed.
 
-[Latest dispatch and graph results (v38)](#receiver-follow-up-v38)
+[Latest dispatch and graph results (v39)](#typed-dispatch-v39)
 
 ## Three different questions
 
@@ -69,3 +69,11 @@ Next compare Go's [receiver search by embedding depth](https://github.com/golang
 ### Reproduce the source review
 
 `python3 benchmarks/language_sources.py --fetch` downloads 16 pinned compiler, runtime and specification files into the ignored build directory and verifies their [SHA-256 digests](language-sources.tsv). Omit `--fetch` to check the cache offline. These are selected primary texts, not a compiler installation. The public source pins are study versions, not a claim that every tool on the host was built at those revisions. The installed product does not load them.
+
+## Typed dispatch (v39)
+
+[Six additional exact answers](dispatch-v39.csv) bring the selected controls to **18/18** vs **15/18** for each pin. Rust gained three, Java two and Go one. No selected answer was lost. The [35 simple controls](links-v37.csv) and [211-file comparison](depth-v38.csv) were byte-identical to v38. The 31 differing language rows still need review.
+
+Run `python3 benchmarks/dispatch_compilers.py` with rustc, Go and a JDK (set JAVA_HOME for an unlinked JDK). It compiles only our three small fixtures in temporary output directories. Rust MIR distinguishes inherent calls from the explicit trait implementation and a generic contract. Java bytecode selects the int and String descriptors. Go assembly names the receiver with inlining disabled. Tested with rustc 1.101.0, Go 1.27.5 and javac 27.0.1.1. An unknown output format is a failed check, not a pass.
+
+These are compiler checks of existing labels, not unseen examples. [Additional tests](../tests/test_typed_dispatch.py) cover reversed declarations, ambiguous methods, masked receivers, and edits compared with rebuilds. The [implementation limits](../docs/adr/050.md) matter: these checks cannot certify arbitrary type inference.

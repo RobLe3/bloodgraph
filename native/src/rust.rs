@@ -44,7 +44,7 @@ fn uses(node: Node, src: &str) -> Vec<(String, String)> {
 // Inspect top-level statements in source order. A simple let shadows the
 // previous receiver only after its initializer. Unit constructor names
 // are hypotheses until the file graph proves the referenced struct shape.
-fn calls(node: Node, src: &str) -> Vec<(String, usize, &'static str)> {
+fn calls(node: Node, src: &str, prelude_box: bool) -> Vec<(String, usize, &'static str)> {
     let mut out = Vec::new();
     let Some(params) = node.child_by_field_name("parameters") else {
         return out;
@@ -104,6 +104,24 @@ fn calls(node: Node, src: &str) -> Vec<(String, usize, &'static str)> {
             return Vec::new();
         }
         locals.insert(text(pat));
+        // The standard Box dereferences to its payload. Do not treat
+        // arbitrary generic containers or locally bound Box as transparent.
+        if prelude_box
+            && bounds.is_empty()
+            && ty.kind() == "generic_type"
+            && ty
+                .child_by_field_name("type")
+                .is_some_and(|x| text(x) == "Box")
+        {
+            if let Some(inner) = ty
+                .child_by_field_name("type_arguments")
+                .filter(|a| a.named_child_count() == 1)
+                .and_then(|a| a.named_child(0))
+                .filter(|n| n.kind() == "type_identifier")
+            {
+                types.insert(text(pat), (text(inner), "rust_box"));
+            }
+        }
         if ty.kind() == "type_identifier" {
             if let Some(bound) = bounds.get(text(ty)) {
                 types.insert(text(pat), (*bound, "rust_bound"));
@@ -127,6 +145,28 @@ fn calls(node: Node, src: &str) -> Vec<(String, usize, &'static str)> {
                 | "struct_item" | "const_item" | "static_item" | "mod_item" | "enum_item"
                 | "type_item" => return Vec::new(),
                 "call_expression" => {
+                    // Trait::method(param) names the contract, but the
+                    // first argument can also prove one concrete body.
+                    if let (Some(f), Some(arg)) = (
+                        n.child_by_field_name("function")
+                            .filter(|f| f.kind() == "scoped_identifier"),
+                        n.child_by_field_name("arguments")
+                            .and_then(|a| a.named_child(0))
+                            .filter(|a| a.kind() == "identifier"),
+                    ) {
+                        if let (Some(&(ty, "rust_receiver")), Some(owner), Some(method)) = (
+                            types.get(text(arg)),
+                            f.child_by_field_name("path")
+                                .filter(|p| p.kind() == "identifier"),
+                            f.child_by_field_name("name"),
+                        ) {
+                            out.push((
+                                format!("{ty}::{}::{}", text(owner), text(method)),
+                                f.start_position().row + 1,
+                                "rust_ufcs",
+                            ));
+                        }
+                    }
                     if let Some(f) = n
                         .child_by_field_name("function")
                         .filter(|v| v.kind() == "field_expression")
@@ -260,6 +300,15 @@ pub fn supplement(db: &Connection, path: &str, src: &str) -> Res<()> {
     let mut lookup = db.prepare_cached(
         "SELECT min(id) FROM symbols WHERE path=? AND q=? AND start=? HAVING count(*)=1",
     )?;
+    let prelude_box = src.contains("Box")
+        && !src.contains("no_implicit_prelude")
+        && !src.contains("no_std")
+        && !root.named_children(&mut root.walk()).any(|n| {
+            let item = text(n);
+            n.child_by_field_name("name")
+                .is_some_and(|name| text(name) == "Box")
+                || (n.kind() == "use_declaration" && (item.contains("Box") || item.contains('*')))
+        });
     for n in root.named_children(&mut root.walk()) {
         if n.has_error() {
             continue;
@@ -308,7 +357,7 @@ pub fn supplement(db: &Connection, path: &str, src: &str) -> Res<()> {
                 let Some(name) = n.child_by_field_name("name") else {
                     continue;
                 };
-                let refs = calls(n, src);
+                let refs = calls(n, src, prelude_box);
                 if refs.is_empty() {
                     continue;
                 }
@@ -326,14 +375,16 @@ pub fn supplement(db: &Connection, path: &str, src: &str) -> Res<()> {
                 }
             }
             "impl_item" => {
-                let (Some(ty), Some(contract), Some(body)) = (
+                let (Some(ty), contract, Some(body)) = (
                     n.child_by_field_name("type"),
                     n.child_by_field_name("trait"),
                     n.child_by_field_name("body"),
                 ) else {
                     continue;
                 };
-                if ty.kind() != "type_identifier" || contract.kind() != "type_identifier" {
+                if ty.kind() != "type_identifier"
+                    || contract.is_some_and(|c| c.kind() != "type_identifier")
+                {
                     continue;
                 }
                 for m in body
@@ -347,13 +398,27 @@ pub fn supplement(db: &Connection, path: &str, src: &str) -> Res<()> {
                     let start = m.start_position().row + 1;
                     let mut ids = lookup.query(params![path, q, start])?;
                     if let Some(id) = ids.next()? {
-                        insert.execute(params![
-                            path,
-                            id.get::<_, String>(0)?,
-                            format!("{}::{}", text(contract), text(name)),
-                            "rust_override",
-                            start
-                        ])?;
+                        if let Some(contract) = contract {
+                            insert.execute(params![
+                                path,
+                                id.get::<_, String>(0)?,
+                                format!("{}::{}", text(contract), text(name)),
+                                "rust_override",
+                                start
+                            ])?;
+                        } else if n.child_by_field_name("type_parameters").is_none()
+                            && m.child_by_field_name("parameters")
+                                .and_then(|p| p.named_child(0))
+                                .is_some_and(|v| text(v) == "&self")
+                        {
+                            insert.execute(params![
+                                path,
+                                id.get::<_, String>(0)?,
+                                q,
+                                "rust_inherent",
+                                start
+                            ])?;
+                        }
                     }
                 }
             }
@@ -369,7 +434,7 @@ pub fn relations(db: &Connection) -> Res<()> {
     let mut refs = db.prepare(
         "SELECT r.path,r.src,r.name,r.kind,r.line FROM refs r
         JOIN files f ON f.path=r.path AND f.lang='rust'
-        WHERE r.kind IN ('rust_receiver','rust_unit_call','rust_bound','rust_override','implements')",
+        WHERE r.kind IN ('rust_receiver','rust_unit_call','rust_bound','rust_override','implements','rust_box','rust_ufcs')",
     )?;
     let mut rows = refs.query([])?;
     let mut candidates=db.prepare_cached("
@@ -383,6 +448,24 @@ pub fn relations(db: &Connection) -> Res<()> {
         UNION SELECT m.id FROM owner t CROSS JOIN symbols m INDEXED BY sym_q ON m.path=t.path AND m.q=t.q||'::'||?4
            WHERE ?4<>'' AND m.kind='method' AND (?3!='rust_unit_call' OR EXISTS(
              SELECT 1 FROM refs u WHERE u.path=t.path AND u.src=t.id AND u.kind='rust_unit'))")?;
+    // Restrict disambiguation to same-file receiver and contract
+    // declarations. Competing receiver shapes need a coercion solver.
+    let mut concrete=db.prepare_cached(
+        "INSERT INTO edges
+         SELECT ?1,?2,min(m.id),'calls',?3,1
+         FROM symbols m INDEXED BY sym_q
+         JOIN refs r ON r.src=m.id AND r.path=m.path
+         WHERE m.path=?1 AND m.q=?4||'::'||?5 AND m.kind='method'
+           AND (SELECT count(*) FROM symbols s WHERE s.path=?1 AND s.q=?4 AND s.kind IN ('struct','enum','union'))=1
+           AND NOT EXISTS (SELECT 1 FROM bindings b WHERE b.path=?1 AND b.alias IN (?4,?6))
+           AND ((?6='' AND r.kind='rust_inherent' AND NOT EXISTS (
+                 SELECT 1 FROM symbols x WHERE x.path=m.path AND x.q=m.q AND x.kind='method'
+                 AND x.sig NOT LIKE '(&self)%' AND x.sig NOT LIKE '(&self,%'))
+             OR (?6!='' AND r.kind='rust_override' AND r.name=?6||'::'||?5
+                AND (m.sig LIKE '(&self)%' OR m.sig LIKE '(&self,%')
+                AND (SELECT count(*) FROM symbols s WHERE s.path=?1 AND s.q=?6 AND s.kind='trait')=1))
+         HAVING count(*)=1",
+    )?;
     let mut insert = db.prepare_cached("INSERT INTO edges VALUES(?,?,?,?,?,1)")?;
     while let Some(row) = rows.next()? {
         let path: String = row.get(0)?;
@@ -396,12 +479,35 @@ pub fn relations(db: &Connection) -> Res<()> {
             };
             pair
         };
+        if matches!(kind.as_str(), "rust_ufcs" | "rust_box") {
+            let (contract, member) = method.split_once("::").unwrap_or(("", method));
+            concrete.execute(params![
+                path,
+                row.get_ref(1)?.as_str()?,
+                row.get::<_, i64>(4)?,
+                ty,
+                member,
+                contract
+            ])?;
+            continue;
+        }
         let mut hits = candidates.query(params![path, ty, kind, method])?;
         let Some(first) = hits.next()? else {
             continue;
         };
         let dst: String = first.get(0)?;
-        if hits.next()?.is_none() {
+        if hits.next()?.is_some() {
+            if kind == "rust_receiver" {
+                concrete.execute(params![
+                    path,
+                    row.get_ref(1)?.as_str()?,
+                    row.get::<_, i64>(4)?,
+                    ty,
+                    method,
+                    ""
+                ])?;
+            }
+        } else {
             let edge = if kind == "rust_bound" {
                 "needs"
             } else if matches!(kind.as_str(), "rust_receiver" | "rust_unit_call") {

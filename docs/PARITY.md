@@ -67,3 +67,9 @@ Bloodgraph exports a local, bounded graph instead. `python3 tests/viewer.py --ch
 [Upstream 87016908](https://github.com/colbymchenry/codegraph/commit/87016908217c7c52d86bb51ff2531a7e564ff7d6) changes MCP startup, writer coordination, tests and the changelog, not the README or latest release. Direct startup and rebuild can retry transient sharing failures on a dead writer record. They wait outside the guard and must recheck the record and database identity. Synchronous one-shot claims do not acquire this wait.
 
 Bloodgraph uses SQLite transactions, not CodeGraph PID records. [Contention tests](../tests/sync_contention.py) exercise a short writer and a timeout. They do not prove Windows recovery or behavior during database replacement. Test dead, busy, replaced and removed companion databases on a Windows runner before qualification. Never inspect, claim or remove a live CodeGraph writer record. The reference pins remain unchanged.
+
+## Slow daemon handshakes
+
+[Upstream 8713ef8c](https://github.com/colbymchenry/codegraph/commit/8713ef8c35dee9206284527b3137ea08b658885d) distinguishes an unverified endpoint from a stale one. A delayed hello is not grounds to prune a daemon. The registry also checks the inspected record before removing it, including its start time. The upstream tests include a delayed reply during unlock. README, latest release and benchmark pins are unchanged.
+
+This is a source review, not a run of that revision. Bloodgraph does not manage CodeGraph daemons. Preserve the registry, socket and PID record even on timeout. The pinned session tests check coexistence, not daemon-management parity.

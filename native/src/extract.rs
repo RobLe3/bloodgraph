@@ -109,7 +109,9 @@ impl Parsed {
             )?
             .execute([path])?;
         }
-        if lang == "arkts" {
+        if matches!(lang, "java" | "go") && diagnostic.is_empty() {
+            dispatch::capture(db, path, lang, &src)?;
+        } else if lang == "arkts" {
             routes::components(db, path, &src)?;
         } else if lang == "dart" {
             routes::dart_scope(db, path)?;

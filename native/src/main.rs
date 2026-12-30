@@ -3,6 +3,7 @@ mod ancestry;
 mod bridge;
 mod component;
 mod context;
+mod dispatch;
 mod evidence;
 mod extract;
 mod jsdoc;
@@ -25,7 +26,7 @@ use std::{
     path::{Component, Path},
 };
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
-const INDEX_VERSION: i32 = 38;
+const INDEX_VERSION: i32 = 39;
 const SCHEMA: &str = concat!(include_str!("schema.sql"), include_str!("search.sql"));
 const LIMIT: u64 = 4 * 1024 * 1024;
 fn language(p: &str) -> Option<&'static str> {

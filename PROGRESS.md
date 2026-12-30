@@ -480,3 +480,11 @@ Full tests and reference sessions passed, as did the SDK, migration and rollback
 Index v38 improved the [nine-language dispatch set](benchmarks/DEPTH.md#receiver-follow-up-v38) from 3/18 to **12/18** vs 15/18 on both references. No selected losses. The six remaining cases are Rust (3), Java (2) and Go (1). The simple controls stayed 35/35. Differences remain in 31/35 upstream language rows. Verified 16 pinned source texts in a fresh cache and again offline. No new runtime requirement.
 
 Full tests including 55 benchmark tests, both session references, SDK, migration and rollback, language and library controls, Rust, Next.js, CFML, embedded, contention and upstream checks passed. The two development sets stayed 284/300 and 294/300. The TypeScript and JavaScript controls were unchanged. No protected replay. The cold regression, 387 missing answers to the method floors, broader language qualification and M6 remain open. Keep CodeGraph as the default.
+
+## M5: typed dispatch and compiler checks
+
+Index v39 reached [18/18 advanced controls](benchmarks/DEPTH.md#typed-dispatch-v39) vs 15/18 on each pin. Compiler outputs agreed on the six new targets. Simple controls stayed 35/35 vs 33/35. The broader graph comparison did not change: 31/35 language rows still differ.
+
+Full tests, reference sessions, Rust, language and library probes, embedded, CFML, Next.js, contention, SDK and v38 migration/rollback checks passed. The two development sets stayed at 284/300 and 294/300. Named bindings stayed 33,359/33,359. The method controls still need 136 Microsoft TS, 180 CodeGraph TS and 71 Excalidraw TS answers. No retired holdout was replayed.
+
+The online check flagged [a new upstream daemon fix](docs/PARITY.md#slow-daemon-handshakes). Reviewed the change and tests, then reran the strict check successfully. Neither pin moved. Cold indexing, independent evaluation, broader parity and M6 remain open. Keep CodeGraph installed and active.
