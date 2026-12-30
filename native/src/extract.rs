@@ -93,7 +93,7 @@ impl Parsed {
                 DELETE FROM temp.next_symbols;",
             )?;
         }
-        if let Some(message) = decode(db, path, &out, staged)? {
+        if let Some(message) = decode(db, path, &out, staged, &src)? {
             diagnostic.push_str(&message);
         }
         if staged {
@@ -174,7 +174,13 @@ fn extract(path: &str, src: &str, lang: &str) -> Result<(EmitOut, String), Strin
     Ok((out, diagnostic))
 }
 
-fn decode(db: &Connection, path: &str, out: &EmitOut, staged: bool) -> Res<Option<String>> {
+fn decode(
+    db: &Connection,
+    path: &str,
+    out: &EmitOut,
+    staged: bool,
+    source: &str,
+) -> Res<Option<String>> {
     let m = &out.meta;
     if m.len() != 36
         || m[0] != 3
@@ -264,6 +270,11 @@ fn decode(db: &Connection, path: &str, out: &EmitOut, staged: bool) -> Res<Optio
         ])?;
     }
     let mut refs = db.prepare_cached("INSERT INTO refs VALUES(?,?,?,?,?)")?;
+    let lines = matches!(
+        language(path),
+        Some("java" | "csharp" | "scala" | "vbnet" | "solidity")
+    )
+    .then(|| source.lines().collect::<Vec<_>>());
     for r in out.refs.chunks_exact(40) {
         text(r, 24, arena)?;
         if r[5] & !REF_FLAG_FILE_PATH != 0
@@ -297,13 +308,17 @@ fn decode(db: &Connection, path: &str, out: &EmitOut, staged: bool) -> Res<Optio
         } else {
             *EDGE_KINDS.get(r[4] as usize).ok_or("bad ref")?
         };
-        refs.execute(params![
-            path,
-            ident(r, 0, 32)?,
-            text(r, 16, arena)?,
-            kind,
-            word(r, 8)?
-        ])?;
+        let owner = ident(r, 0, 32)?;
+        let name = text(r, 16, arena)?;
+        let line = word(r, 8)?;
+        refs.execute(params![path, owner, name, kind, line])?;
+        if kind == "calls" && line > 0 {
+            if let Some(content) = lines.as_ref().and_then(|v| v.get(line as usize - 1)) {
+                if routes::owner_site(content, word(r, 12)? as usize, name, path.ends_with(".vb")) {
+                    refs.execute(params![path, owner, name, "owner_call", line])?;
+                }
+            }
+        }
     }
     Ok(diagnostic)
 }
@@ -548,7 +563,7 @@ mod tests {
         change(&mut out);
         let db = Connection::open_in_memory()?;
         db.execute_batch(SCHEMA)?;
-        decode(&db, "x.ts", &out, false).map(|_| ())
+        decode(&db, "x.ts", &out, false, "").map(|_| ())
     }
     #[test]
     fn dart_duplicate_ids_preserve_local_index_integrity() {
@@ -558,7 +573,7 @@ mod tests {
         rows.meta[4..8].copy_from_slice(&n.to_le_bytes());
         let db = Connection::open_in_memory().unwrap();
         db.execute_batch(SCHEMA).unwrap();
-        decode(&db, "x.dart", &rows, false).unwrap();
+        decode(&db, "x.dart", &rows, false, "").unwrap();
         let count: i64 = db
             .query_row("SELECT count(*) FROM symbols", [], |r| r.get(0))
             .unwrap();
@@ -568,7 +583,7 @@ mod tests {
             [],
         )
         .unwrap();
-        assert!(decode(&db, "y.dart", &rows, false).is_err());
+        assert!(decode(&db, "y.dart", &rows, false, "").is_err());
     }
     #[test]
     fn valid_kernel_and_corrupt_rows() {

@@ -1,0 +1,41 @@
+# Language depth: all 35 CodeGraph rows
+
+**Not at parity.** All three engines found all 211 paths. Graphs differ in 31 of 35 languages, and a simple successful call is a poor predictor of dispatch accuracy. This is a development audit, not a held-out evaluation or performance comparison.
+
+Run after [building both references](LOOKUPS.md) and `make test`:
+
+```sh
+python3 benchmarks/language_depth.py --node "$NODE24"
+python3 benchmarks/language_links.py --node "$NODE24" --diagnose
+python3 benchmarks/dispatch_sites.py --node "$NODE24" --diagnose
+```
+
+All inputs live in disposable copies. No downloaded project is run. Read the CSV values: successful execution means the audit ran, not that parity passed.
+
+## Three different questions
+
+1. **Do the graphs agree?** [v36](depth-v36.csv) → [v37](depth-v37.csv). The [README at the development pin](https://github.com/colbymchenry/codegraph/blob/84428f9836c126e8fff812c0e4bb592d0bc3f13f/README.md#supported-languages) determines the rows. The [runner](language_depth.py) uses 202 pinned upstream files plus nine supplements for missing extensions and a plain C header. There are 60 distinct documented extensions and 62 route groups, counting C, C++ and Objective-C headers separately. The C++ header is content-detected. An unknown header or undocumented selection rule needs review. Compare each pin separately. Declarations include identity, kind, name, qualified name, path and start/end lines and start column. Edges are distinct directed IDs and kind, grouped by source. Fold callback calls into calls. Repeated sites and edge metadata are not compared. A changed declaration ID can change every incident edge.
+2. **Can each language resolve a simple relationship?** [v36](links-v36.csv) → [v37](links-v37.csv). [One authored example per row](language_links.py) includes an unused alternative. Check both endpoints and the exact local neighbor set for that relationship, including the outer Nix application. Liquid rendering and Terraform variable use are references, not function calls. These two conventions were checked against raw graphs before rescoring both versions. Bloodgraph went from 27/35 to 35/35. Each pin scored 33/35, missing the Razor and VB cases. No compiler validation of the whole suite. For example, the Objective-C case is a C function in a .m file, not message dispatch.
+3. **Which declaration does a harder call reach?** [18 authored probes](dispatch_sites.py) across nine languages compare target declaration lines on selected source lines, with a negative control for a shadowed callback. The ArkUI check requires an instantiation to the decorated child struct, not an ordinary call. [Results](dispatch-v37.csv): v37 **3/18**, each pin **15/18**. The three v37 positives are direct Ruby, direct Dart and explicit Pascal calls. Neither peer got the two Ruby mixin targets or the requested concrete Rust trait implementation. A link to the trait contract can still be useful, but is not that body. These deliberately difficult probes do not estimate population accuracy.
+
+## Graph results, v37
+
+| Metric | Shared with release / dev | Only Bloodgraph vs release / dev | Only release / dev |
+|---|---:|---:|---:|
+| Files | 211 / 211 | 0 / 0 | 0 / 0 |
+| Declaration tuples | 4,789 / 4,796 | 22 / 15 | 11 / 3 |
+| Containment | 4,644 / 4,648 | 17 / 13 | 6 / 1 |
+| Calls | 241 / 241 | 58 / 58 | 339 / 338 |
+| Other relationships | 118 / 118 | 3 / 3 | 752 / 752 |
+
+Calls differ in 29 languages, other relationships in 30. Only CUDA, Liquid, Metal and Nix have no observed difference across these columns; Liquid and Metal have no call pairs in this fixture set. Bloodgraph reported diagnostics on 17 files, each reference on four. Some inputs are deliberately broken, but the added Delphi package also produced no useful declaration. Do not equate discovery with a successful parse. All three builds share some kernel logic.
+
+v37 adds 19 shared call pairs and two shared non-call relationships without removing a previous pair. Reviewing newly added sites exposed incorrect recursion through super, chained receivers and Scala constructor delegation in an intermediate build. Require the original call spelling at its UTF-16 column. VB recovery is limited to a malformed array-type suffix that swallowed an empty-argument Return invocation. The earlier TypeScript and JavaScript controls did not change. No timing conclusion follows.
+
+## What to address first
+
+- **Dart** (54 dev-only calls, 234 other dev-only links): [library privacy](https://dart.dev/language/libraries), parts and import visibility before global lookup. Compare [CodeGraph's local scope check](https://github.com/colbymchenry/codegraph/blob/84428f98/src/resolution/dart-local-scope.ts). The callback and member probes both misdirect to the top-level function.
+- **Pascal** (49 dev-only calls): [distinguish read, call and method-pointer contexts](https://github.com/colbymchenry/codegraph/blob/84428f98/src/resolution/pascal-scope.ts). Do not turn every bare reference into a call. **ArkTS** (30): distinguish component construction, event wiring and ordinary calls.
+- **Ruby**: [prepend before class, include before parent](https://github.com/ruby/ruby/blob/7b4ea5bb73df1524444f2f61ab5d32e30e94b6f2/doc/syntax/calling_methods.rdoc#L348-L369). Local Ruby 2.6.10 confirmed the four owners. **Rust**: [receiver adjustment and in-scope trait candidates](https://github.com/rust-lang/rust/blob/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/compiler/rustc_hir_typeck/src/method/probe.rs#L580-L600). Rust 1.101 MIR distinguished inherent, boxed and explicit trait calls. Keep generic obligations separate. Blood is additional to the 35: the [v0.0.28 resolver](https://github.com/anomalyco/blood/blob/c3b7430d145ebedb7248e0b92a86780d14c8c211/compiler/resolve/call.blood#L669-L692) defers ambiguous member meaning to type checking. Keep [compiler controls](LANGUAGES.md) separate.
+- **Terraform** (41 other dev-only links): enforce [directory scope](https://developer.hashicorp.com/terraform/language/files). Child input/output wiring and ancestor tfvars remain separate work. **Erlang**: preserve [arity](https://www.erlang.org/doc/system/ref_man_functions.html) when extending local lookup to imports. **Liquid**: literal root snippet references do not establish dynamic theme resolution.
+- For each remaining language, qualify cross-file navigation, name collisions, malformed input, incremental edits, vendor paths and framework behavior separately on new projects. Measure precision, recall and costs only on equivalent source coverage. Preserve disagreements until independently adjudicated.

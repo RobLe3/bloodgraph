@@ -468,3 +468,9 @@ Full tests, reference sessions, library and language checks, Rust, Next.js, CFML
 Index v36 [recovered 106 more method answers](benchmarks/RECEIVERS.md#factory-results-and-nested-blocks-v36) without a selected loss. Two of five floors pass. Microsoft TS now leads both references by five but still needs 136 answers. Across the three failing groups the minimum remaining gain is 387. Investigate the 133 additional call facts outside this control and the **2.4% cold wall and 2.3% CPU regressions** before claiming a speed win.
 
 Full tests, reference sessions, seven-language and library probes, embedded, CFML, Rust, Next.js, SDK, contention, index migration, rollback and upstream checks passed. The two development sets stayed at 284/300 and 294/300. The interface mismatch is open. Do not retry protected samples. No installation or session change.
+
+## M5: all 35 upstream language rows
+
+[Index v37](benchmarks/DEPTH.md) found 211/211 inputs but still differed in 31 languages. The new basic controls improved from 27/35 to 35/35 against 33/35 for each peer. The harder dispatch sample scored **3/18 vs 15/18**. Do not switch. Prioritize false targets, Dart scope, Pascal implicit calls, ArkTS components and receiver typing.
+
+Full tests and reference sessions passed, as did the SDK, migration and rollback checks, language, library, Rust, Next.js, embedded, CFML and contention probes. Development stayed at 284/300 and 294/300. The five compiler-selected groups retained their v36 scores. Fresh CodeGraph and Microsoft replays confirmed v36 against both pins. Upstream review found no new drift beyond 87016908. M5 and M6 stay open.

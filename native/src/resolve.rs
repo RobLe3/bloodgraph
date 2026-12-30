@@ -842,6 +842,7 @@ pub fn resolve(db: &Connection, paths: &[String]) -> Res<()> {
     ancestry::prepare(db)?;
     receivers(db, types)?;
     owner_calls(db)?;
+    routes::link(db)?;
     if present("javascript")? || present("jsx")? {
         jsdoc::link(db, &all)?;
     }

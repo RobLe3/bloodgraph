@@ -90,10 +90,12 @@ if not (src / ".git").exists():
 out = root / ".build" / "codegraph-kernel"
 marker = out / ".bloodgraph-pin"
 receivers = root / "native/kernel/receivers.rs"
+vb_return = root / "native/kernel/vb_return.rs"
 adapter = root / "native/kernel/embedded.rs"
 stamp = hashlib.sha256(
     Path(__file__).read_bytes()
     + receivers.read_bytes()
+    + vb_return.read_bytes()
     + Path(embedded_kernel.__file__).read_bytes()
     + adapter.read_bytes()
 ).hexdigest()
@@ -383,6 +385,18 @@ if not marker.exists() or marker.read_text() != stamp:
                     """
             + branch,
         )
+    )
+    vb = out / "src/vbnet.rs"
+    source = vb.read_text()
+    scope_start = 'self.stack.push(Scope { row, kind: "method", name });'
+    if source.count(scope_start) != 1:
+        raise ValueError("unexpected VB method walker")
+    vb.write_text(
+        source.replace(
+            scope_start, scope_start + "\n        self.recover_return(node, row);"
+        )
+        + "\n"
+        + vb_return.read_text()
     )
     lib = out / "src/lib.rs"
     s = lib.read_text()
