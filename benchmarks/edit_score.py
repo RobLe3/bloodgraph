@@ -4,13 +4,31 @@ from argparse import ArgumentParser
 import csv
 from hashlib import sha256
 import json
-from math import isfinite
+from math import isclose, isfinite
 from pathlib import Path
 from statistics import median
 import sys
 
 from m1 import MANIFEST, ROOT, PROJECTS
 from score import percentile
+
+
+PHASES = ("write_ms", "live_ms", "dependency_ms")
+
+
+def check_phases(row, clients):
+    phases = [row.get(k) for k in PHASES]
+    samples = row.get("client_ms")
+    if (
+        not isinstance(samples, list)
+        or len(samples) != clients
+        or not all(
+            type(t) in (float, int) and isfinite(t) and t > 0 for t in phases + samples
+        )
+        or max(samples) > row["live_ms"]
+        or not isclose(sum(phases), row["wall_ms"], abs_tol=1e-6)
+    ):
+        raise ValueError("invalid dense edit phase measurements")
 
 
 def audit(rows, binaries, *, percentiles=False):
@@ -39,6 +57,7 @@ def audit(rows, binaries, *, percentiles=False):
         raise ValueError("unlinked workload")
     elapsed = []
     passed = 0
+    phased = dense and any(key in r for r in body for key in (*PHASES, "client_ms"))
     for i, r in enumerate(body):
         cycle, step = divmod(i, 3)
         action = ("add", "rename", "remove" if dense else "delete")[step]
@@ -49,6 +68,8 @@ def audit(rows, binaries, *, percentiles=False):
         ):
             raise ValueError("changed edit order")
         if dense:
+            if phased:
+                check_phases(r, clients)
             if r["rebuild"] is not (True if cycle == 0 else None):
                 raise ValueError("missing or divergent rebuild")
         else:

@@ -99,3 +99,9 @@ The index contained the call from `save()` to `Writer.save()`. The query removed
 [ADR 054](adr/054.md) separates recursive declarations from paged neighbors in both MCP profiles. The expanded probe counts the self-call annotations, not just ordinary list rows. It includes a function that calls itself and another function, with a separate external caller. All three builds returned 6/6 scoped and aggregate endpoints and 4/4 recursion answers. Before the new annotation 29ec796 failed all four recursion answers. This checks endpoint locations, not identical formatting or grouping by definition. `make test-sessions` now runs the probe.
 
 [Native profile checks](../tests/graph_profile.py) cover two recursive sites in one declaration, a one-neighbor page, offset, declaration lines, callback-only self-calls, the eight-declaration cap and narrowing after truncation. CLI and fan-in behavior stay unchanged.
+
+## Reused writer identifiers
+
+[Upstream b3f49981](https://github.com/colbymchenry/codegraph/commit/b3f49981d876a19d07a18a92eaabac74368c3b1a) changes writer and rebuild ownership checks on macOS and Linux. A different process start time establishes reuse only in a comparable boot and, on Linux, matching process and time namespaces. Unavailable or incomparable evidence preserves the live record. The recovery tests cover ownership changing during a retry and daemon handover. The README and release did not change. This is a source review, not a run of that revision.
+
+Bloodgraph does not manage those leases. [Sync tests](../tests/sync_contention.py) verify that a real change reaches the separate Bloodgraph index without changing either of two synthetic CodeGraph records. This does not qualify daemon handover, PID reuse or recovery on Linux. Keep these owner transitions on the coexistence checklist. Both benchmark pins stay fixed.

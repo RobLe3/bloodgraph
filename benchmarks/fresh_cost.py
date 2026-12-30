@@ -12,7 +12,7 @@ from tempfile import mkdtemp
 
 from candidate_cost import identity
 from dense import measurements
-from edit_score import audit
+from edit_score import PHASES, audit
 import edits
 from m1 import ROOT, PROJECTS, cpu, check_inputs, MANIFEST
 from score import paired, percentile
@@ -96,6 +96,26 @@ def order(i):
     return (0, 1) if i % 2 == 0 else (1, 0)
 
 
+def phases(records):
+    """Emit only timing and control fields from an audited dense pair."""
+    for step in range(30):
+        for position, i in enumerate(order(step), 1):
+            event = records[i][step + 1]
+            yield dict(
+                project=records[i][0]["project"],
+                cycle=event["cycle"],
+                action=event["action"],
+                position=position,
+                build=("previous", "candidate")[i],
+                passed=event["passed"],
+                **{k: round(event[k], 3) for k in ("wall_ms", "cpu_ms", *PHASES)},
+                first_client_ms=round(min(event["client_ms"]), 3),
+                last_client_ms=round(max(event["client_ms"]), 3),
+                index_bytes=event.get("index_bytes"),
+                wal_bytes=event.get("wal_bytes"),
+            )
+
+
 def linked_measurements(spec, sample):
     check_inputs(spec.source)
     yield dict(
@@ -169,7 +189,14 @@ def run(args):
                 raise ValueError("extra events")
     if hashes != [identity(build) for build in builds]:
         raise ValueError("binary drift")
-    return list(compare(records, hashes))
+    result = list(compare(records, hashes))
+    if args.phases:
+        rows = list(phases(records))
+        with args.phases.open("x", newline="") as out:
+            writer = csv.DictWriter(out, fieldnames=list(rows[0]), lineterminator="\n")
+            writer.writeheader()
+            writer.writerows(rows)
+    return result
 
 
 if __name__ == "__main__":
@@ -179,10 +206,15 @@ if __name__ == "__main__":
     parser.add_argument("--project", choices=tuple(PROJECTS), required=True)
     parser.add_argument("--source", type=Path, default=ROOT / ".build/m1-src")
     parser.add_argument("--linked", action="store_true")
+    parser.add_argument(
+        "--phases", type=Path, help="new CSV for dense per-edit timings"
+    )
     parser.add_argument("--clients", type=int, choices=(1, 8), default=8)
     args = parser.parse_args()
     if not args.linked and args.clients != 8:
         parser.error("dense mode requires eight clients")
+    if args.phases and args.linked:
+        parser.error("phase capture requires dense mode")
     rows = run(args)
     writer = csv.DictWriter(sys.stdout, fieldnames=list(rows[0]), lineterminator="\n")
     writer.writeheader()

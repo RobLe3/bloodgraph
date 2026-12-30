@@ -133,10 +133,20 @@ def measurements(args, sample_cpu=None):
                     before = sample_cpu()
                 start = perf_counter_ns()
                 target.write_bytes(data)
+                written = perf_counter_ns()
                 hits = ask(name or alternate, path, line)
+                answered = perf_counter_ns()
                 rows = command(bg, "callees", caller, "--json")
                 elapsed = ms(start)
                 stats = {"cpu_ms": sample_cpu() - before} if sample_cpu else {}
+                # The deadline still includes every phase. Retain the split
+                # to distinguish a slow live client from the one-shot check.
+                stats.update(
+                    write_ms=(written - start) / 1e6,
+                    live_ms=(answered - written) / 1e6,
+                    dependency_ms=elapsed - (answered - start) / 1e6,
+                    client_ms=[h["wall_ms"] for h in hits],
+                )
                 correct = all(
                     not h["error"]
                     and (h["items"] == [(path, line)] if name else h["no_results"])
@@ -146,6 +156,16 @@ def measurements(args, sample_cpu=None):
                     [(path, marker)] if name == marker else []
                 )
                 alive = control()
+                # Sample the disposable index outside the timed interval.
+                # Allocated WAL length alone does not count uncheckpointed pages.
+                for suffix, key in [("", "index_bytes"), ("-wal", "wal_bytes")]:
+                    index = work / ".bloodgraph" / ("index.sqlite" + suffix)
+                    try:
+                        stats[key] = index.stat().st_size
+                    except FileNotFoundError:
+                        if not suffix:
+                            raise
+                        stats[key] = 0
                 same = None
                 if i == 0:
                     fresh = base / action

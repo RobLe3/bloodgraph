@@ -691,6 +691,7 @@ fn edit_during_answer_discards_the_candidate() {
 
 fn fresh_read(op: &str, q: &str, verified: &mut node::Verified) -> Res<Value> {
     let (mut reader, _) = open(false, false)?;
+    let mut committed = false;
     for attempt in 0..2 {
         let tx = reader.transaction()?;
         schema_version(&tx, false)?;
@@ -698,6 +699,14 @@ fn fresh_read(op: &str, q: &str, verified: &mut node::Verified) -> Res<Value> {
         if let Some(value) =
             checked_read(|| current(&tx), || read_snapshot(&tx, op, q, "", verified))?
         {
+            drop(tx);
+            if committed {
+                // Yield to any other snapshot. A busy result means cleanup
+                // is deferred, not that the source checks can be skipped.
+                reader.busy_timeout(std::time::Duration::ZERO)?;
+                let _: i32 =
+                    reader.query_row("PRAGMA main.wal_checkpoint(TRUNCATE)", [], |r| r.get(0))?;
+            }
             return Ok(value);
         }
         if attempt > 0 {
@@ -722,28 +731,34 @@ fn fresh_read(op: &str, q: &str, verified: &mut node::Verified) -> Res<Value> {
         // Let SQLite back off inside each wait rather than rebuilding the
         // transaction and reading the WAL on every lock retry.
         let window = Duration::from_millis(75);
-        loop {
+        committed = loop {
             writer.busy_timeout(window.min(budget.saturating_sub(start.elapsed())))?;
             match writer.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate) {
                 Ok(lock) => {
                     lock.busy_timeout(budget)?;
                     schema_version(&lock, false)?;
-                    if !changed()? {
-                        index(lock, false, true)?;
+                    if changed()? {
+                        break false;
                     }
-                    break;
+                    index(lock, false, true)?;
+                    break true;
                 }
                 Err(e) if e.sqlite_error_code() == Some(rusqlite::ErrorCode::DatabaseBusy) => {
                     if start.elapsed() >= budget {
                         return Err(e.into());
                     }
                     if changed()? {
-                        break;
+                        break false;
                     }
                 }
                 Err(e) => return Err(e.into()),
             }
-        }
+        };
+        // A stale request already opened this handle. Keep it through
+        // the final verified read so the last client to close can perform
+        // SQLite's normal WAL cleanup. No writer transaction is held.
+        writer.busy_timeout(budget)?;
+        reader = writer;
     }
     Err("could not verify workspace".into())
 }

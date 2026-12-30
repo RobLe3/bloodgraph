@@ -1,7 +1,7 @@
 """Neither mismatched edit streams nor stale answers are eligible speedups."""
 
 import unittest
-from fresh_cost import compare, order
+from fresh_cost import compare, order, phases
 from m1 import MANIFEST
 
 
@@ -40,6 +40,24 @@ class FreshCost(unittest.TestCase):
     def setUp(self):
         self.ids = [("a", "b"), ("a", "c")]
         self.records = [stream(pair) for pair in self.ids]
+
+    def test_dense_phase_report_preserves_order_and_omits_paths(self):
+        for i, run in enumerate(self.records):
+            for row in run[1:-1]:
+                row.update(
+                    write_ms=1,
+                    live_ms=990,
+                    dependency_ms=9,
+                    client_ms=[900 + i] * 7 + [980],
+                )
+        self.assertEqual(len(list(compare(self.records, self.ids))), 6)
+        rows = list(phases(self.records))
+        self.assertEqual(len(rows), 60)
+        self.assertEqual([r["position"] for r in rows], [1, 2] * 30)
+        self.assertEqual([r["first_client_ms"] for r in rows[:4]], [900, 901, 901, 900])
+        self.assertTrue(
+            all(r["last_client_ms"] == 980 and "path" not in r for r in rows)
+        )
 
     def test_linked_edit_streams_are_not_interchangeable(self):
         def linked(ids, n):

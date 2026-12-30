@@ -243,3 +243,5 @@ The resolver now consumes named arguments, commas, nested type applications and 
 | Commander JS | 188/188 | 185 | 187 | 0 |
 
 [Ten alternating cold pairs](cost-v44-v45.csv) on the CodeGraph snapshot against d058fd6: elapsed median −0.11%, CPU −0.81%, sampled RSS +0.58%. All three paired 95% intervals include equality. The index stored seven additional call rows and grew by 8 KiB in every trial (37,404,672 to 37,412,864 bytes). This is a storage regression vs the prior Bloodgraph build. It is not a matched speed or coverage claim against CodeGraph.
+
+[Nonexact receivers by declaration](receiver-types-v45.csv): reproduce with `python3 benchmarks/member_gaps.py --node "$NODE24" --by-declaration`. Variables initialized by a call account for 43 of the 127 CodeGraph TS misses, 56 of 210 Microsoft TS misses and 3 of 51 Excalidraw TS misses. A parameter declared in an enclosing function accounts for another 9, 20 and 14 respectively. These are compiler syntax categories, not proof of the cause or estimates of recoverable answers. Investigate factory return types and captured parameters with conflicting local names before relaxing any owner check.

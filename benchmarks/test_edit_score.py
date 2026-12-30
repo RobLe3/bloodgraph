@@ -33,6 +33,18 @@ class Edits(unittest.TestCase):
                 )
         rows.append(dict(event="complete"))
         self.assertEqual(audit(rows, bins)["passed"], 30)
+        phases = dict(write_ms=1, live_ms=1990, dependency_ms=9, client_ms=[1980] * 8)
+        measured = [rows[0], *(dict(r, **phases) for r in rows[1:-1]), rows[-1]]
+        self.assertEqual(audit(measured, bins)["passed"], 30)
+        for bad in [
+            rows[1],
+            dict(measured[1], live_ms=1991),
+            dict(measured[1], client_ms=[1980] * 7),
+            dict(measured[1], client_ms=[1991] * 8),
+            dict(measured[1], client_ms=[float("nan")] * 8),
+        ]:
+            with self.assertRaises(ValueError):
+                audit([measured[0], bad, *measured[2:]], bins)
         for key, value in [
             ("cycle", 3),
             ("rebuild", None),

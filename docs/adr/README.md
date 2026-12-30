@@ -54,3 +54,4 @@
 - [052 Keep typed captures separate from construction](052.md)
 - [053 Reuse receiver targets within one resolution pass](053.md)
 - [054 Separate recursion from neighbor pagination](054.md)
+- [055 Keep the automatic writer through the verified read](055.md)

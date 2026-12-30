@@ -142,3 +142,33 @@ The higher medians in the separate v44 run did not repeat consistently. We alter
 ## d058fd6: MCP recursion and namesakes
 
 [All nine cells](edits-d058fd6.csv) passed 30/30 on macOS ARM64. Nine dense rebuilds matched. The slowest workload remained Microsoft TypeScript dense edits at eight clients (median 1,470 ms, p95 1,623 ms, maximum 1,643 ms). The CodeGraph dense median fell 1 ms vs a8d5528. The other eight medians rose by 4–19 ms. The Microsoft one-client linked maximum rose from 174 to 227 ms, although p95 rose by only 4 ms. This matrix was not interleaved with a8d5528. Recheck these differences separately from the warm neighbor timings before attributing them to the new query logic.
+
+## 9116dbb: failed freshness gate
+
+[Original v45 run](edits-9116dbb.csv) on macOS ARM64. Eight workloads passed 30/30. Microsoft TypeScript dense edits with eight live clients passed **29/30**. The ninth rename of the probe in `src/compiler/types.ts` (213 importers) took 3,143 ms. All answers and dependency checks were correct, the clients remained usable, and all nine rebuild comparisons matched. A late answer still fails. Do not qualify this version from a passing rerun.
+
+The median in this workload fell from 1,470 ms at d058fd6 to 1,460 ms, while p95 rose from 1,623 ms to 1,932 ms. Four edits following the miss took 1,832, 1,729, 1,710 and 1,932 ms. CodeGraph dense p95 also rose, from 876 to 999 ms. Separate runs cannot identify the cause. The original measurements do not separate the file write, live requests and one-shot dependency check.
+
+### Isolating edit delays
+
+Compare d058fd6 to 9116dbb: [30 alternating pairs](dense-9116dbb.csv), [timing breakdown](phase-9116dbb.csv). Both passed all 30, with three matching rebuilds each. All six median intervals include equality. The original outlier did not recur. Live requests took a median 94.5% of the v45 elapsed time. The separate dependency query grew from 15 to 161 ms over the run. The file write took less than 1 ms every time. These measurements do not identify the cause of the earlier 3,143 ms result.
+
+Sample the on-disk main database and write-ahead log (WAL) after checking live clients, outside the deadline. The WAL length measures allocated bytes, not necessarily outstanding changes. A [first experiment](dense-early-checkpoint.csv) asked SQLite to truncate immediately after the automatic commit with zero busy wait. It worked with one updating client and an idle connection but failed to limit growth with eight concurrent clients. [Both builds](phase-early-checkpoint.csv) ended with 719,644,552 WAL bytes next to a 67,239,936-byte database. Reject that timing for the checkpoint.
+
+Use `python3 benchmarks/fresh_cost.py --previous /path/to/9116dbb/dist --project typescript --phases /new/file.csv`. The two builds run independently in temporary roots. Each edit includes file write, the full live batch and one-shot dependency check. First and last client columns measure the shortest and longest individual RPC, not timestamps. The separate rebuild and session checks remain mandatory.
+
+### Keep the automatic writer through verification
+
+[ADR 055](../docs/adr/055.md) · [Paired results](dense-verified-read.csv) · [All measured edits](phase-verified-read.csv)
+
+Run the same eight-client test on the Microsoft snapshot against 9116dbb. The stale request retains the connection it already opened for writing, **not** the write lock, while it verifies the final answer. After the read transaction ends, only the committing client requests a checkpoint without waiting on other snapshots.
+
+| Action | Median elapsed before → after | Median CPU before → after | Slowest elapsed before → after |
+|---|---:|---:|---:|
+| Add | 1,471 → 1,316 ms | 2,583 → 2,437 ms | 1,622 → 1,479 ms |
+| Rename | 1,523 → 1,348 ms | 2,607 → 2,470 ms | 1,649 → 1,413 ms |
+| Remove | 1,506 → 1,324 ms | 2,571 → 2,420 ms | 1,642 → 1,382 ms |
+
+Both builds passed 30/30 and all three rebuilds matched for each. Median elapsed improved 10.5–12.1%, process-tree CPU 5.3–5.9%. Each paired 95% interval favored the candidate. At ten pairs per action, p95 is the maximum. Repeated edits share state, so these intervals do not establish production tail reliability.
+
+On the final edit the dependency check fell from 164 to 8.5 ms. The candidate WAL was absent or empty after 28/30 checks. The largest observed length fell from 719,644,552 to 26,672,912 bytes. These are samples after answering, not peak usage during the write. The main database ended at 67,239,936 bytes on both. This experiment isolates accumulating cost. It does not explain the entire 3,143 ms outlier, guarantee bounded WAL growth with long-lived readers, or establish a win over CodeGraph.

@@ -35,6 +35,24 @@ class Sync(unittest.TestCase):
                 for r in db.execute("SELECT name FROM symbols WHERE kind='function'")
             ]
 
+    def test_sync_preserves_foreign_writer_records(self):
+        # Synthetic CodeGraph records only, in this test's disposable root.
+        other = self.root / ".codegraph"
+        other.mkdir()
+        entries = [other / "writer.pid", other / "rebuild.pid"]
+        for path, birth in zip(entries, ["unverified-marker", None], strict=True):
+            path.write_text(json.dumps({"pid": 42, "processBirth": birth}))
+
+        def state():
+            return [
+                (p.stat().st_ino, p.stat().st_mtime_ns, p.read_bytes()) for p in entries
+            ]
+
+        before = state()
+        sp.run([BG, "sync"], **self.opts, timeout=5, check=True)
+        self.assertEqual(self.names(), ["later"])
+        self.assertEqual(before, state())
+
     def test_short_writer(self):
         for i, flags in enumerate([[], ["--quiet"], ["-q"]]):
             with self.subTest(flags=flags), closing(sqlite3.connect(self.db)) as db:
@@ -98,6 +116,36 @@ class Sync(unittest.TestCase):
                 self.assertIn(b"unsupported index version", err)
             self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 9999)
             self.assertEqual(self.names(), ["earlier"])
+
+    def test_automatic_checkpoint_yields_to_a_reader_then_reclaims_wal(self):
+        worker = BG.with_name("bloodgraph-worker")
+        wal = self.db.with_name("index.sqlite-wal")
+
+        def automatic(name):
+            self.src.write_text(f"export function {name}(){{}}")
+            result = sp.run(
+                [worker, "--fresh-session"],
+                input=(json.dumps(["query", name]) + "\n").encode(),
+                **self.opts,
+                timeout=2,
+                check=True,
+            )
+            self.assertEqual([r["name"] for r in json.loads(result.stdout)], [name])
+
+        # Keep the connection open: closing the last writer can clean up
+        # the log even if the automatic writer never checkpoints it.
+        with closing(sqlite3.connect(self.db)) as reader:
+            reader.execute("BEGIN")
+            sql = "SELECT name FROM symbols WHERE kind='function'"
+            self.assertEqual(reader.execute(sql).fetchall(), [("earlier",)])
+            automatic("later")
+            self.assertEqual(reader.execute(sql).fetchall(), [("earlier",)])
+            self.assertGreater(wal.stat().st_size, 0)
+            reader.rollback()
+            self.assertEqual(reader.execute(sql).fetchall(), [("later",)])
+            automatic("latest")
+            self.assertEqual(reader.execute(sql).fetchall(), [("latest",)])
+            self.assertEqual(wal.stat().st_size if wal.exists() else 0, 0)
 
     def test_fresh_reader_rechecks_peer_commit_behind_second_writer(self):
         # A committed WAL snapshot is readable while the next writer holds
