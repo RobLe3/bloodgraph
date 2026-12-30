@@ -150,6 +150,56 @@ fn receiver_type(ty: &str) -> bool {
     ty.split('.').all(identifier)
 }
 
+// Type arguments cannot change the declaration of a nominal method.
+// Validate the whole argument list before erasing it. In particular,
+// A<B> & C<D> is not one application of A. Arrays are allowed only
+// inside the arguments; an array receiver is not an instance of A.
+fn type_arguments(mut args: &str) -> bool {
+    let mut depth = 0usize;
+    loop {
+        let end = args.find(['<', '>', ',', '[']).unwrap_or(args.len());
+        if !receiver_type(args[..end].trim()) {
+            return false;
+        }
+        args = &args[end..];
+        if let Some(tail) = args.strip_prefix('<') {
+            depth += 1;
+            args = tail;
+            continue;
+        }
+        loop {
+            args = args.trim_start();
+            if let Some(tail) = args.strip_prefix("[]") {
+                args = tail;
+            } else if let Some(tail) = args.strip_prefix('>') {
+                if depth == 0 {
+                    return false;
+                }
+                depth -= 1;
+                args = tail;
+            } else if let Some(tail) = args.strip_prefix(',') {
+                args = tail;
+                break;
+            } else {
+                return depth == 0 && args.is_empty();
+            }
+        }
+    }
+}
+
+#[test]
+fn nested_type_arguments_require_complete_terms() {
+    for valid in ["K,V", "Map<K, ns.T[]>", "A<B<C>>[][], D", "K[], T.U"] {
+        assert!(type_arguments(valid), "{valid}");
+    }
+    for invalid in [
+        "", "A<>", "K,", "K,,V", "K> & B<V", "A<B", "K>", "T[U]", "T[]<U>", "K[]X", "() => K",
+        "K | V",
+    ] {
+        assert!(!type_arguments(invalid), "{invalid}");
+    }
+}
+
 // A successful call cannot dispatch on null or undefined. Accept one
 // remaining nominal owner, never a choice between different implementations.
 // Simple generic arguments don't change where a member is declared.
@@ -164,7 +214,7 @@ fn nominal_owner(ty: &str) -> Option<&str> {
     }
     let base = if let Some((name, params)) = owner.split_once('<') {
         let params = params.strip_suffix('>')?;
-        if !params.split(',').all(|v| receiver_type(v.trim())) {
+        if !type_arguments(params) {
             return None;
         }
         name.trim_end()

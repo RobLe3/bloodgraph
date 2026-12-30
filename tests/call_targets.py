@@ -137,6 +137,38 @@ function open(port: Channel<number>) {
                 [(line, *target) for _, line, target in rows if target is not None],
             )
 
+    def test_nested_generic_receiver_targets(self):
+        files = {
+            "pipe.ts": "export class Stream<T> { flush() {} }",
+            "send.ts": """import type {Stream as Channel} from './pipe';
+class Packet<T, U> {}
+class Stream<T> { flush() {} }
+function nested(q: Channel<Packet<Packet<number, string>, string[]>>) { q.flush() }
+function array(q: Channel<number[][]> | undefined) { q?.flush() }
+function notStream(q: Channel<number>[]) { q.flush() }
+""",
+        }
+        with TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            answers = compiler_calls(base, files, "send.ts", [4, 5, 6])
+            expected = ["pipe.ts", "flush", 1]
+            self.assertEqual(
+                answers,
+                [
+                    ["send.ts", 4, expected],
+                    ["send.ts", 5, expected],
+                    ["send.ts", 6, None],
+                ],
+            )
+            work = base / "probe"
+            cli(work, "index")
+            for name, target in zip(
+                ("nested", "array", "notStream"), answers, strict=True
+            ):
+                hits = cli(work, "callees", name)
+                actual = [[r["path"], r["name"], r["first"]] for r in hits]
+                self.assertEqual(actual, [target[2]] if target[2] else [], name)
+
     def test_arrow_field_and_anonymous_exclusions(self):
         src = """class A {
   run =

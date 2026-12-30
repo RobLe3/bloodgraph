@@ -22,6 +22,7 @@ jobs:
           (cd benchmarks && python3 -m unittest $(printf '%s\n' test_*.py | grep -Ev '^test_(cfml_scope|embedded)\.py$'))
           python3 tests/test_parity.py
           python3 tests/test_progress.py
+          python3 tests/test_index_format.py
       - name: Check dispatch labels against compiler output
         run: |
           rustc --version

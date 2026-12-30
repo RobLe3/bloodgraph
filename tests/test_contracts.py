@@ -1725,6 +1725,43 @@ function callable(book: () => Book<number>) { book().post(7) }
         cli(self.root, "index")
         self.assertEqual(canonical(self.root), synced)
 
+    def test_generic_arguments_do_not_change_the_receiver(self):
+        self.put("remote.ts", "export class Ledger<T> { post(){} }")
+        self.put(
+            "app.ts",
+            """import type { Ledger as Book } from "./remote";
+class Other<T> { post(){} }
+class Pair<A, B> {}
+class Shelf {
+  book?: Book<Pair<number, string[]>>;
+  send() { this.book?.post() }
+}
+function nested(book: Book<Pair<number, Pair<string, number>>>) { book.post() }
+function arrayArg(book: null | Book<number[][]>) { book?.post() }
+function arrayReceiver(book: Book<number>[]) { book.post() }
+function either(book: Book<Pair<number, string>> | Other<number>) { book.post() }
+function combined(book: Book<number> & Other<number>) { book.post() }
+""",
+        )
+        cli(self.root, "index")
+        for caller in ("nested", "arrayArg", "Shelf::send"):
+            with self.subTest(caller=caller):
+                self.assertEqual(
+                    [
+                        (x["path"], x["qualified"])
+                        for x in cli(self.root, "callees", caller)
+                    ],
+                    [("remote.ts", "Ledger::post")],
+                )
+        for caller in ("arrayReceiver", "either", "combined"):
+            self.assertFalse(cli(self.root, "callees", caller), caller)
+        self.put("remote.ts", "export class Ledger<T> { close(){} }")
+        cli(self.root, "sync")
+        self.assertFalse(cli(self.root, "callees", "nested"))
+        synced = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(canonical(self.root), synced)
+
     def test_structural_fields_and_defaults(self):
         self.put("remote.ts", "export class Worker { act() {} }")
         schema = """import type { Worker as Handler } from './remote';

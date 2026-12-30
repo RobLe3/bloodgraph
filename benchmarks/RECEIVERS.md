@@ -221,3 +221,25 @@ Both exceptions involve `ts.map` in Microsoft's `src/harness/fourslashImpl.ts` a
 The additional `call_delta.py --implementations` report checks for exactly one body of the same symbol, syntax kind and parent. [Compiler tests](../tests/call_targets.py) cover two signatures each for a function and class method, and an interface contract that must not become a class call. On this separate diagnostic 25 matched single-call lines and six matched one of multiple calls. It does not update the signature result, method floors or production graph. A user asking for the selected overload still needs a distinct answer from one asking for executable code.
 
 [Ten alternating Microsoft TS pairs vs ff90e3c](cost-v43-v44.csv) included 14 more call rows. Elapsed median fell 1.11% (paired 95% ratio 0.981–1.001), CPU fell 0.71% (0.986–1.003) and sampled RSS rose 0.19% (0.988–1.033). None establishes a change. The index used 36 KiB fewer in every pair despite the additional calls. This does not establish a general storage reduction.
+
+## Nested generic arguments (v45)
+
+A receiver of type `Channel<Packet<Key, Value[]>>` dispatches on the outer channel. A receiver of type `Channel<Value>[]` does not. The previous parameter check split at every comma and treated array brackets inside the arguments as a reason to reject the whole type.
+
+The resolver now consumes named arguments, commas, nested type applications and array suffixes in one pass, without recursive calls or an allocation per argument. Only erase the argument list if the entire list matches. Do not treat intersections, competing union owners, unbalanced terms, callable types or indexed access as an unambiguous owner. This rule identifies the declaring type, not a runtime specialization or a selected overload.
+
+[Compiler control](../tests/call_targets.py): both TypeScript 5.9.3 and Bloodgraph select the imported method for a nested generic and an optional channel of arrays. Neither finds that method on the array receiver in this isolated no-library fixture. [Integration controls](../tests/test_contracts.py) include a property, a competing owner, sync after replacing the target and comparison with a fresh index.
+
+[Preservation](preservation-v45.csv) · [Unfiltered change](call-delta-v45.csv). All seven new call tuples in the CodeGraph project matched the compiler on single-call lines. No tuples were removed. The other two snapshots showed no changes. All 33,359 named binding controls retained their answers. This is development evidence, not an unseen evaluation.
+
+[All 15 rows on fresh indexes](members-v45.csv), including both pinned references:
+
+| Caller | v45 exact | CodeGraph, each | Floor | Still needed |
+|---|---:|---:|---:|---:|
+| CodeGraph TS | 4,913/5,040 | 4,963 | 5,002 | 89 |
+| Microsoft TS | 2,856/3,066 | 2,784 | 2,925 | 69 |
+| Excalidraw TS | 3,065/3,116 | 3,093 | 3,105 | 40 |
+| Excalidraw TSX | 1,120/1,121 | 1,061 | 1,091 | 0 |
+| Commander JS | 188/188 | 185 | 187 | 0 |
+
+[Ten alternating cold pairs](cost-v44-v45.csv) on the CodeGraph snapshot against d058fd6: elapsed median −0.11%, CPU −0.81%, sampled RSS +0.58%. All three paired 95% intervals include equality. The index stored seven additional call rows and grew by 8 KiB in every trial (37,404,672 to 37,412,864 bytes). This is a storage regression vs the prior Bloodgraph build. It is not a matched speed or coverage claim against CodeGraph.
