@@ -1,0 +1,43 @@
+{
+  "candidate": "463f4bd1373f4db9f77c39b6ddbede0f44edd8d3",
+  "commitments": {
+    "development": "371d340c921d305b125b77bf74015b93a5b95969fe5fbec50c1aa01b8579ce3d",
+    "holdout": "c7157ecb3283b71e622a7a6cdb740dd18ba5fa877bb11b030fede5bf6404a14d"
+  },
+  "development_runs": [
+    "3aa4281023114c62617b36fc20a8a5ff4efef955ced881a04160cfda9641c017",
+    "0ac435685022592fd8f93a971020813533d0adc5d7ca79bc88182a9fbe86a93c"
+  ],
+  "host": [
+    "Darwin",
+    "arm64",
+    "27.3.0"
+  ],
+  "orders": [
+    "forward",
+    "reverse"
+  ],
+  "setup": {
+    "binaries": {
+      "bloodgraph": "b660f6d59e6c682edb2e72e2421b55f4d7e665e9845d8ef3282d063f5c2abc5a",
+      "bloodgraph-worker": "3e60db6ac473f391783ddfc7ceee675194464a5124c0cf5393a239a8da9d5d38"
+    },
+    "clients": [
+      1,
+      8
+    ],
+    "engines": [
+      "bloodgraph",
+      "release",
+      "development"
+    ],
+    "event": "start",
+    "manifest": "e719c6eeb6c66c7099b85ec39aecdff520f2576672c67ee46c510bea4bb52880",
+    "profile": "compat",
+    "reference_files": {
+      "development": "62087cf2df919cc650590f545ce5607ea37530e5b2fb59dfc79e92370b62b275",
+      "release": "e888db479d999529005bfeea18b9a631f720b528624c6fa7ae735001f956392d"
+    },
+    "rounds": 30
+  }
+}

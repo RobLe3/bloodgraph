@@ -223,3 +223,19 @@ The production guard checks all files in the current transaction, not just chang
 [cfe82c3](benchmarks/SEMANTIC.md#strict-refresh-at-cfe82c3) passed all 90 eight-client high fan-in edits within two seconds, with all nine sampled rebuilds equal. TypeScript peaked at 1,939 ms. The candidate must still clear small linked changes and both compatibility orders.
 
 The [single-use evaluation protocol](benchmarks/SEMANTIC.md#single-use-m2-evaluation) records the exact candidate, requires opposite-order development evidence and reserves the attempt before opening any withheld data. The rehearsal used only synthetic inputs, including refusal of a changed registration and a second attempt. The original 100 questions remain unopened.
+
+## M2 development candidate 463f4bd
+
+The executable pair built for the [single-use protocol](benchmarks/SEMANTIC.md#single-use-m2-evaluation) matched both hashes from the cfe82c3 high fan-in checks. Each of the 90 high fan-in edits met the two-second bound, with nine matching rebuilds. The same binaries passed the linked edit workload at both loads:
+
+| Project | 1 client: passed, median / max (ms) | 8 clients: passed, median / max (ms) |
+|---|---:|---:|
+| CodeGraph | 30/30, 138 / 144 | 30/30, 281 / 300 |
+| TypeScript | 30/30, 154 / 160 | 30/30, 282 / 301 |
+| Excalidraw | 30/30, 140 / 152 | 30/30, 396 / 446 |
+
+All 180 changes included the dependency check. These tests use disposable copies, not the user's projects. Full tests, active-write controls, coexistence, live profile, snapshot, focus, task context and dependency checks passed. The online review found no new drift since 3f966944. No existing installation or client configuration was changed.
+
+[Registered candidate and scorer](benchmarks/M2-candidate.json): 463f4bd, native index v16. Matched development requests produced 283/300 versus 275/300 for both references in each load and order. No lost exact answers or unstable questions. Worst upper TypeScript ratio bounds were 0.682 median and 0.608 p95. Three missed and 18 extra graph endpoints remain. The host was shared and independent development activity overlapped some indexing. These results do not meet every M5 target.
+
+The [single-use evaluation](benchmarks/SEMANTIC.md#single-use-m2-evaluation) will use the identical scorer, binaries, compatibility request limits, two orders, loads and 30 repetitions. Report both raw source inclusion and exact located source. Require no lost exact answers, errors, unstable answers or per-cell graph precision/recall regression, and TypeScript repository median and p95 upper ratio bounds at most 0.8. Report undefined or underpowered comparisons rather than calling them wins. No withholding gate has been passed by this registration.
