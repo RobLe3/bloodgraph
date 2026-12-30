@@ -44,10 +44,44 @@ Only after recording that registration in #26, replace `plan` with `evaluate-onc
 
 ## 1e5d550: development passed, freshness failed
 
-[Matched development cells](m2-second-development.csv) · [Edit matrix](m2-second-edits.csv)
+[Matched development cells](m2-second-1e5d550-development.csv) · [Edit matrix](m2-second-1e5d550-edits.csv)
 
 All four combinations of order and load scored 293/300 versus 260/300 on both references: 33 gains, no exact losses, no tool errors and no varying pass/fail results. The 108,000 answers cover two orders, one and eight clients, 30 rounds and three engines. No measured cell lost precision or recall. The largest upper bounds of the application TypeScript timing ratios were 0.369 (p50) and 0.336 (p95). A single-question group cannot support a paired interval.
 
 The 180 linked edits passed. All 90 high fan-in answers were correct and all nine sampled rebuilds agreed, but one TypeScript rename took 2,115 ms. **No registration or protected run.** The previous worker's 30/30 on this workload cannot qualify this binary. The host was shared.
 
 Use `python3 benchmarks/edit_score.py --bin-dir DIR LOGS...` with the nine complete JSONL edit files. This checks the binaries, M1 source manifest, per-client locations on the linked workload, ordered edit sequence, rebuild controls and time limit. The high fan-in log records the runner's all-client verdict, not each raw reply. A timing miss produces the aggregate report and a nonzero exit.
+
+### Why the development answers differ
+
+A review of the **development** sources and indexed edges explains the seven extra graph endpoints. It does not change any score.
+
+| Count | Cause | Next test |
+|---:|---|---|
+| 3 | Calls inside explicitly marked callback arguments are included in compatibility answers. The compiler key stops at nested functions. | Compare inclusive callers and the separate native direct-only view. |
+| 3 | Calls inside arrow-valued object fields are attributed to the enclosing function (one Vue caller and two Router callees). These lack the callback marker. | Give function-valued fields their own scopes, including returned literals. |
+| 1 | Vite has both an interface signature and an implementation with the same name and file. A typed call reaches the interface; the key selects concrete bodies. The matched scorer compares name and file, not declaration ID. | Score interface obligations separately from concrete calls and compare by declaration span. |
+
+One first-location answer also differs. A local arrow and an object method have the same name in separate files. The engine includes both in the index, but the key only admits declarations and methods with bodies. Preserve the alternatives and address ranking separately. Do not remove symbols or change the registered scoring rules to improve the result.
+
+## 815c281: M2 passed on the second sample
+
+[Registration](M2-second-candidate.json) · [Prior notice](https://github.com/RobLe3/bloodgraph/issues/26#issuecomment-8225024054) · [Development](m2-second-development.csv) · [Withheld](m2-second-holdout.csv) · [Edits](m2-second-edits.csv)
+
+Each column below holds independently in both orders, at one and eight clients. Each question had to pass all 30 repetitions. Each reference scored the same counts. The 144,000 replies are repeated observations, not 144,000 independent questions.
+
+| Task | Development | CodeGraph, each | Protected | CodeGraph, each |
+|---|---:|---:|---:|---:|
+| Callers | 74/75 | 61/75 | 25/25 | 24/25 |
+| Callees | 70/75 | 60/75 | 21/25 | 16/25 |
+| First location | 74/75 | 72/75 | 24/25 | 24/25 |
+| Located source | 75/75 | 67/75 | 25/25 | 24/25 |
+| Total | 293/300 | 260/300 | 95/100 | 88/100 |
+
+Bloodgraph gained 33 development and seven protected answers without losing any exact answer. Across the 50 withheld graph questions it returned 96 correct endpoints and four extras. Each reference returned 91 correct endpoints, missed five and added 21. No comparable group regressed in graph precision or recall. No tool errors or varying pass/fail results were recorded. Located source checks declaration bytes and location, not presentation or surrounding context.
+
+The largest upper bounds of the 95% timing ratios for application TypeScript were 0.373/0.380 (p50/p95, development) and 0.382/0.383 (protected), below 0.8. No intervals for one development vendor source question or three single-question protected TSX groups (location, source and callees). No protected vendor coverage. Shared macOS ARM64 host, fixed trees, watching disabled. Different response details prevent interpreting timing as a win at equivalent output.
+
+On the original three projects, 180/180 linked and 90/90 high fan-in edits finished correctly within two seconds. The slowest took 1,642.176 ms. All nine sampled rebuilds agreed. Separate controls covered active replacement, refused writes, source bounds and task-context limits. These checks cover observed behavior, not all concurrent write schedules.
+
+Retire this split as well. Keep both reservations and the first failure. Do not inspect individual protected responses or reuse them to tune the engine. A future material change needs fresh evidence. This milestone does not qualify broader language coverage, competitive resource targets or a switch from CodeGraph.

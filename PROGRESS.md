@@ -1,11 +1,12 @@
 # Progress
 
-**Release:** [v1.0.0](GOAL.md) is in M2. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. The terminal monitor shows verified milestones, M1 issue counts and the last reviewed development replay separately.
+**Release:** [v1.0.0](GOAL.md) has verified M1 and M2. M3 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. The terminal monitor shows verified milestones, M1 issue counts and the last reviewed development replay separately.
 
 ## Current evidence and next work
 
 - **M1 reproduced** at [37f1e1b](benchmarks/REPLAY.md) in a separate public checkout: 90 fresh indexes, all 21,600 ordered result lists and error flags matched the first run, all 90 explicit-sync controls passed. GitHub and local inventory checks found no new drift beyond [the reviewed CFML changes](docs/PARITY.md). This does not qualify subsequent binaries.
 - **M2 failed for 463f4bd.** [The protected comparison](benchmarks/M2.md) scored 95/100 versus 90/100 but lost one exact answer and showed lower callee recall in two groups. This holdout is retired. Continue with independent compiler fixtures and a new evaluation corpus. Do not retry or tune on the protected records.
+- **M2 passed for 815c281** on the [second independent split](benchmarks/ROUND2.md#815c281-m2-passed-on-the-second-sample). Both holdouts are retired.
 - **M3–M6 open.** Detached import and coexistence do not establish session transfer. Keep CodeGraph installed. No cutover, release or change to client registrations.
 
 ## First working slice
@@ -290,3 +291,9 @@ On the same TypeScript copy, alternating additions and removals in the most impo
 [Registration](benchmarks/M2-second-candidate.json) binds the candidate, binaries, both development replays and prior commitments. Each order at one and eight clients scored 293/300 versus 260/300 on both references. Across 108,000 replies there were no exact losses, unstable scores, tool errors or graph precision/recall regressions. The largest upper timing ratios for application TypeScript were 0.373 at p50 and 0.380 at p95.
 
 All 270 edits met the two-second limit, including 30/30 on the most imported TypeScript file (maximum 1,642.176 ms). All nine rebuild comparisons agreed. These results permit one protected evaluation after recording this registration in #26. They do not establish a pass.
+
+## M2 verified at 815c281, registered by b300acc
+
+The [second evaluation](benchmarks/ROUND2.md#815c281-m2-passed-on-the-second-sample) scored 95/100 versus 88/100 on withheld questions in every order and load. This time there were no lost answers or measured per-group precision or recall regressions. All timed application TypeScript groups passed. Four extra callee endpoints and one first-location miss remain. The prior failure stands.
+
+The full suite, live context, compatibility, contention, snapshot and coexistence checks passed. Online inventory found no further upstream drift through e8a53e98. Continue with two simultaneous opt-in handoffs, reconnects and rollback against both CodeGraph pins. Do not change installations or client settings.
