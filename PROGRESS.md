@@ -119,3 +119,11 @@ The v11 resolver excludes JS/TS locals in unrelated scopes and object members th
 The v12 scanner now routes standalone and embedded sources from the upstream extension list. [Fixture results](benchmarks/LANGUAGES.md): 4,782 matching symbol tuples against development, 4,775 against release. Release CFML disagreements, 17 diagnostic files and eight unrepresented extensions remain visible. Use `sync` after upgrading.
 
 The upstream watcher check found another commit at `a31b01cc` without README changes. It corrects the search distance in a Rust performance test, not the resolver. [The review](docs/PARITY.md) includes a corresponding local correctness fixture. The CLI comparison found 14 unadvertised names out of 26. Neither CodeGraph pin changed.
+
+## Project-scale strict freshness
+
+[TypeScript edit controls](benchmarks/SEMANTIC.md#project-scale-strict-freshness) found a latency regression at `1fab270`: 30/30 correct edits met two seconds at one client, but **0/30** did at eight, despite all answers being correct. The slowest eight-client edit took 2,234 ms.
+
+The worker now rechecks peer commits before repeating a sync. For JS/TS changes without outgoing calls or imports, it skips global resolution only after checking incoming imports against both the old and new manifests. Tests prove that unrelated edges survive and that adding or removing a higher-priority module still retargets calls as a full rebuild would.
+
+On the same 321-file snapshot plus controls, 30/30 isolated edits passed per load. Worst times were 110 ms at one client and 210 ms at eight. Another 30/30 passed at eight clients with a linked caller and an extra callee check, worst 1,865 ms. One run per condition on a shared host. This evidence covers opt-in strict reads, not default automatic watching.

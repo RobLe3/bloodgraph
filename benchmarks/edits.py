@@ -2,7 +2,9 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
+import json
 import os
+import shutil
 import subprocess as sp
 from argparse import ArgumentParser
 from hashlib import sha256
@@ -10,14 +12,14 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter_ns
 
-from m1 import ROOT, emit, ms, references, session
+from m1 import MANIFEST, ROOT, check_inputs, emit, ms, references, session
 
 
 def question(name, file):
     return dict(name=name, file=file, line=1, vendor=False)
 
 
-def run(label, cmd, fresh=False, clients=1):
+def run(label, cmd, fresh=False, clients=1, snapshot=None, linked=False):
     bg = label == "bloodgraph"
     with TemporaryDirectory() as temp:
         base = Path(temp).resolve()
@@ -25,6 +27,11 @@ def run(label, cmd, fresh=False, clients=1):
         home = base / "home"
         for folder in (home, work):
             folder.mkdir()
+        if snapshot:
+            shutil.copytree(snapshot, work, dirs_exist_ok=True)
+            for name in ("before.ts", "after.ts", "control.ts"):
+                if (work / name).exists():
+                    raise ValueError("fixture name conflict")
         env = dict(
             os.environ,
             HOME=str(home),
@@ -40,12 +47,16 @@ def run(label, cmd, fresh=False, clients=1):
                 cwd=work,
                 env=env,
                 check=True,
-                timeout=60,
+                timeout=600,
                 capture_output=True,
             )
 
         control = question("persistentMarker", "control.ts")
         (work / control["file"]).write_text("export function persistentMarker() {}\n")
+        if linked:
+            (work / "caller.ts").write_text(
+                "import { dependency } from './before'; export function impactProbe(){ dependency() }\n"
+            )
         command(["index"] if bg else ["init", "--local-only", "-y", "."])
         with ExitStack() as stack:
             sessions = [
@@ -68,7 +79,10 @@ def run(label, cmd, fresh=False, clients=1):
                 for action in ("add", "rename", "delete"):
                     start = perf_counter_ns()
                     if action == "add":
-                        src.write_text(f"export function {name}() {{return {i}}}\n")
+                        body = f"export function {name}() {{return {i}}}\n"
+                        if linked:
+                            body += "export function dependency() {}\n"
+                        src.write_text(body)
                     elif action == "rename":
                         src.rename(dst)
                     else:
@@ -89,6 +103,19 @@ def run(label, cmd, fresh=False, clients=1):
                         )
                         for answer in answers
                     )
+                    if linked:
+                        rows = json.loads(
+                            sp.check_output(
+                                cmd + ["callees", "impactProbe", "--json"],
+                                cwd=work,
+                                env=env,
+                                timeout=30,
+                            )
+                        )
+                        correct = correct and [
+                            (x["path"], x["name"]) for x in rows
+                        ] == ([("before.ts", "dependency")] if action == "add" else [])
+                        wall = ms(start)
                     alive = all(r["correct"] for r in ask_all(control))
                     emit(
                         event="fresh_read" if fresh else "edit",
@@ -117,7 +144,31 @@ def main():
         "--fresh", action="store_true", help="candidate only; no explicit sync"
     )
     parser.add_argument("--clients", type=int, choices=[1, 8], default=1)
+    parser.add_argument("--project", choices=("typescript", "codegraph", "excalidraw"))
+    parser.add_argument("--source", type=Path, default=ROOT / ".build/m1-src")
+    parser.add_argument(
+        "--linked",
+        action="store_true",
+        help="also verify an incoming import on each edit",
+    )
     args = parser.parse_args()
+    if args.linked and not (args.fresh and args.project):
+        parser.error("--linked requires --project and --fresh")
+    if args.project and not args.fresh:
+        parser.error("--project requires --fresh")
+    if args.project:
+        check_inputs(args.source)
+        emit(
+            event="start",
+            project=args.project,
+            linked=args.linked,
+            manifest=MANIFEST,
+            clients=args.clients,
+            binaries={
+                k: sha256((args.bin_dir / k).read_bytes()).hexdigest()
+                for k in ("bloodgraph", "bloodgraph-worker")
+            },
+        )
     if args.clients != 1 and not args.fresh:
         parser.error("--clients 8 requires --fresh")
     if args.fresh:
@@ -126,6 +177,8 @@ def main():
             [args.bin_dir.resolve() / "bloodgraph"],
             fresh=True,
             clients=args.clients,
+            snapshot=args.source / args.project if args.project else None,
+            linked=args.linked,
         )
         emit(event="complete")
         return

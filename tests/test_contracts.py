@@ -384,6 +384,44 @@ function invalid(){api.read()}""",
         cli(self.root, "index")
         self.assertEqual(before, canonical(self.root))
 
+    def test_isolated_change_preserves_unrelated_edges(self):
+        self.put("a.ts", "function first() { second() } function second() {}")
+        cli(self.root, "index")
+        with sqlite3.connect(self.root / ".bloodgraph/index.sqlite") as db:
+            db.execute(
+                "CREATE TRIGGER forbid_churn BEFORE DELETE ON edges WHEN old.derived=1 BEGIN SELECT RAISE(ABORT,'unrelated edge rewritten'); END"
+            )
+        self.put("solo.ts", "export function local() {return 1}")
+        cli(self.root, "sync")
+        (self.root / "solo.ts").rename(self.root / "moved.ts")
+        cli(self.root, "sync")
+        (self.root / "moved.ts").unlink()
+        cli(self.root, "sync")
+        self.assertEqual(cli(self.root, "callees", "first")[0]["name"], "second")
+        before = canonical(self.root)
+        with sqlite3.connect(self.root / ".bloodgraph/index.sqlite") as db:
+            db.execute("DROP TRIGGER forbid_churn")
+        cli(self.root, "index")
+        self.assertEqual(before, canonical(self.root))
+
+    def test_retarget_import_after_add_and_remove(self):
+        self.put("a.ts", "import { first } from './api'; function run() { first() }")
+        self.put("api/index.ts", "export function first() {}")
+        cli(self.root, "index")
+        for present in [True, False]:
+            if present:
+                self.put("api.ts", "export function first() {}")
+            else:
+                (self.root / "api.ts").unlink()
+            cli(self.root, "sync")
+            self.assertEqual(
+                [x["path"] for x in cli(self.root, "callees", "run")],
+                ["api.ts" if present else "api/index.ts"],
+            )
+            before = canonical(self.root)
+            cli(self.root, "index")
+            self.assertEqual(before, canonical(self.root))
+
     def test_graph_fan_in(self):
         self.put("api.ts", "export function render() {}")
         for i in range(103):

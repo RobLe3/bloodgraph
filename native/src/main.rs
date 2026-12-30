@@ -149,8 +149,7 @@ fn discover() -> Res<Vec<String>> {
     paths.sort();
     Ok(paths)
 }
-fn index(db: &mut Connection, full: bool, automatic: bool) -> Res<Value> {
-    let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+fn index(tx: rusqlite::Transaction<'_>, full: bool, automatic: bool) -> Res<Value> {
     tx.execute_batch(include_str!("schema.sql"))?;
     if !tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM pragma_table_info('symbols') WHERE name='end_col')",
@@ -177,7 +176,7 @@ fn index(db: &mut Connection, full: bool, automatic: bool) -> Res<Value> {
         tx.execute_batch("DROP TABLE imported_snapshot;")?;
     }
     let paths = discover()?;
-    let mut changed = 0;
+    let mut changed = HashSet::new();
     for p in &paths {
         let data = source(p);
         let lang = detected(p, data.as_deref().unwrap_or_default()).unwrap();
@@ -188,7 +187,7 @@ fn index(db: &mut Connection, full: bool, automatic: bool) -> Res<Value> {
         if !full && !hash.is_empty() && old.get(p) == Some(&hash) {
             continue;
         }
-        changed += 1;
+        changed.insert(p.clone());
         forget(&tx, p)?;
         tx.execute_batch("SAVEPOINT unit")?;
         let error = match data.and_then(|s| extract::parse(&tx, p, &s, lang)) {
@@ -210,22 +209,29 @@ fn index(db: &mut Connection, full: bool, automatic: bool) -> Res<Value> {
     for p in old.keys() {
         if paths.binary_search(p).is_err() {
             forget(&tx, p)?;
-            changed += 1
+            changed.insert(p.clone());
         }
     }
-    if full || changed > 0 {
+    if full || (!changed.is_empty() && !modules::isolated(&tx, &old, &paths, &changed)?) {
         resolve::resolve(&tx, &paths)?
     }
     let mut report = status(&tx)?;
     if automatic && report["incomplete"] != 0 {
         return Err("cannot automatically commit incomplete index".into());
     }
-    report["changed"] = json!(changed);
+    report["changed"] = json!(changed.len());
     tx.commit()?;
     Ok(report)
 }
 fn forget(db: &Connection, p: &str) -> Res<()> {
-    for table in ["edges", "refs", "static_members", "symbols", "files"] {
+    for table in [
+        "edges",
+        "refs",
+        "static_members",
+        "symbols",
+        "files",
+        "bindings",
+    ] {
         db.prepare_cached(&format!("DELETE FROM {table} WHERE path=?"))?
             .execute([p])?;
     }
@@ -468,6 +474,7 @@ fn fresh_read(op: &str, q: &str) -> Res<Value> {
     let (mut reader, _) = open(false, false)?;
     for attempt in 0..2 {
         let tx = reader.transaction()?;
+        let observed: i64 = tx.query_row("PRAGMA data_version", [], |row| row.get(0))?;
         if current(&tx)? {
             return read_snapshot(&tx, op, q, "");
         }
@@ -479,7 +486,14 @@ fn fresh_read(op: &str, q: &str) -> Res<Value> {
         if version != INDEX_VERSION {
             return Err("index version changed; run sync".into());
         }
-        index(&mut writer, false, true)?;
+        // A peer may have committed while this client waited. Compare
+        // data_version on the same reader under the writer lock. Even on
+        // a peer commit we must verify every hash in the next transaction.
+        let lock = writer.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let now: i64 = reader.query_row("PRAGMA data_version", [], |row| row.get(0))?;
+        if now == observed {
+            index(lock, false, true)?;
+        }
     }
     Err("could not verify workspace".into())
 }
@@ -559,7 +573,8 @@ fn run() -> Res<Value> {
     let (mut db, version) = open(write, write)?;
     if write {
         db.execute_batch("PRAGMA journal_mode=WAL;")?;
-        return index(&mut db, op == "index" || version != INDEX_VERSION, false);
+        let lock = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        return index(lock, op == "index" || version != INDEX_VERSION, false);
     }
     let arg = |i: usize| args.get(i).map(String::as_str).unwrap_or_default();
     if op == "path" && args.len() != 4 {

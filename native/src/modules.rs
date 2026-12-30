@@ -241,3 +241,42 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<()> {
     }
     namespace_calls(db, &exports, spaces)
 }
+
+// For standalone declaration-only files there are no new outgoing edges
+// to resolve. Before skipping the global pass, prove no surviving import
+// or re-export can select an edited file in EITHER manifest. This includes
+// initially unresolved imports, extension priority and directory indexes.
+pub fn isolated(
+    db: &Connection,
+    old: &HashMap<String, String>,
+    paths: &[String],
+    changed: &HashSet<String>,
+) -> Res<bool> {
+    for p in changed {
+        if !matches!(
+            language(p),
+            Some("typescript" | "tsx" | "javascript" | "jsx")
+        ) {
+            return Ok(false);
+        }
+        let outgoing:bool=db.query_row("SELECT EXISTS(SELECT 1 FROM refs WHERE path=?1 AND kind='calls') OR EXISTS(SELECT 1 FROM symbols WHERE path=?1 AND kind='import')",[p],|r|r.get(0))?;
+        if outgoing {
+            return Ok(false);
+        }
+    }
+    let before = old.keys().map(String::as_str).collect::<HashSet<_>>();
+    let after = paths.iter().map(String::as_str).collect::<HashSet<_>>();
+    let mut imports =
+        db.prepare_cached("SELECT path,name FROM symbols WHERE kind='import' AND name LIKE '.%'")?;
+    let mut rows = imports.query([])?;
+    while let Some(row) = rows.next()? {
+        let path: String = row.get(0)?;
+        let name: String = row.get(1)?;
+        for manifest in [&before, &after] {
+            if target(manifest, &path, &name).is_some_and(|p| changed.contains(p)) {
+                return Ok(false);
+            }
+        }
+    }
+    Ok(true)
+}

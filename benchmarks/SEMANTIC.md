@@ -28,3 +28,9 @@ Run `python3 benchmarks/semantic.py --load --paired --node "$NODE24" > benchmark
 Use `python3 benchmarks/load_score.py benchmarks/results/load.jsonl` to validate all engine, case, client and repetition keys. `always_exact` counts questions that pass on every repetition. Item precision, recall and F1 use all attempts. Timing percentiles and paired intervals use the [lookup protocol](LOOKUPS.md). Do not treat different response caps or content as equivalent work.
 
 **Source caveat.** The original raw inclusion test fails on line-numbered text. CodeGraph 1.6.7 and the development reference prefix source lines with a line number and tab. A separate `located_source` field checks the expected file and line, verifies the numbered sequence, removes the labels and starts at the compiler's UTF-16 column. Bloodgraph already starts at the declaration. Require byte-for-byte inclusion without normalizing internal whitespace. This supplemental measure does not change the original exact field. Never count a display mismatch as evidence of missing code.
+
+## Project-scale strict freshness
+
+Run `python3 benchmarks/edits.py --fresh --clients 8 --project typescript`, then repeat with one client. Each client must see the right location or explicit absence after every edit without a separate sync. Time from edit through the last reply, not the fastest client. An unchanged control must still answer. The 321-file TypeScript snapshot is copied to a disposable directory; a permanent control and one changing file are added.
+
+Add `--linked` to keep a second caller file in the project. Its import must resolve after addition and disappear after a rename or removal. The timed interval includes an extra CLI read of the callee edge. This is more demanding than isolated edits. Neither mode simulates a watcher, races with simultaneous source writes, or qualifies all kinds of refactors.
