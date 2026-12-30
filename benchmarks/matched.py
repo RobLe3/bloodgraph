@@ -36,9 +36,8 @@ def check_pair(forward, reverse):
                 key = (r["project"], r["engine"])
                 if not observed or key != observed[-1]:
                     observed.append(key)
-        if observed != [
-            key for group in expected for key in group[:: -1 if backwards else 1]
-        ]:
+        stride = -1 if backwards else 1
+        if observed != [key for group in expected for key in group[::stride]]:
             raise ValueError("observed engine order differs from setup")
 
 
@@ -61,8 +60,8 @@ def comparison(candidate, reference):
     return dict(gained=wins, lost=losses, varying=unstable)
 
 
-def report(rows, corpus):
-    scored = analyze(rows, corpus)
+def report(rows, corpus, *, partition="development"):
+    scored = analyze(rows, corpus, partition=partition)
     groups = defaultdict(lambda: defaultdict(list))
     for row in rows[1:]:
         if row["event"] != "answer":

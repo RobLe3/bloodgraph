@@ -217,3 +217,9 @@ A 110-caller test with long identifiers previously failed with a size error. Blo
 On a TypeScript-only sync, an instrumented worker spent about 60 ms scanning for Rust and Blood relationships. Eight alternating add/remove observations per variant gave median wall times of 1.20 s before and 1.14 s with a language-presence guard, at about 40 MiB peak RSS each. A separate larger SQLite cache experiment increased peak RSS to 55 MiB and was rejected. These are local diagnostics, not paired release measurements.
 
 The production guard checks all files in the current transaction, not just changed paths. `make test` passed, including adding Rust and Blood together, rebuilding, removing Rust while retaining Blood service resolution, and removing the final Blood files. Repeat the strict eight-client runs before claiming headroom.
+
+## Strict refresh and evaluator rehearsal
+
+[cfe82c3](benchmarks/SEMANTIC.md#strict-refresh-at-cfe82c3) passed all 90 eight-client high fan-in edits within two seconds, with all nine sampled rebuilds equal. TypeScript peaked at 1,939 ms. The candidate must still clear small linked changes and both compatibility orders.
+
+The [single-use evaluation protocol](benchmarks/SEMANTIC.md#single-use-m2-evaluation) records the exact candidate, requires opposite-order development evidence and reserves the attempt before opening any withheld data. The rehearsal used only synthetic inputs, including refusal of a changed registration and a second attempt. The original 100 questions remain unopened.

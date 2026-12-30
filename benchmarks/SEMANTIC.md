@@ -95,3 +95,27 @@ All engines receive the same CodeGraph tool names and arguments relative to thei
 Without `--profile`, the native development benchmark retains its original defaults. `--profile direct` asks the native server to filter callback-only edges before pagination. It is an unpaired product diagnostic and cannot be combined with `--paired`. The held-out sample remains closed.
 
 Run `python3 benchmarks/matched.py benchmarks/results/forward.jsonl benchmarks/results/reverse.jsonl` with the two replay paths (substitute the actual filenames). It verifies opposite engine orders, matching revisions, binary and entry-point digests, and complete client/repetition coverage. Each reference row counts exact answers gained and lost by Bloodgraph against that reference. A question must pass every repetition. For source changes use verified location and content rather than raw inclusion. The raw inclusion columns remain unchanged. A blank interval means insufficient paired samples. No gate closes automatically.
+
+## Single-use M2 evaluation
+
+The original split is committed by digest in [PROGRESS.md](../PROGRESS.md). Never inspect the private questions, run a smoke test on them or tune a later build on their answers. A generated 100-question fixture tests the evaluator without consulting the real split.
+
+1. From a clean candidate revision run the full suite, both live profile controls, active-write checks, strict edits at both loads and rebuild comparisons. Review the upstream delta. Keep the candidate binaries unchanged. Run the two development compatibility orders above.
+2. Run `python3 benchmarks/qualification.py plan FORWARD REVERSE --node "$NODE24"` on the two local JSONL files. This command reads development evidence only. It refuses changed candidates, missing or unstable results, lost exact answers, reduced graph precision or recall, and TypeScript repository median or p95 upper ratio bounds above 0.8. It does not certify the other checks.
+3. Review the resulting metadata against the actual candidate and its build provenance. Record it as `benchmarks/M2-candidate.json` in the next commit, optionally with PROGRESS.md only. Record the candidate, evaluator and evidence in #26 before evaluation. No registration is a release authorization.
+4. Only then substitute `evaluate-once` for `plan`. The guard verifies the registration and replays the development checks first. It reserves a private directory **before reading** the withheld sample. A failed or interrupted attempt consumes the reservation. Never delete or bypass it. Both orders run in that one invocation: 100 questions × 30 repeats × two loads × three engines × two orders = 36,000 replies.
+5. Review the private aggregate cells against the same criteria, including file coverage, source locations, errors and missing intervals. Never silently combine the 300 and 100 to mask a regression. If a candidate fails, develop from independent examples and preregister a new untouched sample for any further acceptance claim.
+
+This is protection against accidental disclosure or reuse, not independent custody. Entry-point hashes do not identify every dependency. Keep the pinned builds, verify their kernels and record host load separately. A same-user file guard cannot prove the absence of earlier reads.
+
+### Strict refresh at cfe82c3
+
+The eight-client high fan-in test repeated with the second content check and language-presence guard. All nine sampled six-table rebuild comparisons matched. Each row is a separate 30-edit development sequence, not a head-to-head speed claim.
+
+| Project | Correct within 2 s | Median / worst (ms) |
+|---|---:|---:|
+| CodeGraph | 30/30 | 949 / 1,095 |
+| TypeScript | 30/30 | 1,564 / 1,939 |
+| Excalidraw | 30/30 | 774 / 1,061 |
+
+The worst TypeScript case left only 61 ms. Do not treat this host-specific maximum as a general guarantee or an improvement over the previous worst case.

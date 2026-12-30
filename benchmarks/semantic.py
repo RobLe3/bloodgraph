@@ -153,7 +153,18 @@ def request_for(case, work, bg, profile):
     return tool, args
 
 
-def run(label, cmd, project, snapshot, group, loads, rounds, profile="native"):
+def run(
+    label,
+    cmd,
+    project,
+    snapshot,
+    group,
+    loads,
+    rounds,
+    profile="native",
+    *,
+    record_reply=emit,
+):
     bg = label == "bloodgraph"
     with TemporaryDirectory() as tmp:
         base = Path(tmp).resolve()
@@ -229,7 +240,7 @@ def run(label, cmd, project, snapshot, group, loads, rounds, profile="native"):
                         completed = [(case, future.result()) for case, future in batch]
                         for case, (result, duration) in completed:
                             record = assess(case, result, work, bg, group["scope"])
-                            emit(
+                            record_reply(
                                 event="answer",
                                 project=project,
                                 engine=label,
