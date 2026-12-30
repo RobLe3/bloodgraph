@@ -1,6 +1,6 @@
 # Progress
 
-**Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. The terminal monitor shows verified milestones, M1 issue counts and the last reviewed development replay separately.
+**Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
 ## Current evidence and next work
 
@@ -19,6 +19,12 @@
 - [Caller and callee parity](docs/PARITY.md#calls-between-definitions-with-the-same-name): 6/6 scoped and aggregate endpoints, up from 4/6. [Recursion](docs/adr/054.md) now 4/4 in MCP, including mixed calls. Measure the added text and latency on more recursive queries. [Development comparison](benchmarks/SEMANTIC.md#preserving-development-answers) preserved 284/300 and 294/300 after rejecting two regressions.
 - [Support matrix](docs/SUPPORT.md): macOS ARM64 local builds only. Independent candidate review, platform delivery, full integration parity and a reversible authorized pilot remain open.
 
+### Current verification at 7815578
+
+- [Recorded edit matrix](benchmarks/edits-7815578.csv): 30/30 on each workload, 270/270 overall and 9/9 rebuilds matched. Maximum 1,428 ms. All six linked medians fell in separate runs, but all three dense medians rose. [Keep the comparisons separate](benchmarks/EDITS.md#7815578-batch-construction).
+- [Rebuild handover review](docs/PARITY.md#rebuild-handover-after-pid-reuse): upstream 2df8817f reviewed, no README or release change. Both pins remain fixed. On the Bloodgraph build, 8/8 contention checks passed, including automatic writes with the same PID as a synthetic foreign record. This is not daemon parity.
+- [Local lifecycle](docs/SUPPORT.md#rehearsing-a-failed-migration-and-same-format-fallback): 4/4 disposable macOS ARM64 checks passed. These include a failed migration, a successful retry and alternating v46 readers and writers. No real installation, editor or client registration was modified.
+
 ### Batch construction, index v46 unchanged
 
 [Fresh index checks](benchmarks/COLD.md#fresh-database-lookup-indexes) against f63981d: identical rows across all seven graph tables for 1,444 input paths. Median CPU fell 2.2–5.7% in ten alternating pairs per project. Fresh file sizes fell 260–552 KiB, more than the getter-related increase. Microsoft elapsed and Excalidraw RSS remain inconclusive. The [first prototype](docs/adr/057.md) failed on Go and Java. Preserving the two indexes used during dispatch fixed it. Local tests, isolated sessions, SDK, both development replays and a v45 rollback passed. These comparisons do not close the performance gate against CodeGraph.
@@ -27,7 +33,7 @@
 
 [Getter evidence](docs/adr/056.md) added 20 exact answers, with no lost selected sites or changed answers on either development replay. All 15 method rows were rebuilt against both pins. Of 124 added call tuples, 91 matched the compiler on a single-call line. The other 33 matched one of several calls. No tuples disappeared.
 
-The 35-language, dispatch and graph audits reproduced the preceding matrices. Both development replays and the isolated session checks ran before a formatting-only change. The formatted pair produced identical rows across seven graph tables for all 1,444 input files. Repeated the local suite (60 contracts and 73 benchmark checks), TypeScript compiler probes, SDK checks against both pins and v45 migration and rollback on that pair. Sync only Bloodgraph indexes with matching binaries. [The v46 edit matrix](benchmarks/EDITS.md#f63981d-typed-getters) passed 270/270 with 9/9 matching dense rebuilds. Investigate the slower first Microsoft edit cycle. A second cold series reversed the RSS result, but not the 72 KiB storage increase. See the [page breakdown](benchmarks/storage-v45-v46.csv).
+The 35-language, dispatch and graph audits reproduced the preceding matrices. Both development replays and the isolated session checks ran before a formatting-only change. The formatted pair produced identical rows across seven graph tables for all 1,444 input files. Repeated the local suite (60 contracts and 73 benchmark checks), TypeScript compiler probes, SDK checks against both pins and v45 migration and rollback on that pair. Sync only Bloodgraph indexes with matching binaries. [The previous edit matrix](benchmarks/EDITS.md#f63981d-typed-getters) passed 270/270 with 9/9 matching dense rebuilds. Investigate the slower first Microsoft edit cycle. A second cold series reversed the RSS result, but not the 72 KiB storage increase. See the [page breakdown](benchmarks/storage-v45-v46.csv).
 
 ## First working slice
 

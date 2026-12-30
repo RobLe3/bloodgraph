@@ -7,10 +7,36 @@ import unittest
 
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "scripts"))
-from progress import bar, compatibility, development, gates, method_progress  # noqa: E402
+from progress import (  # noqa: E402
+    bar,
+    compatibility,
+    development,
+    gates,
+    method_progress,
+    edit_progress,
+    recorded_edits,
+)
 
 
 class Monitor(unittest.TestCase):
+    def test_edit_summary_fails_closed(self):
+        with (root / "benchmarks/edits-9116dbb.csv").open(newline="") as stream:
+            rows = list(csv.DictReader(stream))
+        self.assertTrue(edit_progress(rows)[0].endswith("8/9"))
+        self.assertTrue(
+            edit_progress([dict(rows[0], rebuilds=2), *rows[1:]])[0].endswith("7/9")
+        )
+        for bad in (
+            rows[:-1],
+            rows + [rows[0]],
+            [rows[0], dict(rows[1], passed=30), *rows[2:]],
+            [dict(rows[0], p95_ms="nan"), *rows[1:]],
+            [dict(rows[0], edits=29), *rows[1:]],
+        ):
+            with self.assertRaises(ValueError):
+                edit_progress(bad)
+        self.assertIn("M5 edit workloads", recorded_edits(root)[1])
+
     def test_no_pooling_or_partial_method_reports(self):
         with (root / "benchmarks/members-v40.csv").open(newline="") as stream:
             rows = list(csv.DictReader(stream))

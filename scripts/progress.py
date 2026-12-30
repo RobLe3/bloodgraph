@@ -215,6 +215,61 @@ def method_progress(rows):
     return [bar("M5 method floors", passed), *details]
 
 
+def edit_progress(rows):
+    """Report each cell separately. Never let a pooled score hide a missed edit."""
+    required = {
+        (project, workload, clients)
+        for project in ("codegraph", "typescript", "excalidraw")
+        for workload, clients in (("dense", 8), ("linked", 1), ("linked", 8))
+    }
+    cells = []
+    details = []
+    for row in rows:
+        key = (row["project"], row["workload"], int(row["clients"]))
+        if key not in required:
+            raise ValueError("unexpected or repeated edit workload")
+        required.remove(key)
+        project, workload, clients = key
+        passed, edits, rebuilds = (int(row[k]) for k in ("passed", "edits", "rebuilds"))
+        expected = 3 if workload == "dense" else 0
+        mid, p95, p99, worst = (
+            float(row[k]) for k in ("median_ms", "p95_ms", "p99_ms", "max_ms")
+        )
+        if (
+            edits != 30
+            or not 0 <= passed <= edits
+            or not 0 <= rebuilds <= expected
+            or not 0 < mid <= p95 <= p99 == worst < float("inf")
+            or (passed == edits and worst > 2000)
+        ):
+            raise ValueError("invalid or partial edit workload")
+        cells.append(passed == edits and rebuilds == expected)
+        detail = (
+            f"  {project} {workload} ×{clients}: {passed}/{edits}, max {worst:g} ms"
+        )
+        if expected:
+            detail += f", rebuilds {rebuilds}/{expected}"
+        details.append(detail)
+    if required:
+        raise ValueError("incomplete edit matrix")
+    return [bar("M5 edit workloads", cells), *details]
+
+
+def recorded_edits(root):
+    doc = (root / "PROGRESS.md").read_text()
+    matches = re.findall(
+        r"\[Recorded edit matrix\]\(benchmarks/edits-([0-9a-f]{7,40})\.csv\)", doc
+    )
+    if len(matches) != 1:
+        raise ValueError("expected one recorded edit revision")
+    revision = matches[0]
+    with (root / f"benchmarks/edits-{revision}.csv").open(newline="") as stream:
+        return [
+            f"Recorded edit controls ({revision}, not live qualification):",
+            *edit_progress(csv.DictReader(stream)),
+        ]
+
+
 def display(rows, milestones):
     if set(rows) != set(range(1, 26)):
         raise ValueError("unexpected M1 issue list")
@@ -258,6 +313,10 @@ def display(rows, milestones):
         print(*lines, sep="\n")
     except (OSError, KeyError, ValueError, TypeError, csv.Error) as error:
         print(f"M5 method comparison unavailable: {error}")
+    try:
+        print(*recorded_edits(summary.parent.parent), sep="\n")
+    except (OSError, KeyError, ValueError, TypeError, csv.Error) as error:
+        print(f"M5 edits unavailable: {error}")
     print(
         "Tracker counts, not effort or parity. Owner approval and publication are separate.",
         flush=True,

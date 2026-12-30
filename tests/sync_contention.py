@@ -53,6 +53,44 @@ class Sync(unittest.TestCase):
         self.assertEqual(self.names(), ["later"])
         self.assertEqual(before, state())
 
+    def test_fresh_worker_never_claims_foreign_fallback_with_matching_pid(self):
+        other = self.root / ".codegraph"
+        other.mkdir()
+        entries = [other / "writer.pid", other / "rebuild.pid"]
+        worker = BG.with_name("bloodgraph-worker")
+
+        def state():
+            return [
+                (p.stat().st_ino, p.stat().st_mtime_ns, p.read_bytes()) for p in entries
+            ]
+
+        for index, birth in enumerate((None, "unsupported-test-format")):
+            name = f"updated{index}"
+            self.src.write_text(f"export function {name}(){{}}")
+            with sp.Popen(
+                [worker, "--fresh-session"], stdin=sp.PIPE, **self.opts
+            ) as proc:
+                try:
+                    record = dict(pid=proc.pid, mode="fallback", startedAt=1)
+                    if birth is not None:
+                        record["processBirth"] = birth
+                    entries[0].write_text(json.dumps(record))
+                    entries[1].write_text(
+                        json.dumps(dict(pid=os.getpid(), mode="rebuild", startedAt=1))
+                    )
+                    before = state()
+                    output, err = proc.communicate(
+                        (json.dumps(["query", name]) + "\n").encode(), timeout=5
+                    )
+                finally:
+                    if proc.poll() is None:
+                        proc.kill()
+                        proc.communicate()
+                self.assertEqual(proc.returncode, 0, err)
+                self.assertEqual([x["name"] for x in json.loads(output)], [name])
+                self.assertEqual(self.names(), [name])
+                self.assertEqual(state(), before)
+
     def test_short_writer(self):
         for i, flags in enumerate([[], ["--quiet"], ["-q"]]):
             with self.subTest(flags=flags), closing(sqlite3.connect(self.db)) as db:

@@ -26,6 +26,18 @@ Run `python3 tests/distribution.py --current dist --previous /path/to/older/pair
 
 The migration case tests refusal before sync, upgrade, rejection by the older worker, SQLite backup restoration and an old-worker source read. These checks passed locally for 6b2b3a0 (index 26) to 2bf32cf (27). Only the synthetic companion database is restored. This is not an operating-system installer test, artifact authentication, a production rollback plan or an assertion about published files.
 
+### Rehearsing a failed migration and same-format fallback
+
+With trusted builds only, run:
+
+```sh
+python3 tests/distribution.py --current dist --previous /path/to/v45-pair --compatible /path/to/other-v46-pair
+```
+
+The version numbers refer to the index format. The previous pair must require a migration. The compatible pair must have a different worker on the current format. Omitting either path skips the associated tests.
+
+The [rehearsal](../tests/distribution.py) injects a database write failure during a synthetic v45 upgrade, checks the previous format and logical dump, runs an integrity check, removes only the test trigger and verifies the old reader before retrying. It also creates a fresh v46 project in each direction, uses the other worker to sync an edited caller and verifies the new result through both workers. The check compares logical content, not original file bytes. A database write failure is not a power-loss test. Neither test runs a real installer, modifies a client registration or opens a user index.
+
 ## Project-bound MCP launch
 
 From an indexed project, `bloodgraph agent-config codex` prints **one entry**, not a replacement settings file. The other targets are `cursor`, `vscode` and `claude`. Inspect the result privately. It contains absolute paths to both the executable and the project. The entry uses native tool names and the last synced index. Do not copy it to other machines, commit it, overwrite settings, or register it without approval.
