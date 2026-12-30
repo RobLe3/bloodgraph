@@ -24,7 +24,7 @@ A workspace owns source units, not sessions. A source unit binds facts to one re
 
 ## Compatibility contract
 
-Use separate roots, sockets and writer locks. Support CodeGraph protocol 2024-11-05 in compatibility mode. Release 1.6.7 (1dd70eb2) and development 84428f98 both use schema 17 but extraction 30/31, ABI 2/3 and distinct SHA-1/SHA-256 derived source fingerprints. Never select a decoder by package version alone.
+Use separate roots, sockets and writer locks. Support CodeGraph protocol 2024-11-05 in compatibility mode. Release 1.6.7 (1dd70eb2) and development 84428f98 both use schema 17 but extraction 30/31, ABI 2/3 and different derived fingerprint rules. Both fixture databases use SHA-256 for the ordinary source bytes checked during [snapshot import](SNAPSHOTS.md). Never select a decoder by package version alone.
 
 A migration run must validate a consistent exported snapshot, producer, completeness, pending synthesis and workspace before importing into separate storage. Never open a live original for mutation. Existing sessions finish on CodeGraph. A future cooperating adapter can transfer bounded delivery ranges and counters only for the same authorized client and workspace; never transfer conversations. Re-serve after edits, missing proof, reconnects or compaction. No source suppression by default.
 

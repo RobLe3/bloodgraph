@@ -1,4 +1,5 @@
 // SQLite and kernel adapter. Query policy and presentation belong to the Blood client.
+mod bridge;
 mod evidence;
 mod extract;
 mod modules;
@@ -44,21 +45,7 @@ fn source(path: &str) -> Res<String> {
     }
     Ok(fs::read_to_string(p)?)
 }
-fn index(db: &mut Connection, full: bool) -> Res<Value> {
-    let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-    tx.execute_batch(include_str!("schema.sql"))?;
-    if !tx.query_row(
-        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('symbols') WHERE name='end_col')",
-        [],
-        |row| row.get::<_, bool>(0),
-    )? {
-        tx.execute_batch("ALTER TABLE symbols ADD COLUMN end_col INTEGER NOT NULL DEFAULT 0")?;
-    }
-    tx.pragma_update(None, "user_version", INDEX_VERSION)?;
-    let old: std::collections::HashMap<String, String> = tx
-        .prepare("SELECT path,hash FROM files")?
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
-        .collect::<Result<_, _>>()?;
+fn discover() -> Res<Vec<String>> {
     let mut paths = Vec::new();
     let walker = ignore::WalkBuilder::new(".")
         .require_git(false)
@@ -102,6 +89,33 @@ fn index(db: &mut Connection, full: bool) -> Res<Value> {
         }
     }
     paths.sort();
+    Ok(paths)
+}
+fn index(db: &mut Connection, full: bool) -> Res<Value> {
+    let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    tx.execute_batch(include_str!("schema.sql"))?;
+    if !tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('symbols') WHERE name='end_col')",
+        [],
+        |row| row.get::<_, bool>(0),
+    )? {
+        tx.execute_batch("ALTER TABLE symbols ADD COLUMN end_col INTEGER NOT NULL DEFAULT 0")?;
+    }
+    tx.pragma_update(None, "user_version", INDEX_VERSION)?;
+    let old: std::collections::HashMap<String, String> = tx
+        .prepare("SELECT path,hash FROM files")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<Result<_, _>>()?;
+    let imported: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='imported_snapshot')",
+        [],
+        |row| row.get(0),
+    )?;
+    let full = full || imported;
+    if imported {
+        tx.execute_batch("DROP TABLE imported_snapshot;")?;
+    }
+    let paths = discover()?;
     let mut changed = 0;
     for p in &paths {
         let lang = language(p).unwrap();
@@ -155,9 +169,17 @@ fn forget(db: &Connection, p: &str) -> Res<()> {
 }
 fn status(db: &Connection) -> Res<Value> {
     let n = |s: &str| db.query_row(s, [], |r| r.get::<_, i64>(0));
-    Ok(
-        json!({"files":n("SELECT count(*) FROM files")?,"symbols":n("SELECT count(*) FROM symbols")?,"calls":n("SELECT count(*) FROM edges WHERE kind='calls'")?,"incomplete":n("SELECT count(*) FROM files WHERE error<>''")?}),
-    )
+    let mut result = json!({
+        "files":n("SELECT count(*) FROM files")?,
+        "symbols":n("SELECT count(*) FROM symbols")?,
+        "calls":n("SELECT count(*) FROM edges WHERE kind='calls'")?,
+        "incomplete":n("SELECT count(*) FROM files WHERE error<>''")?
+    });
+    if n("SELECT count(*) FROM sqlite_schema WHERE name='imported_snapshot'")? != 0 {
+        result["origin"] = json!("codegraph");
+        result["next_sync"] = json!("full rebuild");
+    }
+    Ok(result)
 }
 fn rows(db: &Connection, op: &str, q: &str) -> Res<Value> {
     let projection = "SELECT s.id,s.kind,s.name,s.q,s.path,s.start,s.end,s.col,s.end_col,
@@ -335,6 +357,9 @@ fn session() -> Res<()> {
 fn run() -> Res<Value> {
     let args: Vec<_> = std::env::args().collect();
     let op = args.get(1).ok_or("missing operation")?.as_str();
+    if op == "import-codegraph" {
+        return bridge::import(Path::new(args.get(2).ok_or("missing detached snapshot")?));
+    }
     let write = matches!(op, "index" | "sync");
     let (mut db, version) = open(write)?;
     if write {

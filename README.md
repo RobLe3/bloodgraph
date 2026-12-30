@@ -57,3 +57,5 @@ The index distinguishes a call to a service from its possible implementations. A
 Use `bloodgraph implementations Paint` for implementing types and `bloodgraph implementations Paint::paint` for corresponding methods. The v6 prototype handles ordinary `src/` modules, simple grouped and renamed imports, and direct calls on concrete parameter types. It leaves generic and potentially shadowed receivers unresolved. It does not evaluate Cargo features, expand macros or implement the Rust type checker.
 
 [CodeGraph replacement checklist](docs/PARITY.md) · [Upstream inventory](docs/codegraph-inventory.json)
+
+[Experimental snapshot import](docs/SNAPSHOTS.md) requires a cooperating producer, the same source tree and no existing Bloodgraph storage. It never restores a live session from the index.
