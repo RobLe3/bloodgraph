@@ -15,6 +15,7 @@ priv struct Hit {
     body_column: u64
     body: str
     interface_member: bool
+    via_callback: bool
     callers: u64
     matched: u64
 }
@@ -62,7 +63,8 @@ priv fn present(raw: str, query: str, json: bool, op: str, max_files: u64 = 20) 
     for h in hits {
         if paths.len() >= file_limit && !paths.contains(h.path) { continue }
         let _ = paths.insert(h.path.clone())
-        let header = "${h.path}:${h.first}:${h.body_column}  ${h.kind} ${h.qualified}\n"
+        let via = if h.via_callback { "[callback]" } else { "" }
+        let header = "${h.path}:${h.first}:${h.body_column}  ${h.kind}$via ${h.qualified}\n"
         if shown >= limit || result.len() + header.len() + h.body.len() > 15936 { break }
         result.push(header)
         if !h.body.is_empty() {

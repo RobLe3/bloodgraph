@@ -48,3 +48,9 @@ Run the linked edit workload above at eight clients for each of `codegraph`, `ty
 The before run on CodeGraph at `f05bc3c` passed 30/30 with median 794 and maximum 919 ms. These are sequential diagnostics, not counterbalanced comparisons. The synthetic dependency is a small, separate component in a large workspace. **This does not measure editing the project's own densely connected core.**
 
 The worker forms an undirected component using relative imports in both the previous and current file manifests. It resolves small JS/TS components in memory with the ordinary resolver, then replaces their derived edges and bindings in the update transaction. Other languages, whole-project components or more than 32 files fall back to global resolution. Expanding resolution beyond the relative-import model requires expanding the component calculation or disabling the optimization.
+
+## Supplemental callback diagnostic
+
+The frozen Bloodgraph measure continues to score all returned name/file pairs including calls inside callbacks. As of index v15 the worker can label calls inside anonymous function arguments separately. The extra `direct_exact`, `direct_missed` and `direct_extra` fields remove only marked callback-only neighbors from native results. The scorer records both new misses and gains. No equivalent classification of anonymous callback bodies has been verified on the references. Do not rank engines with this supplemental measure.
+
+The first development pass retained 67/75 inclusive caller sets and 66/75 inclusive callee sets. Filtering the labels gave 73/75 and 71/75 respectively. Thirteen extra endpoints were attributed to callbacks. No previously exact answer was lost. This does not resolve interface or overload ambiguity.

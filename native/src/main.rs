@@ -19,7 +19,7 @@ use std::{
     path::{Component, Path},
 };
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
-const INDEX_VERSION: i32 = 14;
+const INDEX_VERSION: i32 = 15;
 const LIMIT: u64 = 4 * 1024 * 1024;
 fn language(p: &str) -> Option<&'static str> {
     match p.rsplit_once('.')?.1 {
@@ -248,7 +248,7 @@ fn status(db: &Connection) -> Res<Value> {
     let mut result = json!({
         "files":n("SELECT count(*) FROM files")?,
         "symbols":n("SELECT count(*) FROM symbols")?,
-        "calls":n("SELECT count(*) FROM edges WHERE kind='calls'")?,
+        "calls":n("SELECT count(*) FROM edges WHERE kind IN ('calls','callback_calls')")?,
         "incomplete":n("SELECT count(*) FROM files WHERE error<>''")?
     });
     if n("SELECT count(*) FROM sqlite_schema WHERE name='imported_snapshot'")? != 0 {
@@ -320,7 +320,7 @@ fn rows_filtered(
     verified: &mut node::Verified,
 ) -> Res<Value> {
     let projection = "SELECT s.id,s.kind,s.name,s.q,s.path,s.start,s.end,s.col,s.end_col,
-        (SELECT count(DISTINCT e.src) FROM edges e WHERE e.dst=s.id AND e.kind='calls' AND e.src<>s.id) AS fan_in,
+        (SELECT count(DISTINCT e.src) FROM edges e WHERE e.dst=s.id AND e.kind IN ('calls','callback_calls') AND e.src<>s.id) AS fan_in,
         count(*) OVER (),
         CASE WHEN s.kind='method' THEN EXISTS(
           SELECT 1 FROM edges c JOIN symbols owner ON c.src=owner.id
@@ -338,8 +338,8 @@ fn rows_filtered(
         "callers"|"callees"|"impact"=>{
             let (a,b)=if op=="callees"{("src","dst")}else{("dst","src")};
             let depth=if op=="impact"{opts.depth}else{1};
-            format!("WITH RECURSIVE reach(id,d) AS (SELECT s.id,0 FROM symbols s WHERE {EXACT} AND (?2='' OR s.path=?2) UNION SELECT e.{b},r.d+1 FROM reach r JOIN edges e ON e.{a}=r.id AND e.kind='calls' WHERE r.d<{depth})
-              {projection} FROM symbols s JOIN (SELECT id FROM reach GROUP BY id HAVING min(d)>0) r ON r.id=s.id ORDER BY s.path,s.start,s.col,s.id LIMIT ?3 OFFSET ?4")
+            format!("WITH RECURSIVE reach(id,d,via) AS (SELECT s.id,0,0 FROM symbols s WHERE {EXACT} AND (?2='' OR s.path=?2) UNION SELECT e.{b},r.d+1,max(r.via,e.kind='callback_calls') FROM reach r JOIN edges e ON e.{a}=r.id AND e.kind IN ('calls','callback_calls') WHERE r.d<{depth})
+              {projection},r.via FROM symbols s JOIN (SELECT id,min(via) via FROM reach GROUP BY id HAVING min(d)>0) r ON r.id=s.id ORDER BY s.path,s.start,s.col,s.id LIMIT ?3 OFFSET ?4")
         },
         "node"=>format!("{projection} FROM symbols s WHERE {EXACT} AND (?2='' OR s.path=?2) AND (?3=0 OR ?3 BETWEEN s.start AND s.end) ORDER BY s.path,s.start,s.col,s.id LIMIT 50"),
         "query"|"explore"=>format!("{projection} FROM symbols s WHERE {filter} AND (?3='' OR s.kind=?3) AND (s.name=?1 COLLATE NOCASE OR s.q=?1 OR s.rowid IN (SELECT rowid FROM terms WHERE terms MATCH ?2)) ORDER BY s.name=?1 DESC,s.q=?1 DESC,s.name=?1 COLLATE NOCASE DESC,fan_in DESC,s.path,s.start,s.col,s.id LIMIT ?4"),
@@ -398,8 +398,9 @@ fn rows_filtered(
                 include_export,
             )?;
         }
+        let via = matches!(op, "callers" | "callees" | "impact") && r.get::<_, bool>(12)?;
         let string = |i| r.get::<_, String>(i);
-        out.push(json!({"id":string(0)?,"kind":string(1)?,"name":string(2)?,"qualified":string(3)?,"path":path,"first":start,"last":end,"column":r.get::<_,usize>(7)?,"body":body,"body_column":body_column,"interface_member":r.get::<_,bool>(11)?,"callers":r.get::<_,usize>(9)?,"matched":r.get::<_,usize>(10)?}));
+        out.push(json!({"via_callback":via,"id":string(0)?,"kind":string(1)?,"name":string(2)?,"qualified":string(3)?,"path":path,"first":start,"last":end,"column":r.get::<_,usize>(7)?,"body":body,"body_column":body_column,"interface_member":r.get::<_,bool>(11)?,"callers":r.get::<_,usize>(9)?,"matched":r.get::<_,usize>(10)?}));
     }
     Ok(Value::Array(out))
 }

@@ -52,7 +52,7 @@ Run `python3 scripts/progress.py` for a live GitHub issue summary. Add `--watch`
 
 ## Inspect Blood contracts
 
-Run `sync` once to rebuild indexes from before v14. Use `bloodgraph needs example.total` to list explicit service requirements and `bloodgraph implementations example.Counter.count` to find implementing layer operations. The corresponding native MCP tools take a `symbol` argument. The compatibility catalog does not advertise them.
+Run `sync` once to rebuild indexes from before v15. Use `bloodgraph needs example.total` to list explicit service requirements and `bloodgraph implementations example.Counter.count` to find implementing layer operations. The corresponding native MCP tools take a `symbol` argument. The compatibility catalog does not advertise them.
 
 The index distinguishes a call to a service from its possible implementations. A layer or trait implementation is not evidence that a call used it. Generic calls with explicit arguments can link to their declarations. Arbitrary receiver inference, cross-package imports and generic specialization are not established.
 
@@ -88,4 +88,8 @@ Run from the indexed root. `cycles` groups mutually dependent files and exits 1 
 
 Run `dist/bloodgraph context explain updateView --format json --max-nodes 8` or use Markdown (default). Add `--no-code` for structure only. The scope is the current indexed root (`--path .`); arbitrary roots are not supported. Choose 1–100 nodes, default 20.
 
-Bloodgraph searches for up to three entry points, follows direct calls in both directions and reports omissions. It includes up to five complete declaration spans of at most 1,500 UTF-16 units each. A requested source read fails if the file no longer matches the index. Structure-only queries use the last sync. Output over 64 KiB is refused, not cut mid-JSON. This is not CodeGraph's full ranking, metadata or graph expansion.
+Bloodgraph searches for up to three entry points, follows one hop of calls in both directions and reports omissions. It includes up to five complete declaration spans of at most 1,500 UTF-16 units each. A requested source read fails if the file no longer matches the index. Structure-only queries use the last sync. Output over 64 KiB is refused, not cut mid-JSON. This is not CodeGraph's full ranking, metadata or graph expansion.
+
+### Callback attribution
+
+In JS and TS, `function[callback]` means the edge comes from a call inside an anonymous function argument. The enclosing symbol remains searchable. JSON graph rows use `via_callback`, and context edges use `callback_calls`. If both a direct and a callback path reach a result, the direct path takes precedence. Impact and shortest paths still include callbacks. This is lexical evidence, not proof the callback runs. It does not cover every wrapper, event or dynamic dispatch pattern. Imported graphs lack this additional attribution until rebuilt.

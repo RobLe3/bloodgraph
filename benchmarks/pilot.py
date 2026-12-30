@@ -62,7 +62,7 @@ def facts(work, bg, extensions=(".ts", ".rs")):
         )
         calls = set(
             db.execute(
-                "SELECT src,dst FROM edges WHERE kind='calls'"
+                "SELECT src,dst FROM edges WHERE kind IN ('calls','callback_calls')"
                 if bg
                 else "SELECT source,target FROM edges WHERE kind='calls'"
             )

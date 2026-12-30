@@ -30,8 +30,8 @@ pub fn fetch(db: &Connection, request: &str, verified: &mut node::Verified) -> R
         .unwrap_or(0)
         > seeds as u64;
     let mut neighbors = db.prepare_cached(
-        "SELECT src,dst,min(line) FROM edges WHERE (src=?1 OR dst=?1)
-         AND kind='calls' AND src<>dst GROUP BY src,dst ORDER BY src<>?1,src,dst LIMIT 101",
+        "SELECT src,dst,min(line),kind FROM edges WHERE (src=?1 OR dst=?1)
+         AND kind IN ('calls','callback_calls') AND src<>dst GROUP BY src,dst,kind ORDER BY src<>?1,src,dst,kind LIMIT 101",
     )?;
     let mut links = BTreeSet::new();
     for i in 0..seeds {
@@ -53,7 +53,7 @@ pub fn fetch(db: &Connection, request: &str, verified: &mut node::Verified) -> R
                 }
                 ids.push(next.clone());
             }
-            links.insert((a, b, row.get::<_, usize>(2)?));
+            links.insert((a, b, row.get::<_, usize>(2)?, row.get::<_, String>(3)?));
         }
     }
     let mut detail = db.prepare_cached(
@@ -101,7 +101,7 @@ pub fn fetch(db: &Connection, request: &str, verified: &mut node::Verified) -> R
     }
     let edges: Vec<_> = links
         .into_iter()
-        .map(|(a, b, line)| json!({"source":a,"target":b,"kind":"calls","line":line}))
+        .map(|(a, b, line, kind)| json!({"source":a,"target":b,"kind":kind,"line":line}))
         .collect();
     Ok(json!({"nodes":nodes, "edges":edges, "blocks":blocks, "seeds":seeds,"more":more}))
 }

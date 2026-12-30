@@ -163,3 +163,7 @@ The [eight-client linked edit run](benchmarks/SEMANTIC.md#small-import-component
 ## Fourth development load replay
 
 At [7260304](benchmarks/DEVELOPMENT.md#repeat-at-7260304) the repeat passed the 20% warm TypeScript latency target on this development workload, including eight-client source p95. All 54,000 requests completed without a tool error. The monitor now shows 283/300 always-exact native answers for each client count separately from the milestone bars. No holdout run or parity claim.
+
+## Callback evidence
+
+The v15 walker distinguishes anonymous callback arguments from direct calls without dropping them from navigation. The [supplemental diagnostic](benchmarks/SEMANTIC.md#supplemental-callback-diagnostic) explains 13 of 18 extra endpoints. Original development accuracy remains 283/300. Rebuild with `sync` for the additional attribution.

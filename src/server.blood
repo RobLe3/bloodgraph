@@ -70,8 +70,8 @@ priv fn catalog(compat: bool) -> mcp.Catalog needs { std.sys.Env } fails { mcp.E
             "node" => if compat { "Read symbol metadata or request includeCode. Use file alone for numbered source or symbolsOnly for an outline." } else { "Read source for an exact name, qualified name or ID." }
             "explore" => "Find declarations and read matching source."
             "impact" => "Find callers up to three hops away."
-            "callers" => "Find direct callers."
-            "callees" => "Find direct callees."
+            "callers" => "Find callers, marking calls inside anonymous callbacks."
+            "callees" => "Find callees, marking calls inside anonymous callbacks."
             "needs" => "Find declared Blood service requirements."
             "implementations" => "Find implementations of services, traits and operations."
             "files" => "List up to 1000 indexed files and parse diagnostics."

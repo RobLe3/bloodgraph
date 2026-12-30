@@ -220,7 +220,9 @@ def audit(work, bg, questions):
         paths = {p for (p,) in conn.execute("SELECT path FROM files")}
         definitions = set(conn.execute(query))
         edge_count = conn.execute(
-            "SELECT count(*) FROM edges WHERE kind='calls'"
+            "SELECT count(*) FROM edges WHERE kind IN ('calls','callback_calls')"
+            if bg
+            else "SELECT count(*) FROM edges WHERE kind='calls'"
         ).fetchone()[0]
     return dict(
         files=len(paths),

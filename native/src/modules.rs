@@ -88,8 +88,8 @@ fn namespace_calls(
     exports: &Exports,
     spaces: HashMap<Symbol, Vec<String>>,
 ) -> Res<()> {
-    let mut calls = db.prepare_cached("SELECT DISTINCT r.name,r.src,r.line,s.sig FROM refs r JOIN symbols s ON s.id=r.src WHERE r.path=?1 AND r.kind='calls' AND substr(r.name,1,length(?2)+1)=?2||'.'")?;
-    let mut insert = db.prepare_cached("INSERT INTO edges SELECT ?1,?2,min(id),'calls',?3,1 FROM symbols WHERE path=?4 AND name=?5 AND exported=1 AND kind IN ('function','variable','constant') HAVING count(*)=1")?;
+    let mut calls = db.prepare_cached("SELECT DISTINCT r.name,r.src,r.line,s.sig,r.kind FROM refs r JOIN symbols s ON s.id=r.src WHERE r.path=?1 AND r.kind IN ('calls','callback_calls') AND substr(r.name,1,length(?2)+1)=?2||'.'")?;
+    let mut insert = db.prepare_cached("INSERT INTO edges SELECT ?1,?2,min(id),?6,?3,1 FROM symbols WHERE path=?4 AND name=?5 AND exported=1 AND kind IN ('function','variable','constant') HAVING count(*)=1")?;
     for ((path, alias), destinations) in spaces {
         let [remote] = destinations.as_slice() else {
             continue;
@@ -125,7 +125,8 @@ fn namespace_calls(
                     row.get::<_, String>(1)?,
                     row.get::<_, i64>(2)?,
                     file,
-                    symbol
+                    symbol,
+                    row.get::<_, String>(4)?
                 ])?;
             }
         }
@@ -259,7 +260,7 @@ pub fn isolated(
         ) {
             return Ok(false);
         }
-        let outgoing:bool=db.query_row("SELECT EXISTS(SELECT 1 FROM refs WHERE path=?1 AND kind='calls') OR EXISTS(SELECT 1 FROM symbols WHERE path=?1 AND kind='import')",[p],|r|r.get(0))?;
+        let outgoing:bool=db.query_row("SELECT EXISTS(SELECT 1 FROM refs WHERE path=?1 AND kind IN ('calls','callback_calls')) OR EXISTS(SELECT 1 FROM symbols WHERE path=?1 AND kind='import')",[p],|r|r.get(0))?;
         if outgoing {
             return Ok(false);
         }

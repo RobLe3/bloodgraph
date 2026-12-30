@@ -67,7 +67,7 @@ priv fn format_context(raw: str, query: str, json: bool) -> str fails { std.json
     let files: Vec<str> = []
     let seeds: Vec<ContextNode> = []
     let labels = Map.new<str, str>()
-    let summary = "${rows.nodes.len()} symbols, ${rows.edges.len()} direct calls."
+    let summary = "${rows.nodes.len()} symbols, ${rows.edges.len()} call relationships."
     if rows.more { summary.push(" Additional matches, calls or source omitted.") }
     let text = "## Code Context\n\n**Query:** $query\n\n$summary\n"
     if rows.seeds > 0 { text.push("\n### Entry Points\n") }
@@ -83,7 +83,8 @@ priv fn format_context(raw: str, query: str, json: bool) -> str fails { std.json
     for edge in rows.edges {
         let a = labels.get_cloned(edge.source) ?? "?"
         let b = labels.get_cloned(edge.target) ?? "?"
-        text.push("- $a -> $b (line ${edge.line})\n")
+        let via = if edge.kind == "callback_calls" { " [callback]" } else { "" }
+        text.push("- $a -> $b$via (line ${edge.line})\n")
     }
     let size: u64 = 0
     if !rows.blocks.is_empty() { text.push("\n### Code\n") }

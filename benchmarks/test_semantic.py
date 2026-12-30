@@ -26,6 +26,22 @@ class Semantic(unittest.TestCase):
         with self.assertRaises(ValueError):
             select(rows, "test", (8, 8))
 
+    def test_callback_annotation_preserves_inclusive_scoring(self):
+        scope = {"read": "a.ts", "load": "b.ts"}
+        case = dict(task="callers", file="lib.ts", name="work", targets=["read"])
+        text = "a.ts:2:0  function read\nb.ts:4:1  method[callback] Cache::load"
+        reply = {"content": [{"type": "text", "text": text}]}
+        result = assess(case, reply, None, True, scope)
+        self.assertFalse(result["exact"])
+        self.assertEqual(result["extra"], ["load"])
+        self.assertTrue(result["direct_exact"])
+        self.assertEqual(result["callback_only"], ["load"])
+        case["targets"].append("load")
+        result = assess(case, reply, None, True, scope)
+        self.assertTrue(result["exact"])
+        self.assertFalse(result["direct_exact"])
+        self.assertEqual(result["direct_missed"], ["load"])
+
     def test_scope_and_non_call_labels(self):
         scope = {"read": "a.ts", "write": "b.ts"}
         self.assertEqual(

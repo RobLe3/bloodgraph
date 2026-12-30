@@ -57,14 +57,14 @@ pub(super) fn identifier(s: &str) -> bool {
 // not the same thing as a call on self, even if both types have a send.
 fn owner_calls(db: &Connection) -> Res<()> {
     let mut stmt = db.prepare(
-        "SELECT r.path,r.src,r.name,r.line,a.q,f.lang FROM refs r
+        "SELECT r.path,r.src,r.name,r.line,a.q,f.lang,r.kind FROM refs r
          JOIN symbols a ON a.id=r.src JOIN files f ON f.path=r.path
-         WHERE r.kind='calls' AND a.kind='method'
+         WHERE r.kind IN ('calls','callback_calls') AND a.kind='method'
          AND (r.name GLOB 'this.*' OR r.name GLOB 'self.*' OR r.name GLOB 'Self::*' OR f.lang='ruby')",
     )?;
     let mut rows = stmt.query([])?;
     let mut insert = db.prepare_cached(
-        "INSERT INTO edges SELECT ?1,?2,min(id),'calls',?3,1 FROM symbols
+        "INSERT INTO edges SELECT ?1,?2,min(id),?6,?3,1 FROM symbols
          WHERE path=?1 AND q=?4 AND kind='method' AND
          (?5=0 OR (id IN (SELECT id FROM static_members))=(?2 IN (SELECT id FROM static_members)))
          HAVING count(*)=1",
@@ -92,7 +92,8 @@ fn owner_calls(db: &Connection) -> Res<()> {
             row.get::<_, String>(1)?,
             row.get::<_, i64>(3)?,
             format!("{prefix}::{method}"),
-            matches!(lang.as_str(), "typescript" | "tsx" | "javascript" | "jsx")
+            matches!(lang.as_str(), "typescript" | "tsx" | "javascript" | "jsx"),
+            row.get::<_, String>(6)?
         ])?;
     }
     Ok(())
@@ -168,9 +169,9 @@ fn parameter_type<'a>(sig: &'a str, receiver: &str) -> Option<Option<&'a str>> {
 
 fn receivers(db: &Connection) -> Res<()> {
     let mut stmt = db.prepare(
-        "SELECT r.path,r.src,r.name,r.line,a.sig,a.q,a.kind FROM refs r
+        "SELECT r.path,r.src,r.name,r.line,a.sig,a.q,a.kind,r.kind FROM refs r
          JOIN files f ON f.path=r.path JOIN symbols a ON a.id=r.src
-         WHERE f.lang IN ('typescript','tsx') AND r.kind='calls' AND r.name LIKE '%.%'",
+         WHERE f.lang IN ('typescript','tsx') AND r.kind IN ('calls','callback_calls') AND r.name LIKE '%.%'",
     )?;
     let mut rows = stmt.query([])?;
     let mut field = db.prepare_cached(
@@ -194,7 +195,7 @@ fn receivers(db: &Connection) -> Res<()> {
          ), owners AS MATERIALIZED (
            SELECT t.q,t.path FROM candidates b CROSS JOIN symbols t INDEXED BY sym_q ON t.path=b.path AND t.q=b.name
            WHERE t.kind IN ('class','interface')
-         ) INSERT INTO edges SELECT ?1,?2,min(m.id),'calls',?3,1
+         ) INSERT INTO edges SELECT ?1,?2,min(m.id),?7,?3,1
            FROM owners o CROSS JOIN symbols m INDEXED BY sym_q ON m.path=o.path AND m.q=o.q||'::'||?5 AND m.kind='method'
            WHERE (SELECT count(*) FROM owners)=1 AND NOT EXISTS (SELECT 1 FROM static_members WHERE id=m.id)
            HAVING count(*)=1",
@@ -202,7 +203,7 @@ fn receivers(db: &Connection) -> Res<()> {
     let mut static_call = db.prepare_cached(
         "WITH candidates(path,name) AS (
            SELECT ?1,?4 UNION SELECT target,name FROM bindings WHERE path=?1 AND alias=?4
-         ) INSERT INTO edges SELECT ?1,?2,min(m.id),'calls',?3,1
+         ) INSERT INTO edges SELECT ?1,?2,min(m.id),?6,?3,1
            FROM candidates b CROSS JOIN symbols m INDEXED BY sym_q
            ON m.path=b.path AND m.q=b.name||'::'||?5
            CROSS JOIN static_members st ON st.id=m.id
@@ -275,7 +276,8 @@ fn receivers(db: &Connection) -> Res<()> {
                         row.get::<_, String>(1)?,
                         row.get::<_, i64>(3)?,
                         receiver,
-                        method
+                        method,
+                        row.get::<_, String>(7)?
                     ])?;
                     continue;
                 }
@@ -288,7 +290,8 @@ fn receivers(db: &Connection) -> Res<()> {
             row.get::<_, i64>(3)?,
             ty,
             method,
-            scope
+            scope,
+            row.get::<_, String>(7)?
         ])?;
     }
     Ok(())
@@ -336,9 +339,9 @@ pub fn resolve(db: &Connection, paths: &[String]) -> Res<()> {
     owner_calls(db)?;
     // Only link calls with a single matching declaration. Never select by global popularity.
     db.execute_batch("WITH choices AS (
-      SELECT r.rowid k,r.path,r.src,s.id dst,r.line FROM refs r JOIN symbols s ON s.path=r.path AND s.name=r.name
+      SELECT r.rowid k,r.path,r.src,s.id dst,r.line,r.kind relation FROM refs r JOIN symbols s ON s.path=r.path AND s.name=r.name
        JOIN files local ON local.path=r.path AND local.lang!='blood'
-       WHERE r.kind='calls' AND s.kind IN ('function','class','variable','constant')
+       WHERE r.kind IN ('calls','callback_calls') AND s.kind IN ('function','class','variable','constant')
        -- An unqualified JS/TS call can reach a sibling declared by an
        -- enclosing scope, but not a same-name property under another owner.
        AND (local.lang NOT IN ('typescript','tsx','javascript','jsx') OR s.q=s.name OR
@@ -347,13 +350,13 @@ pub fn resolve(db: &Connection, paths: &[String]) -> Res<()> {
              AND substr(caller.q||'::',1,length(s.q)-length(s.name)) =
                  substr(s.q,1,length(s.q)-length(s.name)))))
       UNION ALL
-      SELECT r.rowid,r.path,r.src,s.id,r.line FROM refs r JOIN bindings b ON b.path=r.path AND b.alias=r.name
+      SELECT r.rowid,r.path,r.src,s.id,r.line,r.kind FROM refs r JOIN bindings b ON b.path=r.path AND b.alias=r.name
        JOIN symbols s ON s.path=b.target AND s.name=b.name JOIN files target ON target.path=b.target
-       WHERE (s.exported=1 OR (target.lang='rust' AND s.kind='function')) AND r.kind='calls'
+       WHERE (s.exported=1 OR (target.lang='rust' AND s.kind='function')) AND r.kind IN ('calls','callback_calls')
       UNION ALL
-      SELECT r.rowid,r.path,r.src,s.id,r.line FROM refs r JOIN files f ON f.path=r.path AND f.lang='blood'
+      SELECT r.rowid,r.path,r.src,s.id,r.line,r.kind FROM refs r JOIN files f ON f.path=r.path AND f.lang='blood'
        JOIN symbols s ON s.q=r.name
-       JOIN files dest ON dest.path=s.path AND dest.lang='blood' WHERE r.kind='calls' AND s.kind='function'
-    ) INSERT INTO edges SELECT path,src,min(dst),'calls',line,1 FROM choices GROUP BY k HAVING count(DISTINCT dst)=1;")?;
+       JOIN files dest ON dest.path=s.path AND dest.lang='blood' WHERE r.kind IN ('calls','callback_calls') AND s.kind='function'
+    ) INSERT INTO edges SELECT path,src,min(dst),relation,line,1 FROM choices GROUP BY k HAVING count(DISTINCT dst)=1;")?;
     Ok(())
 }

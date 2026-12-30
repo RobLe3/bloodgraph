@@ -112,6 +112,39 @@ if not marker.exists() or marker.read_text() != stamp:
     branch = "} else if receiver.is_some_and(|r| self.is_unresolved_member_chain(r)) {"
     if original.count(branch) != 1:
         raise ValueError("unexpected TypeScript receiver walker")
+    # Keep the lexical caller but mark calls in anonymous function
+    # arguments separately (private ref code 201). A nested named function
+    # pushes its own scope and should not inherit the callback attribution.
+    children = """for c in node.named_children(&mut node.walk()) {
+            self.visit_for_calls_and_structure(c);
+        }"""
+    scope = out / "src/tsjs/mod.rs"
+    module = scope.read_text()
+    for before, after in [
+        (
+            children,
+            """let saved = self.callback_owner;
+        if is_function_type(kind) && node.parent().is_some_and(|p| p.kind() == "arguments") {
+            self.callback_owner = Some(self.top_row());
+        }
+        """
+            + children
+            + """
+        self.callback_owner = saved;""",
+        ),
+        ("stack: Vec<Scope>,", "stack: Vec<Scope>, callback_owner: Option<u32>,"),
+        ("stack: Vec::new(),", "stack: Vec::new(), callback_owner: None,"),
+        (
+            'self.push_ref(self.top_row(), name, edge_kind_index("calls").unwrap(), node);',
+            """let owner = self.top_row();
+         let kind = if self.callback_owner == Some(owner) {201} else {edge_kind_index("calls").unwrap()};
+         self.push_ref(owner, name, kind, node);""",
+        ),
+    ]:
+        if module.count(before) != 1:
+            raise ValueError("unexpected call reference walker")
+        module = module.replace(before, after)
+    scope.write_text(module)
     walker.write_text(
         original.replace(
             branch,

@@ -505,6 +505,55 @@ export function start(doc:Page) {doc.print();visit()}
             cli(self.root, "index")
             self.assertEqual(before, canonical(self.root))
 
+    def test_callbacks_keep_lexical_owner_but_not_direct_call_status(self):
+        self.put("remote.ts", "export function remote() {}")
+        self.put(
+            "callbacks.ts",
+            """import * as widget from './remote'
+function leaf() {}
+function mixed() {leaf(); [1].map(() => leaf())}
+function nested(){ [1].map(() => [2].map(() => leaf())) }
+function ordinary(){ [1].map(function(){ leaf() }); }
+function inner(){ [1].map(() => {function named(){ leaf() } named()}) }
+function namedArrow(){ const go = () => leaf(); go() }
+function other(){ [1].map(() => widget.remote()) }
+class Example { run(){ [1].map(() => this.draw()) } draw(){} }
+function parent(){ nested() }
+""",
+        )
+        cli(self.root, "index")
+
+        def flags(op, name):
+            return {x["name"]: x["via_callback"] for x in cli(self.root, op, name)}
+
+        self.assertEqual(
+            flags("callers", "leaf"),
+            {
+                "mixed": False,
+                "nested": True,
+                "ordinary": True,
+                "named": False,
+                "go": False,
+            },
+        )
+        self.assertTrue(flags("impact", "leaf")["parent"])
+        self.assertEqual(flags("callees", "Example::run"), {"draw": True})
+        self.assertEqual(flags("callees", "other"), {"remote": True})
+        shown = sp.check_output([APP, "callers", "leaf"], cwd=self.root, text=True)
+        self.assertIn("function[callback] nested", shown)
+        self.assertIn("function mixed", shown)
+        self.assertTrue(cli(self.root, "path", "parent", "leaf"))
+        context = json.loads(
+            sp.check_output([APP, "context", "nested", "-f", "json"], cwd=self.root)
+        )
+        self.assertIn("callback_calls", [x["kind"] for x in context["edges"]])
+        self.put("callbacks.ts", "function leaf(){} function nested(){leaf()}")
+        cli(self.root, "sync")
+        self.assertEqual(flags("callers", "leaf"), {"nested": False})
+        before = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(before, canonical(self.root))
+
     def test_graph_fan_in(self):
         self.put("api.ts", "export function render() {}")
         for i in range(103):

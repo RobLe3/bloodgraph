@@ -99,6 +99,19 @@ def assess(case, reply, root, bg, scope):
     else:
         actual = relations(text, bg, scope)
         expected = set(case["targets"])
+        # Preserve inclusive results. Independently check the direct-only
+        # reading of native answers, retaining any lost positive as a miss.
+        if bg:
+            filtered = re.sub(
+                r"^.+?:\d+:\d+  \S+\[callback\] .+$", "", text, flags=re.M
+            )
+            direct = set() if error else relations(filtered, True, scope)
+            extra.update(
+                direct_exact=not error and direct == expected,
+                direct_missed=sorted(expected - direct),
+                direct_extra=sorted(direct - expected),
+                callback_only=sorted(actual - direct) if not error else [],
+            )
     if error:
         actual = set()
     return dict(

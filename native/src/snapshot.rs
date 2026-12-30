@@ -19,8 +19,8 @@ pub fn snapshot(db: &Connection, start: &str, end: &str) -> Res<Value> {
     let mut labels = Vec::new();
     let mut stmt = db.prepare(
         "SELECT rowid,q,path,start FROM symbols WHERE rowid IN (?1,?2)
-         OR EXISTS(SELECT 1 FROM edges WHERE src=symbols.id AND kind='calls')
-         OR EXISTS(SELECT 1 FROM edges WHERE dst=symbols.id AND kind='calls')
+         OR EXISTS(SELECT 1 FROM edges WHERE src=symbols.id AND kind IN ('calls','callback_calls'))
+         OR EXISTS(SELECT 1 FROM edges WHERE dst=symbols.id AND kind IN ('calls','callback_calls'))
          ORDER BY rowid LIMIT 100001",
     )?;
     let mut rows = stmt.query([source, target])?;
@@ -39,7 +39,7 @@ pub fn snapshot(db: &Connection, start: &str, end: &str) -> Res<Value> {
     let mut links = Vec::new();
     let mut stmt = db.prepare(
         "SELECT DISTINCT a.rowid,b.rowid FROM edges e JOIN symbols a ON a.id=e.src
-         JOIN symbols b ON b.id=e.dst WHERE e.kind='calls' ORDER BY 1,2 LIMIT 500001",
+         JOIN symbols b ON b.id=e.dst WHERE e.kind IN ('calls','callback_calls') ORDER BY 1,2 LIMIT 500001",
     )?;
     let mut rows = stmt.query([])?;
     while let Some(row) = rows.next()? {
