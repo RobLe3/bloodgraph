@@ -20,3 +20,4 @@ CREATE TABLE IF NOT EXISTS bindings(path TEXT,alias TEXT,target TEXT,name TEXT);
 CREATE INDEX IF NOT EXISTS bind_path ON bindings(path,alias);
 CREATE TABLE IF NOT EXISTS static_members(id TEXT PRIMARY KEY,path TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS static_path ON static_members(path);
+CREATE TABLE IF NOT EXISTS next_roots(root TEXT PRIMARY KEY);

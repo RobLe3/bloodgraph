@@ -37,6 +37,7 @@ def canonical(root):
                 "refs",
                 "bindings",
                 "static_members",
+                "next_roots",
             )
         }
     finally:

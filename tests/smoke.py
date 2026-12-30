@@ -247,7 +247,7 @@ class Workspace(unittest.TestCase):
                         send("notifications/initialized", {})
                         names = [t["name"] for t in send("tools/list", {}, 2)["tools"]]
                         prefix = "codegraph_" if compat else "bloodgraph_"
-                        self.assertEqual(len(names), 1 if compat else 12)
+                        self.assertEqual(len(names), 1 if compat else 14)
                         self.assertTrue(all(n.startswith(prefix) for n in names))
 
                         def explore(root, n, **kwargs):

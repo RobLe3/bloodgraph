@@ -329,3 +329,9 @@ The upstream review through e8a53e98 and M4 replays are recorded in [#26](https:
 The v23 worker records an anonymous arrow or function stored in an identifier-keyed object field as a method when walking a function body. Constructing the object does not run the deferred body or bind the key as a local function. A failing independent fixture now distinguishes defaults, immediate values, nested fields and an unrelated bare call. Changing the property into a direct invocation matches a full rebuild.
 
 Single-pass development comparison: 295/300 against 260/300 on each CodeGraph build, up from 293/300 without any lost answers. Callers scored 75/75, callees 71/75, first locations 74/75 and located source 75/75. Three marked callbacks and an interface edge still count as extras. Original development remained 283/300. The full tests, session suite, Rust compiler comparison and both language matrices passed. This is not a new protected score or timing claim. A separate Next.js probe found six route nodes in each reference and none in Bloodgraph.
+
+## M5: initial Next.js route support
+
+The [six-route control](benchmarks/FRAMEWORKS.md) now matches both pins, including the navigation link. Blood CLI and native MCP expose handlers and destinations without adding names to the CodeGraph catalog. The worker checks project scope and manifest activation on sync and strict reads. The full tests, live session suite, route comparison, Rust comparison and M4 replays passed. The two development samples stayed at 283/300 and 295/300. Online drift review found no new delta. Upgrade a disposable Bloodgraph index with `sync` (format v24).
+
+A new embedded-source probe found incorrect UTF-16 columns for inline scripts and missing component calls. These and the other framework routes remain open.

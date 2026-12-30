@@ -81,7 +81,7 @@ priv fn present(raw: str, query: str, json: bool, op: str, max_files: u64 = 20) 
 
 priv fn search_op(op: str) -> bool {
     match op {
-        "query" | "node" | "explore" | "impact" | "callers" | "callees" | "needs" | "providers" | "fails" | "implementations" => true
+        "query" | "node" | "explore" | "impact" | "callers" | "callees" | "needs" | "providers" | "fails" | "implementations" | "handlers" | "navigates" => true
         _ => false
     }
 }
@@ -127,7 +127,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Process, std.sys
             if args.len() == 5 && args[4] == "--fresh" { return serve(true, true)? }
         }
     }
-    let usage = "bloodgraph version\nbloodgraph context TASK... [--format markdown|json] [--max-nodes N] [--no-code] [--path .]\nbloodgraph serve --mcp [--compat codegraph] [--fresh]\nbloodgraph import-codegraph SNAPSHOT [--json]\nbloodgraph cycles [.] [--json]\nbloodgraph affected FILE... [--stdin] [--depth N] [--quiet|--json]\nbloodgraph path FROM TO [--json]\nbloodgraph index|status|files\nbloodgraph sync [--quiet|-q|--json]\nbloodgraph query|node|explore|impact|callers|callees|needs|providers|fails|implementations QUERY [--json]\n"
+    let usage = "bloodgraph version\nbloodgraph context TASK... [--format markdown|json] [--max-nodes N] [--no-code] [--path .]\nbloodgraph serve --mcp [--compat codegraph] [--fresh]\nbloodgraph import-codegraph SNAPSHOT [--json]\nbloodgraph cycles [.] [--json]\nbloodgraph affected FILE... [--stdin] [--depth N] [--quiet|--json]\nbloodgraph path FROM TO [--json]\nbloodgraph index|status|files\nbloodgraph sync [--quiet|-q|--json]\nbloodgraph query|node|explore|impact|callers|callees|needs|providers|fails|implementations|handlers|navigates QUERY [--json]\n"
     if op == "help" || op == "--help" {
         std.sys.Stdio.write_out(usage)?
         return 0

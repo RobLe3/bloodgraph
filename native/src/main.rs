@@ -6,6 +6,7 @@ mod evidence;
 mod extract;
 mod listing;
 mod modules;
+mod next;
 mod node;
 mod resolve;
 mod rust;
@@ -19,7 +20,7 @@ use std::{
     path::{Component, Path},
 };
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
-const INDEX_VERSION: i32 = 23;
+const INDEX_VERSION: i32 = 24;
 const LIMIT: u64 = 4 * 1024 * 1024;
 fn language(p: &str) -> Option<&'static str> {
     match p.rsplit_once('.')?.1 {
@@ -105,7 +106,8 @@ fn source(path: &str) -> Res<String> {
     }
     Ok(fs::read_to_string(p)?)
 }
-fn discover() -> Res<Vec<String>> {
+fn discover() -> Res<(Vec<String>, HashSet<String>)> {
+    let mut frameworks = HashSet::new();
     let mut paths = Vec::new();
     let walker = ignore::WalkBuilder::new(".")
         .require_git(false)
@@ -144,12 +146,15 @@ fn discover() -> Res<Vec<String>> {
             .strip_prefix(".")?
             .to_str()
             .ok_or("non-UTF8 path")?;
+        if next::activates(p) {
+            frameworks.insert(p.rsplit_once('/').map_or("", |(dir, _)| dir).to_owned());
+        }
         if language(p).is_some() {
             paths.push(p.to_owned());
         }
     }
     paths.sort();
-    Ok(paths)
+    Ok((paths, frameworks))
 }
 fn index(tx: rusqlite::Transaction<'_>, full: bool, automatic: bool) -> Res<Value> {
     tx.execute_batch(include_str!("schema.sql"))?;
@@ -177,7 +182,7 @@ fn index(tx: rusqlite::Transaction<'_>, full: bool, automatic: bool) -> Res<Valu
     if imported {
         tx.execute_batch("DROP TABLE imported_snapshot;")?;
     }
-    let paths = discover()?;
+    let (paths, roots) = discover()?;
     let mut changed = HashSet::new();
     for p in &paths {
         let data = source(p);
@@ -227,6 +232,10 @@ fn index(tx: rusqlite::Transaction<'_>, full: bool, automatic: bool) -> Res<Valu
             && !component::refresh(&tx, &old, &paths, &changed)?)
     {
         resolve::resolve(&tx, &paths)?
+    }
+    let previous = next::stored(&tx)?;
+    if roots != previous || (!roots.is_empty() && (full || !changed.is_empty())) {
+        next::refresh(&tx, &paths, &roots)?;
     }
     let mut report = status(&tx)?;
     if automatic && report["incomplete"] != 0 {
@@ -340,6 +349,13 @@ fn rows_filtered(
         ) ELSE 0 END AS interface_member";
     let filter = "s.kind NOT IN ('file','import','export','module')";
     let query=match op{
+        "handlers"|"navigates"=>{
+            let relationship=if op=="handlers" {"s.kind='route' AND e.kind IN ('calls','references')"}else{"e.kind='navigates'"};
+            format!("{projection} FROM symbols s WHERE s.id IN (
+                SELECT e.dst FROM edges e JOIN symbols s ON e.src=s.id
+                WHERE {relationship} AND {EXACT})
+                ORDER BY s.path,s.start,s.col,s.id LIMIT 100")
+        },
         "providers"|"fails"=>{
             let kinds=if op=="providers" {"'provides','default_layer'"} else {"'fails'"};
             format!("{projection} FROM symbols s WHERE s.id IN (
@@ -394,10 +410,15 @@ fn rows_filtered(
             .take(16)
             .map(|s| format!("\"{s}\"*"))
             .collect();
-        if tokens.is_empty() {
-            return Ok(json!([]));
-        }
-        stmt.raw_bind_parameter(2, tokens.join(" OR "))?;
+        // A root route ("/") has no FTS tokens. Preserve exact-name hits.
+        stmt.raw_bind_parameter(
+            2,
+            if tokens.is_empty() {
+                String::from("\"\"")
+            } else {
+                tokens.join(" OR ")
+            },
+        )?;
     }
     let mut out = vec![];
     let mut rows = stmt.raw_query();
@@ -526,7 +547,11 @@ fn read_snapshot(
 fn current(db: &Connection) -> Res<bool> {
     let mut stmt = db.prepare_cached("SELECT path,hash,error FROM files ORDER BY path")?;
     let mut rows = stmt.query([])?;
-    for path in discover()? {
+    let (paths, roots) = discover()?;
+    if next::stored(db)? != roots {
+        return Ok(false);
+    }
+    for path in paths {
         let Some(row) = rows.next()? else {
             return Ok(false);
         };
@@ -638,6 +663,8 @@ fn session(fresh: bool) -> Res<()> {
                     | "impact"
                     | "file_count"
                     | "implementations"
+                    | "handlers"
+                    | "navigates"
                     | "needs"
                     | "providers"
                     | "fails"

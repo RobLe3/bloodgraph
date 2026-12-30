@@ -36,7 +36,7 @@ Run `sync` explicitly. Use `sync --quiet` or `sync -q` for silent operation and 
 
 ## Use alongside CodeGraph
 
-Start `bloodgraph serve --mcp` in the indexed root for twelve read-only `bloodgraph_*` tools. Use `--compat codegraph` on a **separate connection** for CodeGraph names and the 2024-11-05 tools handshake. Only `codegraph_explore` is listed by default. Select more with `CODEGRAPH_MCP_TOOLS=explore,search,callers`. Use the basic query/symbol arguments, this root’s `projectPath` and an optional integer `maxFiles` (1–20) on explore. By default each session owns a read-only worker. Run `sync` after edits; restart the server if you replace its index file. Do not register duplicate tool names on the same client.
+Start `bloodgraph serve --mcp` in the indexed root for fourteen read-only `bloodgraph_*` tools. Use `--compat codegraph` on a **separate connection** for CodeGraph names and the 2024-11-05 tools handshake. Only `codegraph_explore` is listed by default. Select more with `CODEGRAPH_MCP_TOOLS=explore,search,callers`. Use the basic query/symbol arguments, this root’s `projectPath` and an optional integer `maxFiles` (1–20) on explore. By default each session owns a read-only worker. Run `sync` after edits; restart the server if you replace its index file. Do not register duplicate tool names on the same client.
 
 Native `bloodgraph_callers` and `bloodgraph_callees` accept `{"symbol":"run","file":"worker.ts","line":17,"directOnly":true,"limit":20,"offset":0}`. The optional one-based declaration start line requires a file. Without these filters, same-name declarations are combined. `directOnly` excludes relationships marked as callback-only **before** paging. A mixed direct and callback relationship still counts. Unmarked edges may be inferred, not proven dispatch. The native page defaults to 100 neighbors, compatibility to 20.
 
@@ -54,9 +54,13 @@ Run `python3 scripts/progress.py` for a live GitHub issue summary. Add `--watch`
 
 ## Inspect Blood contracts
 
-Run `sync` once to rebuild indexes from before v21. Use `bloodgraph needs example.total` to list explicit service requirements and `bloodgraph implementations example.Counter.count` to find implementing layer operations. Use `bloodgraph fails example.measured` for explicitly declared failure types. `bloodgraph providers example.main` shows directly named layers in provide blocks; for a service it shows the named default. These are declarations, not observed runtime choices. The corresponding native MCP tools take a `symbol` argument. The compatibility catalog does not advertise them.
+Run `sync` once to rebuild indexes from before v24. Use `bloodgraph needs example.total` to list explicit service requirements and `bloodgraph implementations example.Counter.count` to find implementing layer operations. Use `bloodgraph fails example.measured` for explicitly declared failure types. `bloodgraph providers example.main` shows directly named layers in provide blocks; for a service it shows the named default. These are declarations, not observed runtime choices. The corresponding native MCP tools take a `symbol` argument. The compatibility catalog does not advertise them.
 
 The index distinguishes a call to a service from its possible implementations. A layer or trait implementation is not evidence that a call used it. Generic calls with explicit arguments can link to their declarations. Arbitrary receiver inference, cross-package imports and generic specialization are not established.
+
+## Inspect Next.js routes
+
+Run `bloodgraph handlers 'GET /api/reports/:id'` or `bloodgraph navigates Home`. The two native MCP tools take a `symbol` argument. For repeated names use the ID returned by `query --json`. A project needs an indexed Next config or a readable package manifest that declares Next. No JavaScript runs. After edits use `sync` or the explicit fresh mode. See [the tested patterns and gaps](benchmarks/FRAMEWORKS.md).
 
 ## Inspect Rust implementations
 
