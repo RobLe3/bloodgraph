@@ -15,7 +15,7 @@
 
 - [Receiver controls](benchmarks/RECEIVERS.md#sibling-defaults-and-overload-diagnostics-v44): 2/5 floors. Need another 69 exact answers on Microsoft TS, 96 on CodeGraph TS and 40 on Excalidraw TS. Preserve caller identity and reject ambiguous owner guesses. Next investigate imported namespace types, factory returns and property chains. Do not retry retired holdouts.
 - [Language audit](benchmarks/DEPTH.md#six-foreign-name-collisions-v43): 35/35 simple and 18/18 dispatch controls, not language parity. Reconcile remaining differences across 31 language groups and 17 diagnostics. Do not copy cross-language collisions.
-- [Previous edit matrix](benchmarks/edits-ff90e3c.csv): 270/270 correct and on time at ff90e3c. The [cold optimization](benchmarks/RECEIVERS.md#profiling-typed-and-static-receivers) is relative to earlier Bloodgraph builds. Rerun competitive measurements on equivalent work before any replacement claim.
+- [Edit matrix](benchmarks/edits-a8d5528.csv): 270/270 correct and on time at a8d5528; nine matching rebuilds. [Dense medians rose](benchmarks/EDITS.md#a8d5528-sibling-defaults) by 36–41 ms in separate runs. The [cold optimization](benchmarks/RECEIVERS.md#profiling-typed-and-static-receivers) is relative to earlier Bloodgraph builds. Rerun competitive measurements on equivalent work before any replacement claim.
 - [Support matrix](docs/SUPPORT.md): macOS ARM64 local builds only. Independent candidate review, platform delivery, full integration parity and a reversible authorized pilot remain open.
 
 ## First working slice
