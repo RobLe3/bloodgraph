@@ -39,3 +39,16 @@ From an indexed project, `bloodgraph agent-config codex` prints **one entry**, n
 Run `python3 tests/agent_config.py --node "$NODE24" --codex /path/to/codex`. The client harness launches each entry from a second indexed directory with the same symbol name and different source. It checks correct content, refusal of a different explicit workspace and recovery. A fifth session uses CodeGraph compatibility and fresh reads. Both references were also tested from another indexed directory with `--path` and watching disabled. Those checks require positive retrieval, not identical cross-project policy.
 
 This is not a GUI, trust-prompt, permissions or installer test. The exporter never merges or removes settings, adds instructions or installs a prompt hook. If an approved trial later adds an entry, record its exact content and keep the original file. To revert, stop only that trial server and remove only its unchanged entry. Review intervening edits before restoring any file.
+
+## Continuous integration scope
+
+[Portable controls](../.github/workflows/controls.yml) checks scoring, drift detection, status reporting and the six Rust, Go and Java dispatch labels on pushes to main and pull requests. The job has read-only repository access. It does not publish artifacts or install Bloodgraph. Reproduce the checks without a configured development workspace:
+
+```sh
+(cd benchmarks && python3 -m unittest $(printf '%s\n' test_*.py | grep -Ev '^test_(cfml_scope|embedded)\.py$'))
+python3 tests/test_parity.py
+python3 tests/test_progress.py
+python3 benchmarks/dispatch_compilers.py
+```
+
+The CFML and embedded-document integration tests need a built binary and remain in `make test`. The last command needs rustc, Go and a JDK. These checks do not build Bloodgraph, run the sibling CodeGraph checkout, validate the SDK or qualify a platform. Those still require separate evidence on the exact candidate.

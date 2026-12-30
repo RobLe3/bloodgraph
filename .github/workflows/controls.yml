@@ -1,0 +1,30 @@
+name: Portable controls
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  controls:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test scoring, drift detection and reporting
+        run: |
+          python3 --version
+          (cd benchmarks && python3 -m unittest $(printf '%s\n' test_*.py | grep -Ev '^test_(cfml_scope|embedded)\.py$'))
+          python3 tests/test_parity.py
+          python3 tests/test_progress.py
+      - name: Check dispatch labels against compiler output
+        run: |
+          rustc --version
+          go version
+          javac -version
+          python3 benchmarks/dispatch_compilers.py
