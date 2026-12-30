@@ -109,3 +109,7 @@ The v10 worker follows direct namespace calls through relative imports and re-ex
 ## Lexical call visibility
 
 The v11 resolver excludes JS/TS locals in unrelated scopes and object members that share a bare function name. This corrected a TypeScript compiler call with two same-file declarations. Development results are 66/75 exact caller sets, 66/75 callee sets and 150/150 lookup and source checks. Four endpoints are missing and 18 extra under the original protocol. This is not a full lexical binder. Tests include same-name property and inaccessible nested function cases.
+
+## Paired development replay
+
+[Two 54,000-reply runs](benchmarks/DEVELOPMENT.md) with one and eight clients finished without tool errors. At `9b951b8`, TypeScript one-client callers took 0.142 ms versus 0.423 and 0.426 ms median, but the source median of 0.837 ms missed the 20% target. Excalidraw callers lost 11/15 versus 12/15. Verifying line labels recovered all 74 application source answers for each reference; the unmatched vendor question is a coverage difference. The report separates raw and location-verified scores. Later resolver changes need another paired run.
