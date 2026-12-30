@@ -47,3 +47,4 @@
 - [045 Rust and Blood in M1](045.md)
 - [046 Report native recovery explicitly](046.md)
 - [047 Reuse the read worker, not its answers](047.md)
+- [048 Resolve receiver evidence per index transaction](048.md)

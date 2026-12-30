@@ -26,3 +26,9 @@ Present the exact candidate revision and evidence for owner approval. Do not wai
 ## Upstream review
 
 Before closing each milestone, run the [CodeGraph drift and parity review](docs/PARITY.md). Review upstream README and source changes independently, retain the pinned comparisons and track any new replacement gaps in issue #26. A clean inventory check cannot close a behavior or performance gate.
+
+## M5 receiver acceptance and pilot order
+
+On the frozen [method and bound-function control](benchmarks/RECEIVERS.md), require at least 2,925/3,066 Microsoft TS, 5,002/5,040 CodeGraph TS, 3,105/3,116 Excalidraw TS, 1,091/1,121 Excalidraw TSX and 187/188 Commander JS exact. Preserve previous correct answers, audit extra edges and verify new unseen samples. These floors supplement the competitive gates; they never replace them.
+
+Prioritize a macOS ARM64 side-by-side pilot. Verify freshness, coexistence, recovery and rollback before any proposed cutover. Then complete cross-platform validation. No installation switch, client change, release or tag without explicit owner approval.

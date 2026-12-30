@@ -61,3 +61,9 @@ The [component control](../benchmarks/cfml_scope.py) reproduced six cases in v25
 Both pinned CLIs refused `ui --help` by default. With `CODEGRAPH_UI=1` both showed the experimental server options, including read-only mode. See the [viewer gate](https://github.com/colbymchenry/codegraph/blob/84428f98/src/bin/viewer-gate.ts). These were help checks, not interactive tests of CodeGraph.
 
 Bloodgraph exports a local, bounded graph instead. `python3 tests/viewer.py --chrome /path/to/chrome` tests a new, isolated browser profile. It renders the exact export, then checks navigation and filtering in a copy with one additional test script. The CLI test also checks opt-in source, embedded markup, truncation and stale-source rejection. Live project browsing, outline, path search, map, saved trails and refresh are still gaps.
+
+## Busy Windows writer records
+
+[Upstream 87016908](https://github.com/colbymchenry/codegraph/commit/87016908217c7c52d86bb51ff2531a7e564ff7d6) changes MCP startup, writer coordination, tests and the changelog, not the README or latest release. Direct startup and rebuild can retry transient sharing failures on a dead writer record. They wait outside the guard and must recheck the record and database identity. Synchronous one-shot claims do not acquire this wait.
+
+Bloodgraph uses SQLite transactions, not CodeGraph PID records. [Contention tests](../tests/sync_contention.py) exercise a short writer and a timeout. They do not prove Windows recovery or behavior during database replacement. Test dead, busy, replaced and removed companion databases on a Windows runner before qualification. Never inspect, claim or remove a live CodeGraph writer record. The reference pins remain unchanged.

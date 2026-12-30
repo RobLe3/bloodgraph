@@ -26,6 +26,8 @@ test: all
 	python3 tests/graph_profile.py
 	python3 tests/files_profile.py
 	python3 tests/test_contracts.py
+	python3 tests/test_inheritance.py
+	python3 tests/test_jsdoc.py
 	python3 tests/language_routes.py
 	python3 tests/next_routes.py
 	python3 tests/dependencies.py

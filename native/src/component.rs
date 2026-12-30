@@ -53,8 +53,7 @@ pub fn refresh(
     let before = old.keys().map(String::as_str).collect::<HashSet<_>>();
     let after = paths.iter().map(String::as_str).collect::<HashSet<_>>();
     let mut adjacent: HashMap<String, Vec<String>> = HashMap::new();
-    let mut imports =
-        db.prepare_cached("SELECT path,name FROM symbols WHERE kind='import' AND name LIKE '.%'")?;
+    let mut imports = db.prepare_cached(modules::DEPENDENCIES)?;
     let mut rows = imports.query([])?;
     while let Some(r) = rows.next()? {
         let parent: String = r.get(0)?;

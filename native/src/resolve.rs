@@ -57,17 +57,26 @@ pub(super) fn identifier(s: &str) -> bool {
 // not the same thing as a call on self, even if both types have a send.
 fn owner_calls(db: &Connection) -> Res<()> {
     let mut stmt = db.prepare(
-        "SELECT r.path,r.src,r.name,r.line,a.q,f.lang,r.kind FROM refs r
-         JOIN symbols a ON a.id=r.src JOIN files f ON f.path=r.path
+        "SELECT r.path,r.src,r.name,r.line,a.q,f.lang,r.kind,a.id FROM refs r
+         LEFT JOIN temp.arrow_owner ar ON ar.src=r.src
+         JOIN symbols a ON a.id=coalesce(ar.method,r.src) JOIN files f ON f.path=r.path
          WHERE r.kind IN ('calls','callback_calls') AND a.kind='method'
-         AND (r.name GLOB 'this.*' OR r.name GLOB 'self.*' OR r.name GLOB 'Self::*' OR f.lang IN ('ruby','cfml','cfscript','razor'))",
+         AND (r.name GLOB 'super.*' OR r.name GLOB 'this.*' OR r.name GLOB 'self.*' OR r.name GLOB 'Self::*' OR f.lang IN ('ruby','cfml','cfscript','razor'))",
     )?;
     let mut rows = stmt.query([])?;
     let mut insert = db.prepare_cached(
         "INSERT INTO edges SELECT ?1,?2,min(id),?6,?3,1 FROM symbols
          WHERE path=?1 AND q=?4 AND kind='method' AND
-         (?5=0 OR (id IN (SELECT id FROM static_members))=(?2 IN (SELECT id FROM static_members)))
+         (?5=0 OR (id IN (SELECT id FROM static_members))=(?7 IN (SELECT id FROM static_members)))
          HAVING count(*)=1",
+    )?;
+    let mut inherited = db.prepare_cached(
+        "INSERT INTO edges SELECT ?1,?2,i.target,?6,?3,1 FROM temp.inherited i
+         WHERE i.path=?1 AND i.owner=?4 AND i.name=?5
+         AND i.is_static=(?7 IN (SELECT id FROM static_members))
+         AND (?8 OR NOT EXISTS (SELECT 1 FROM symbols s
+             WHERE s.path=?1 AND s.q=?4||'::'||?5 AND
+             (s.kind='property' OR (s.kind='method' AND (s.id IN (SELECT id FROM static_members))=i.is_static))))",
     )?;
     while let Some(row) = rows.next()? {
         let name: String = row.get(2)?;
@@ -82,20 +91,39 @@ fn owner_calls(db: &Connection) -> Res<()> {
             "rust" => name
                 .strip_prefix("self.")
                 .or_else(|| name.strip_prefix("Self::")),
-            "javascript" | "typescript" | "jsx" | "tsx" => name.strip_prefix("this."),
+            "javascript" | "typescript" | "jsx" | "tsx" => name
+                .strip_prefix("this.")
+                .or_else(|| name.strip_prefix("super.")),
             _ => None,
         };
         let Some(method) = method.filter(|s| identifier(s)) else {
             continue;
         };
-        insert.execute(params![
-            row.get::<_, String>(0)?,
-            row.get::<_, String>(1)?,
-            row.get::<_, i64>(3)?,
-            format!("{prefix}::{method}"),
-            matches!(lang.as_str(), "typescript" | "tsx" | "javascript" | "jsx"),
-            row.get::<_, String>(6)?
-        ])?;
+        let js = matches!(lang.as_str(), "typescript" | "tsx" | "javascript" | "jsx");
+        let parent = js && name.starts_with("super.");
+        let path = row.get_ref(0)?.as_str()?;
+        let source = row.get_ref(1)?.as_str()?;
+        let line = row.get::<_, i64>(3)?;
+        let relation = row.get_ref(6)?.as_str()?;
+        let member = row.get_ref(7)?.as_str()?;
+        if !parent
+            && insert.execute(params![
+                path,
+                source,
+                line,
+                format!("{prefix}::{method}"),
+                js,
+                relation,
+                member
+            ])? > 0
+        {
+            continue;
+        }
+        if js {
+            inherited.execute(params![
+                path, source, line, prefix, method, relation, member, parent
+            ])?;
+        }
     }
     Ok(())
 }
@@ -278,8 +306,10 @@ fn constructors(db: &Connection) -> Res<()> {
 fn receivers(db: &Connection, mut types: modules::QualifiedTypes) -> Res<()> {
     constructors(db)?;
     let mut stmt = db.prepare(
-        "SELECT r.path,r.src,r.name,r.line,a.sig,a.q,a.kind,r.kind,st.id IS NOT NULL FROM refs r
-         JOIN files f ON f.path=r.path JOIN symbols a ON a.id=r.src LEFT JOIN static_members st ON st.id=a.id
+        "SELECT r.path,r.src,r.name,r.line,a.sig,coalesce(o.q,a.q),coalesce(o.kind,a.kind),r.kind,st.id IS NOT NULL FROM refs r
+         JOIN files f ON f.path=r.path JOIN symbols a ON a.id=r.src
+         LEFT JOIN temp.arrow_owner ar ON ar.src=r.src LEFT JOIN symbols o ON o.id=ar.method
+         LEFT JOIN static_members st ON st.id=coalesce(o.id,a.id)
          WHERE f.lang IN ('typescript','tsx') AND r.kind IN ('calls','callback_calls') AND r.name LIKE '%.%'",
     )?;
     let mut rows = stmt.query([])?;
@@ -289,7 +319,11 @@ fn receivers(db: &Connection, mut types: modules::QualifiedTypes) -> Res<()> {
           WHERE s.path=? AND s.q=? AND s.kind='property' HAVING count(*)=1",
     )?;
     let mut ctor = db.prepare_cached(
-        "SELECT min(sig) FROM symbols WHERE path=? AND q=? AND kind='method' HAVING count(*)=1",
+        "WITH bases(file,owner,depth) AS (
+           SELECT ?1,?2,0 UNION ALL SELECT base_path,base,depth FROM temp.ancestry WHERE path=?1 AND owner=?2
+         ) SELECT b.file,s.sig,s.kind FROM bases b CROSS JOIN symbols s INDEXED BY sym_q
+           ON s.path=b.file AND s.q IN (b.owner||'::constructor',b.owner||'::'||?3)
+           WHERE s.kind IN ('property','method') ORDER BY b.depth,s.kind='method',s.start",
     )?;
     // Constructors require a value, not just a type-only alias. An already
     // resolved field uses its defining module and never rebinds the name.
@@ -328,6 +362,17 @@ fn receivers(db: &Connection, mut types: modules::QualifiedTypes) -> Res<()> {
            FROM owners o CROSS JOIN symbols m INDEXED BY sym_q ON m.path=o.path AND m.q=o.q||'::'||?5 AND m.kind='method'
            WHERE (SELECT count(*) FROM owners)=1 AND NOT EXISTS (SELECT 1 FROM static_members WHERE id=m.id)
            HAVING count(*)=1",
+    )?;
+    let mut inherited = db.prepare_cached(
+        "WITH candidates(path,name) AS (
+           SELECT ?6,?4 UNION SELECT target,name FROM temp.type_bindings WHERE NOT ?8 AND path=?6 AND alias=?4
+         ), owners AS MATERIALIZED (
+           SELECT t.q,t.path FROM candidates b CROSS JOIN symbols t INDEXED BY sym_q ON t.path=b.path AND t.q=b.name
+           WHERE t.kind IN ('class','interface') AND (NOT ?8 OR t.exported=1)
+         ) INSERT INTO edges SELECT ?1,?2,i.target,?7,?3,1 FROM owners o
+           CROSS JOIN temp.inherited i ON i.path=o.path AND i.owner=o.q AND i.name=?5 AND i.is_static=0
+           WHERE (SELECT count(*) FROM owners)=1
+           AND NOT EXISTS (SELECT 1 FROM symbols x WHERE x.path=o.path AND x.q=o.q||'::'||?5)",
     )?;
     // An imported singleton may own a constructed service. Match
     // both actual initializers before following a method on that field.
@@ -486,13 +531,44 @@ fn receivers(db: &Connection, mut types: modules::QualifiedTypes) -> Res<()> {
                 }
                 ty
             } else {
-                let mut methods = ctor.query(params![path, format!("{owner}::constructor")])?;
-                let Some(hit) = methods.next()? else { continue };
-                property = hit.get(0)?;
-                let Some(Some(ty)) = parameter_type(&property, key, Annotation::Property) else {
-                    continue;
-                };
-                ty
+                let mut methods = ctor.query(params![path, owner, key])?;
+                let mut found = None;
+                while let Some(hit) = methods.next()? {
+                    let sig = hit.get_ref(1)?.as_str()?;
+                    if hit.get_ref(2)?.as_str()? == "property" {
+                        if let Some((ty, field)) = sig.split_once(' ') {
+                            if field == key && receiver_type(ty) {
+                                found = Some((hit.get::<_, String>(0)?, ty.to_owned()));
+                            }
+                        }
+                        break;
+                    }
+                    if let Some(Some(ty)) = parameter_type(sig, key, Annotation::Property) {
+                        found = Some((hit.get::<_, String>(0)?, ty.to_owned()));
+                        break;
+                    }
+                    // Ordinary constructor parameters do not shadow a field.
+                    if sig.split(',').any(|p| {
+                        p.split(':').next().is_some_and(|k| {
+                            k.split_whitespace().any(|w| {
+                                matches!(
+                                    w.trim_start_matches('('),
+                                    "private" | "public" | "protected" | "readonly"
+                                )
+                            }) && k
+                                .split_whitespace()
+                                .last()
+                                .is_some_and(|w| w.trim_end_matches('?') == key)
+                        })
+                    }) {
+                        break;
+                    }
+                }
+                let Some((file, ty)) = found else { continue };
+                module = file;
+                scope = &module;
+                property = ty;
+                &property
             }
         } else if let Some((base, key)) = receiver.split_once('.') {
             if !identifier(base) || !identifier(key) {
@@ -566,16 +642,13 @@ fn receivers(db: &Connection, mut types: modules::QualifiedTypes) -> Res<()> {
         } else {
             (scope, ty)
         };
-        insert.execute(params![
-            path,
-            row.get::<_, String>(1)?,
-            row.get::<_, i64>(3)?,
-            ty,
-            method,
-            scope,
-            row.get::<_, String>(7)?,
-            qualified
-        ])?;
+        let source = row.get_ref(1)?.as_str()?;
+        let line = row.get::<_, i64>(3)?;
+        let relation = row.get_ref(7)?.as_str()?;
+        let args = params![path, source, line, ty, method, scope, relation, qualified];
+        if insert.execute(args)? == 0 {
+            inherited.execute(args)?;
+        }
     }
     Ok(())
 }
@@ -655,8 +728,12 @@ pub fn resolve(db: &Connection, paths: &[String]) -> Res<()> {
         blood_contracts(db)?;
     }
     let types = modules::bind(db, &all)?;
+    ancestry::prepare(db)?;
     receivers(db, types)?;
     owner_calls(db)?;
+    if present("javascript")? || present("jsx")? {
+        jsdoc::link(db, &all)?;
+    }
     // Only link calls with a single matching declaration. Never select by global popularity.
     db.execute_batch(CALLS)?;
     Ok(())

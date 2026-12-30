@@ -151,6 +151,10 @@ if not marker.exists() or marker.read_text() != stamp:
             && node.child_by_field_name("name").is_none())
             || (node.kind() == "method_definition" && node.parent().is_some_and(|p| p.kind() == "object")) {
             self.push_ref(row, &name, 205, node);
+        }
+        // Only arrows carry this through nested function scopes.
+        if node.kind() == "arrow_function" && self.stack.iter().any(|s| s.kind == "method") {
+            self.push_ref(row, &name, 209, node);
         }""",
     )
     children = """for c in node.named_children(&mut node.walk()) {
@@ -352,6 +356,8 @@ if not marker.exists() or marker.read_text() != stamp:
             branch,
             """} else if receiver.is_some_and(|r| r.kind() == "this") {
                         callee_name = format!("this.{method_name}");
+                    } else if receiver.is_some_and(|r| r.kind() == "super") {
+                        callee_name = format!("super.{method_name}");
                     """
             + branch,
         )

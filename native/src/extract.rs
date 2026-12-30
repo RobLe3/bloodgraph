@@ -113,6 +113,8 @@ impl Parsed {
             rust::supplement(db, path, &src)?;
         } else if diagnostic.is_empty() && matches!(lang, "typescript" | "tsx") {
             namespace_alias::capture(db, path, lang, &src)?;
+        } else if diagnostic.is_empty() && matches!(lang, "javascript" | "jsx") {
+            jsdoc::capture(db, path, &src)?;
         }
         Ok(diagnostic)
     }
@@ -288,6 +290,8 @@ fn decode(db: &Connection, path: &str, out: &EmitOut, staged: bool) -> Res<Optio
             "namespace_pick"
         } else if r[4] == 208 {
             "default_identifier"
+        } else if r[4] == 209 {
+            "lexical_arrow"
         } else {
             *EDGE_KINDS.get(r[4] as usize).ok_or("bad ref")?
         };

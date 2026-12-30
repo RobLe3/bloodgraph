@@ -448,3 +448,9 @@ Full tests, reference sessions, Node SDK, migration and rollback, language and l
 | Evaluate v1 across the proposed platform matrix | 3–6+ months, including the pilot | Meet M5 per workload, cover remaining language and framework behavior, complete CLI, SDK, viewer and client integrations, and verify reproducible builds and lifecycle tests on native runners. |
 
 Re-estimate after the next full comparison. Additional elapsed time for unavailable platforms and final owner approval is unknown. A trial does not waive any release gate or authorize switching.
+
+## M5: compiler-guided receiver resolution
+
+Index v34 [recovered 328 selected method and binding lines](benchmarks/RECEIVERS.md), with no selected losses. Commander reached 188/188 versus 185 for each reference. The other four groups still need 525 additional exact answers to reach their respective floors. A new diagnostic traces 60 TSX failures to differing line anchors with matching files and names. Check source spans next. The cold Microsoft TypeScript median rose 2.0% versus 8dd47f3; the interval includes equality.
+
+After changing a CommonJS export, an incremental test caught a stale edge. Both incremental shortcuts now include these dependencies. Sync an older companion index. Full tests, live reference sessions, language and library controls, Next.js, embedded and CFML probes, SDK, contention, migration and rollback passed. Development remained 284/300 and 294/300. The interface mismatch remains open. Reviewed [upstream writer recovery](docs/PARITY.md#busy-windows-writer-records) after the strict check detected drift. The rerun passed. Windows behavior is unverified.

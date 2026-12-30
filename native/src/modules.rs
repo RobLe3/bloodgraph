@@ -499,6 +499,13 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<QualifiedTypes> {
     })
 }
 
+// A comment-only import or CommonJS require need not have an import
+// symbol. Both edit shortcuts need the same dependency closure.
+pub const DEPENDENCIES: &str =
+    "SELECT path,name FROM symbols WHERE kind='import' AND name LIKE '.%'
+     UNION SELECT path,json_extract(name,'$[0]') FROM refs
+       WHERE kind='js_target' AND json_extract(name,'$[0]')!=''";
+
 // For standalone declaration-only files there are no new outgoing edges
 // to resolve. Before skipping the global pass, prove no surviving import
 // or re-export can select an edited file in EITHER manifest. This includes
@@ -523,8 +530,7 @@ pub fn isolated(
     }
     let before = old.keys().map(String::as_str).collect::<HashSet<_>>();
     let after = paths.iter().map(String::as_str).collect::<HashSet<_>>();
-    let mut imports =
-        db.prepare_cached("SELECT path,name FROM symbols WHERE kind='import' AND name LIKE '.%'")?;
+    let mut imports = db.prepare_cached(DEPENDENCIES)?;
     let mut rows = imports.query([])?;
     while let Some(row) = rows.next()? {
         let path: String = row.get(0)?;
