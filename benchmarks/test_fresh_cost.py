@@ -41,6 +41,53 @@ class FreshCost(unittest.TestCase):
         self.ids = [("a", "b"), ("a", "c")]
         self.records = [stream(pair) for pair in self.ids]
 
+    def test_linked_edit_streams_are_not_interchangeable(self):
+        def linked(ids, n):
+            data = stream(ids)
+            header = data[0]
+            for k in ("path", "cycles", "importers"):
+                del header[k]
+            header.update(
+                clients=n,
+                linked=True,
+                binaries=dict(zip(("bloodgraph", "bloodgraph-worker"), ids)),
+            )
+            for event in data[1:-1]:
+                action = event["action"]
+                items = {
+                    "add": [["before.ts", 1]],
+                    "rename": [["after.ts", 1]],
+                    "remove": [],
+                }[action]
+                del event["rebuild"]
+                event.update(
+                    event="fresh_read",
+                    engine="bloodgraph",
+                    clients=n,
+                    refresh_ms=None,
+                    action="delete" if action == "remove" else action,
+                    items=items if n == 1 else [items] * n,
+                )
+            return data
+
+        for clients in (1, 8):
+            records = [linked(ids, clients) for ids in self.ids]
+            cells = list(compare(records, self.ids))
+            self.assertEqual(len(cells), 6)
+            self.assertEqual({r["action"] for r in cells}, {"add", "rename", "delete"})
+            self.assertTrue(
+                all(
+                    r["clients"] == clients and r["candidate_passed"] == 10
+                    for r in cells
+                )
+            )
+            for bad in (linked(self.ids[1], 9 - clients), stream(self.ids[1])):
+                with self.assertRaises(ValueError):
+                    list(compare([records[0], bad], self.ids))
+            records[1][1]["items"] = []
+            with self.assertRaises(ValueError):
+                list(compare(records, self.ids))
+
     def test_equal_order_per_action_and_visible_deadlines(self):
         for offset in range(3):
             orders = [order(i) for i in range(offset, 30, 3)]

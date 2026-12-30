@@ -116,3 +116,15 @@ The namespace resolver grouped calls by importing file and iterated a randomized
 ## ff90e3c: transaction-local targets
 
 [All nine cells](edits-ff90e3c.csv) passed 30/30. All nine dense rebuilds matched and the maximum was 1,646 ms. Versus the preceding, non-interleaved run, the Excalidraw linked median increased from 133 to 144 ms with one client and 300 to 328 ms with eight. Its dense median rose 5 ms. Linked medians on the other projects also rose by 0.3–12.5 ms. Investigate with alternating live edits before attributing these changes to the resolver.
+
+## Alternating linked edits: 5883c8e vs ff90e3c
+
+Run each project with one and eight clients. Each build has its own live sessions, temporary home and copy of the input. Alternate which build goes first, five times each per action. Time an edit through all live answers and verification of the caller's dependency. Check the persistent marker separately. CPU includes the clients, workers and one-shot dependency check. The sampler uses the build directory to distinguish the two sets of live processes. Use two different directories. No CodeGraph watcher is timed.
+
+```sh
+python3 benchmarks/fresh_cost.py --previous /path/to/5883c8e/dist --project excalidraw --linked --clients 8
+```
+
+[Six cells, 180 pairs](linked-ff90e3c.csv). Both versions passed 30/30 in every cell. The earlier linked slowdown was not established: no elapsed or CPU median had a 95% paired interval wholly above 1. Only Excalidraw additions at one client were clearly lower in this sample (elapsed −3.0%, CPU −2.7%). The other 34 intervals include equality. Multiple comparisons and ten samples per action limit interpretation. These results cannot exclude a smaller regression.
+
+[Three repeat cells, 90 more pairs](linked-repeat-ff90e3c.csv). We repeated the conditions where the first candidate maximum rose by more than 5% for any action or metric. With ten observations the reported p95 is that maximum. The Microsoft one-client rename maximum changed from 222 vs 182 ms to 179 vs 185 ms. The CodeGraph eight-client delete maximum changed from 257 vs 236 ms to 234 vs 237 ms. For Excalidraw eight-client additions, CPU maxima were still higher (2,010 vs 1,987 ms), despite a lower median. Wall maxima reversed direction (374 vs 350 ms). All 90 pairs met their deadlines. Tail variability remains unresolved. Keep both runs; do not select the faster trial.

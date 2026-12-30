@@ -20,6 +20,13 @@ def question(name, file):
 
 
 def run(label, cmd, fresh=False, clients=1, snapshot=None, linked=False):
+    for event in measurements(label, cmd, fresh, clients, snapshot, linked):
+        emit(**event)
+
+
+def measurements(
+    label, cmd, fresh=False, clients=1, snapshot=None, linked=False, sample=None
+):
     bg = label == "bloodgraph"
     with TemporaryDirectory() as temp:
         base = Path(temp).resolve()
@@ -77,6 +84,8 @@ def run(label, cmd, fresh=False, clients=1, snapshot=None, linked=False):
                 src = work / "before.ts"
                 dst = work / "after.ts"
                 for action in ("add", "rename", "delete"):
+                    if sample:
+                        begin = sample()
                     start = perf_counter_ns()
                     if action == "add":
                         body = f"export function {name}() {{return {i}}}\n"
@@ -116,8 +125,10 @@ def run(label, cmd, fresh=False, clients=1, snapshot=None, linked=False):
                             (x["path"], x["name"]) for x in rows
                         ] == ([("before.ts", "dependency")] if action == "add" else [])
                         wall = ms(start)
+                    cost = {"cpu_ms": sample() - begin} if sample else {}
                     alive = all(r["correct"] for r in ask_all(control))
-                    emit(
+                    yield dict(
+                        **cost,
                         event="fresh_read" if fresh else "edit",
                         engine=label,
                         cycle=i,

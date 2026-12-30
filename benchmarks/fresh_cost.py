@@ -1,4 +1,4 @@
-"""Alternate matched high fan-in edits across two live eight-client builds."""
+"""Alternate matched dense or linked edits across two live builds."""
 
 from argparse import ArgumentParser, Namespace
 from contextlib import ExitStack, closing
@@ -13,11 +13,12 @@ from tempfile import mkdtemp
 from candidate_cost import identity
 from dense import measurements
 from edit_score import audit
-from m1 import ROOT, PROJECTS, cpu
+import edits
+from m1 import ROOT, PROJECTS, cpu, check_inputs, MANIFEST
 from score import paired, percentile
 
 
-def cpu_sampler(build):
+def cpu_sampler(build, clients=8):
     # Persistent clients aren't counted by RUSAGE_CHILDREN until reaped.
     # Include their workers and the reaped one-shot callees check.
     import psutil
@@ -33,7 +34,7 @@ def cpu_sampler(build):
                 if Path(p.exe()).parent.resolve() == build
             ]
             if sorted(Path(p.exe()).name for p in processes) != (
-                ["bloodgraph"] * 8 + ["bloodgraph-worker"] * 8
+                ["bloodgraph"] * clients + ["bloodgraph-worker"] * clients
             ):
                 raise ValueError("unexpected live client tree")
         total = cpu()
@@ -62,13 +63,12 @@ def compare(records, hashes):
             if not isfinite(e["cpu_ms"]) or e["cpu_ms"] <= 0:
                 raise ValueError("invalid CPU")
     header = a[0]
-    if (
-        not header.get("path")
-        or "importers" not in header
-        or dict(header, binaries=b[0]["binaries"]) != b[0]
-    ):
+    dense = "importers" in header
+    if (dense and not header.get("path")) or dict(
+        header, binaries=b[0]["binaries"]
+    ) != b[0]:
         raise ValueError("unmatched workload")
-    for action in ("add", "rename", "remove"):
+    for action in ("add", "rename", "remove" if dense else "delete"):
         sides = [[e for e in run[1:-1] if e["action"] == action] for run in records]
         for metric in ("wall_ms", "cpu_ms"):
             old, new = ([e[metric] for e in group] for group in sides)
@@ -76,6 +76,7 @@ def compare(records, hashes):
             yield dict(
                 project=header["project"],
                 clients=header["clients"],
+                workload="dense" if dense else "linked",
                 action=action,
                 metric=metric,
                 pairs=len(new),
@@ -93,6 +94,32 @@ def compare(records, hashes):
 
 def order(i):
     return (0, 1) if i % 2 == 0 else (1, 0)
+
+
+def linked_measurements(spec, sample):
+    check_inputs(spec.source)
+    yield dict(
+        event="start",
+        project=spec.project,
+        linked=True,
+        manifest=MANIFEST,
+        clients=spec.clients,
+        binaries=dict(
+            zip(
+                ("bloodgraph", "bloodgraph-worker"), identity(spec.bin_dir), strict=True
+            )
+        ),
+    )
+    yield from edits.measurements(
+        "bloodgraph",
+        [spec.bin_dir / "bloodgraph"],
+        True,
+        spec.clients,
+        spec.source / spec.project,
+        True,
+        sample,
+    )
+    yield dict(event="complete")
 
 
 def run(args):
@@ -113,18 +140,23 @@ def run(args):
                 source=args.source,
                 project=args.project,
                 bin_dir=build,
-                clients=8,
+                clients=args.clients,
                 cycles=10,
             )
+            generate = linked_measurements if args.linked else measurements
             streams.append(
-                stack.enter_context(closing(measurements(spec, cpu_sampler(build))))
+                stack.enter_context(
+                    closing(generate(spec, cpu_sampler(build, args.clients)))
+                )
             )
             logs.append(stack.enter_context((evidence / f"{i}.jsonl").open("x")))
 
         def advance(i):
-            event = next(streams[i])
-            print(json.dumps(event), file=logs[i], flush=True)
-            records[i].append(event)
+            # Score the serialized record, including tuples converted to
+            # arrays by the original edit protocol.
+            encoded = json.dumps(next(streams[i]))
+            print(encoded, file=logs[i], flush=True)
+            records[i].append(json.loads(encoded))
 
         for i in (0, 1):
             advance(i)
@@ -146,7 +178,12 @@ if __name__ == "__main__":
     parser.add_argument("--candidate", type=Path, default=ROOT / "dist")
     parser.add_argument("--project", choices=tuple(PROJECTS), required=True)
     parser.add_argument("--source", type=Path, default=ROOT / ".build/m1-src")
-    rows = run(parser.parse_args())
+    parser.add_argument("--linked", action="store_true")
+    parser.add_argument("--clients", type=int, choices=(1, 8), default=8)
+    args = parser.parse_args()
+    if not args.linked and args.clients != 8:
+        parser.error("dense mode requires eight clients")
+    rows = run(args)
     writer = csv.DictWriter(sys.stdout, fieldnames=list(rows[0]), lineterminator="\n")
     writer.writeheader()
     writer.writerows(rows)

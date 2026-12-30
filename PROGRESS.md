@@ -11,6 +11,13 @@
 - **M4 verified for the seven specified languages** at [319ffc2](benchmarks/LANGUAGES.md#m4-checks-on-index-v22).
 - **M5–M6 open.** Keep CodeGraph installed. No cutover, release or change to client registrations.
 
+### Current development checkpoint: ff90e3c, index v43
+
+- [Receiver controls](benchmarks/RECEIVERS.md#typed-locals-and-captured-parameters-v43): 2/5 floors. Need another 75 exact answers on Microsoft TS, 96 on CodeGraph TS and 51 on Excalidraw TS. Preserve caller identity and reject ambiguous owner guesses. Next investigate imported namespace types, factory returns and property chains. Do not retry retired holdouts.
+- [Language audit](benchmarks/DEPTH.md#six-foreign-name-collisions-v43): 35/35 simple and 18/18 dispatch controls, not language parity. Reconcile remaining differences across 31 language groups and 17 diagnostics. Do not copy cross-language collisions.
+- [Edit matrix](benchmarks/edits-ff90e3c.csv): 270/270 correct and on time. The [cold optimization](benchmarks/RECEIVERS.md#profiling-typed-and-static-receivers) is relative to earlier Bloodgraph builds. Rerun competitive measurements on equivalent work before any replacement claim.
+- [Support matrix](docs/SUPPORT.md): macOS ARM64 local builds only. Independent candidate review, platform delivery, full integration parity and a reversible authorized pilot remain open.
+
 ## First working slice
 
 - Rebuilt both binaries from a clean staged tree with fetched upstream sources. Blood check and lint passed. All four native tests and seven integration tests passed. The CLI integration suite sets an empty PATH.
@@ -574,3 +581,7 @@ The optimized pair passed local tests, both reference sessions, SDK, distributio
 ## ff90e3c: language differences under controlled renames
 
 [Six of 26 foreign call pairs per reference](benchmarks/DEPTH.md#six-foreign-name-collisions-v43) disappeared when only unrelated target names changed. Both peers also switched a Kotlin call from Scala to the local Kotlin helper. Bloodgraph kept the local target. All 18 indexes retained the same-file positive control. Keep the original v41 matrix counts. No exemption for the other 20 foreign calls. [Full edit results](benchmarks/edits-ff90e3c.csv).
+
+## ff90e3c: matched linked edits
+
+[All six linked cells](benchmarks/EDITS.md#alternating-linked-edits-5883c8e-vs-ff90e3c) passed 30/30 per build. No paired interval established a median slowdown. Repeating three cells with higher maxima added 90/90 successful pairs. The Excalidraw eight-client addition maximum was still higher for CPU, and the wall maximum changed direction. More independent tail samples are needed. Both builds are Bloodgraph; this is not a CodeGraph watcher comparison.
