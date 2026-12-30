@@ -31,10 +31,10 @@ The migration case tests refusal before sync, upgrade, rejection by the older wo
 With trusted builds only, run:
 
 ```sh
-python3 tests/distribution.py --current dist --previous /path/to/v45-pair --compatible /path/to/other-v46-pair
+python3 tests/distribution.py --current dist --previous /path/to/older-pair --compatible /path/to/other-current-format-pair
 ```
 
-The version numbers refer to the index format. The previous pair must require a migration. The compatible pair must have a different worker on the current format. Omitting either path skips the associated tests.
+The previous pair must require a migration. The compatible pair must have a different worker on the current format. Omitting either path skips the associated tests.
 
 The [rehearsal](../tests/distribution.py) injects a database write failure during a synthetic v45 upgrade, checks the previous format and logical dump, runs an integrity check, removes only the test trigger and verifies the old reader before retrying. It also creates a fresh v46 project in each direction, uses the other worker to sync an edited caller and verifies the new result through both workers. The check compares logical content, not original file bytes. A database write failure is not a power-loss test. Neither test runs a real installer, modifies a client registration or opens a user index.
 

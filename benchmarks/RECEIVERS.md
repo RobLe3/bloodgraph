@@ -269,3 +269,21 @@ A getter's annotation can identify the receiver of a subsequent call. Resolving 
 [Main file allocation](storage-v45-v46.csv) reproduced the 72 KiB increase on CodeGraph. Of that, 36 KiB went to the source index, 16 KiB to the destination index, 4 KiB to the edge path index, 12 KiB to the edges and 4 KiB to references. Total payload grew by 27,590 bytes. Unused space within allocated pages grew by 44,187 bytes, including 30,452 inside the source index. Microsoft TS grew 8 KiB and Excalidraw 4 KiB. These are separate fresh builds. No peak or WAL measurement.
 
 Run `python3 benchmarks/storage_cost.py --previous PREVIOUS --candidate CANDIDATE` with two binary directories and SQLite with dbstat. The check accounts for all main database pages, including free pages, and rejects incomplete snapshots. It does not check graph equivalence. Use `graph_equivalence.py` as a separate gate for optimizations.
+
+## Imported types and factory scopes v47
+
+[Both CodeGraph builds](members-v47.csv) · [Site preservation](preservation-v47.csv) · [Full change audit](call-delta-v47.csv) · [Decision](../docs/adr/059.md)
+
+| Development control | v46 → v47 | Sites | Each pin | Required | Still needed |
+|---|---:|---:|---:|---:|---:|
+| Microsoft TS | 2,863 → 2,879 | 3,066 | 2,784 | 2,925 | 46 |
+| CodeGraph TS | 4,926 → 4,960 | 5,040 | 4,963 | 5,002 | 42 |
+| Excalidraw TS | 3,065 → 3,073 | 3,116 | 3,093 | 3,105 | 32 |
+| Excalidraw TSX | 1,120 → 1,120 | 1,121 | 1,061 | 1,091 | 0 |
+| Commander vendor JS | 188 → 188 | 188 | 185 | 187 | 0 |
+
+All 58 gains were additional exact answers. No previously exact selected site was lost, no competing answer was added and all 33,359 named-function sites stayed exact. The two compatibility development replays retained the same 284/300 and 294/300 answers by identity. No release holdout was used.
+
+Across the broader graph, 212 calls were added and none removed. The compiler named the destination alone on 172 lines and among multiple calls on another 35. Do not count the other five as matches. On three Excalidraw calls to `focusContainer`, the checker points to the signature in `types.ts:1316`; the graph points to the annotated field in `App.tsx:2828`. The two remaining calls point to fields initialized with wrappers, `syncActionResult` and `resetShouldCacheIgnoreZoomDebounced`. The checker supplied no target for either. These are navigation destinations, not verified runtime calls. Keep the contract distinction and wrapper verification open.
+
+The same language controls, dispatch checks and depth audit produced identical CSVs to v46. The 31 differing language groups and 17 diagnostics remain open.

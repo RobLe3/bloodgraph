@@ -158,7 +158,12 @@ fn member_target(
 
 // Resolve only observed direct namespace calls. Neither arbitrary dotted
 // receivers nor type-only imports should turn into namespace bindings.
-fn namespace_calls(db: &Connection, exports: &Exports, mut spaces: Spaces) -> Res<()> {
+fn namespace_calls(
+    db: &Connection,
+    exports: &Exports,
+    mut spaces: Spaces,
+    public: &HashSet<Symbol>,
+) -> Res<()> {
     // Bind only named runtime imports or declarations in this file.
     // Repeated or competing namespace definitions stay unresolved.
     let mut declared = db.prepare(
@@ -183,9 +188,6 @@ fn namespace_calls(db: &Connection, exports: &Exports, mut spaces: Spaces) -> Re
                 name: r.get(3)?,
             });
     }
-    let public = db.prepare_cached(
-        "SELECT path,q FROM symbols WHERE kind='namespace' AND exported=1 GROUP BY path,q HAVING count(*)=1"
-    )?.query_map([],|r|Ok((r.get(0)?,r.get(1)?)))?.collect::<Result<HashSet<Symbol>,_>>()?;
     // Scan references once per importing file. A generated barrel can
     // have dozens of namespace imports, often with few real calls.
     // Visit files in a stable order: insertion order changes the page
@@ -258,13 +260,13 @@ fn namespace_calls(db: &Connection, exports: &Exports, mut spaces: Spaces) -> Re
             // A class reached through an exported namespace is not a
             // namespace itself. Only a declared static method is callable.
             let (symbol, method) = resolved.entry(name.to_owned()).or_insert_with(|| {
-                if let Some(target) = member_target(remote, member, exports, &public) {
+                if let Some(target) = member_target(remote, member, exports, public) {
                     return (Some(target), None);
                 }
                 if let Some((base, method)) = member.rsplit_once('.') {
                     if resolve::identifier(method) {
                         return (
-                            member_target(remote, base, exports, &public),
+                            member_target(remote, base, exports, public),
                             Some(method.to_owned()),
                         );
                     }
@@ -288,6 +290,7 @@ fn namespace_calls(db: &Connection, exports: &Exports, mut spaces: Spaces) -> Re
 // object properties. This cache lives for one binding transaction.
 pub struct QualifiedTypes {
     roots: Spaces,
+    public: HashSet<Symbol>,
     exports: Exports,
     cache: HashMap<Symbol, Option<Symbol>>,
 }
@@ -305,7 +308,7 @@ impl QualifiedTypes {
                 else {
                     return None;
                 };
-                member_target(root, tail, &self.exports, &HashSet::new())
+                member_target(root, tail, &self.exports, &self.public)
             })
             .as_ref()
     }
@@ -346,6 +349,23 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<QualifiedTypes> {
     // Type-only exports may supply receiver annotations, but they must
     // never turn into runtime calls. Keep the two namespaces separate.
     let mut types = exports.clone();
+    // "class A ...; export default A" supplies a default type without
+    // publishing a named export. Never follow an arbitrary expression.
+    let mut local_defaults = db.prepare(
+        "SELECT r.path,r.name FROM refs r CROSS JOIN symbols s INDEXED BY sym_q
+         ON s.path=r.path AND s.q=r.name
+         WHERE r.kind='default_identifier' AND s.name=s.q
+         GROUP BY r.path,r.name HAVING count(*)=1 AND min(s.kind)='class' AND min(s.exported)=0",
+    )?;
+    for decl in local_defaults.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))? {
+        let decl: Symbol = decl?;
+        types
+            .files
+            .entry(decl.0.clone())
+            .or_default()
+            .defaults
+            .insert(decl);
+    }
     let mut imports = Vec::new();
     let mut spaces = Spaces::new();
     let mut type_spaces = Spaces::new();
@@ -501,17 +521,26 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<QualifiedTypes> {
     // Cache only completed lookups, including ambiguous results. Values
     // and annotations have distinct export graphs. Discard both after
     // this transaction; a later sync must re-evaluate the whole chain.
+    let public = db.prepare_cached(
+        "SELECT path,q FROM symbols WHERE kind='namespace' AND exported=1 GROUP BY path,q HAVING count(*)=1"
+    )?.query_map([],|r|Ok((r.get(0)?,r.get(1)?)))?.collect::<Result<HashSet<Symbol>,_>>()?;
     let mut type_cache = HashMap::new();
     let mut value_cache = HashMap::new();
     for ((path, alias), remote, type_only) in imports {
-        for (space, insert, cache, roots) in [
-            (&types, &mut annotation, &mut type_cache, &mut type_spaces),
-            (&exports, &mut value, &mut value_cache, &mut spaces),
+        for (space, insert, cache, roots, is_type) in [
+            (
+                &types,
+                &mut annotation,
+                &mut type_cache,
+                &mut type_spaces,
+                true,
+            ),
+            (&exports, &mut value, &mut value_cache, &mut spaces, false),
         ] {
             let unique = cache
                 .entry(remote.clone())
                 .or_insert_with(|| space.unique(&remote.0, &remote.1));
-            if let Some((dest, name)) = unique.as_ref() {
+            if let Some(target @ (dest, name)) = unique.as_ref() {
                 if name == "*" {
                     roots
                         .entry((path.clone(), alias.clone()))
@@ -519,6 +548,17 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<QualifiedTypes> {
                         .push(Space::Module(dest.clone()));
                 } else {
                     insert.execute(params![path, alias, dest, name])?;
+                    // Type aliases can lead to public namespaces, but
+                    // must not introduce a runtime value binding.
+                    if is_type && public.contains(target) {
+                        roots
+                            .entry((path.clone(), alias.clone()))
+                            .or_default()
+                            .push(Space::Namespace {
+                                file: dest.clone(),
+                                name: name.clone(),
+                            });
+                    }
                 }
             }
             if type_only {
@@ -526,9 +566,10 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<QualifiedTypes> {
             }
         }
     }
-    namespace_calls(db, &exports, spaces)?;
+    namespace_calls(db, &exports, spaces, &public)?;
     Ok(QualifiedTypes {
         roots: type_spaces,
+        public,
         exports: types,
         cache: HashMap::new(),
     })

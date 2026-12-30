@@ -687,6 +687,150 @@ export default new Machine();
         for caller in ["useDefault", "useAlias", "value"]:
             self.assertEqual(outgoing(caller), [], caller)
 
+    def test_unions_inside_generic_arguments_do_not_change_the_owner(self):
+        self.put("cache.ts", """class Cache<K,V> { fetch(){} }
+class Other<T> { fetch(){} }
+class Store {
+  entries: Cache<string, string | null>
+  lookup(){ this.entries.fetch() }
+}
+function nested(x: Cache<string, Other<number | string> | null>) { x.fetch() }
+function competing(x: Cache<string, string> | Other<number>) { x.fetch() }
+function outside(x: Cache<string, string | null>[]) { x.fetch() }
+""")
+        cli(self.root, "index")
+        for caller in ("Store::lookup", "nested"):
+            self.assertEqual(
+                [r["qualified"] for r in cli(self.root, "callees", caller)],
+                ["Cache::fetch"], caller,
+            )
+        for caller in ("competing", "outside"):
+            self.assertFalse(cli(self.root, "callees", caller), caller)
+
+    def test_factory_results_across_loops_and_inline_callbacks(self):
+        self.put(
+            "loops.ts",
+            """class Channel { send(){} }
+class Decoy { send(){} }
+function openPipe(): Channel { return new Channel() }
+function route(items: number[]) {
+  const pipe = openPipe()
+  for (let i=0; i<items.length; ++i) {
+    for (const n of items) { pipe.send() }
+  }
+  items.forEach(() => pipe.send())
+}
+function shadow(items: Decoy[]) {
+  const pipe = openPipe()
+  for (const pipe of items) pipe.send()
+  for (let pipe=items[0]; pipe; ) { pipe.send(); break }
+  items.forEach(pipe => pipe.send())
+}
+function hidden(items: {pipe: Decoy}[]) {
+  const pipe = openPipe()
+  for (const {pipe} of items) pipe.send()
+}
+""",
+        )
+        cli(self.root, "index")
+        with sqlite3.connect(self.root / ".bloodgraph/index.sqlite") as db:
+            rows = db.execute(
+                """SELECT s.q, t.q, e.kind, e.line FROM edges e
+                   JOIN symbols s ON s.id=e.src JOIN symbols t ON t.id=e.dst
+                   WHERE t.name='send' AND e.kind IN ('calls','callback_calls') ORDER BY e.line"""
+            ).fetchall()
+        self.assertEqual(rows, [
+            ("route", "Channel::send", "calls", 7),
+            ("route", "Channel::send", "callback_calls", 9),
+        ])
+
+    def test_namespace_type_through_barrel_and_private_member(self):
+        api = """export namespace Transport {
+  export class Queue { send(){} static open(){} }
+  class Internal {send(){}}
+  export namespace Mail {export class Inbox { send(){} }}
+}
+"""
+        self.put("api.ts", api)
+        self.put("barrel.ts", "export * from './api.js';")
+        self.put(
+            "client.ts",
+            """import type {Transport as Net} from "./barrel";
+import type * as Api from "./api";
+class Queue { send(){} }
+function direct(q: Net.Queue){ q.send() }
+function deep(q: Api.Transport.Mail.Inbox){ q.send() }
+function hidden(q: Net.Internal){ q.send() }
+function wrong(q: Net.Queue){ q.open() }
+function noRuntime(){ Net.Queue.open() }
+""",
+        )
+        cli(self.root, "index")
+        for caller, target in (
+            ("direct", "Transport::Queue::send"),
+            ("deep", "Transport::Mail::Inbox::send"),
+        ):
+            self.assertEqual(
+                [
+                    (r["path"], r["qualified"])
+                    for r in cli(self.root, "callees", caller)
+                ],
+                [("api.ts", target)],
+                caller,
+            )
+        for caller in ("hidden", "wrong", "noRuntime"):
+            self.assertFalse(cli(self.root, "callees", caller), caller)
+        self.put(
+            "api.ts",
+            api.replace("export class Queue", "class Queue").replace(
+                "export namespace Mail", "namespace Mail"
+            ),
+        )
+        cli(self.root, "sync")
+        for caller in ("direct", "deep"):
+            self.assertFalse(cli(self.root, "callees", caller), caller)
+        synced = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(synced, canonical(self.root))
+
+    def test_default_only_class_is_not_a_named_export(self):
+        model = "class Channel { send(){} static open(){} }\nexport default Channel;"
+        self.put("model.ts", model)
+        self.put("barrel.ts", "export {default as Stream} from './model';")
+        self.put(
+            "client.ts",
+            """import type Pipe from "./model";
+import type {Channel} from "./model";
+import type {Stream} from "./barrel";
+class Editor {
+  constructor(private pipe: Pipe) {}
+  dispatch(){ this.pipe.send() }
+}
+function forward(s: Stream) { s.send() }
+function hidden(s: Channel) { s.send() }
+function noRuntime() { Pipe.open() }
+""",
+        )
+        cli(self.root, "index")
+        for caller in ("Editor::dispatch", "forward"):
+            self.assertEqual(
+                [
+                    (r["path"], r["qualified"])
+                    for r in cli(self.root, "callees", caller)
+                ],
+                [("model.ts", "Channel::send")],
+                caller,
+            )
+        for caller in ("hidden", "noRuntime"):
+            self.assertFalse(cli(self.root, "callees", caller), caller)
+        self.put("model.ts", model.replace("default Channel", "default new Channel()"))
+        cli(self.root, "sync")
+        for caller in ("Editor::dispatch", "forward"):
+            self.assertFalse(cli(self.root, "callees", caller), caller)
+        synced = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(synced, canonical(self.root))
+
     def test_namespace_qualified_receiver_type_is_not_a_runtime_import(self):
         self.put(
             "impl.ts",

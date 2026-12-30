@@ -242,8 +242,39 @@ impl<'t> Walker<'t> {
         locals
     }
 
-    // Cross function boundaries only for explicit annotations. Constructors
-    // and factories need value-scope evidence and stay in the local function.
+    // Cross a loop only if every loop binding has a distinct simple name.
+    // Unknown patterns, incomplete headers and assignments stay opaque.
+    fn disjoint_loop(&self, node: Node<'t>, name: &str) -> bool {
+        let distinct = |id: Node<'t>| id.kind() == "identifier" && self.text(id) != name;
+        if node.kind() == "for_in_statement" {
+            return node.child_by_field_name("left").is_some_and(distinct)
+                && node
+                    .child_by_field_name("kind")
+                    .is_some_and(|k| matches!(k.kind(), "const" | "let"));
+        }
+        let Some(init) = node.child_by_field_name("initializer") else {
+            return false;
+        };
+        if init.kind() != "lexical_declaration" || init.has_error() {
+            return false;
+        }
+        let mut seen = false;
+        for binding in init.named_children(&mut init.walk()) {
+            if binding.kind() == "comment" {
+                continue;
+            }
+            if binding.kind() != "variable_declarator"
+                || !binding.child_by_field_name("name").is_some_and(distinct)
+            {
+                return false;
+            }
+            seen = true;
+        }
+        seen
+    }
+
+    // Callback calls may share the initializer's graph owner. Never
+    // borrow a factory edge from a different stored signature.
     fn local_receiver(&mut self, recv: Node<'t>) -> Option<Option<Init<'t>>> {
         if !self.variant.is_ts() {
             return None;
@@ -251,12 +282,19 @@ impl<'t> Walker<'t> {
         let mut p = recv;
         let mut blocks = 0;
         let mut captured = false;
+        let mut loop_scope = false;
         while let Some(parent) = p.parent() {
             p = parent;
             match p.kind() {
                 "statement_block" => (),
-                "program" | "for_statement" | "for_in_statement" | "catch_clause"
-                | "class_body" | "switch_body" => return None,
+                "for_statement" | "for_in_statement" => {
+                    if !self.disjoint_loop(p, self.text(recv)) {
+                        return None;
+                    }
+                    loop_scope = true;
+                    continue;
+                }
+                "program" | "catch_clause" | "class_body" | "switch_body" => return None,
                 kind if super::is_function_type(kind) || kind == "method_definition" => {
                     if let Some(param) = self.captured_argument(p, self.text(recv)) {
                         let same = self.stored_signature(p);
@@ -289,7 +327,11 @@ impl<'t> Walker<'t> {
             let Some(binding) = locals.get(self.text(recv)) else {
                 continue;
             };
-            if captured && !matches!(binding, Some((_, Init::Declared(_)))) {
+            let same_factory = matches!(binding, Some((_, Init::Factory(..))))
+                && p.parent().is_some_and(|owner| self.stored_signature(owner));
+            if !same_factory
+                && (loop_scope || (captured && !matches!(binding, Some((_, Init::Declared(_))))))
+            {
                 return None;
             }
             return Some(binding.and_then(|(end, init)| {

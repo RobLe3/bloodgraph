@@ -10,6 +10,10 @@ Use Blood for the application core and documented native adapters where justifie
 
 During active work, post inline progress bars every 15 minutes. Separate verified milestones from development accuracy and individual workload completion. Record the revision, checks and regressions in PROGRESS.md and #26. Recheck upstream documentation, source and behavior regularly. A timer or a completed benchmark does not close a gate.
 
+## Keep documentation current
+
+Update the [README](README.md) and affected CLI, SDK, compatibility, migration and troubleshooting guides in the same checkpoint as a behavior change. Show the commands a user can run, the expected result, prerequisites, known limits and any index upgrade or rollback steps. Check examples in disposable workspaces and verify local links. Keep historical results tied to their tested revisions. Link new evidence in [PROGRESS.md](PROGRESS.md) and issue #26 rather than presenting earlier runs as candidate results.
+
 ## Release gates
 
 1. **M1 — Reproducible port.** Complete all [M1 checks](ROADMAP.md). Rebuild from a clean checkout and run the three-repository, 120-question comparison against both pinned CodeGraph references. Report losses as well as wins.

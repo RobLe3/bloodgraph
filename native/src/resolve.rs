@@ -157,7 +157,7 @@ fn receiver_type(ty: &str) -> bool {
 fn type_arguments(mut args: &str) -> bool {
     let mut depth = 0usize;
     loop {
-        let end = args.find(['<', '>', ',', '[']).unwrap_or(args.len());
+        let end = args.find(['<', '>', ',', '[', '|']).unwrap_or(args.len());
         if !receiver_type(args[..end].trim()) {
             return false;
         }
@@ -177,7 +177,7 @@ fn type_arguments(mut args: &str) -> bool {
                 }
                 depth -= 1;
                 args = tail;
-            } else if let Some(tail) = args.strip_prefix(',') {
+            } else if let Some(tail) = args.strip_prefix([',', '|']) {
                 args = tail;
                 break;
             } else {
@@ -189,12 +189,33 @@ fn type_arguments(mut args: &str) -> bool {
 
 #[test]
 fn nested_type_arguments_require_complete_terms() {
-    for valid in ["K,V", "Map<K, ns.T[]>", "A<B<C>>[][], D", "K[], T.U"] {
+    for valid in [
+        "K,V",
+        "Map<K, ns.T[]>",
+        "A<B<C>>[][], D",
+        "K[], T.U",
+        "K | V",
+        "X<A | B>, C | null",
+    ] {
         assert!(type_arguments(valid), "{valid}");
     }
     for invalid in [
-        "", "A<>", "K,", "K,,V", "K> & B<V", "A<B", "K>", "T[U]", "T[]<U>", "K[]X", "() => K",
-        "K | V",
+        "",
+        "A<>",
+        "K,",
+        "K,,V",
+        "K> & B<V",
+        "A<B",
+        "K>",
+        "T[U]",
+        "T[]<U>",
+        "K[]X",
+        "() => K",
+        "K || V",
+        "K |",
+        "K |,V",
+        "| K",
+        "K<T> | X<Y",
     ] {
         assert!(!type_arguments(invalid), "{invalid}");
     }
@@ -204,12 +225,22 @@ fn nested_type_arguments_require_complete_terms() {
 // remaining nominal owner, never a choice between different implementations.
 // Simple generic arguments don't change where a member is declared.
 fn nominal_owner(ty: &str) -> Option<&str> {
-    let mut concrete = ty
-        .split('|')
-        .map(str::trim)
-        .filter(|v| !matches!(*v, "null" | "undefined"));
-    let owner = concrete.next()?;
-    if concrete.next().is_some() {
+    // Strip only outer nullish alternatives. A bar inside type arguments
+    // separates their alternatives, not competing receiver declarations.
+    let mut owner = ty.trim();
+    while let Some((head, tail)) = owner.split_once('|') {
+        if !matches!(head.trim(), "null" | "undefined") {
+            break;
+        }
+        owner = tail.trim_start();
+    }
+    while let Some((head, tail)) = owner.rsplit_once('|') {
+        if !matches!(tail.trim(), "null" | "undefined") {
+            break;
+        }
+        owner = head.trim_end();
+    }
+    if matches!(owner, "null" | "undefined") {
         return None;
     }
     let base = if let Some((name, params)) = owner.split_once('<') {

@@ -1,5 +1,7 @@
 # Roadmap
 
+At every milestone, follow the [documentation checks](GOAL.md#keep-documentation-current). Update the README and affected guides with the implementation, not just before release.
+
 ## M1 — Benchmarkable TypeScript, Rust and Blood port
 
 Every row needs executable evidence. A failed comparison is still a result; an unimplemented path is not a pass.

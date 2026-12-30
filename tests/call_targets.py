@@ -169,6 +169,45 @@ function notStream(q: Channel<number>[]) { q.flush() }
                 actual = [[r["path"], r["name"], r["first"]] for r in hits]
                 self.assertEqual(actual, [target[2]] if target[2] else [], name)
 
+    def test_imported_types_and_callback_factory_agree_with_checker(self):
+        files = {
+            "network.ts": """export namespace Transport {
+  export class Queue { send(){} }
+}
+class Mailbox { send(){} }
+export default Mailbox;
+export function openMail(): Mailbox { return new Mailbox() }
+""",
+            "types.ts": "export type { Transport as Net } from './network';",
+            "route.ts": """import type { Net } from './types';
+import type Box from './network';
+import { openMail } from './network';
+function route(q: Net.Queue, b: Box, xs: number[]) {
+  q.send()
+  b.send()
+  const box = openMail()
+  for (const x of xs) box.send()
+  xs.forEach(() => {
+    box.send()
+  })
+}
+""",
+        }
+        lines = [5, 6, 8, 10]
+        with TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            answers = compiler_calls(base, files, "route.ts", lines)
+            expected = [(line, "network.ts", "send", start)
+                        for line, start in zip(lines, (2, 4, 4, 4), strict=True)]
+            self.assertEqual([(n, *target) for _, n, target in answers], expected)
+            work = base / "probe"
+            cli(work, "index")
+            with closing(sqlite3.connect(work / ".bloodgraph/index.sqlite")) as db:
+                actual = db.execute("""SELECT e.line,s.path,s.name,s.start FROM edges e
+                    JOIN symbols s ON s.id=e.dst WHERE e.path='route.ts' AND e.kind IN
+                    ('calls','callback_calls') AND s.name='send' ORDER BY e.line""").fetchall()
+            self.assertEqual(actual, expected)
+
     def test_inherited_accessors_keep_their_declared_contract(self):
         files = {
             "provider.ts": """export interface Port { emit(): number }
