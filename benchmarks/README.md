@@ -55,3 +55,18 @@ python3 benchmarks/competition.py /path/to/report.html FORWARD.jsonl REVERSE.jso
 ```
 
 This private report separates project, task, language, vendor status, load and order. The exact target uses the stronger reference, with a single rounding step. Graph metrics give equal weight to each question and track undefined precision. Source uses the registered location check. Only application TS rows have historical planning lines. A blank is unmeasured, not zero. Check reference and candidate errors, instability, lost answers, coverage and abstentions before interpreting any ratio. The code does not award passes, compare clocks to historical reports or evaluate protected data.
+
+## Cold costs with matched vendor discovery
+
+Prepare the [pinned snapshots and peers](LOOKUPS.md), install the same psutil dependency and build a clean committed candidate. For each of `codegraph`, `excalidraw` and `typescript`:
+
+```sh
+set -C
+out=benchmarks/results/cold-$(git rev-parse --short HEAD)-codegraph.jsonl
+python3 benchmarks/cold_scope.py --node "$NODE24" --project codegraph >"$out"
+python3 benchmarks/cold_scope.py --score "$out"
+```
+
+Ten fresh roots per engine, rotating and reversing order. Each gets the same `!vendor/` rule. Timing starts after copying, includes process startup and ends at exit. CPU is child user plus system time. RSS sums the process tree at 100 ms intervals and can miss brief peaks or double count shared pages. Storage includes the whole index directory. Filesystem caches are not flushed. The header records the host, candidate, launcher and worker hashes, not a complete dependency attestation.
+
+The scorer rejects partial runs, path differences, missing question declarations, native incomplete files, missing costs or unstable call counts. It reports paired 95% intervals for ratios of medians. Equal file scope and 40 declarations do not establish equal graph quality. Explain edge differences and check answer fidelity separately before claiming a performance win.
