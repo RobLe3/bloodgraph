@@ -144,7 +144,7 @@ def score(db, native, group, ext, item):
 
 
 @contextmanager
-def indexed(label, cmd, tree, base):
+def indexed(label, cmd, tree, base, *, timeout=60):
     native = label == "bloodgraph"
     home = base / "home"
     home.mkdir(parents=True)
@@ -166,7 +166,7 @@ def indexed(label, cmd, tree, base):
         capture_output=True,
         check=True,
         text=True,
-        timeout=60,
+        timeout=timeout,
     )
     if native and json.loads(result.stdout)["incomplete"]:
         raise ValueError("incomplete native fixture")

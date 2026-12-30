@@ -353,3 +353,9 @@ The full tests, session suite, Rust compiler comparison and M4 replays passed. T
 For full indexes of 32 or more files, up to three parser threads hand one result each to a single writer in path order. Only new databases build the search index in bulk. Existing readers, triggers, per-file savepoints and incremental checksum checks stay in place. The three new bulk tests exercise rollback of a rejected write, malformed UTF-8, search after deletion, FTS integrity and incremental/rebuild equality.
 
 All seven sorted graph tables matched the 6b2b3a0 worker on each of the three M1 snapshots, including the vendor opt-in. The full tests, session suite, Rust compiler comparison, both language matrices, framework probes, quiet sync and drift check passed. Development samples remained 283/300 and 295/300. A single cold smoke run improved elapsed time, but the paired replay is still required. Separately, a new barrel fixture reproduced a missing import when an unrelated nested object contains the same name.
+
+## M5: TypeScript module exports
+
+A failing barrel fixture confirmed that a nested member could displace a real export. Index v27 separates module names from public members in named and namespace imports. Replacing the member with an actual conflicting export correctly removes both links on sync and rebuild.
+
+[Compiler control](benchmarks/COLD.md#call-coverage-after-indexing): gained 1,423 TypeScript import sites without losing a positive on any snapshot. Still 16,153/16,177 versus 16,172/16,177 for both peers. This does not measure precision. Verified the full tests, sessions, language and framework replays, quiet sync, Rust and online drift; both development samples held at 283/300 and 295/300. Next: isolate namespace collisions and remeasure fresh indexes.

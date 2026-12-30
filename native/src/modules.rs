@@ -96,7 +96,7 @@ fn namespace_calls(
     spaces: HashMap<Symbol, Vec<String>>,
 ) -> Res<()> {
     let mut calls = db.prepare_cached("SELECT DISTINCT r.name,r.src,r.line,s.sig,r.kind FROM refs r JOIN symbols s ON s.id=r.src WHERE r.path=?1 AND r.kind IN ('calls','callback_calls') AND substr(r.name,1,length(?2)+1)=?2||'.'")?;
-    let mut insert = db.prepare_cached("INSERT INTO edges SELECT ?1,?2,min(id),?6,?3,1 FROM symbols WHERE path=?4 AND name=?5 AND exported=1 AND kind IN ('function','variable','constant') HAVING count(*)=1")?;
+    let mut insert = db.prepare_cached("INSERT INTO edges SELECT ?1,?2,min(id),?6,?3,1 FROM symbols WHERE path=?4 AND name=?5 AND q=name AND exported=1 AND kind IN ('function','variable','constant') HAVING count(*)=1")?;
     for ((path, alias), destinations) in spaces {
         let [remote] = destinations.as_slice() else {
             continue;
@@ -143,7 +143,13 @@ fn namespace_calls(
 
 pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<()> {
     let mut exports = Exports::default();
-    let mut declarations = db.prepare("SELECT path,name FROM symbols WHERE exported=1")?;
+    // A public object member can carry the exported flag without being a
+    // module export. Such a member must not compete with a real export in
+    // a star barrel, or become callable through the module namespace.
+    let mut declarations = db.prepare(
+        "SELECT s.path,s.name FROM symbols s JOIN files f ON f.path=s.path
+         WHERE s.exported=1 AND (s.q=s.name OR f.lang NOT IN ('typescript','tsx','javascript','jsx'))",
+    )?;
     for item in declarations.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))? {
         exports.direct.insert(item?);
     }

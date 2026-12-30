@@ -488,6 +488,48 @@ function wrongScope(){ return secret() }
         )
         self.assertFalse(cli(self.root, "callees", "wrongScope"))
 
+    def test_scoped_members_do_not_pollute_module_exports(self):
+        self.put("real.ts", "export function select(){return 2}")
+        self.put(
+            "scope.ts",
+            """export function createPanel() {
+    const panel = {select: () => 3, privateChoice: () => 5};
+    return panel;
+}
+""",
+        )
+        self.put("barrel.ts", "export * from './real.js'; export * from './scope.js';")
+        self.put(
+            "consumer.ts",
+            """import {select} from './barrel.js';
+import * as api from './barrel.js';
+export function direct(){return select()}
+export function qualified(){return api.select()}""",
+        )
+        self.put(
+            "bad.ts",
+            """import {privateChoice} from './scope';
+import * as standalone from './scope';
+function notPublic(){privateChoice(); standalone.privateChoice()}""",
+        )
+        cli(self.root, "index")
+        for caller in ("direct", "qualified"):
+            self.assertEqual(
+                [
+                    (r["path"], r["qualified"])
+                    for r in cli(self.root, "callees", caller)
+                ],
+                [("real.ts", "select")],
+            )
+        self.assertFalse(cli(self.root, "callees", "notPublic"))
+        self.put("scope.ts", "export function select(){return 3}")
+        cli(self.root, "sync")
+        self.assertFalse(cli(self.root, "callees", "direct"))
+        self.assertFalse(cli(self.root, "callees", "qualified"))
+        before = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(before, canonical(self.root))
+
     def test_namespace_reexport_calls(self):
         self.put("lib.ts", "export function read() {}\nfunction write() {}")
         self.put("index.ts", "export * from './lib.js';")

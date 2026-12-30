@@ -1,0 +1,7 @@
+project,reference,native_rows,reference_rows,native_pairs,reference_pairs,shared,only_native,only_reference,import_sites,native_hits,reference_hits,only_native_hits,only_reference_hits
+codegraph,release,23836,25681,18257,19624,18029,228,1595,4589,4589,4589,0,0
+codegraph,development,23836,25681,18257,19624,18029,228,1595,4589,4589,4589,0,0
+typescript,release,53718,63782,42393,50380,42011,382,8369,16177,16153,16172,0,19
+typescript,development,53718,63782,42393,50380,42011,382,8369,16177,16153,16172,0,19
+excalidraw,release,8138,14240,5894,10233,5587,307,4646,126,126,126,0,0
+excalidraw,development,8138,14240,5894,10233,5587,307,4646,126,126,126,0,0

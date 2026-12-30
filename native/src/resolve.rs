@@ -585,7 +585,8 @@ const CALLS: &str = "WITH choices AS (
       UNION ALL
       SELECT r.rowid,r.path,r.src,s.id,r.line,r.kind FROM refs r CROSS JOIN bindings b INDEXED BY bind_path ON b.path=r.path AND b.alias=r.name
        CROSS JOIN symbols s INDEXED BY sym_path ON s.path=b.target AND s.name=b.name CROSS JOIN files target ON target.path=b.target
-       WHERE (s.exported=1 OR (target.lang='rust' AND s.kind='function')) AND r.kind IN ('calls','callback_calls')
+       WHERE (s.q=s.name OR target.lang NOT IN ('typescript','tsx','javascript','jsx'))
+       AND (s.exported=1 OR (target.lang='rust' AND s.kind='function')) AND r.kind IN ('calls','callback_calls')
       UNION ALL
       SELECT r.rowid,r.path,r.src,s.id,r.line,r.kind FROM refs r JOIN files f ON f.path=r.path AND f.lang='blood'
        JOIN symbols s ON s.q=r.name
