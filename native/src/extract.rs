@@ -116,6 +116,13 @@ impl Parsed {
     }
 }
 fn extract(path: &str, src: &str, lang: &str) -> Result<(EmitOut, String), String> {
+    // Both the ordered writer and parser threads must use TSX for Flow.
+    // Keep the actual language and suffix in the files table.
+    let lang = if matches!(lang, "javascript" | "jsx") && codegraph_kernel::has_flow_pragma(src) {
+        "tsx"
+    } else {
+        lang
+    };
     let mut diagnostic = String::new();
     let parse = || {
         if lang == "rust" {
@@ -271,6 +278,8 @@ fn decode(db: &Connection, path: &str, out: &EmitOut, staged: bool) -> Res<Optio
             "default_declaration"
         } else if r[4] == 204 {
             "nullable_type"
+        } else if r[4] == 205 {
+            "member_value"
         } else {
             *EDGE_KINDS.get(r[4] as usize).ok_or("bad ref")?
         };

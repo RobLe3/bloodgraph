@@ -89,6 +89,28 @@ class Bulk(unittest.TestCase):
         self.assertEqual(self.snapshot(), graph)
         self.assertEqual(self.cli("query", "chosen0")[0]["name"], "chosen0")
 
+    def test_flow_pragma_routes_on_parallel_rebuild_and_single_file_sync(self):
+        for suffix in ("js", "jsx"):
+            (self.root / ("model." + suffix)).write_text(
+                "// @flow\nexport type Shape" + suffix + " = {| label: string |};\n"
+            )
+        self.cli("index")
+        for suffix in ("js", "jsx"):
+            with self.subTest(suffix=suffix):
+                hits = self.cli("query", "Shape" + suffix)
+                self.assertIn(
+                    ("model." + suffix, "type_alias"),
+                    [(r["path"], r["kind"]) for r in hits],
+                )
+        (self.root / "model.js").write_text(
+            "// @flow\nexport type Outline = {| angle: number |};\n"
+        )
+        self.cli("sync")
+        self.assertEqual(self.cli("query", "Outline")[0]["kind"], "type_alias")
+        before = self.snapshot()
+        self.cli("index")
+        self.assertEqual(before, self.snapshot())
+
     def test_bad_source_cannot_leak_into_later_files(self):
         (self.root / "item13.ts").write_bytes(b"\xff")
         self.assertEqual(self.cli("index")["incomplete"], 1)

@@ -88,15 +88,38 @@ impl Exports {
     }
 }
 
+enum Space {
+    Module(String),
+    Namespace { file: String, name: String },
+}
+type Spaces = HashMap<Symbol, Vec<Space>>;
+
 // Resolve only observed direct namespace calls. Neither arbitrary dotted
 // receivers nor type-only imports should turn into namespace bindings.
-fn namespace_calls(
-    db: &Connection,
-    exports: &Exports,
-    spaces: HashMap<Symbol, Vec<String>>,
-) -> Res<()> {
-    let mut calls = db.prepare_cached("SELECT DISTINCT r.name,r.src,r.line,s.sig,r.kind FROM refs r JOIN symbols s ON s.id=r.src WHERE r.path=?1 AND r.kind IN ('calls','callback_calls') AND substr(r.name,1,length(?2)+1)=?2||'.'")?;
-    let mut insert = db.prepare_cached("INSERT INTO edges SELECT ?1,?2,min(id),?6,?3,1 FROM symbols WHERE path=?4 AND name=?5 AND q=name AND exported=1 AND kind IN ('function','variable','constant') HAVING count(*)=1")?;
+fn namespace_calls(db: &Connection, exports: &Exports, mut spaces: Spaces) -> Res<()> {
+    // Bind only named runtime imports or declarations in this file.
+    // Repeated or competing namespace definitions stay unresolved.
+    let mut declared = db.prepare(
+        "WITH declared AS MATERIALIZED (
+           SELECT s.path,s.name,s.q,s.exported FROM symbols s JOIN files f ON f.path=s.path
+           WHERE s.kind='namespace' AND f.lang IN ('typescript','tsx')
+         )
+         SELECT path,name,path,q FROM declared
+         UNION ALL SELECT b.path,b.alias,n.path,n.name FROM bindings b JOIN declared n
+         ON b.target=n.path AND b.name=n.name AND n.exported=1 AND n.name=n.q",
+    )?;
+    let mut declarations = declared.query([])?;
+    while let Some(r) = declarations.next()? {
+        spaces
+            .entry((r.get(0)?, r.get(1)?))
+            .or_default()
+            .push(Space::Namespace {
+                file: r.get(2)?,
+                name: r.get(3)?,
+            });
+    }
+    let mut calls = db.prepare_cached("SELECT DISTINCT r.name,r.src,r.line,s.sig,r.kind,s.q FROM refs r JOIN symbols s ON s.id=r.src WHERE r.path=?1 AND r.kind IN ('calls','callback_calls') AND substr(r.name,1,length(?2)+1)=?2||'.'")?;
+    let mut insert = db.prepare_cached("INSERT INTO edges SELECT ?1,?2,min(id),?6,?3,1 FROM symbols WHERE path=?4 AND q=?5 AND exported=1 AND kind IN ('function','variable','constant') HAVING count(*)=1")?;
     for ((path, alias), destinations) in spaces {
         let [remote] = destinations.as_slice() else {
             continue;
@@ -112,13 +135,33 @@ fn namespace_calls(
                 continue;
             }
             let sig: String = row.get(3)?;
-            if sig
-                .split(|c: char| !c.is_alphanumeric() && c != '_' && c != '$')
-                .any(|word| word == alias)
-            {
+            if resolve::may_shadow(&sig, &alias) {
                 continue;
             }
+            if let Space::Namespace {
+                name: qualified, ..
+            } = remote
+            {
+                // A nested namespace can be named directly from its
+                // enclosing scope but is not a file-level declaration.
+                if let Some((parent, _)) = qualified.rsplit_once("::") {
+                    let caller: String = row.get(5)?;
+                    if caller != parent
+                        && !caller
+                            .strip_prefix(parent)
+                            .is_some_and(|tail| tail.starts_with("::"))
+                    {
+                        continue;
+                    }
+                }
+            }
             let target = resolved.entry(name.clone()).or_insert_with(|| {
+                let remote = match remote {
+                    Space::Module(file) => file,
+                    Space::Namespace { file, name } => {
+                        return Some((file.clone(), format!("{name}::{member}")))
+                    }
+                };
                 let choices = exports.destinations((remote.clone(), member.to_string()));
                 if choices.len() == 1 {
                     choices.into_iter().next()
@@ -172,7 +215,7 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<()> {
         ..Default::default()
     };
     let mut imports = Vec::new();
-    let mut spaces: HashMap<Symbol, Vec<String>> = HashMap::new();
+    let mut spaces = Spaces::new();
     let mut stmt=db.prepare("SELECT path,name,sig FROM symbols WHERE kind='import' AND name LIKE '.%' ORDER BY path,start,col")?;
     let mut rows = stmt.query([])?;
     while let Some(row) = rows.next()? {
@@ -214,7 +257,7 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<()> {
                     spaces
                         .entry((path, alias.to_owned()))
                         .or_default()
-                        .push(dest.to_owned());
+                        .push(Space::Module(dest.to_owned()));
                 }
             }
             continue;

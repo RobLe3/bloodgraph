@@ -530,6 +530,109 @@ function notPublic(){privateChoice(); standalone.privateChoice()}""",
         cli(self.root, "index")
         self.assertEqual(before, canonical(self.root))
 
+    def test_namespace_member_and_module_function_share_name(self):
+        self.put(
+            "impl.ts",
+            """namespace Internal {
+    export function paint(){ return helper() }
+    function helper(){return 2}
+}
+export function paint(){ return Internal.paint() }
+export namespace PublicApi {
+    export function render(){return 7}
+    function hidden(){return 8}
+}
+export function front(){return PublicApi.render()}
+function denied(){return PublicApi.hidden()}
+function shadow(Internal: any){return Internal.paint()}
+""",
+        )
+        self.put("barrel.ts", "export * from './impl.js';")
+        self.put(
+            "client.ts",
+            """import {paint,render,PublicApi} from './barrel.js';
+function usePaint(){return paint()}
+function useApi(){return PublicApi.render()}
+function notExported(){return render()}
+""",
+        )
+        cli(self.root, "index")
+
+        def outgoing(name):
+            return sorted(x["qualified"] for x in cli(self.root, "callees", name))
+
+        self.assertEqual(outgoing("usePaint"), ["paint"])
+        self.assertEqual(outgoing("Internal::paint"), ["Internal::helper"])
+        self.assertEqual(outgoing("front"), ["PublicApi::render"])
+        self.assertEqual(outgoing("useApi"), ["PublicApi::render"])
+        for name in ("denied", "shadow", "notExported"):
+            self.assertEqual(outgoing(name), [])
+        self.assertEqual(
+            [x["qualified"] for x in cli(self.root, "callers", "Internal::paint")],
+            ["paint"],
+        )
+        self.put("impl.ts", "namespace Internal {export function paint(){return 3}}")
+        cli(self.root, "sync")
+        self.assertFalse(outgoing("usePaint"))
+        self.assertFalse(outgoing("useApi"))
+        before = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(before, canonical(self.root))
+
+    def test_property_is_not_a_recursive_function_binding(self):
+        self.put("real.ts", "export function parse(){return 1}")
+        self.put(
+            "client.ts",
+            """import {parse} from './real';
+export function createBox(){
+   const api={parse:()=>parse()};
+   const methods={parse(){return parse()}};
+   return {api,methods};
+}""",
+        )
+        cli(self.root, "index")
+        for owner in ("api", "methods"):
+            self.assertEqual(
+                [
+                    x["path"]
+                    for x in cli(self.root, "callees", f"createBox::{owner}::parse")
+                ],
+                ["real.ts"],
+            )
+
+    def test_nested_namespace_and_type_position_do_not_leak(self):
+        self.put(
+            "panel.ts",
+            """export namespace Group {
+    export type Result = number;
+    namespace Nested { export function read(){return 1} }
+    export function run(){return Nested.read()}
+}
+function outside(){return Nested.read()}
+""",
+        )
+        self.put(
+            "screen.ts",
+            """import {Group} from './panel';
+function display(): Group.Result {return Group.run()}
+function convert(x: Group.Result) {return Group.run()}
+function shadow(Group: any): Group.Result {return Group.run()}
+function block(){const Group={run:()=>42};return Group.run()}
+function invalid(){return Nested.read()}
+""",
+        )
+        cli(self.root, "index")
+        for caller, callee in (
+            ("display", "Group::run"),
+            ("convert", "Group::run"),
+            ("Group::run", "Group::Nested::read"),
+        ):
+            self.assertEqual(
+                [x["qualified"] for x in cli(self.root, "callees", caller)], [callee]
+            )
+        for caller in ("outside", "invalid", "shadow", "block"):
+            self.assertFalse(cli(self.root, "callees", caller))
+
     def test_namespace_reexport_calls(self):
         self.put("lib.ts", "export function read() {}\nfunction write() {}")
         self.put("index.ts", "export * from './lib.js';")

@@ -138,6 +138,21 @@ if not marker.exists() or marker.read_text() != stamp:
     pub(super) fn bg_method_body(&mut self, node: Node<'t>, name: String) {"""
         + original[start + len(head) :]
     )
+    # Keep the declaration identity, but an anonymous value in an object
+    # does not supply a lexical name for a bare recursive call.
+    fn_marker = 'let Some(row) = self.create_node("function", &name, node, extra) else {\n            return;\n        };'
+    if original.count(fn_marker) != 1:
+        raise ValueError("unexpected function walker")
+    original = original.replace(
+        fn_marker,
+        fn_marker
+        + """
+        if (node.parent().is_some_and(|p| p.kind() == "pair")
+            && node.child_by_field_name("name").is_none())
+            || (node.kind() == "method_definition" && node.parent().is_some_and(|p| p.kind() == "object")) {
+            self.push_ref(row, &name, 205, node);
+        }""",
+    )
     children = """for c in node.named_children(&mut node.walk()) {
             self.visit_for_calls_and_structure(c);
         }"""
@@ -171,6 +186,21 @@ if not marker.exists() or marker.read_text() != stamp:
         (
             "let mut skip_children = false;",
             """let mut skip_children = false;
+        // A TypeScript namespace is a lexical owner. Qualified members
+        // are not module exports, even when marked public in the namespace.
+        if self.variant.is_ts() && matches!(kind, "internal_module" | "module") {
+            if let (Some(key), Some(body)) = (node.child_by_field_name("name")
+                .filter(|n| n.kind() == "identifier"), node.child_by_field_name("body")) {
+                let name = self.text(key).to_owned();
+                let extra = Extra { is_exported: Some(self.is_exported(node)), ..Extra::default() };
+                if let Some(row) = self.create_node("namespace", &name, node, extra) {
+                    self.stack.push(Scope { row, kind: "namespace", name });
+                    self.visit_node(body);
+                    self.stack.pop();
+                    return;
+                }
+            }
+        }
         // A named default declaration is not a named export. Preserve the
         // declaration's local name for default imports and barrel aliases.
         if kind == "export_statement" && node.parent().is_some_and(|p| p.kind() == "program")
@@ -181,6 +211,15 @@ if not marker.exists() or marker.read_text() != stamp:
                 self.push_ref(self.top_row(), self.text(name), 203, node);
             }
         }""",
+        ),
+        (
+            'if p.kind() == "export_statement" {\n                return true;\n            }',
+            """if p.kind() == "export_statement" {
+                return true;
+            }
+            if matches!(p.kind(), "internal_module" | "module") {
+                return false;
+            }""",
         ),
         (
             children,

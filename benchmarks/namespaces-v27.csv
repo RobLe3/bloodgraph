@@ -1,0 +1,3 @@
+project,reference,native_rows,reference_rows,native_pairs,reference_pairs,shared,only_native,only_reference,namespace_sites,native_hits,reference_hits,only_native_hits,only_reference_hits
+typescript,release,53718,63782,42393,50380,42011,382,8369,1617,0,0,0,0
+typescript,development,53718,63782,42393,50380,42011,382,8369,1617,0,0,0,0

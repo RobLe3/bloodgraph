@@ -49,3 +49,20 @@ A nested object property could previously compete with a real export behind a st
 | | index | 23.6 MB | 43.4 MB | .544 [.544, .544] | .70 |
 
 Both snapshots now meet the numeric cost thresholds for these medians. **Trade-off:** Bloodgraph's own sampled RSS rose from 97.2 to 140.6 MB and from 32.3 to 58.4 MB between runs. Parsing can now overlap the writer and new indexes have a larger SQLite cache. This is not an isolated attribution of cost to either change. The call-pair gaps above remain, so neither result qualifies as a replacement win. No Microsoft TypeScript timing is claimed in this replay.
+
+## Namespace and object scope in v28
+
+[Import sites](calls-v28.csv) · [Namespace sites before](namespaces-v27.csv) · [After](namespaces-v28.csv)
+
+TypeScript now distinguishes an exported function from a public member of a namespace in the same file. An object key does not shadow a real lexical binding inside an arrow or method. A receiver mentioned only in a parameter type or return annotation is not a shadowing parameter.
+
+| Compiler-confirmed positive sites | v27 | v28 | Each CodeGraph pin |
+|---|---:|---:|---:|
+| Named imports, TypeScript | 16,153/16,177 | 16,177/16,177 | 16,172/16,177 |
+| Named imports, CodeGraph | 4,589/4,589 | 4,589/4,589 | 4,589/4,589 |
+| Named imports, Excalidraw | 126/126 | 126/126 | 126/126 |
+| Declared namespaces, TypeScript | 0/1,617 | 1,617/1,617 | 0/1,617 |
+
+Run the import command above and repeat with `--project typescript --control namespaces`. The latter requires an identifier receiver resolving to a TypeScript namespace and a concrete function declared directly inside that namespace. It excludes import-star objects alone, missing implementations and most overloads. The original named-import keys reproduced byte for byte.
+
+These are development checks. Callers need not have the same owner for a positive hit. The namespace sample is concentrated: 695 sites call one assertion function. Both peers retain those 695 unresolved calls with failed status; a zero counts missing links to the expected targets, not missing syntax or inability to handle TypeScript. Do not extrapolate to general accuracy. Negative fixtures cover hidden names, parameter shadowing, unrelated scopes, a local object and a conflicting export. Merged namespaces, indirect receivers and complete precision remain unqualified. The TypeScript snapshot still has 8,122 distinct call pairs only in each reference and 1,762 only in Bloodgraph.

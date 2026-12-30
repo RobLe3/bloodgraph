@@ -191,6 +191,17 @@ fn parameter_type<'a>(sig: &'a str, receiver: &str, usage: Annotation) -> Option
     None
 }
 
+// A namespace in a type position does not introduce a parameter.
+// Keep the conservative block if the signature cannot be parsed.
+pub(super) fn may_shadow(sig: &str, alias: &str) -> bool {
+    sig.split(|c: char| !c.is_alphanumeric() && c != '_' && c != '$')
+        .any(|word| word == alias)
+        && !matches!(
+            parameter_type(sig, alias, Annotation::Parameter),
+            Some(None)
+        )
+}
+
 // A direct new-expression is stronger evidence than a matching name.
 // Resolve constructors through runtime imports, never type-only imports.
 // Keep only one unambiguous class per variable or field.
@@ -575,6 +586,7 @@ const CALLS: &str = "WITH choices AS (
       SELECT r.rowid k,r.path,r.src,s.id dst,r.line,r.kind relation FROM refs r JOIN symbols s ON s.path=r.path AND s.name=r.name
        JOIN files local ON local.path=r.path AND local.lang!='blood'
        WHERE r.kind IN ('calls','callback_calls') AND s.kind IN ('function','class','variable','constant')
+       AND s.id NOT IN (SELECT src FROM refs WHERE kind='member_value' AND src IS NOT NULL)
        -- An unqualified JS/TS call can reach a sibling declared by an
        -- enclosing scope, but not a same-name property under another owner.
        AND (local.lang NOT IN ('typescript','tsx','javascript','jsx') OR s.q=s.name OR
@@ -585,7 +597,7 @@ const CALLS: &str = "WITH choices AS (
       UNION ALL
       SELECT r.rowid,r.path,r.src,s.id,r.line,r.kind FROM refs r CROSS JOIN bindings b INDEXED BY bind_path ON b.path=r.path AND b.alias=r.name
        CROSS JOIN symbols s INDEXED BY sym_path ON s.path=b.target AND s.name=b.name CROSS JOIN files target ON target.path=b.target
-       WHERE (s.q=s.name OR target.lang NOT IN ('typescript','tsx','javascript','jsx'))
+       WHERE s.kind!='namespace' AND (s.q=s.name OR target.lang NOT IN ('typescript','tsx','javascript','jsx'))
        AND (s.exported=1 OR (target.lang='rust' AND s.kind='function')) AND r.kind IN ('calls','callback_calls')
       UNION ALL
       SELECT r.rowid,r.path,r.src,s.id,r.line,r.kind FROM refs r JOIN files f ON f.path=r.path AND f.lang='blood'

@@ -34,25 +34,45 @@ const program = ts.createProgram([...files.keys()], options, {
   readFile: file => files.get(file),
 });
 const checker = program.getTypeChecker();
-// Concrete calls through named relative imports. Reject shadowed identifiers,
-// type-only bindings, ambient declarations and signatures without an implementation.
+const mode = process.argv[5] ?? "imports";
+if (!["imports", "namespaces"].includes(mode)) throw Error("unknown mode");
+
+function namedImport(node) {
+  if (!ts.isIdentifier(node.expression)) return;
+  const alias = checker.getSymbolAtLocation(node.expression);
+  if (!alias || alias.declarations?.length !== 1) return;
+  const spec = alias.declarations[0];
+  if (!ts.isImportSpecifier(spec) || spec.isTypeOnly || spec.parent.parent.isTypeOnly) return;
+  const module = spec.parent.parent.parent.moduleSpecifier;
+  if (!ts.isStringLiteral(module) || !/^\.{1,2}\//.test(module.text)) return;
+  const decl = checker.getResolvedSignature(node)?.declaration;
+  if (decl && checker.getAliasedSymbol(alias).valueDeclaration === decl) return decl;
+}
+
+// Require an actual namespace declaration at the receiver. An object with
+// a similarly named method or an import-star object alone is not enough.
+function namespaceCall(node) {
+  const expr = node.expression;
+  if (!ts.isPropertyAccessExpression(expr) || !ts.isIdentifier(expr.expression)) return;
+  let symbol = checker.getSymbolAtLocation(expr.expression);
+  if (!symbol) return;
+  if (symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
+  const owners = symbol.declarations?.filter(ts.isModuleDeclaration);
+  if (!owners?.length) return;
+  const decl = checker.getResolvedSignature(node)?.declaration;
+  if (decl && ts.isModuleBlock(decl.parent) && owners.includes(decl.parent.parent)) return decl;
+}
+
 const rows = new Map();
 for (const source of program.getSourceFiles()) {
   const relative = source.fileName.slice(root.length);
   function visit(node) {
     ts.forEachChild(node, visit);
-    if (!ts.isCallExpression(node) || !ts.isIdentifier(node.expression)) return;
-    const alias = checker.getSymbolAtLocation(node.expression);
-    if (!alias || alias.declarations?.length !== 1) return;
-    const spec = alias.declarations[0];
-    if (!ts.isImportSpecifier(spec) || spec.isTypeOnly || spec.parent.parent.isTypeOnly) return;
-    const module = spec.parent.parent.parent.moduleSpecifier;
-    if (!ts.isStringLiteral(module) || !/^\.{1,2}\//.test(module.text)) return;
-    const decl = checker.getResolvedSignature(node)?.declaration;
+    if (!ts.isCallExpression(node)) return;
+    const decl = mode === "imports" ? namedImport(node) : namespaceCall(node);
     if (!decl || !ts.isFunctionDeclaration(decl) || !decl.name || !decl.body) return;
-    if (checker.getAliasedSymbol(alias).valueDeclaration !== decl) return;
     const dest = decl.getSourceFile();
-    if (dest === source || !files.has(dest.fileName)) return;
+    if (!files.has(dest.fileName) || (mode === "imports" && dest === source)) return;
     const key = [
       relative, source.getLineAndCharacterOfPosition(node.expression.getStart(source)).line + 1,
       dest.fileName.slice(root.length), decl.name.text,

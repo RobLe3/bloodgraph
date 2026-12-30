@@ -363,3 +363,9 @@ A failing barrel fixture confirmed that a nested member could displace a real ex
 ## M5 cost replay and M6 preparation
 
 [2bf32cf replay](benchmarks/COLD.md#replay-after-bounded-parsing-and-module-binding): 60 indexes. Both snapshots met the numeric median cost thresholds; Bloodgraph's own sampled RSS increased. Distinct call-pair differences still block a replacement claim. [Proposed support matrix](docs/SUPPORT.md): the macOS ARM64 relocation and index 26 → 27 → 26 rehearsal passed in temporary directories. No user installations changed. Platform qualification and distribution remain open.
+
+## M5: namespace calls and a Flow regression
+
+Index v28 distinguishes named module exports, namespace declarations and object keys. [Positive controls](benchmarks/COLD.md#namespace-and-object-scope-in-v28) reached 16,177/16,177 named-import sites and 1,617/1,617 declared-namespace sites on the TypeScript snapshot. Both peers reached 16,172 and zero respectively on those definitions. These are presence checks, not precision. The namespace sample is concentrated and endpoint differences remain.
+
+The [full upstream fixtures](benchmarks/FRAMEWORKS.md#flow-regression-caught-on-the-full-fixture-set) exposed a Flow regression in the v26 parallel parsing change. Restored pragma routing and confirmed 118/118 JavaScript tuples against both references. Six development and eight release extension groups still differ. Run sync on an older companion index. Full tests, session suite, Rust, both language matrices, framework controls, migration and rollback from v27, quiet sync and online drift checks passed. Development samples remained 283/300 and 295/300. Next measure the Microsoft TypeScript cold workload and check the library interface against the upstream README.

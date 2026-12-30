@@ -53,3 +53,9 @@ Nine component forms × LF and CRLF. Each contains two methods and undeclared ca
 | Bloodgraph v26 | 18/18 | none on this sample |
 
 Only two Rust CFML readers come from the newer commit. The build verifies their hashes before applying Bloodgraph's host-column changes. It does not copy the newer TypeScript implementation or change either reference. The 36 earlier embedded probes reproduced exactly.
+
+## Flow regression caught on the full fixture set
+
+The parallel extraction refactor lost the Flow pragma check in the shared parse path. The earlier smoke snapshots had no matching inputs. The upstream JavaScript comparison fell to 102 shared tuples, 16 reference-only and one candidate-only. A new independent test reproduced the missing type aliases for both JS and JSX and after sync. Index v28 restores TSX parsing for Flow with the original suffix and stored language. Run `python3 tests/test_bulk.py`.
+
+Both pins now share all 118 tuples across six JS files. The full command still reports six differing groups against development and eight against release, with 16 diagnosed files out of 202. In ArkTS the new namespace reader additionally identifies the declared Shapes namespace and qualifies its area function. Do not equate exact matching on the JS files with a clean all-language run.

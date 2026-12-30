@@ -24,6 +24,9 @@ class CallAudit(unittest.TestCase):
             db.execute("DELETE FROM edges WHERE src='c'")
             db.execute("UPDATE edges SET src='c'")
             right = facts(db, True, paths)
+            scoped = compare("test", "other", left, right, expected, "namespaces")
+            self.assertEqual(scoped["namespace_sites"], 2)
+            self.assertNotIn("import_sites", scoped)
             row = compare("test", "other", left, right, expected)
             self.assertEqual(
                 (row["native_rows"], row["native_pairs"], row["shared"]), (3, 2, 1)

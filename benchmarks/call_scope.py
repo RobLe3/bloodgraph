@@ -1,4 +1,4 @@
-"""Audit call rows, endpoint sets and independent named-import positives."""
+"""Audit call rows, endpoint sets and independent compiler positives."""
 
 import argparse
 from collections import Counter
@@ -23,6 +23,7 @@ def oracle(args, project):
             args.oracle.resolve() / "node_modules/typescript/lib/typescript.js",
             args.source.resolve(),
             project,
+            args.control,
         ],
         timeout=180,
     )
@@ -57,7 +58,7 @@ def facts(db, native, files):
     return nodes, pairs, sites
 
 
-def compare(project, label, native, peer, expected):
+def compare(project, label, native, peer, expected, control="imports"):
     a, left, observed = native
     b, right, reference = peer
     if not expected or any(a[k] != b[k] for k in a.keys() & b.keys()):
@@ -75,7 +76,11 @@ def compare(project, label, native, peer, expected):
         shared=len(shared),
         only_native=len(left) - len(shared),
         only_reference=len(right) - len(shared),
-        import_sites=len(expected),
+        **{
+            ("namespace_sites" if control == "namespaces" else "import_sites"): len(
+                expected
+            )
+        },
         native_hits=len(hits),
         reference_hits=len(other),
         only_native_hits=len(hits - other),
@@ -91,7 +96,12 @@ def main():
     parser.add_argument("--bin-dir", type=Path, default=ROOT / "dist")
     parser.add_argument("--source", type=Path, default=ROOT / ".build/m1-src")
     parser.add_argument("--project", choices=tuple(PROJECTS))
+    parser.add_argument(
+        "--control", choices=("imports", "namespaces"), default="imports"
+    )
     args = parser.parse_args()
+    if args.control == "namespaces" and not args.project:
+        parser.error("select a single project containing TypeScript namespace calls")
     manifest = check_inputs(args.source)
     commands = references(args)
     results = []
@@ -112,7 +122,9 @@ def main():
                     observations[label] = facts(db, native, manifest[project]["files"])
             native = observations.pop("bloodgraph")
             for label, peer in observations.items():
-                results.append(compare(project, label, native, peer, expected))
+                results.append(
+                    compare(project, label, native, peer, expected, args.control)
+                )
     out = csv.DictWriter(sys.stdout, fieldnames=list(results[0]), lineterminator="\n")
     out.writeheader()
     out.writerows(results)
