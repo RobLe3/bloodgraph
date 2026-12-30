@@ -233,7 +233,35 @@ fn namespace_calls(db: &Connection, exports: &Exports, mut spaces: Spaces) -> Re
     Ok(())
 }
 
-pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<()> {
+// Type namespace imports can supply a method receiver, never a runtime
+// value. Resolve only chains of exported module objects, not arbitrary
+// object properties. This cache lives for one binding transaction.
+pub struct QualifiedTypes {
+    roots: Spaces,
+    exports: Exports,
+    cache: HashMap<Symbol, Option<Symbol>>,
+}
+
+impl QualifiedTypes {
+    pub fn lookup(&mut self, path: &str, ty: &str) -> Option<&Symbol> {
+        self.cache
+            .entry((path.to_owned(), ty.to_owned()))
+            .or_insert_with(|| {
+                let (alias, tail) = ty.split_once('.')?;
+                let [root] = self
+                    .roots
+                    .get(&(path.to_owned(), alias.to_owned()))?
+                    .as_slice()
+                else {
+                    return None;
+                };
+                member_target(root, tail, &self.exports, &HashSet::new())
+            })
+            .as_ref()
+    }
+}
+
+pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<QualifiedTypes> {
     let mut exports = Exports::default();
     // A public object member can carry the exported flag without being a
     // module export. Such a member must not compete with a real export in
@@ -245,10 +273,19 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<()> {
     for item in declarations.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))? {
         exports.direct.insert(item?);
     }
-    let mut defaults = db.prepare("SELECT path,name FROM refs WHERE kind='default_declaration'")?;
-    for item in defaults.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))? {
-        let decl: Symbol = item?;
-        if exports.direct.remove(&decl) {
+    let mut defaults = db.prepare(
+        "SELECT path,name,kind='default_identifier' FROM refs WHERE kind IN ('default_declaration','default_identifier')",
+    )?;
+    for item in defaults.query_map([], |r| Ok(((r.get(0)?, r.get(1)?), r.get(2)?)))? {
+        let (decl, separate): (Symbol, bool) = item?;
+        // A separate identifier can name an already public declaration.
+        // Leave expressions and non-public locals unresolved.
+        let known = if separate {
+            exports.direct.contains(&decl)
+        } else {
+            exports.direct.remove(&decl)
+        };
+        if known {
             exports
                 .defaults
                 .entry(decl.0.clone())
@@ -265,6 +302,7 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<()> {
     };
     let mut imports = Vec::new();
     let mut spaces = Spaces::new();
+    let mut type_spaces = Spaces::new();
     let mut stmt=db.prepare("SELECT path,name,sig FROM symbols WHERE kind='import' AND name LIKE '.%' ORDER BY path,start,col")?;
     let mut rows = stmt.query([])?;
     while let Some(row) = rows.next()? {
@@ -300,22 +338,32 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<()> {
                 }
             }
         }
-        if !type_only && next == Some("*") && words.clone().next() == Some("as") {
+        if next == Some("*") && words.clone().next() == Some("as") {
             words.next();
             if let Some(alias) = words.next().filter(|s| super::resolve::identifier(s)) {
                 if words.next() == Some("from") {
                     let key = (path, alias.to_owned());
                     if reexport {
-                        exports
+                        let remote = (dest.to_owned(), "*".into());
+                        types
                             .named
-                            .entry(key)
+                            .entry(key.clone())
                             .or_default()
-                            .push((dest.to_owned(), "*".into()));
+                            .push(remote.clone());
+                        if !type_only {
+                            exports.named.entry(key).or_default().push(remote);
+                        }
                     } else {
-                        spaces
-                            .entry(key)
+                        type_spaces
+                            .entry(key.clone())
                             .or_default()
                             .push(Space::Module(dest.to_owned()));
+                        if !type_only {
+                            spaces
+                                .entry(key)
+                                .or_default()
+                                .push(Space::Module(dest.to_owned()));
+                        }
                     }
                 }
             }
@@ -397,6 +445,11 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<()> {
                 if pick {
                     imports.push((key.clone(), target.clone(), false));
                 }
+                types
+                    .named
+                    .entry(key.clone())
+                    .or_default()
+                    .push(target.clone());
                 exports.named.entry(key).or_default().push(target);
             }
         }
@@ -411,9 +464,9 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<()> {
     let mut type_cache = HashMap::new();
     let mut value_cache = HashMap::new();
     for ((path, alias), remote, type_only) in imports {
-        for (space, insert, cache) in [
-            (&types, &mut annotation, &mut type_cache),
-            (&exports, &mut value, &mut value_cache),
+        for (space, insert, cache, roots) in [
+            (&types, &mut annotation, &mut type_cache, &mut type_spaces),
+            (&exports, &mut value, &mut value_cache, &mut spaces),
         ] {
             let unique = cache.entry(remote.clone()).or_insert_with(|| {
                 let candidates = space.destinations(remote.clone());
@@ -425,7 +478,7 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<()> {
             });
             if let Some((dest, name)) = unique.as_ref() {
                 if name == "*" {
-                    spaces
+                    roots
                         .entry((path.clone(), alias.clone()))
                         .or_default()
                         .push(Space::Module(dest.clone()));
@@ -438,7 +491,12 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<()> {
             }
         }
     }
-    namespace_calls(db, &exports, spaces)
+    namespace_calls(db, &exports, spaces)?;
+    Ok(QualifiedTypes {
+        roots: type_spaces,
+        exports: types,
+        cache: HashMap::new(),
+    })
 }
 
 // For standalone declaration-only files there are no new outgoing edges

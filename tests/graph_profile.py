@@ -44,6 +44,14 @@ class GraphProfile(unittest.TestCase):
                 all_hits = call("callers", "leaf")
                 self.assertIn("[callback] callback", all_hits)
                 self.assertIn("function other", all_hits)
+                # A full first page should not displace a direct caller
+                # merely because a callback sorts earlier by file position.
+                page = call("callers", "leaf", file="a.ts", limit=2)
+                self.assertIn("function mixed", page)
+                self.assertIn("function direct", page)
+                self.assertNotIn("[callback]", page)
+                tail = call("callers", "leaf", file="a.ts", limit=2, offset=2)
+                self.assertIn("[callback] callback", tail)
                 options = dict(file="a.ts", directOnly=True, limit=1)
                 first = call("callers", "leaf", **options)
                 self.assertIn("function mixed", first)

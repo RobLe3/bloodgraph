@@ -286,6 +286,8 @@ fn decode(db: &Connection, path: &str, out: &EmitOut, staged: bool) -> Res<Optio
             "local_export"
         } else if r[4] == 207 {
             "namespace_pick"
+        } else if r[4] == 208 {
+            "default_identifier"
         } else {
             *EDGE_KINDS.get(r[4] as usize).ok_or("bad ref")?
         };

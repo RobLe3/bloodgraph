@@ -21,7 +21,7 @@ use std::{
     path::{Component, Path},
 };
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
-const INDEX_VERSION: i32 = 32;
+const INDEX_VERSION: i32 = 33;
 const SCHEMA: &str = concat!(include_str!("schema.sql"), include_str!("search.sql"));
 const LIMIT: u64 = 4 * 1024 * 1024;
 fn language(p: &str) -> Option<&'static str> {
@@ -437,7 +437,7 @@ fn rows_filtered(
                      neighbors AS (SELECT e.{b} id,min(e.kind='callback_calls') via
                        FROM seeds r JOIN edges e ON e.{a}=r.id AND {edge}
                        WHERE e.{b} NOT IN (SELECT id FROM seeds) GROUP BY e.{b})
-              {projection},r.via FROM symbols s JOIN neighbors r ON r.id=s.id ORDER BY s.path,s.start,s.col,s.id LIMIT ?3 OFFSET ?4")
+              {projection},r.via FROM symbols s JOIN neighbors r ON r.id=s.id ORDER BY r.via,s.path,s.start,s.col,s.id LIMIT ?3 OFFSET ?4")
         },
         "impact"=>{
             let depth=opts.depth;

@@ -110,11 +110,16 @@ enum Annotation {
     Constructor,
 }
 
+fn receiver_type(ty: &str) -> bool {
+    ty.split('.').all(identifier)
+}
+
 fn parameter_type<'a>(sig: &'a str, receiver: &str, usage: Annotation) -> Option<Option<&'a str>> {
     let args = sig.strip_prefix('(')?;
     let mut stack = Vec::new();
     let mut start = 0;
     let mut bound = None;
+    let mut default_at = None;
     let mut chars = args.char_indices();
     while let Some((i, c)) = chars.next() {
         match c {
@@ -123,7 +128,18 @@ fn parameter_type<'a>(sig: &'a str, receiver: &str, usage: Annotation) -> Option
             '{' => stack.push('}'),
             '<' => stack.push('>'),
             ',' | ')' if stack.is_empty() => {
-                let param = args[start..i].trim();
+                // Do not use a default expression to infer a type. Only
+                // skip simple defaults on *other* parameters.
+                let end = if let Some(at) = default_at.take() {
+                    let value = args[at + 1..i].trim();
+                    if !identifier(value) && !matches!(value, "{}" | "[]") {
+                        return None;
+                    }
+                    at
+                } else {
+                    i
+                };
+                let param = args[start..end].trim();
                 if !param.is_empty() {
                     let (key, ty) = param.split_once(':').unwrap_or((param, ""));
                     // A plain destructuring list binds only its listed names.
@@ -148,6 +164,8 @@ fn parameter_type<'a>(sig: &'a str, receiver: &str, usage: Annotation) -> Option
                     }
                     let mut parts = key.split_whitespace();
                     let key = parts.next_back()?.trim_end_matches('?');
+                    let rest = key.strip_prefix("...");
+                    let key = rest.unwrap_or(key);
                     let mut property = false;
                     for modifier in parts {
                         if !matches!(
@@ -162,6 +180,9 @@ fn parameter_type<'a>(sig: &'a str, receiver: &str, usage: Annotation) -> Option
                         return None;
                     }
                     if key == receiver {
+                        if rest.is_some() || end != i {
+                            return None;
+                        }
                         if matches!(usage, Annotation::Property) && !property {
                             return None;
                         }
@@ -169,7 +190,10 @@ fn parameter_type<'a>(sig: &'a str, receiver: &str, usage: Annotation) -> Option
                             Annotation::Constructor => ty.trim().strip_prefix("typeof ")?.trim(),
                             _ => ty.trim(),
                         };
-                        if bound.is_some() || !identifier(ty) {
+                        if bound.is_some()
+                            || !receiver_type(ty)
+                            || (matches!(usage, Annotation::Constructor) && !identifier(ty))
+                        {
                             return None;
                         }
                         bound = Some(ty);
@@ -181,16 +205,22 @@ fn parameter_type<'a>(sig: &'a str, receiver: &str, usage: Annotation) -> Option
                 start = i + 1;
             }
             '=' if args[i..].starts_with("=>") => {}
+            '=' if stack.is_empty() && default_at.is_none() => default_at = Some(i),
             '>' if args[..i].ends_with('=') => {}
             ')' | ']' | '}' | '>' => {
                 if stack.pop() != Some(c) {
                     return None;
                 }
             }
-            // Skip leading line comments only. Never splice pieces of
+            // Skip leading comments only. Never splice pieces of
             // an identifier or annotation across a comment.
             '/' if args[i..].starts_with("//") && args[start..i].trim().is_empty() => {
                 start = chars.find(|(_, ch)| *ch == '\n')?.0 + 1;
+            }
+            '/' if args[i..].starts_with("/*") && args[start..i].trim().is_empty() => {
+                let end = i + 2 + args[i + 2..].find("*/")? + 2;
+                chars.find(|(pos, _)| *pos == end - 1)?;
+                start = end;
             }
             // Literal types, e.g. Pick<Props, "key">, can contain commas
             // and delimiters that do not end a parameter.
@@ -245,7 +275,7 @@ fn constructors(db: &Connection) -> Res<()> {
     Ok(())
 }
 
-fn receivers(db: &Connection) -> Res<()> {
+fn receivers(db: &Connection, mut types: modules::QualifiedTypes) -> Res<()> {
     constructors(db)?;
     let mut stmt = db.prepare(
         "SELECT r.path,r.src,r.name,r.line,a.sig,a.q,a.kind,r.kind,st.id IS NOT NULL FROM refs r
@@ -290,10 +320,10 @@ fn receivers(db: &Connection) -> Res<()> {
     )?;
     let mut insert = db.prepare_cached(
         "WITH candidates(path,name) AS (
-           SELECT ?6,?4 UNION SELECT target,name FROM temp.type_bindings WHERE path=?6 AND alias=?4
+           SELECT ?6,?4 UNION SELECT target,name FROM temp.type_bindings WHERE NOT ?8 AND path=?6 AND alias=?4
          ), owners AS MATERIALIZED (
            SELECT t.q,t.path FROM candidates b CROSS JOIN symbols t INDEXED BY sym_q ON t.path=b.path AND t.q=b.name
-           WHERE t.kind IN ('class','interface')
+           WHERE t.kind IN ('class','interface') AND (NOT ?8 OR t.exported=1)
          ) INSERT INTO edges SELECT ?1,?2,min(m.id),?7,?3,1
            FROM owners o CROSS JOIN symbols m INDEXED BY sym_q ON m.path=o.path AND m.q=o.q||'::'||?5 AND m.kind='method'
            WHERE (SELECT count(*) FROM owners)=1 AND NOT EXISTS (SELECT 1 FROM static_members WHERE id=m.id)
@@ -451,7 +481,7 @@ fn receivers(db: &Connection) -> Res<()> {
                 let Some((ty, field_name)) = property.split_once(' ') else {
                     continue;
                 };
-                if !identifier(ty) || field_name != key {
+                if !receiver_type(ty) || field_name != key {
                     continue;
                 }
                 ty
@@ -494,7 +524,7 @@ fn receivers(db: &Connection) -> Res<()> {
                 continue;
             };
             let ty = ty.trim();
-            if field_name.trim() != key || !identifier(ty) {
+            if field_name.trim() != key || !receiver_type(ty) {
                 continue;
             }
             ty
@@ -527,6 +557,15 @@ fn receivers(db: &Connection) -> Res<()> {
                 None => continue,
             }
         };
+        let qualified = ty.contains('.');
+        let (scope, ty) = if qualified {
+            let Some((file, name)) = types.lookup(scope, ty) else {
+                continue;
+            };
+            (file, name.as_str())
+        } else {
+            (scope, ty)
+        };
         insert.execute(params![
             path,
             row.get::<_, String>(1)?,
@@ -534,7 +573,8 @@ fn receivers(db: &Connection) -> Res<()> {
             ty,
             method,
             scope,
-            row.get::<_, String>(7)?
+            row.get::<_, String>(7)?,
+            qualified
         ])?;
     }
     Ok(())
@@ -614,8 +654,8 @@ pub fn resolve(db: &Connection, paths: &[String]) -> Res<()> {
     if present("blood")? {
         blood_contracts(db)?;
     }
-    modules::bind(db, &all)?;
-    receivers(db)?;
+    let types = modules::bind(db, &all)?;
+    receivers(db, types)?;
     owner_calls(db)?;
     // Only link calls with a single matching declaration. Never select by global popularity.
     db.execute_batch(CALLS)?;

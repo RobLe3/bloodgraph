@@ -157,3 +157,21 @@ On the frozen 1,233 files, fresh indexes for 5ca70c9 and both CodeGraph pins rep
 | Excalidraw TSX | 1,121 | 1,058 | 1,061 | 1,091 |
 
 Bloodgraph trails on every row. The largest absolute deficit is Microsoft TypeScript. Both peers return 39 extra pairs there; Bloodgraph has none but returns no answer on 768 lines. The Excalidraw TSX scores include 60 extra pairs per engine. Start-line differences can cost a match even when the name is right. Inspect the records before concluding that a call was invented.
+
+## Qualified receivers and default exports in v33
+
+[Per-engine results](members-v33.csv) · [Regression tests](../tests/test_contracts.py)
+
+A parameter or field can refer to an exported class through a qualified type such as `jobs.Worker`. The resolver now follows explicit module exports for those types. It keeps type-only imports out of runtime lookup. A separate `export default Machine` can expose an already exported class without losing the named export. Leading comments, rest parameters and simple unrelated defaults no longer block a known receiver.
+
+| Caller snapshot | v32 exact | v33 exact | CodeGraph, each | Additional exact answers needed for the target |
+|---|---:|---:|---:|---:|
+| CodeGraph vendor JS | 127 | 127 | 185 | 60 |
+| CodeGraph TS | 4,618 | 4,697 | 4,963 | 305 |
+| Microsoft TypeScript | 2,298 | 2,560 | 2,784 | 365 |
+| Excalidraw TS | 2,980 | 3,014 | 3,093 | 91 |
+| Excalidraw TSX | 1,058 | 1,060 | 1,061 | 31 |
+
+The candidate recovered 377 selected lines without losing a selected endpoint or adding a selected extra. Another 461 new call records are outside this sample. The earlier function-only scores were unchanged. Results compare rebuilt candidate graphs with the retained peer indexes verified in the v32 replay. This control measures exact answers on the five fixed sets, not whole-project precision. All five remain short of the target.
+
+A separate bounded caller query exposed a ranking problem. Extra callback edges could push direct calls past a page limit. Both caller and callee lists now rank direct neighbors first, preserve file order within each group and count a mixed neighbor once. Callbacks remain visible when the page permits or through the next page. This is not a change to the answer key.

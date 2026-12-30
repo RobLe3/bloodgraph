@@ -530,6 +530,132 @@ function notPublic(){privateChoice(); standalone.privateChoice()}""",
         cli(self.root, "index")
         self.assertEqual(before, canonical(self.root))
 
+    def test_receiver_annotation_with_unrelated_defaults_and_comments(self):
+        self.put(
+            "defaults.ts",
+            """class Job { run(){} static active(){} }
+class Desk {
+  constructor(public job: Job, private flag = false) {}
+  open() { this.job.run() }
+}
+function settings(job: Job, opts: object = {}){job.run()}
+function documented(job: Job, /** ), ( and " */ flags?: string){job.run()}
+function leading(/* explain, ) */ job: Job){job.run()}
+function rest(job: Job, ...flags: string[]){job.run()}
+function conflict(Job = {active(){}}){Job.active()}
+function shadow(Job = false){Job.active()}
+function omitted(job = false){job.run()}
+function destructure({Job}: any = {}){Job.active()}
+function hidden(job: Job, /* not actually the end ) , */ Job = false){Job.active()}
+""",
+        )
+        cli(self.root, "index")
+        for caller in ["Desk::open", "settings", "documented", "leading", "rest"]:
+            self.assertEqual(
+                [x["qualified"] for x in cli(self.root, "callees", caller)],
+                ["Job::run"],
+                caller,
+            )
+        for caller in ("conflict", "shadow", "omitted", "destructure", "hidden"):
+            self.assertEqual(cli(self.root, "callees", caller), [], caller)
+
+    def test_explicit_default_identifier_preserves_named_export(self):
+        self.put(
+            "machine.ts",
+            """export class Machine { run(){} static begin(){} }
+export default Machine;
+""",
+        )
+        self.put("surface.ts", "export {default as Proxy} from './machine.js';")
+        self.put(
+            "client.ts",
+            """import type Default from './machine';
+import {Machine as Named} from './machine';
+import {Proxy} from './surface.js';
+function useDefault(machine: Default){machine.run()}
+function useNamed(machine: Named){machine.run()}
+function useAlias(machine: Proxy){machine.run()}
+function typeOnly(){Default.begin()}
+function value(){Proxy.begin()}
+""",
+        )
+        cli(self.root, "index")
+
+        def outgoing(caller):
+            return [x["qualified"] for x in cli(self.root, "callees", caller)]
+
+        for caller in ["useDefault", "useNamed", "useAlias"]:
+            self.assertEqual(outgoing(caller), ["Machine::run"], caller)
+        self.assertEqual(outgoing("typeOnly"), [])
+        self.assertEqual(outgoing("value"), ["Machine::begin"])
+        self.put(
+            "machine.ts",
+            """export class Machine { run(){} static begin(){} }
+export default new Machine();
+""",
+        )
+        cli(self.root, "sync")
+        self.assertEqual(outgoing("useNamed"), ["Machine::run"])
+        for caller in ["useDefault", "useAlias", "value"]:
+            self.assertEqual(outgoing(caller), [], caller)
+
+    def test_namespace_qualified_receiver_type_is_not_a_runtime_import(self):
+        self.put(
+            "impl.ts",
+            """export class Worker {
+  run(){return 1}
+  static create(){return new Worker()}
+}
+export function other(){return 2}
+class Private { run(){return 3} }
+""",
+        )
+        self.put("barrel.ts", "import * as jobs from './impl.js'; export { jobs };")
+        self.put("nested.ts", "export * as tools from './barrel.js';")
+        self.put(
+            "client.ts",
+            """import type * as Local from './impl.js';
+import { jobs as pipeline } from './barrel.js';
+import type { tools } from './nested.js';
+class Worker {run(){return 4}}
+class Panel {
+  constructor(private work: Local.Worker) {}
+  show(){return this.work.run()}
+}
+function invoke(x: pipeline.Worker){return x.run()}
+function deeply(x: tools.jobs.Worker){return x.run()}
+function viaType(x: Local.Worker){return x.run()}
+function denied(){return Local.other()}
+function staticDenied(x: Local.Worker){return x.create()}
+function hidden(x: Local.Private){return x.run()}
+function absent(x: Other.Worker){return x.run()}
+function conflict(x: Local.Worker | Worker){return x.run()}
+function runtime(){return pipeline.other()}
+""",
+        )
+        cli(self.root, "index")
+
+        def destinations(name):
+            return sorted(
+                (x["path"], x["qualified"]) for x in cli(self.root, "callees", name)
+            )
+
+        for caller in ("Panel::show", "invoke", "deeply", "viaType"):
+            self.assertEqual(destinations(caller), [("impl.ts", "Worker::run")], caller)
+        self.assertEqual(destinations("runtime"), [("impl.ts", "other")])
+        for caller in ("denied", "staticDenied", "hidden", "absent", "conflict"):
+            self.assertEqual(destinations(caller), [], caller)
+        self.put("second.ts", "export class Worker {run(){return 5}}")
+        self.put("barrel.ts", "import * as jobs from './second.js'; export { jobs };")
+        cli(self.root, "sync")
+        for caller in ("invoke", "deeply"):
+            self.assertEqual(destinations(caller), [("second.ts", "Worker::run")])
+        self.assertEqual(destinations("runtime"), [])
+        self.assertEqual(destinations("viaType"), [("impl.ts", "Worker::run")])
+        before = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(before, canonical(self.root))
+
     def test_namespace_member_and_module_function_share_name(self):
         self.put(
             "impl.ts",

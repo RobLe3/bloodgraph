@@ -429,3 +429,22 @@ The [adapter](sdk/node/README.md) now supports the upstream README's asynchronou
 ## M5: new compiler control exposes a replacement gap
 
 Fresh comparisons at 5ca70c9 [score 12,531 additional lines](benchmarks/COLD.md#calls-involving-methods-and-function-valued-bindings) involving class methods or function-valued bindings. All five cells trail both CodeGraph pins. The Microsoft TypeScript result is 2,298/3,066 versus 2,784. The earlier function-only sample did not cover these calls. Next resolve qualified annotations and check for losses on both controls.
+
+## M5: qualified method receivers, default exports and caller ranking
+
+Index v33 [recovers 377 selected lines](benchmarks/COLD.md#qualified-receivers-and-default-exports-in-v33) across five cells without a selected loss. It needs at least 852 more exact answers across those cells to reach the half-error thresholds, including 365 on Microsoft TypeScript. All five are still behind CodeGraph. Rebuild previous companion indexes with sync.
+
+Direct calls now precede callback-only neighbors on bounded pages. The first development set rose from 283 to 284/300. The second fell from 295 to 294/300 versus 260 for each peer. The extra result is a real call to an interface member, but the key expects concrete bodies. Keep the failed score. Next separate interface contracts from implementation evidence without dropping useful navigation. No protected sample was reused.
+
+Full tests, reference sessions, Node SDK, migration and rollback, language and library checks, Next.js, embedded and CFML controls and online drift review passed. The compiler receiver fixture scored 11/11 versus 6/11 for each peer. The broader fixture comparison still flags six development groups and eight release groups.
+
+## Cutover estimate, 30 December 2026
+
+**Keep CodeGraph as the default.** Side-by-side evaluation is possible now, with separate storage and clients. Four verified gates are not two-thirds of the effort. The following ranges assume one focused engineering effort, access to the required test machines and no major compiler or upstream changes. They are planning estimates, not measured throughput or a release commitment.
+
+| Decision | Estimated effort from now | Evidence needed |
+|---|---|---|
+| Evaluate a limited macOS ARM64 CLI/MCP switch | 2–4 focused weeks | Close priority receiver and paging gaps, freeze new unseen tasks and replay paired latency, accuracy, edits, session coexistence and rollback on the same candidate. |
+| Evaluate v1 across the proposed platform matrix | 3–6+ months, including the pilot | Meet M5 per workload, cover remaining language and framework behavior, complete CLI, SDK, viewer and client integrations, and verify reproducible builds and lifecycle tests on native runners. |
+
+Re-estimate after the next full comparison. Additional elapsed time for unavailable platforms and final owner approval is unknown. A trial does not waive any release gate or authorize switching.

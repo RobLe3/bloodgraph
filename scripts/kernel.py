@@ -236,6 +236,10 @@ if not marker.exists() or marker.read_text() != stamp:
                 .filter(|d| matches!(d.kind(), "class_declaration" | "function_declaration"))
                 .and_then(|d| d.child_by_field_name("name")) {
                 self.push_ref(self.top_row(), self.text(name), 203, node);
+            } else if let Some(value) = node.child_by_field_name("value")
+                .filter(|v| v.kind() == "identifier") {
+                // A separate default assignment does not remove a named export.
+                self.push_ref(self.top_row(), self.text(value), 208, node);
             }
         }""",
         ),
