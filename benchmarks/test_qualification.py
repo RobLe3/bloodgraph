@@ -6,7 +6,6 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from m1 import MANIFEST
 import qualification as q
 from score import ENGINES
 from test_partition import synthetic
@@ -43,6 +42,30 @@ class Qualification(unittest.TestCase):
             with self.assertRaises(ValueError):
                 q.preflight([a, {**b, **bad}])
 
+        for name in q.SECOND.projects:
+            with self.assertRaises(ValueError):
+                q.preflight(
+                    [dict(a, project=name), dict(b, project=name, p50_high=0.81)]
+                )
+
+    def test_retired_sample_fails_before_reading_any_data(self):
+        with (
+            patch(
+                "sys.argv",
+                ["qualification.py", "evaluate-once", "f", "r", "--node", "node"],
+            ),
+            patch.object(q, "inputs") as inputs,
+            patch("sys.stderr"),
+        ):
+            with self.assertRaises(SystemExit):
+                q.main()
+            inputs.assert_not_called()
+        self.assertNotEqual(q.ORIGINAL.corpus, q.SECOND.corpus)
+        self.assertNotEqual(q.ORIGINAL.register, q.SECOND.register)
+        self.assertNotEqual(
+            q.ORIGINAL.expected["holdout"], q.SECOND.expected["holdout"]
+        )
+
     def test_registration_must_match_the_reviewed_build(self):
         for files, metadata, ok in [
             (q.REGISTER, '{"candidate":"revision"}', True),
@@ -69,7 +92,12 @@ class Qualification(unittest.TestCase):
                 q.reserve(base, "wrong")
 
     def test_both_orders_without_any_real_engine_or_questions(self):
-        rows, raw = synthetic()
+        for experiment in (q.ORIGINAL, q.SECOND):
+            with self.subTest(sample=experiment.register):
+                self.rehearse(experiment)
+
+    def rehearse(self, experiment):
+        rows, raw = synthetic(experiment.projects, experiment.manifest)
 
         def fake(
             label, cmd, project, source, group, loads, rounds, profile, *, record_reply
@@ -83,7 +111,7 @@ class Qualification(unittest.TestCase):
 
         setup = dict(
             event="start",
-            manifest=MANIFEST,
+            manifest=experiment.manifest,
             clients=[1, 8],
             rounds=30,
             engines=list(ENGINES),
@@ -94,7 +122,7 @@ class Qualification(unittest.TestCase):
         commitment = sha256(raw).hexdigest()
         with (
             TemporaryDirectory() as tmp,
-            patch.dict(q.EXPECTED, holdout=commitment),
+            patch.dict(experiment.expected, holdout=commitment),
             patch.object(q, "run", fake),
             patch("load_score.paired", return_value=[1, 1]),
         ):
@@ -102,7 +130,13 @@ class Qualification(unittest.TestCase):
             (root / "holdout.json").write_bytes(raw)
             output, sample = q.reserve(root, commitment)
             results = q.evaluate(
-                dict.fromkeys(ENGINES), setup, "synthetic", root, output, sample
+                dict.fromkeys(ENGINES),
+                setup,
+                "synthetic",
+                root,
+                output,
+                sample,
+                experiment,
             )
             self.assertEqual(sum(r["n"] for r in results), 36000)
             self.assertEqual({r["order"] for r in results}, {"forward", "reverse"})

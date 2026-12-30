@@ -97,8 +97,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("forward", type=Path)
     parser.add_argument("reverse", type=Path)
+    parser.add_argument("--round2", action="store_true")
     args = parser.parse_args()
-    base = ROOT / ".build/semantic"
+    base = refresh.SPLIT if args.round2 else ROOT / ".build/semantic"
     corpus = (base / "development.json").read_bytes()
     if (
         sha256(corpus).hexdigest()

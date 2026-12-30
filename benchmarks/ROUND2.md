@@ -35,3 +35,9 @@ Single pass with the compatibility limits. Located source checks the path, first
 | Total | 269/300 | 292/300 | 293/300 | 260/300 |
 
 The first run lost three exact answers despite a higher total. After the object-method, default import and ranking changes at `5b90cca`, one Vite caller still failed. It invoked a method on a nullable service with a fallback. The v21 worker links the call when both alternatives resolve to one declaration, not if the subclass overrides it. No exact losses remain on this development pass. The seven misses were one location and six graph answers with seven extra endpoints. These measurements do not establish warm latency, protected accuracy or general TypeScript completeness.
+
+## Candidate verification
+
+Run the two load orders into new private JSONL files on the same clean revision. Use `python3 benchmarks/matched.py --round2 FORWARD REVERSE` to audit aggregates. Then run `python3 benchmarks/qualification.py plan --round2 FORWARD REVERSE --node "$NODE24"` outside the registration file. If it succeeds and separate freshness checks pass, review the output and commit it as `benchmarks/M2-second-candidate.json` in a dedicated registration commit. Only the progress note may accompany it.
+
+Only after recording that registration in #26, replace `plan` with `evaluate-once` on the same inputs. The command consumes the attempt before reading the private sample, including on failure. Review only aggregate cells. Never feed an individual withheld answer back into development. The CLI refuses evaluation on the retired first corpus.

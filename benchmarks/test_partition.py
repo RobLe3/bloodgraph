@@ -9,10 +9,10 @@ from load_score import analyze
 from m1 import MANIFEST
 
 
-def synthetic():
+def synthetic(quotas=QUOTAS, manifest=MANIFEST):
     projects = {}
     answers = []
-    for project, (_, n) in QUOTAS.items():
+    for project, (_, n) in quotas.items():
         cases = []
         for task in TASKS:
             for i in range(n):
@@ -45,10 +45,10 @@ def synthetic():
                             )
                         )
         projects[project] = dict(cases=cases)
-    raw = json.dumps(dict(projects=projects, manifest=MANIFEST)).encode()
+    raw = json.dumps(dict(projects=projects, manifest=manifest)).encode()
     header = dict(
         event="start",
-        manifest=MANIFEST,
+        manifest=manifest,
         rounds=30,
         engines=["bloodgraph"],
         clients=[1, 8],
