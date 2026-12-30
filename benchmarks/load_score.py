@@ -17,6 +17,19 @@ from semantic import summarize
 def observation(samples, case):
     n = len(case.get("targets", [True]))
     for row in samples:
+        if case["task"] == "node" and (
+            type(row.get("located_source")) is not bool
+            or (row["error"] and row["located_source"])
+        ):
+            raise ValueError("invalid located source result")
+        if "targets" in case:
+            missed, extra = set(row["missed"]), set(row["extra"])
+            if (
+                len(missed) != len(row["missed"])
+                or len(extra) != len(row["extra"])
+                or extra.intersection(case["targets"])
+            ):
+                raise ValueError("invalid endpoint set")
         latency = row["wall_ms"]
         if not (isfinite(latency) and latency > 0) or row["bytes"] < 0:
             raise ValueError("unmeasured response")
@@ -38,6 +51,9 @@ def observation(samples, case):
     times = [r["wall_ms"] for r in samples]
     return dict(
         first=all(r["exact"] for r in samples),
+        located=all(r["located_source"] for r in samples)
+        if case["task"] == "node"
+        else None,
         p50=median(times),
         p95=percentile(times, 95),
         p99=percentile(times, 99),
@@ -45,7 +61,9 @@ def observation(samples, case):
     )
 
 
-def analyze(rows, raw):
+def analyze(rows, raw, *, partition="development"):
+    if partition not in ("development", "holdout"):
+        raise ValueError("unknown sample")
     setup = rows[0]
     split = json.loads(raw)
     engines = setup["engines"]
@@ -54,7 +72,11 @@ def analyze(rows, raw):
         or setup["rounds"] != 30
         or setup["clients"] != [1, 8]
         or tuple(engines) not in [ENGINES, ("bloodgraph",)]
-        or setup["development"] != sha256(raw).hexdigest()
+        or setup[partition] != sha256(raw).hexdigest()
+        or ("holdout" in setup and "development" in setup)
+        or setup.get("profile", "native") not in ("native", "compat", "direct")
+        or (setup.get("profile") == "direct" and len(engines) != 1)
+        or set(split["projects"]) != set(QUOTAS)
         or setup["manifest"] != MANIFEST
         or split["manifest"] != MANIFEST
     ):
@@ -66,13 +88,16 @@ def analyze(rows, raw):
         ("project", "engine", "clients", "name", "repeat"),
     )
     results = []
-    for project, (n, _) in QUOTAS.items():
+    for project, counts in QUOTAS.items():
+        n = counts[0 if partition == "development" else 1]
         groups = defaultdict(list)
         cases = split["projects"][project]["cases"]
-        if len(cases) != 4 * n or any(
-            sum(c["task"] == task for c in cases) != n for task in TASKS
+        if (
+            len(cases) != 4 * n
+            or len({c["name"] for c in cases}) != len(cases)
+            or any(sum(c["task"] == task for c in cases) != n for task in TASKS)
         ):
-            raise ValueError("wrong development sample")
+            raise ValueError("wrong semantic sample")
         for c in cases:
             groups[
                 c["task"], Path(c["file"]).suffix, c["file"].startswith("vendor/")
@@ -101,6 +126,9 @@ def analyze(rows, raw):
                             engine=engine,
                             questions=len(group),
                             always_exact=sum(r["first"] for r in obs),
+                            always_located=sum(r["located"] for r in obs)
+                            if stats["task"] == "node"
+                            else None,
                             **stats,
                             **{k: median(v) for k, v in metrics[engine].items()},
                             ratio_ci={

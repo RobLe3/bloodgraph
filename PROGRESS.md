@@ -5,7 +5,7 @@
 ## Current evidence and next work
 
 - **M1 reproduced** at [37f1e1b](benchmarks/REPLAY.md) in a separate public checkout: 90 fresh indexes, all 21,600 ordered result lists and error flags matched the first run, all 90 explicit-sync controls passed. GitHub and local inventory checks found no new drift beyond [the reviewed CFML changes](docs/PARITY.md). This does not qualify subsequent binaries.
-- **M2 in progress.** The last paired replay at 7260304 returned 283/300 exact native answers per load. Keep the 100 withheld questions closed. Address remaining declaration differences, verify active-write handling and rerun the paired tests before freezing a candidate and evaluator.
+- **M2 in progress.** The paired replay at 625d89a returned 284/300 exact native answers per load. Compare the compatibility profile at matched request limits in both engine orders. Keep the 100 withheld questions closed. Address remaining declaration differences, verify active-write handling and rerun the paired tests before freezing a candidate and evaluator.
 - **M3–M6 open.** Detached import and coexistence do not establish session transfer. Keep CodeGraph installed. No cutover, release or change to client registrations.
 
 ## First working slice
@@ -195,3 +195,7 @@ The TypeScript high fan-in retest passed 30/30 at eight clients, with a median o
 ## Recovery review at upstream 3f966944
 
 [The upstream setup change](docs/PARITY.md#interrupted-initialization) distinguishes partial indexes from healthy ones. Our exporter previously produced unusable snapshots of interrupted setups. The WAL and DELETE tests failed before adding a copied-schema check and now pass. Both pinned complete producers still pass the live bridge controls. No setup, recovery, lock or journal operation on the existing CodeGraph installation was performed.
+
+## Direct calls and declaration selection
+
+The [native replay at 625d89a](benchmarks/DEVELOPMENT.md#repeat-at-625d89a) completed without tool errors. Added a one-hop graph query and native MCP filters for file, declaration start line, page and callback-only exclusion. The new request was rejected before implementation. `make test`, live coexistence, both bridge and focus controls passed. Single development passes: native defaults stayed at 284/300; opt-in direct calls scored 295/300. The latter is not a paired improvement. One 20-neighbor compatibility page missed three endpoints visible on the 100-neighbor native page.

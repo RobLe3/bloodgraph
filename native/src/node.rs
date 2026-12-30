@@ -157,7 +157,7 @@ fn check_all_bytes_and_bound_the_session_cache() {
 }
 
 pub fn graph(db: &Connection, request: &str) -> Res<Value> {
-    let (op, query, file, kind, limit, offset, depth): (
+    let (op, query, file, kind, limit, offset, depth, line, direct): (
         String,
         String,
         String,
@@ -165,10 +165,14 @@ pub fn graph(db: &Connection, request: &str) -> Res<Value> {
         u32,
         u32,
         u32,
+        u32,
+        bool,
     ) = serde_json::from_str(request)?;
     if !matches!(op.as_str(), "query" | "callers" | "callees" | "impact")
         || !(1..=100).contains(&limit)
         || !(1..=5).contains(&depth)
+        || (line != 0 && file.is_empty())
+        || ((line != 0 || direct) && !matches!(op.as_str(), "callers" | "callees"))
     {
         return Err("unsupported graph request".into());
     }
@@ -185,6 +189,8 @@ pub fn graph(db: &Connection, request: &str) -> Res<Value> {
             path: &path,
             kind: &kind,
             depth,
+            line,
+            direct,
             limit,
             offset,
             ..Default::default()

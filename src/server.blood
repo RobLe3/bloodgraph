@@ -50,6 +50,9 @@ priv fn catalog(compat: bool) -> mcp.Catalog needs { std.sys.Env } fails { mcp.E
         if compat && (op == "callers" || op == "callees") {
             fields.push(r#","file":{"type":"string"},"limit":{"type":"number","default":20},"offset":{"type":"number","default":0}"#)
         }
+        if !compat && (op == "callers" || op == "callees") {
+            fields.push(r#","file":{"type":"string"},"line":{"type":"integer","minimum":1,"description":"Declaration start line in file"},"directOnly":{"type":"boolean","default":false,"description":"Exclude callback-only edges before pagination"},"limit":{"type":"integer","minimum":1,"maximum":100,"default":100},"offset":{"type":"integer","minimum":0,"default":0}"#)
+        }
         if compat && op == "impact" {
             fields.push(r#","file":{"type":"string"},"depth":{"type":"number","default":2}"#)
         }
@@ -128,8 +131,8 @@ priv fn respond(mut worker: std.sys.IoChild, call: mcp.Tool.Call, compat: bool, 
         if search_op(op) && (q.trim().is_empty() || q.len() > 4096) {
             return mcp.Tool.Result.error("Expected a query (1-4096 bytes).")
         }
-        if compat && (op == "callers" || op == "callees" || op == "impact" || op == "query") {
-            return compat_graph(mut worker, input, args, op, q)?
+        if (compat && (op == "impact" || op == "query")) || ((op == "callers" || op == "callees") && (compat || args.len() != expected)) {
+            return graph_page(mut worker, input, args, op, q, compat)?
         }
         if args.len() != expected { return mcp.Tool.Result.error("Unsupported arguments.") }
         let raw = request(mut worker, op, q)?

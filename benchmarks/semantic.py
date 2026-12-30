@@ -129,7 +129,31 @@ def assess(case, reply, root, bg, scope):
     )
 
 
-def run(label, cmd, project, snapshot, group, loads, rounds):
+def request_for(case, work, bg, profile):
+    op = case["task"]
+    native = bg and profile != "compat"
+    tool = (
+        "bloodgraph_" + op
+        if native
+        else "codegraph_" + ("search" if op == "query" else op)
+    )
+    args = {
+        "projectPath": str(work),
+        "query" if op == "query" else "symbol": case["name"],
+    }
+    if not native and op == "node":
+        args["includeCode"] = True
+    if profile == "compat" and op != "node":
+        args["limit"] = 10 if op == "query" else 20
+    if profile == "direct":
+        if not bg:
+            raise ValueError("no verified direct-only mode on the references")
+        if op in ("callers", "callees"):
+            args["directOnly"] = True
+    return tool, args
+
+
+def run(label, cmd, project, snapshot, group, loads, rounds, profile="native"):
     bg = label == "bloodgraph"
     with TemporaryDirectory() as tmp:
         base = Path(tmp).resolve()
@@ -164,27 +188,23 @@ def run(label, cmd, project, snapshot, group, loads, rounds):
                 connections = []
                 for _ in range(clients):
                     rpc = stack.enter_context(
-                        session(cmd, work, environment, bg, raw=True)
+                        session(
+                            cmd,
+                            work,
+                            environment,
+                            bg,
+                            raw=True,
+                            compat=bg and profile == "compat",
+                        )
                     )
                     names = {t["name"] for t in rpc("tools/list", {})["tools"]}
                     connections.append((rpc, names))
 
                 def request(connection, case):
                     rpc, names = connection
-                    op = case["task"]
-                    tool = (
-                        "bloodgraph_" + op
-                        if bg
-                        else "codegraph_" + ("search" if op == "query" else op)
-                    )
+                    tool, args = request_for(case, work, bg, profile)
                     if tool not in names:
                         raise RuntimeError("unavailable tool: " + tool)
-                    args = {
-                        "projectPath": str(work),
-                        "query" if op == "query" else "symbol": case["name"],
-                    }
-                    if not bg and op == "node":
-                        args["includeCode"] = True
                     start = perf_counter_ns()
                     result = rpc("tools/call", {"name": tool, "arguments": args})
                     return result, ms(start)
@@ -265,7 +285,19 @@ def main():
         action="store_true",
         help="one and eight clients; 30 repetitions after warmup",
     )
+    parser.add_argument(
+        "--profile", choices=("native", "compat", "direct"), default="native"
+    )
+    parser.add_argument(
+        "--reverse",
+        action="store_true",
+        help="reverse engine order within each project",
+    )
     args = parser.parse_args()
+    if args.profile == "direct" and args.paired:
+        parser.error("direct-only is a native diagnostic, not a paired comparison")
+    if args.reverse and not args.paired:
+        parser.error("--reverse needs --paired")
     loads, rounds = ([1, 8], 30) if args.load else ([1], 1)
     check_inputs(args.source)
     split = ROOT / ".build/semantic"
@@ -287,6 +319,8 @@ def main():
     emit(
         event="start",
         development=fingerprint,
+        profile=args.profile,
+        reverse=args.reverse,
         engines=list(cmds),
         reference_files={
             k: sha256(Path(cmd[-1]).read_bytes()).hexdigest()
@@ -311,10 +345,18 @@ def main():
         ):
             raise ValueError("wrong development sample")
         labels = list(cmds)
-        for label in labels[i:] + labels[:i]:
+        order = labels[i:] + labels[:i]
+        for label in reversed(order) if args.reverse else order:
             records = defaultdict(list)
             for clients, repeat, record in run(
-                label, cmds[label], project, args.source, group, loads, rounds
+                label,
+                cmds[label],
+                project,
+                args.source,
+                group,
+                loads,
+                rounds,
+                args.profile,
             ):
                 records[clients, repeat].append(record)
             for (clients, repeat), responses in records.items():

@@ -67,8 +67,12 @@ def definitions(text, bg):
 
 
 @contextmanager
-def session(cmd, root, env, bg, *, raw=False, fresh=False):
+def session(cmd, root, env, bg, *, raw=False, fresh=False, compat=False):
     argv = cmd + ["serve", "--mcp"]
+    if compat:
+        if not bg or not raw:
+            raise ValueError("use raw Bloodgraph compatibility sessions")
+        argv += ["--compat", "codegraph"]
     if fresh:
         if not bg:
             raise ValueError("fresh is a separate Bloodgraph-only condition")
@@ -105,7 +109,7 @@ def session(cmd, root, env, bg, *, raw=False, fresh=False):
                 raise ValueError(msg.get("error", method))
             return msg["result"]
 
-        tool = "bloodgraph_query" if bg else "codegraph_search"
+        tool = "bloodgraph_query" if bg and not compat else "codegraph_search"
 
         def ask(question):
             start = perf_counter_ns()
@@ -145,7 +149,9 @@ def session(cmd, root, env, bg, *, raw=False, fresh=False):
             rpc(
                 "initialize",
                 {
-                    "protocolVersion": "2025-06-18" if bg else "2024-11-05",
+                    "protocolVersion": "2025-06-18"
+                    if bg and not compat
+                    else "2024-11-05",
                     "clientInfo": {"name": "benchmark", "version": "1"},
                     "capabilities": {},
                 },

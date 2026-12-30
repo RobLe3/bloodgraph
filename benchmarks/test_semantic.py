@@ -6,10 +6,28 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from freeze import select
-from semantic import assess, located_source, relations, source
+from semantic import assess, located_source, relations, source, request_for
 
 
 class Semantic(unittest.TestCase):
+    def test_matched_requests_and_separate_direct_diagnostic(self):
+        for task in ("query", "node", "callers", "callees"):
+            case = dict(task=task, name="item")
+            tool, args = request_for(case, "root", True, "compat")
+            self.assertEqual((tool, args), request_for(case, "root", False, "compat"))
+            self.assertNotIn("directOnly", args)
+            if task == "node":
+                self.assertTrue(args["includeCode"])
+            else:
+                self.assertEqual(args["limit"], 10 if task == "query" else 20)
+            with self.assertRaises(ValueError):
+                request_for(case, "root", False, "direct")
+            self.assertNotIn("directOnly", request_for(case, "root", True, "native")[1])
+            self.assertEqual(
+                "directOnly" in request_for(case, "root", True, "direct")[1],
+                task in ("callers", "callees"),
+            )
+
     def test_scopes_are_disjoint_and_targets_stay_local(self):
         names = [f"x{i}" for i in range(12)]
         rows = [

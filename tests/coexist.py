@@ -12,7 +12,7 @@ BG = Path(__file__).resolve().parents[1] / "dist/bloodgraph"
 
 
 @contextmanager
-def client(cmd, project, env):
+def client(cmd, project, env, *, native=False):
     with sp.Popen(
         cmd, cwd=project, env=env, stdin=sp.PIPE, stdout=sp.PIPE, text=True
     ) as proc:
@@ -38,16 +38,19 @@ def client(cmd, project, env):
             hello = send(
                 "initialize",
                 {
-                    "protocolVersion": "2024-11-05",
+                    "protocolVersion": "2025-11-25" if native else "2024-11-05",
                     "capabilities": {},
                     "clientInfo": {"name": "coexist-test", "version": "1"},
                 },
                 1,
             )
-            assert hello["protocolVersion"] == "2024-11-05", hello
+            assert hello["protocolVersion"] == (
+                "2025-11-25" if native else "2024-11-05"
+            ), hello
             send("notifications/initialized", {})
             available = send("tools/list", {}, 2)
-            assert "codegraph_explore" in {t["name"] for t in available["tools"]}
+            expected = "bloodgraph_explore" if native else "codegraph_explore"
+            assert expected in {t["name"] for t in available["tools"]}
             send.hello = hello
             send.tools = available["tools"]
             yield send

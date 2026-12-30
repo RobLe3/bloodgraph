@@ -70,17 +70,26 @@ priv fn compat_node(mut worker: std.sys.IoChild, input: std.json.Cursor, args: M
     mcp.Tool.Result.text(present(raw, symbol, false, "node")?)
 }
 
-priv fn compat_graph(mut worker: std.sys.IoChild, input: std.json.Cursor, args: Map<str, std.json.Value>, op: str, query: str)
+priv fn graph_page(mut worker: std.sys.IoChild, input: std.json.Cursor, args: Map<str, std.json.Value>, op: str, query: str, compat: bool)
     -> mcp.Tool.Result fails { std.sys.IoError, std.json.Bad } {
     let kind = input.str_or("kind", "")?
     let file = input.str_or("file", "")?
     let depth = input.u64_or("depth", 2)?
     let offset = input.u64_or("offset", 0)?
-    let limit = input.u64_or("limit", if op == "query" { 10 } else { 20 })?
+    let limit = input.u64_or("limit", if op == "query" { 10 } else if compat { 20 } else { 100 })?
+    let line = input.u64_or("line", 0)?
+    let direct = input.bool_or("directOnly", false)?
+    if args.contains("line") && (file.is_empty() || line == 0 || line > 4294967295) {
+        return mcp.Tool.Result.error("Expected file and positive declaration line.")
+    }
     let keys: Vec<str> = match op {
         "query" => ["query", "kind", "limit", "projectPath"]
         "impact" => ["symbol", "file", "depth", "projectPath"]
         _ => ["symbol", "file", "limit", "offset", "projectPath"]
+    }
+    if !compat {
+        keys.push("line")
+        keys.push("directOnly")
     }
     let count: u64 = 0
     for key in keys {
@@ -99,7 +108,7 @@ priv fn compat_graph(mut worker: std.sys.IoChild, input: std.json.Cursor, args: 
         payload.push(std.json.encode(field))
         payload.push(",")
     }
-    payload.push("$limit,$offset,$depth]")
+    payload.push("$limit,$offset,$depth,$line,$direct]")
     if payload.len() > 12000 { return mcp.Tool.Result.error("Request too large.") }
     let raw = request(mut worker, "compat_graph", payload)?
     if raw.is_empty() { return mcp.Tool.Result.error("Worker unavailable.") }

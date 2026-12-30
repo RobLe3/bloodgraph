@@ -80,3 +80,16 @@ The callback-aware resolver exposed a costly SQLite plan: for each import bindin
 | Excalidraw | 143 | 30/30 | 30/30 | 656 / 824 | 3/3 |
 
 Same protocol, not a counterbalanced release comparison. The slowest TypeScript edit left only 99 ms of headroom. Rerun on the candidate. A successful response sequence does not prove that no write race can serve stale data.
+
+## Matched compatibility requests
+
+Run the development workload twice, keeping the binaries, input fingerprints and host fixed:
+
+```sh
+python3 benchmarks/semantic.py --profile compat --load --paired --node "$NODE24" > benchmarks/results/forward.jsonl
+python3 benchmarks/semantic.py --profile compat --load --paired --reverse --node "$NODE24" > benchmarks/results/reverse.jsonl
+```
+
+All engines receive the same CodeGraph tool names and arguments relative to their temporary workspace: ten search hits, twenty callers or callees and explicit source inclusion. The second run reverses the order within each project. Report both orders, not the faster one. These are first-page measurements. A missing endpoint beyond the page boundary is still a miss. Different formatting, omitted fields and file coverage still need separate review. Keep raw exact and verified located-source counts separate.
+
+Without `--profile`, the native development benchmark retains its original defaults. `--profile direct` asks the native server to filter callback-only edges before pagination. It is an unpaired product diagnostic and cannot be combined with `--paired`. The held-out sample remains closed.

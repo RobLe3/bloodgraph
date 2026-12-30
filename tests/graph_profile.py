@@ -10,6 +10,65 @@ from coexist import BG, client
 
 
 class GraphProfile(unittest.TestCase):
+    def test_direct_neighbors_before_pagination(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            (root / "a.ts").write_text(
+                "function leaf(){}\n"
+                "function callback(){[0].map(()=>leaf())}\n"
+                "function mixed(){leaf();[0].map(()=>leaf())}\n"
+                "function direct(){leaf()}\n"
+                "class First { run(){mixed()} }\n"
+                "class Second { run(){callback()} }\n"
+            )
+            (root / "b.ts").write_text("function leaf(){} function other(){leaf()}")
+            env = dict(os.environ, PATH="")
+            sp.run([BG, "index"], cwd=root, env=env, capture_output=True, check=True)
+            with client([BG, "serve", "--mcp"], root, env, native=True) as send:
+                seq = 2
+
+                def call(op, symbol, fail=False, **args):
+                    nonlocal seq
+                    seq += 1
+                    reply = send(
+                        "tools/call",
+                        {
+                            "name": "bloodgraph_" + op,
+                            "arguments": dict(symbol=symbol, **args),
+                        },
+                        seq,
+                    )
+                    self.assertEqual(bool(reply.get("isError")), fail, reply)
+                    return reply["content"][0]["text"]
+
+                all_hits = call("callers", "leaf")
+                self.assertIn("[callback] callback", all_hits)
+                self.assertIn("function other", all_hits)
+                options = dict(file="a.ts", directOnly=True, limit=1)
+                first = call("callers", "leaf", **options)
+                self.assertIn("function mixed", first)
+                self.assertIn("[1 matches omitted]", first)
+                self.assertIn(
+                    "function direct", call("callers", "leaf", offset=1, **options)
+                )
+                self.assertEqual(
+                    call("callees", "callback", directOnly=True), "No matches."
+                )
+                self.assertIn(
+                    "function leaf", call("callees", "mixed", directOnly=True)
+                )
+                second = call("callees", "run", file="a.ts", line=6)
+                self.assertIn("function callback", second)
+                self.assertNotIn("function mixed", second)
+                for bad in (
+                    dict(line=1),
+                    dict(line=0, file="a.ts"),
+                    dict(file="../a.ts"),
+                    dict(limit=101),
+                    dict(directOnly="true"),
+                ):
+                    call("callers", "leaf", True, **bad)
+
     def test_select_and_page(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()

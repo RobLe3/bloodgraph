@@ -283,6 +283,7 @@ struct Selection<'a> {
     path: &'a str,
     line: u32,
     code: bool,
+    direct: bool,
     kind: &'a str,
     depth: u32,
     limit: u32,
@@ -294,6 +295,7 @@ impl Default for Selection<'_> {
             path: "",
             line: 0,
             code: true,
+            direct: false,
             kind: "",
             depth: 3,
             limit: 100,
@@ -335,10 +337,19 @@ fn rows_filtered(
                 WHERE e.kind='{kind}' AND {EXACT})
                 ORDER BY s.path,s.start,s.col,s.id LIMIT 100")
         },
-        "callers"|"callees"|"impact"=>{
+        "callers"|"callees"=>{
             let (a,b)=if op=="callees"{("src","dst")}else{("dst","src")};
-            let depth=if op=="impact"{opts.depth}else{1};
-            format!("WITH RECURSIVE reach(id,d,via) AS (SELECT s.id,0,0 FROM symbols s WHERE {EXACT} AND (?2='' OR s.path=?2) UNION SELECT e.{b},r.d+1,max(r.via,e.kind='callback_calls') FROM reach r JOIN edges e ON e.{a}=r.id AND e.kind IN ('calls','callback_calls') WHERE r.d<{depth})
+            let edge=if opts.direct {"e.kind='calls'"} else {"e.kind IN ('calls','callback_calls')"};
+            format!("WITH seeds AS MATERIALIZED (SELECT s.id FROM symbols s WHERE {EXACT}
+                       AND (?2='' OR s.path=?2) AND (?5=0 OR s.start=?5)),
+                     neighbors AS (SELECT e.{b} id,min(e.kind='callback_calls') via
+                       FROM seeds r JOIN edges e ON e.{a}=r.id AND {edge}
+                       WHERE e.{b} NOT IN (SELECT id FROM seeds) GROUP BY e.{b})
+              {projection},r.via FROM symbols s JOIN neighbors r ON r.id=s.id ORDER BY s.path,s.start,s.col,s.id LIMIT ?3 OFFSET ?4")
+        },
+        "impact"=>{
+            let depth=opts.depth;
+            format!("WITH RECURSIVE reach(id,d,via) AS (SELECT s.id,0,0 FROM symbols s WHERE {EXACT} AND (?2='' OR s.path=?2) UNION SELECT e.src,r.d+1,max(r.via,e.kind='callback_calls') FROM reach r JOIN edges e ON e.dst=r.id AND e.kind IN ('calls','callback_calls') WHERE r.d<{depth})
               {projection},r.via FROM symbols s JOIN (SELECT id,min(via) via FROM reach GROUP BY id HAVING min(d)>0) r ON r.id=s.id ORDER BY s.path,s.start,s.col,s.id LIMIT ?3 OFFSET ?4")
         },
         "node"=>format!("{projection} FROM symbols s WHERE {EXACT} AND (?2='' OR s.path=?2) AND (?3=0 OR ?3 BETWEEN s.start AND s.end) ORDER BY s.path,s.start,s.col,s.id LIMIT 50"),
@@ -354,6 +365,9 @@ fn rows_filtered(
         stmt.raw_bind_parameter(2, opts.path)?;
         stmt.raw_bind_parameter(3, opts.limit)?;
         stmt.raw_bind_parameter(4, opts.offset)?;
+        if op != "impact" {
+            stmt.raw_bind_parameter(5, opts.line)?;
+        }
     } else if matches!(op, "query" | "explore") {
         stmt.raw_bind_parameter(3, opts.kind)?;
         stmt.raw_bind_parameter(4, opts.limit)?;
