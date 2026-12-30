@@ -284,12 +284,12 @@ pub fn relations(db: &Connection) -> Res<()> {
     let mut candidates=db.prepare_cached("
         WITH scope(path,name) AS (
            SELECT ?1,?2 UNION SELECT target,name FROM bindings WHERE path=?1 AND alias=?2
-        ), types AS (
-           SELECT s.id,s.q,s.path FROM scope b JOIN symbols s ON s.path=b.path AND s.q=b.name
+        ), types AS MATERIALIZED (
+           SELECT s.id,s.q,s.path FROM scope b CROSS JOIN symbols s INDEXED BY sym_q ON s.path=b.path AND s.q=b.name
            WHERE (CASE WHEN ?3='rust_receiver' THEN s.kind IN ('struct','enum','union') ELSE s.kind='trait' END)
         ), owner AS (SELECT * FROM types WHERE (SELECT count(*) FROM types)=1)
         SELECT id FROM owner WHERE ?4=''
-        UNION SELECT m.id FROM owner t JOIN symbols m ON m.path=t.path AND m.q=t.q||'::'||?4
+        UNION SELECT m.id FROM owner t CROSS JOIN symbols m INDEXED BY sym_q ON m.path=t.path AND m.q=t.q||'::'||?4
            WHERE ?4<>'' AND m.kind='method'")?;
     let mut insert = db.prepare_cached("INSERT INTO edges VALUES(?,?,?,?,?,1)")?;
     while let Some(row) = rows.next()? {

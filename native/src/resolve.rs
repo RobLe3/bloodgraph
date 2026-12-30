@@ -95,48 +95,87 @@ fn owner_calls(db: &Connection) -> Res<()> {
     Ok(())
 }
 
-// Limit inference to explicit, unqualified parameter types and same-file methods.
+// A single named parameter or this.field can supply the static type. Never
+// collapse a nested access to this.method, or guess from a global name.
+fn parameter_type<'a>(sig: &'a str, receiver: &str) -> Option<&'a str> {
+    let (args, _) = sig.strip_prefix('(')?.split_once(')')?;
+    if args.contains(['(', '{', '[', '<', '=']) {
+        return None;
+    }
+    args.split(',')
+        .filter_map(|arg| arg.split_once(':'))
+        .find_map(|(name, ty)| {
+            (name.trim() == receiver && identifier(ty.trim())).then_some(ty.trim())
+        })
+}
+
 fn receivers(db: &Connection) -> Res<()> {
     let mut stmt = db.prepare(
-        "SELECT r.path,r.src,r.name,r.line,a.sig FROM refs r JOIN files f ON f.path=r.path
-         JOIN symbols a ON a.id=r.src WHERE f.lang IN ('typescript','tsx')
-         AND r.kind='calls' AND r.name LIKE '%.%'",
+        "SELECT r.path,r.src,r.name,r.line,a.sig,a.q,a.kind FROM refs r
+         JOIN files f ON f.path=r.path JOIN symbols a ON a.id=r.src
+         WHERE f.lang IN ('typescript','tsx') AND r.kind='calls' AND r.name LIKE '%.%'",
     )?;
     let mut rows = stmt.query([])?;
+    let mut field = db.prepare_cached(
+        "SELECT min(sig) FROM symbols WHERE path=? AND q=? AND kind='property' HAVING count(*)=1",
+    )?;
     let mut insert = db.prepare_cached(
-        "INSERT INTO edges SELECT ?1,?2,min(id),'calls',?3,1 FROM symbols
-         WHERE path=?1 AND q=?4 AND kind='method' HAVING count(*)=1",
+        "WITH candidates(path,name) AS (
+           SELECT ?1,?4 UNION SELECT target,name FROM bindings WHERE path=?1 AND alias=?4
+         ), owners AS MATERIALIZED (
+           SELECT t.q,t.path FROM candidates b CROSS JOIN symbols t INDEXED BY sym_q ON t.path=b.path AND t.q=b.name
+           WHERE t.kind IN ('class','interface')
+         ) INSERT INTO edges SELECT ?1,?2,min(m.id),'calls',?3,1
+           FROM owners o CROSS JOIN symbols m INDEXED BY sym_q ON m.path=o.path AND m.q=o.q||'::'||?5 AND m.kind='method'
+           WHERE (SELECT count(*) FROM owners)=1 HAVING count(*)=1",
     )?;
     while let Some(row) = rows.next()? {
         let name: String = row.get(2)?;
-        let Some((receiver, method)) = name.split_once('.') else {
+        let Some((receiver, method)) = name.rsplit_once('.') else {
             continue;
         };
-        if !identifier(receiver) || !identifier(method) {
+        if !identifier(method) {
             continue;
         }
+        let path: String = row.get(0)?;
         let sig: String = row.get(4)?;
-        let Some((args, _)) = sig.strip_prefix('(').and_then(|s| s.split_once(')')) else {
-            continue;
-        };
-        if args.contains(['(', '{', '[', '<', '=']) {
-            continue;
-        }
-        for arg in args.split(',') {
-            let Some((param, ty)) = arg.split_once(':') else {
-                continue;
-            };
-            if param.trim() != receiver || !identifier(ty.trim()) {
+        let property: String;
+        let ty = if let Some(key) = receiver.strip_prefix("this.") {
+            if !identifier(key) || row.get::<_, String>(6)? != "method" {
                 continue;
             }
-            insert.execute(params![
-                row.get::<_, String>(0)?,
-                row.get::<_, String>(1)?,
-                row.get::<_, i64>(3)?,
-                format!("{}::{method}", ty.trim())
-            ])?;
-            break;
-        }
+            let q: String = row.get(5)?;
+            let Some((owner, _)) = q.rsplit_once("::") else {
+                continue;
+            };
+            let mut props = field.query(params![path, format!("{owner}::{key}")])?;
+            let Some(hit) = props.next()? else {
+                continue;
+            };
+            property = hit.get(0)?;
+            let Some((ty, field_name)) = property.split_once(' ') else {
+                continue;
+            };
+            if !identifier(ty) || field_name != key {
+                continue;
+            }
+            ty
+        } else {
+            if receiver == "this" || !identifier(receiver) {
+                continue;
+            }
+            let Some(ty) = parameter_type(&sig, receiver) else {
+                continue;
+            };
+            ty
+        };
+        insert.execute(params![
+            path,
+            row.get::<_, String>(1)?,
+            row.get::<_, i64>(3)?,
+            ty,
+            method
+        ])?;
     }
     Ok(())
 }
@@ -178,9 +217,9 @@ pub fn resolve(db: &Connection, paths: &[String]) -> Res<()> {
     rust_bindings(db, &all)?;
     rust::relations(db)?;
     blood_contracts(db)?;
+    modules::bind(db, &all)?;
     receivers(db)?;
     owner_calls(db)?;
-    modules::bind(db, &all)?;
     // Only link calls with a single matching declaration. Never select by global popularity.
     db.execute_batch("WITH choices AS (
       SELECT r.rowid k,r.path,r.src,s.id dst,r.line FROM refs r JOIN symbols s ON s.path=r.path AND s.name=r.name

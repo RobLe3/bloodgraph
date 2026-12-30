@@ -230,6 +230,57 @@ class Contract(unittest.TestCase):
         cli(self.root, "index")
         self.assertEqual(after, canonical(self.root))
 
+    def test_imported_typed_fields(self):
+        self.put("real.ts", "export class Store { renderDoc() {} }")
+        self.put("barrel.ts", "export { Store as Renderer } from './real';")
+        self.put(
+            "app.ts",
+            """import { Renderer as Remote } from './barrel';
+class Store { renderDoc() {} }
+class Page {
+  private view: Remote;
+  private choice: Remote | Store;
+  draw(){this.view.renderDoc()}
+  unknown(){this.choice.renderDoc()}
+  guess(){this.other.renderDoc()}
+}
+function useStore(view: Remote) {view.renderDoc()}
+""",
+        )
+        cli(self.root, "index")
+        for key in ["Page::draw", "useStore"]:
+            self.assertEqual(
+                [x["path"] for x in cli(self.root, "callees", key)], ["real.ts"], key
+            )
+        for key in ["Page::unknown", "Page::guess"]:
+            self.assertFalse(cli(self.root, "callees", key))
+        self.put("barrel.ts", "export class Renderer { renderDoc() {} }")
+        cli(self.root, "sync")
+        self.assertEqual(
+            [x["path"] for x in cli(self.root, "callees", "Page::draw")], ["barrel.ts"]
+        )
+        (self.root / "barrel.ts").unlink()
+        cli(self.root, "sync")
+        self.assertFalse(cli(self.root, "callees", "Page::draw"))
+
+    def test_rank_concrete_method_over_interface(self):
+        self.put(
+            "api.ts",
+            """interface Render { renderDoc(): void; }
+function draw(view: Render){ view.renderDoc() }
+class Page { renderDoc() {} }
+""",
+        )
+        cli(self.root, "index")
+        hits = cli(self.root, "query", "renderDoc")
+        self.assertEqual(
+            [x["qualified"] for x in hits], ["Page::renderDoc", "Render::renderDoc"]
+        )
+        self.assertEqual(
+            [x["qualified"] for x in cli(self.root, "callees", "draw")],
+            ["Render::renderDoc"],
+        )
+
     def test_barrel(self):
         self.put("lib/one.ts", "export function utility(){return 1}")
         self.put("lib/two.ts", "export function utility(){return 2}")

@@ -59,3 +59,9 @@ The compiler exposed a missing `impl` container: a member appeared as a namespac
 ## Upstream watch
 
 On 2026-12-30, the local CodeGraph checkout matched `84428f98`. GitHub main was three commits ahead at `7b6bf85c`. CFML behavior changed without README changes. [Review and open gaps](docs/PARITY.md). The latest release was still v1.6.7. Existing benchmark pins, installations and registrations are unchanged.
+
+## Typed receiver checks
+
+- The v7 resolver follows named imports and re-exports for explicit TS parameter and `this.field` types. Ambiguous owners and union types remain unresolved. Blood ranks concrete members before interface declarations without redirecting interface calls. Run `sync` once to migrate older indexes.
+- The development run now has 62/75 caller sets, 63/75 callee sets, 75/75 locations and 75/75 source inclusions. Four previous misses passed and one previous pass failed. The scorer conflates `SqliteDatabase::prepare` (interface at line 49) with `NodeSqliteAdapter::prepare` (body at line 105) because it checks name and file. Keep the failed score. Require declaration identities before a holdout decision.
+- A query plan scanned symbols per receiver. Materializing candidate owners and looking them up by indexed qualified name reduced a single diagnostic TypeScript rebuild from 9.57 to 4.79 seconds, with 49,776 call rows and identical development scores. This is not a paired timing result. The host was shared with the clean replay. Recheck on an idle host before performance claims.

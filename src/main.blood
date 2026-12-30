@@ -12,6 +12,7 @@ priv struct Hit {
     column: u64
     body_column: u64
     body: str
+    interface_member: bool
     callers: u64
     matched: u64
 }
@@ -40,6 +41,8 @@ priv fn present(raw: str, query: str, json: bool, max_files: u64 = 20) -> str fa
         let x = score(a.name, a.qualified, query)
         let y = score(b.name, b.qualified, query)
         if x > y { .Less } else if x < y { .Greater }
+        else if a.interface_member && !b.interface_member { .Greater }
+        else if b.interface_member && !a.interface_member { .Less }
         else if a.callers > b.callers { .Less }
         else if a.callers < b.callers { .Greater }
         else if a.kind == "property" && b.kind != "property" { .Greater }

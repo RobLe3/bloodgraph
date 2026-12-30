@@ -14,7 +14,7 @@ use std::{
     path::{Component, Path},
 };
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
-const INDEX_VERSION: i32 = 6;
+const INDEX_VERSION: i32 = 7;
 const LIMIT: u64 = 4 * 1024 * 1024;
 fn language(p: &str) -> Option<&'static str> {
     match p.rsplit_once('.')?.1 {
@@ -162,7 +162,11 @@ fn status(db: &Connection) -> Res<Value> {
 fn rows(db: &Connection, op: &str, q: &str) -> Res<Value> {
     let projection = "SELECT s.id,s.kind,s.name,s.q,s.path,s.start,s.end,s.col,s.end_col,
         (SELECT count(DISTINCT e.src) FROM edges e WHERE e.dst=s.id AND e.kind='calls' AND e.src<>s.id) AS fan_in,
-        count(*) OVER ()";
+        count(*) OVER (),
+        CASE WHEN s.kind='method' THEN EXISTS(
+          SELECT 1 FROM edges c JOIN symbols owner ON c.src=owner.id
+          WHERE c.dst=s.id AND c.kind='contains' AND owner.kind='interface'
+        ) ELSE 0 END AS interface_member";
     let filter = "s.kind NOT IN ('file','import','export','module')";
     let query=match op{
         "implementations"|"needs"=>{
@@ -233,7 +237,7 @@ fn rows(db: &Connection, op: &str, q: &str) -> Res<Value> {
             )?;
         }
         let string = |i| r.get::<_, String>(i);
-        out.push(json!({"id":string(0)?,"kind":string(1)?,"name":string(2)?,"qualified":string(3)?,"path":path,"first":start,"last":end,"column":r.get::<_,usize>(7)?,"body":body,"body_column":body_column,"callers":r.get::<_,usize>(9)?,"matched":r.get::<_,usize>(10)?}));
+        out.push(json!({"id":string(0)?,"kind":string(1)?,"name":string(2)?,"qualified":string(3)?,"path":path,"first":start,"last":end,"column":r.get::<_,usize>(7)?,"body":body,"body_column":body_column,"interface_member":r.get::<_,bool>(11)?,"callers":r.get::<_,usize>(9)?,"matched":r.get::<_,usize>(10)?}));
     }
     Ok(Value::Array(out))
 }
