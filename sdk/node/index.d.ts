@@ -10,6 +10,7 @@ declare class Bloodgraph {
   getNodesByKind(kind: string): Bloodgraph.Node[];
   getNodesInFile(file: string): Bloodgraph.Node[];
   searchNodes(query: string, options?: { limit?: number }): Bloodgraph.SearchResult[];
+  buildContext(input: Bloodgraph.TaskInput, options?: Bloodgraph.BuildContextOptions): Promise<string>;
   getCode(id: string): Promise<string | null>;
   findPath(fromId: string, toId: string, edgeKinds?: readonly string[]): Bloodgraph.Step[] | null;
   getImpactRadius(id: string, depth?: number, opts?: {maxNodes?: number; maxEdges?: number}): Bloodgraph.Subgraph;
@@ -19,6 +20,12 @@ declare class Bloodgraph {
 
 declare namespace Bloodgraph {
   export { Bloodgraph, Bloodgraph as CodeGraph };
+  export type TaskInput = string | { title: string; description?: string };
+  export interface BuildContextOptions {
+    maxNodes?: number;
+    includeCode?: boolean;
+    format?: "markdown" | "json";
+  }
   export interface OpenOptions { readOnly?: true }
   export interface Node {
     id: string;

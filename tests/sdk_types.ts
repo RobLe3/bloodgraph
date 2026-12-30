@@ -12,6 +12,10 @@ async function inspect(root: string) {
       const caller: Common.Neighbor | undefined = handle.getCallers(found.id)[0];
       if (caller) await handle.getCode(caller.edge.source);
     }
+    const md: string = await handle.buildContext({title: "read", description: "caller"}, {maxNodes: 10});
+    JSON.parse(await handle.buildContext("read", {format: "json", includeCode: false}));
+    // @ts-expect-error No silent fallback for unsupported traversal options.
+    await handle.buildContext("read", {traversalDepth: 3});
     handle.close();
   }
   // @ts-expect-error This reader does not offer a writable connection.

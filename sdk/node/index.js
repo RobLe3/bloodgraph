@@ -143,45 +143,74 @@ class Bloodgraph {
   getNodesByKind(kind) { return this.#select("s.kind=?", kind); }
   getNodesInFile(file) { return this.#select("s.path=?", file); }
 
-  #cli(op, query, project) {
+  #cli(args, project, asynchronous = false) {
     // No shell and no PATH or current-project lookup for the executable.
     // Reject a concurrent commit rather than joining two index generations.
     const version = () => this.#stmt("PRAGMA data_version").get().data_version;
     const start = this.#read(version);
-    const args = [op, query, "--json"];
     const opts = {
       cwd: this.#root, encoding: "utf8", timeout: 30000, maxBuffer: 32 * 1024 * 1024,
       stdio: ["ignore", "pipe", "pipe"],
     };
     const finish = output => this.#read(() => {
       if (version() !== start) throw Error("index changed; retry");
-      return project(JSON.parse(output));
+      return project(output);
     });
-    // The upstream source API is asynchronous; ranking is synchronous.
-    if (op === "node") return exec(executable, args, opts).then(({stdout}) => finish(stdout));
+    // Upstream source and context APIs are asynchronous; ranking is synchronous.
+    if (asynchronous) return exec(executable, args, opts).then(({stdout}) => finish(stdout));
     return finish(execFileSync(executable, args, opts));
   }
 
   searchNodes(query, opts = {}) {
     options(opts, ["limit"]);
     const limit = integer(opts.limit ?? 20, 64);
-    return this.#cli("query", query, hits => hits.slice(0, limit).map((hit, rank) => {
-      const item = this.#lookup(hit.id);
-      if (!item || item.filePath !== hit.path || item.startLine !== hit.first) {
-        throw Error("index changed; retry");
-      }
-      // Public scores are relative. Preserve Blood's order, not a fictitious BM25.
-      return { node: item, score: hits.length - rank };
-    }));
+    return this.#cli(["query", query, "--json"], output => {
+      const hits = JSON.parse(output);
+      return hits.slice(0, limit).map((hit, rank) => {
+        const item = this.#lookup(hit.id);
+        if (!item || item.filePath !== hit.path || item.startLine !== hit.first) {
+          throw Error("index changed; retry");
+        }
+        // Public scores are relative. Preserve Blood's order, not a fictitious BM25.
+        return { node: item, score: hits.length - rank };
+      });
+    });
   }
 
   async getCode(id) {
     if (!this.getNode(id)) return null;
-    return this.#cli("node", id, hits => {
-      const hit = hits.find(entry => entry.id === id);
+    return this.#cli(["node", id, "--json"], output => {
+      const hit = JSON.parse(output).find(entry => entry.id === id);
       if (!hit) throw Error("index changed; retry");
       return hit.body;
-    });
+    }, true);
+  }
+
+  async buildContext(input, opts = {}) {
+    options(opts, ["maxNodes", "includeCode", "format"]);
+    let query = input;
+    if (typeof input !== "string") {
+      options(input, ["title", "description"]);
+      if (typeof input.title !== "string" ||
+          (input.description !== undefined && typeof input.description !== "string")) {
+        throw TypeError("expected a title and optional description");
+      }
+      query = input.title + (input.description ? ": " + input.description : "");
+    }
+    query = query.trim();
+    if (!query || query.startsWith("-") || Buffer.byteLength(query) > 4096) {
+      throw TypeError("expected a task, not a CLI option");
+    }
+    const limit = integer(opts.maxNodes === undefined ? 20 : opts.maxNodes, 100);
+    if (!limit) throw RangeError("maxNodes must be positive");
+    if (opts.includeCode !== undefined && typeof opts.includeCode !== "boolean") {
+      throw TypeError("includeCode must be boolean");
+    }
+    const output = opts.format === undefined ? "markdown" : opts.format;
+    if (output !== "markdown" && output !== "json") throw TypeError("unknown context format");
+    const args = ["context", query, "--max-nodes", String(limit), "--format", output];
+    if (opts.includeCode === false) args.push("--no-code");
+    return this.#cli(args, text => text.trimEnd(), true);
   }
 
   *#links(id, incoming, filter) {

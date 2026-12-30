@@ -421,3 +421,7 @@ Full tests, reference sessions, Node SDK, compiler and language controls, Next.j
 [Ten alternating pairs](benchmarks/COLD.md#cost-of-namespace-resolution) cut median Microsoft TypeScript cold indexing from 2,729 to 2,278 ms versus 8b537d3. CPU fell 15.1%. All seven sorted graph tables matched on all three snapshots. This is a within-port comparison. No index migration.
 
 Full tests, sessions, compiler and language controls, Next.js, embedded and CFML probes, SDK, migration and rollback and upstream inventory checks passed. Development remained 283/300 and 295/300. The broader upstream fixture comparison still flags six groups against development and eight against release, with 16/202 incomplete files. Next measure calls involving methods and function-valued bindings separately.
+
+## M6: context in the optional Node reader
+
+The [adapter](sdk/node/README.md) now supports the upstream README's asynchronous buildContext example. The strict TypeScript check and the five-function comparison passed for Bloodgraph and both CodeGraph libraries. Checks cover the selected entry, call target, source span, task description, no-code result and Markdown output. Bloodgraph also rejected stale source, unsupported options and reads completed after close. The adapter is still read-only; these checks do not establish full context or lifecycle parity.

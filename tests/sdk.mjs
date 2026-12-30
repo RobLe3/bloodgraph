@@ -62,6 +62,22 @@ try {
     target.language,target.startLine,target.endLine,target.startColumn,target.endColumn];
   summary.code = await graph.getCode(target.id);
   assert.equal(summary.code, source[0]);
+  const context = JSON.parse(await graph.buildContext("double", {
+    format: "json", maxNodes: 8, includeCode: true,
+  }));
+  assert.ok(context.stats.nodeCount <= 8 && context.stats.nodeCount > 0);
+  assert.ok(context.entryPoints.some(n => n.id === target.id));
+  const body = context.codeBlocks.find(b => b.nodeName === "double");
+  assert.equal(body.content, source[0]);
+  assert.ok(context.edges.some(e => e.target === target.id && e.kind === "calls"));
+  const limited = JSON.parse(await graph.buildContext({title: "double", description: "sum"}, {
+    format: "json", maxNodes: 8, includeCode: false,
+  }));
+  assert.deepEqual(limited.codeBlocks, []);
+  assert.equal(limited.stats.totalCodeSize, 0);
+  assert.equal(limited.query, "double: sum");
+  assert.match(await graph.buildContext("double"), /double/);
+  summary.context = [context.query, body.filePath, body.startLine, body.content, limited.query];
   const direct = graph.getCallers(target.id);
   assert.deepEqual(names(direct), ["sum"]);
   assert.equal(direct[0].edge.source, direct[0].node.id);
@@ -100,13 +116,22 @@ try {
     assert.throws(() => second.getNode(target.id), /closed/);
     const transient = Graph.openSync(root);
     const pending = transient.getCode(target.id);
+    const pendingContext = transient.buildContext("double");
     transient.close();
-    await assert.rejects(pending, /closed/);
+    await Promise.all([assert.rejects(pending, /closed/), assert.rejects(pendingContext, /closed/)]);
+    await assert.rejects(graph.buildContext("double", {searchLimit: 1}), /unsupported/);
+    await assert.rejects(graph.buildContext("--no-code"), TypeError);
+    await assert.rejects(graph.buildContext("double", {includeCode: "true"}), TypeError);
+    await assert.rejects(graph.buildContext("double", {maxNodes: 0}), RangeError);
     assert.throws(() => Graph.openSync(root, { readOnly:false }), /readOnly/);
     assert.throws(() => graph.searchNodes("double", { kinds:["class"] }), /unsupported/);
     assert.throws(() => graph.getCallers(target.id, -1), RangeError);
     fs.writeFileSync("math.ts", source.join("\n").replace("n * 2", "n * 3") + "\n");
     await assert.rejects(graph.getCode(target.id));
+    await assert.rejects(graph.buildContext("double"));
+    assert.deepEqual(JSON.parse(await graph.buildContext("double", {
+      format: "json", includeCode: false,
+    })).codeBlocks, []);
     assert.equal(run("sync").changed, 1);
     assert.equal(await graph.getCode(target.id), source[0].replace("n * 2", "n * 3"));
     assert.equal(fs.existsSync(".codegraph"), false);

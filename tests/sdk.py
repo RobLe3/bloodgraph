@@ -51,7 +51,7 @@ def main():
             reports[engine] = json.loads(result.stdout.splitlines()[-1])
             if reports[engine] != reports["bloodgraph"]:
                 raise AssertionError((engine, reports))
-            print(engine, "library lookup, traversal, source, cycle and reopen passed")
+            print(engine, "lookup, traversal, source, context, cycle and reopen passed")
 
 
 if __name__ == "__main__":
