@@ -149,3 +149,9 @@ The development pass recovered three previously missing Excalidraw callers. Exac
 `tests/context_cli.py --node /path/to/node24` initially passed both references and failed on Bloodgraph. It now passes all three for a cross-file call, JSON fields and counts, Markdown, node cap, no-code mode and invalid options. Native controls cover stale source, same-name decoys, UTF-16 sizing, oversized declarations and root refusal. This is one synthetic task, not ranking equivalence. The latest online check still found upstream at `a31b01cc`; 16/26 registered names appear in local help.
 
 The [third load replay](benchmarks/DEVELOPMENT.md#repeated-source-verification-at-b86efea) at `b86efea` completed all 54,000 replies without tool errors. TypeScript source median was 0.229 ms at one client; at eight clients p95 was 2.334 ms against 2.915 ms for the faster reference. The latter interval spans a slowdown. Keep M2 open.
+
+## Unicode recovery and strict freshness
+
+[Scanner audit](benchmarks/LANGUAGES.md#ts-and-js-scanner-follow-up-v14): 12 of 203 UTF-16 parse trees differed before the scanner change, zero afterward. The 362-file CodeGraph snapshot no longer reports three incomplete files. Symbol, reference, binding and edge rows matched the previous index exactly. All 283 previously exact development answers still passed, with no gains or losses. Run `sync` to upgrade to v14.
+
+The isolated strict edit workload now passes 30/30 on both CodeGraph and Excalidraw at both loads. Worst times at one and eight clients: CodeGraph 99/203 ms; Excalidraw 102/256 ms. Each trial used two extra synthetic files in an isolated copy. No watcher or linked-call performance claim.

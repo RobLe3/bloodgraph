@@ -5,6 +5,69 @@ import subprocess as sp
 import os
 import hashlib
 import re
+import io
+import tarfile
+from urllib.request import urlopen
+
+
+def js_scanners(kernel, manifest):
+    # The same package bytes and checksums as the unmodified Cargo.lock.
+    # Work in private build copies. Never edit Cargo's registry or upstream.
+    cargo = Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo"))
+    header = (kernel / "grammars/cfml/cg_wctype.h").read_bytes()
+    for lang, version, checksum, variants in [
+        (
+            "typescript",
+            "0.23.2",
+            "6c5f76ed8d947a75cc446d5fccd8b602ebf0cde64ccf2ffa434d873d7a575eff",
+            ["typescript", "tsx"],
+        ),
+        (
+            "javascript",
+            "0.25.0",
+            "68204f2abc0627a90bdf06e605f5c470aa26fdcb2081ea553a04bdad756693f5",
+            [""],
+        ),
+    ]:
+        name = "tree-sitter-" + lang
+        folder = name + "-" + version
+        filename = folder + ".crate"
+        cache = kernel.parent / filename
+        source = next((cargo / "registry/cache").glob("*/" + filename), cache)
+        data = (
+            source.read_bytes()
+            if source.exists()
+            else urlopen(
+                f"https://static.crates.io/crates/{name}/{filename}", timeout=60
+            ).read()
+        )
+        if hashlib.sha256(data).hexdigest() != checksum:
+            raise ValueError(f"grammar checksum mismatch: {filename}")
+        if not source.exists():
+            cache.write_bytes(data)
+        with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
+            archive.extractall(kernel, filter="data")
+        for variant in variants:
+            src = kernel / folder / variant / "src"
+            (src / "cg_wctype.h").write_bytes(header)
+            scanner = src / "scanner.c"
+            scanner.write_bytes(b'#include "cg_wctype.h"\n' + scanner.read_bytes())
+        dep = f'{name} = "{version.rsplit(".", 1)[0]}"'
+        if manifest.count(dep) != 1:
+            raise ValueError(f"unexpected dependency {name}")
+        manifest = manifest.replace(dep, f'{name} = {{ path = "{folder}" }}')
+    # The upstream tree policy permits non-ASCII error recovery only
+    # when scanner character classes match those of the WASM runtime.
+    tree = kernel / "src/tree.rs"
+    policy = tree.read_text()
+    for lang in ("typescript", "tsx", "javascript", "jsx"):
+        branch = f'"{lang}" => Policy::Ascii,'
+        if policy.count(branch) != 1:
+            raise ValueError(f"unexpected tree policy for {lang}")
+        policy = policy.replace(branch, f'"{lang}" => Policy::All,')
+    tree.write_text(policy)
+    return manifest
+
 
 pin = "84428f9836c126e8fff812c0e4bb592d0bc3f13f"
 root = Path(__file__).resolve().parents[1]
@@ -39,7 +102,7 @@ if not marker.exists() or marker.read_text() != stamp:
     s = re.sub(r"(?m)^napi[^\n]*\n", "", s).replace(
         'crate-type = ["cdylib"]', 'crate-type = ["rlib"]'
     )
-    manifest.write_text(s)
+    manifest.write_text(js_scanners(out, s))
     build = out / "build.rs"
     build.write_text(build.read_text().replace("napi_build::setup();", ""))
     # The reference resolver looks back at source to distinguish this.f()
@@ -82,6 +145,7 @@ if not marker.exists() or marker.read_text() != stamp:
     )
     with lib.open("a") as f:
         f.write("""
+pub use langs::grammar_for;
 pub fn extract_extra(path:&str, text:&str, language:&str) -> Result<buffers::EmitOut,String> {
     let kind=match language {
         "svelte"|"vue"|"astro"|"liquid"|"razor"=> Some(language),

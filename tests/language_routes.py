@@ -33,6 +33,23 @@ class LanguageRoutes(unittest.TestCase):
                     cli(self.root, "node", "Item::partial")[0]["first"], lines
                 )
 
+    def test_unicode_recovery_keeps_declarations_and_spans(self):
+        for suffix in ("ts", "tsx", "js", "jsx"):
+            self.put(
+                "page." + suffix,
+                "// α 🤝\r\nfunction render"
+                + suffix
+                + "() {return 'λ'}\r\nconst broken = ;",
+            )
+        report = cli(self.root, "index")
+        self.assertEqual(report["incomplete"], 0, cli(self.root, "files"))
+        for suffix in ("ts", "tsx", "js", "jsx"):
+            rows = cli(self.root, "node", "render" + suffix)
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(
+                rows[0]["body"], "function render" + suffix + "() {return 'λ'}"
+            )
+
     def test_header_routing(self):
         self.put("plain.h", "/* namespace sample {} */\nint run(int);")
         self.put("header.h", "namespace sample { class Item {}; }")
