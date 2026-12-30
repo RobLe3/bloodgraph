@@ -68,3 +68,15 @@ Each interval includes the write, the last of eight strict MCP lookup results an
 | Excalidraw | 143 | 30/30 | 30/30 | 703 / 890 | 3/3 |
 
 These are separate stress diagnostics, not the small-component test above. The host was shared and compilation overlapped parts of this run. The exported name is synthetic, not a production refactor of all consumers.
+
+### Repeat at ab37f26
+
+The callback-aware resolver exposed a costly SQLite plan: for each import binding it walked every reference in that file. In a separate TypeScript profile, a one-file sync took 6.44 s. Binding calls by path and alias and caching completed export lookups per resolution pass reduced the diagnostic to 1.27 s. All six fact tables matched before and after the optimization on the same input. A plan test now checks the alias lookup.
+
+| Eight clients | Importers | Correct | Within 2 s | Median / worst (ms) | Rebuilds |
+|---|---:|---:|---:|---:|---:|
+| CodeGraph | 157 | 30/30 | 30/30 | 934 / 1,107 | 3/3 |
+| TypeScript | 213 | 30/30 | 30/30 | 1,616 / 1,901 | 3/3 |
+| Excalidraw | 143 | 30/30 | 30/30 | 656 / 824 | 3/3 |
+
+Same protocol, not a counterbalanced release comparison. The slowest TypeScript edit left only 99 ms of headroom. Rerun on the candidate. A successful response sequence does not prove that no write race can serve stale data.

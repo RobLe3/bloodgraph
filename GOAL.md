@@ -8,6 +8,8 @@ Read [PROGRESS.md](PROGRESS.md) and [ROADMAP.md](ROADMAP.md). Pick the next unve
 
 Use Blood for the application core and documented native adapters where justified. The installed runtime must work without Node, forwarding to CodeGraph, hard-coded answers or simulated results. Preserve independent reference builds. When blocked, continue independent work. If nothing can proceed, record the blocker, evidence and exact decision or input needed to resume.
 
+During active work, post inline progress bars every 15 minutes. Separate verified milestones from development accuracy and individual workload completion. Record the revision, checks and regressions in PROGRESS.md and #26. Recheck upstream documentation, source and behavior regularly. A timer or a completed benchmark does not close a gate.
+
 ## Release gates
 
 1. **M1 — Reproducible port.** Complete all [M1 checks](ROADMAP.md). Rebuild from a clean checkout and run the three-repository, 120-question comparison against both pinned CodeGraph references. Report losses as well as wins.

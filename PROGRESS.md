@@ -1,11 +1,11 @@
 # Progress
 
-**Release:** [v1.0.0](GOAL.md) is in M2. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. The terminal monitor shows verified milestones separately from M1 issue counts.
+**Release:** [v1.0.0](GOAL.md) is in M2. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. The terminal monitor shows verified milestones, M1 issue counts and the last reviewed development replay separately.
 
 ## Current evidence and next work
 
 - **M1 reproduced** at [37f1e1b](benchmarks/REPLAY.md) in a separate public checkout: 90 fresh indexes, all 21,600 ordered result lists and error flags matched the first run, all 90 explicit-sync controls passed. GitHub and local inventory checks found no new drift beyond [the reviewed CFML changes](docs/PARITY.md). This does not qualify subsequent binaries.
-- **M2 in progress.** Compare development answers with both pinned references under one and eight clients. Investigate graph differences by declaration, test strict refresh at project scale, then freeze an evaluator and candidate before any holdout run.
+- **M2 in progress.** The last paired replay at 7260304 returned 283/300 exact native answers per load. Keep the 100 withheld questions closed. Address remaining declaration differences, verify active-write handling and rerun the paired tests before freezing a candidate and evaluator.
 - **M3–M6 open.** Detached import and coexistence do not establish session transfer. Keep CodeGraph installed. No cutover, release or change to client registrations.
 
 ## First working slice
@@ -173,3 +173,9 @@ The v15 walker distinguishes anonymous callback arguments from direct calls with
 A [high fan-in test](benchmarks/SEMANTIC.md#editing-a-heavily-imported-file) found a latency regression the isolated edit test missed. On TypeScript at 7260304 only 3/30 edits cleared two seconds, even though all results and the three sampled rebuilds were correct. Keep this failure visible when evaluating fixes.
 
 M5 now uses the supplied Veins and Codebase Memory results as [historical quality targets](benchmarks/README.md#historical-comparisons), not a requirement to reproduce inaccessible builds. The private comparison maps four TypeScript task families and separates exact questions, recall and precision. This does not relax the matched CodeGraph comparison or make unseen workloads passes.
+
+## High fan-in refresh follow-up
+
+At [ab37f26](benchmarks/SEMANTIC.md#repeat-at-ab37f26) all three eight-client stress runs cleared 30/30 within two seconds. All nine sampled rebuilds agreed. The TypeScript maximum was 1,901 ms. The plan regression test failed before the binding fix and now passes. These are development results; no gate changed.
+
+The [upstream review](docs/PARITY.md) still found release 1.6.7 and main at a31b01cc. Ten registered command names remain absent. Keep existing clients on CodeGraph.
