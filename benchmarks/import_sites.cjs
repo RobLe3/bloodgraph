@@ -35,6 +35,11 @@ const program = ts.createProgram([...files.keys()], options, {
 });
 const checker = program.getTypeChecker();
 const mode = process.argv[5] ?? "imports";
+if (mode === "owned") {
+  const sites = require("./owned_sites.cjs")(ts, program, checker, root);
+  process.stdout.write(JSON.stringify(sites));
+  return;
+}
 if (!["imports", "namespaces"].includes(mode)) throw Error("unknown mode");
 
 function namedImport(node) {

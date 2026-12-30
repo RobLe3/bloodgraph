@@ -33,7 +33,7 @@ def oracle(args, project):
     return expected
 
 
-def facts(db, native, files):
+def facts(db, native, files, *, owners=False):
     if {r[0] for r in db.execute("SELECT path FROM files")} != set(files):
         raise ValueError("file scope mismatch")
     nodes = {
@@ -54,8 +54,38 @@ def facts(db, native, files):
         if src not in nodes or dst not in nodes:
             raise ValueError("orphaned edge")
         pairs[src, dst] += 1
-        sites.add((nodes[src][0], line, *nodes[dst][:3]))
+        caller = nodes[src][1:3] if owners else ()
+        sites.add((nodes[src][0], line, *caller, *nodes[dst][:3]))
     return nodes, pairs, sites
+
+
+def owned_scores(project, label, expected, actual):
+    """Match complete directed endpoints within independently selected source lines."""
+    if not expected or any(len(x) != 7 for x in expected):
+        raise ValueError("missing or malformed compiler control")
+    scope = {x[:2] for x in expected}
+    if len(scope) != len(expected):
+        raise ValueError("ambiguous caller line")
+    if any(len(x) != 7 for x in actual):
+        raise ValueError("malformed call record")
+    selected = {x for x in actual if x[:2] in scope}
+    for ext in sorted({Path(x[0]).suffix for x in expected}):
+        key = {x for x in expected if Path(x[0]).suffix == ext}
+        found = {x for x in selected if Path(x[0]).suffix == ext}
+        matches = key & found
+        extras = found - key
+        unexpected = {x[:2] for x in extras}
+        yield dict(
+            project=project,
+            engine=label,
+            caller_extension=ext,
+            sites=len(key),
+            exact=sum(x[:2] not in unexpected for x in matches),
+            true_positive=len(matches),
+            false_positive=len(extras),
+            false_negative=len(key - matches),
+            no_edge=len({x[:2] for x in key} - {x[:2] for x in found}),
+        )
 
 
 def compare(project, label, native, peer, expected, control="imports"):
@@ -97,7 +127,7 @@ def main():
     parser.add_argument("--source", type=Path, default=ROOT / ".build/m1-src")
     parser.add_argument("--project", choices=tuple(PROJECTS))
     parser.add_argument(
-        "--control", choices=("imports", "namespaces"), default="imports"
+        "--control", choices=("imports", "namespaces", "owned"), default="imports"
     )
     args = parser.parse_args()
     if args.control == "namespaces" and not args.project:
@@ -119,7 +149,16 @@ def main():
                     db,
                     native,
                 ):
-                    observations[label] = facts(db, native, manifest[project]["files"])
+                    observations[label] = facts(
+                        db,
+                        native,
+                        manifest[project]["files"],
+                        owners=args.control == "owned",
+                    )
+            if args.control == "owned":
+                for label, (_, _, actual) in observations.items():
+                    results.extend(owned_scores(project, label, expected, actual))
+                continue
             native = observations.pop("bloodgraph")
             for label, peer in observations.items():
                 results.append(

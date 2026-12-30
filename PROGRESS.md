@@ -397,3 +397,7 @@ Fixed a compiler-confirmed missed call and missing service, failure and layer re
 Four [project-bound configuration previews](docs/SUPPORT.md#project-bound-mcp-launch) launched native MCP through the test harness. A fifth launch exercised the compatibility profile with fresh reads. All five selected the intended project, refused the other root and answered again. Both CodeGraph pins selected the explicit path. The Codex CLI parsed the entry in a disposable profile. No existing settings changed. Other clients have not been tested inside their own applications.
 
 Full tests, reference sessions, SDK, distribution rehearsal, Next.js probes, sync checks and online drift review passed. The CLI now parses server options in a separate function. The self-index control checks every step in the resulting five-node path instead of only its old length.
+
+## M5: checked callers as well as targets
+
+The [owned-call control](benchmarks/COLD.md#owned-typescript-call-sites-index-v30) on 0645cc2 found 26,173/26,402 exact Microsoft TypeScript sites, versus 25,410 for each peer. No extra pairs were found on these selected lines; the candidate missed 229. CodeGraph and Excalidraw were exact for all three engines within this narrow subset. All 49 benchmark tests passed. Next investigate the typed namespace receivers without guessing on unrelated variables or dynamic assignments.

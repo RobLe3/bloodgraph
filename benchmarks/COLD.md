@@ -66,3 +66,17 @@ TypeScript now distinguishes an exported function from a public member of a name
 Run the import command above and repeat with `--project typescript --control namespaces`. The latter requires an identifier receiver resolving to a TypeScript namespace and a concrete function declared directly inside that namespace. It excludes import-star objects alone, missing implementations and most overloads. The original named-import keys reproduced byte for byte.
 
 These are development checks. Callers need not have the same owner for a positive hit. The namespace sample is concentrated: 695 sites call one assertion function. Both peers retain those 695 unresolved calls with failed status; a zero counts missing links to the expected targets, not missing syntax or inability to handle TypeScript. Do not extrapolate to general accuracy. Negative fixtures cover hidden names, parameter shadowing, unrelated scopes, a local object and a conflicting export. Merged namespaces, indirect receivers and complete precision remain unqualified. The TypeScript snapshot still has 8,122 distinct call pairs only in each reference and 1,762 only in Bloodgraph.
+
+## Owned TypeScript call sites, index v30
+
+Run `python3 benchmarks/call_scope.py --node "$NODE24" --control owned`. This [compiler check](owned_sites.cjs) tests **both ends** of a call. It does not use either graph to select questions. See [counts by engine](owned-v30.csv) for 0645cc2, npm 1.6.7 and 84428f98. The audit used separately built candidate indexes and the two retained, closed reference indexes on the same manifest and explicit vendor policy. No timings here.
+
+| Caller snapshot (.ts only) | Sites | Bloodgraph exact | Each peer exact | Extra pairs: Bloodgraph / each peer |
+|---|---:|---:|---:|---:|
+| CodeGraph | 6,581 | 6,581 | 6,581 | 0 / 0 |
+| Microsoft TypeScript | 26,402 | 26,173 | 25,410 | 0 / 73 |
+| Excalidraw | 376 | 376 | 376 | 0 / 0 |
+
+Use TypeScript 5.9.3 without ambient packages. Require a single call starting on a source line, a named function declaration as the closest enclosing function, and an identifier or property whose value declaration agrees with the resolved signature and has a named function body. Exclude recursion, competing syntactic calls, nonunique declaration anchors and multiline callee expressions. Score the caller file and line plus both declaration names, files and start lines. Deduplicate identical tuples. A wrong endpoint costs a miss and an extra. No edge is a miss. An extra beside a correct answer fails exactness.
+
+On Microsoft TypeScript, Bloodgraph returned no edge on 229 lines. Each peer returned no edge on 919 lines and a different pair on 73. The first large cluster of candidate misses involves a variable typed as a possibly undefined namespace. These results do not score unselected lines, most receiver calls, nested callbacks or all framework code. They overlap the earlier positives. Zero extras on selected lines is not graph-wide precision.
