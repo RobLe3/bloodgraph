@@ -37,6 +37,39 @@ EXPECTED = [
 ]
 
 
+NAVIGATION = {
+    CONFIG: FILES[CONFIG],
+    DETAIL: FILES[DETAIL],
+    "app/support/page.tsx": "export default function Help(){return null}",
+    "app/logout/page.tsx": "export default function Exit(){return null}",
+    "app/page.tsx": """import { redirect } from 'next/navigation'
+export default function Home() {
+    return redirect('/support')
+}
+""",
+    "components/top.tsx": """import {useRouter} from 'next/navigation'
+import Link from 'next/link'
+export function Go() {
+    const router = useRouter()
+    router.push('/logout')
+    return <Link href={`/products/${sku}`}>Show</Link>
+}
+export const Menu = () => <a href={'/support?tab=about'}>Support</a>
+export function Shop(){ return <Link href={{pathname:'/products/[sku]',query:{sku}}} /> }
+export function Actions(){ const history = []; history.push('/logout') }
+""",
+}
+TRANSITIONS = sorted(
+    [
+        ("Go", "/logout"),
+        ("Go", "/products/:sku"),
+        ("Home", "/support"),
+        ("Menu", "/support"),
+        ("Shop", "/products/:sku"),
+    ]
+)
+
+
 def inspect(root, native=True):
     database = root / (
         ".bloodgraph/index.sqlite" if native else ".codegraph/codegraph.db"
@@ -64,15 +97,13 @@ class Routes(unittest.TestCase):
     setUp = common.Contract.setUp
     put = common.Contract.put
 
-    def test_compare(self):
-        for file, source in FILES.items():
-            self.put(file, source)
+    def peers(self, files):
         for label, cmd in REFERENCES.items():
             with self.subTest(reference=label):
                 home = self.root / (".home-" + label)
                 home.mkdir()
                 project = self.root / (".proj-" + label)
-                for file, source in FILES.items():
+                for file, source in files.items():
                     self.put(project / file, source)
                 sp.run(
                     cmd + ["init", "--local-only", "-y", "."],
@@ -88,10 +119,44 @@ class Routes(unittest.TestCase):
                     check=True,
                     timeout=60,
                 )
-                self.assertEqual(
-                    inspect(project, False),
-                    (sorted(EXPECTED), [("Home", "/products/:sku")]),
-                )
+                yield label, inspect(project, False)
+
+    def test_navigation(self):
+        for file, source in NAVIGATION.items():
+            self.put(file, source)
+        for label, (_, links) in self.peers(NAVIGATION):
+            # Preserve the measured mistakes rather than treating a peer as truth.
+            print(
+                label,
+                "missing",
+                sorted(set(TRANSITIONS) - set(links)),
+                "extra",
+                sorted(set(links) - set(TRANSITIONS)),
+            )
+        cli(self.root, "index")
+        self.assertEqual(inspect(self.root)[1], TRANSITIONS)
+        self.put("components/top.tsx", "export const Menu = () => <a href='/logout'/>")
+        cli(self.root, "sync")
+        self.assertEqual(
+            inspect(self.root)[1], [("Home", "/support"), ("Menu", "/logout")]
+        )
+        incremental = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(incremental, canonical(self.root))
+        (self.root / CONFIG).unlink()
+        cli(self.root, "sync")
+        self.assertEqual(inspect(self.root), ([], []))
+        self.put(CONFIG, FILES[CONFIG])
+        cli(self.root, "sync")
+        self.assertEqual(canonical(self.root), incremental)
+
+    def test_compare(self):
+        for file, source in FILES.items():
+            self.put(file, source)
+        for label, graph in self.peers(FILES):
+            self.assertEqual(
+                graph, (sorted(EXPECTED), [("Home", "/products/:sku")]), label
+            )
         cli(self.root, "index")
         self.assertEqual(
             inspect(self.root), (sorted(EXPECTED), [("Home", "/products/:sku")])
@@ -160,7 +225,59 @@ class Routes(unittest.TestCase):
         }""",
         )
         cli(self.root, "index")
-        self.assertEqual(inspect(self.root)[1], [])
+        self.assertEqual(
+            inspect(self.root)[1],
+            [("Also", "/products/:sku"), ("Other", "/products/:sku")],
+        )
+        self.assertEqual(cli(self.root, "navigates", "Page"), [])
+
+    def test_import_identity_shadowing_and_concrete_paths(self):
+        for file in (CONFIG, DETAIL, "app/support/page.tsx", "app/logout/page.tsx"):
+            self.put(file, NAVIGATION[file])
+        self.put(
+            "components/navigation.tsx",
+            """
+import {useRouter as useNext, permanentRedirect as leave} from 'next/navigation'
+export function Route() {
+    const nav = useNext()
+    nav.replace('/logout?from=menu')
+    nav.prefetch('/support/')
+    { const nav = []; nav.push('/products/wrong') }
+}
+export function Redirect(){ return leave('/logout#details') }
+export function Wrong(leave: Function){ return leave('/support') }
+export function Shadow(useNext: Function){ const r = useNext(); r.push('/support') }
+const emoji="🐝"; export function Component(){return <NextLink href={`/products/${sku}`} />}
+export function Decoys(){
+    return <><a href='//support'/><a href={url}/><Link href='/support' {...props}/>
+        <Link href={{pathname:'/logout',...opts}}/><a href={`/supp${x}`}/>
+        <a href='https://example.test/logout'/></>
+}
+""",
+        )
+        self.put(
+            "components/fake.ts",
+            "import {redirect} from './other'; export function Other(){redirect('/logout')}",
+        )
+        cli(self.root, "index")
+        self.assertEqual(
+            inspect(self.root)[1],
+            [
+                ("Component", "/products/:sku"),
+                ("Redirect", "/logout"),
+                ("Route", "/logout"),
+                ("Route", "/support"),
+            ],
+        )
+        self.put(
+            "app/products/static/page.tsx",
+            "export default function Static(){return null}",
+        )
+        cli(self.root, "sync")
+        self.assertEqual(inspect(self.root)[1][0], ("Component", "/products/:sku"))
+        (self.root / DETAIL).unlink()
+        cli(self.root, "sync")
+        self.assertNotIn("Component", [src for src, _ in inspect(self.root)[1]])
 
     def test_package_only_activation_and_fresh_reads(self):
         manifest = "projects/site/package.json"

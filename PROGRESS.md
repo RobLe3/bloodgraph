@@ -379,3 +379,9 @@ Implemented an optional [Node 24 adapter](sdk/node/README.md) against the v28 co
 ## M6: offline call viewer
 
 The Blood CLI can export a read-only [call snapshot](docs/PARITY.md#viewer-boundary) with source omitted by default. Caller and callee navigation, keyboard filtering, source display and literal markup passed in an isolated Chromium profile. `make test`, both reference context checks, `make test-sdk` and online inventory review passed. Neither CodeGraph build offers its viewer by default. The opt-in server has features the snapshot lacks. No live viewer parity claim.
+
+## M5: Next.js component navigation
+
+Index v29 found [five of five intended navigation pairs](benchmarks/FRAMEWORKS.md#nextjs-component-transitions-index-v29) with no extras on a new fixture. Each peer found four with one extra. The first implementation missed an owner after an emoji. The parser reports bytes but the index uses UTF-16 columns. Fixed and covered by regression. Run sync on an older companion index.
+
+Full tests, both live sessions, SDK, v28 migration and rollback, the two-reference navigation and sync controls and online inventory review passed. This does not qualify every router. Next check Blood calls and service contracts across namespaces against compiler output.

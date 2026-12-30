@@ -59,3 +59,20 @@ Only two Rust CFML readers come from the newer commit. The build verifies their 
 The parallel extraction refactor lost the Flow pragma check in the shared parse path. The earlier smoke snapshots had no matching inputs. The upstream JavaScript comparison fell to 102 shared tuples, 16 reference-only and one candidate-only. A new independent test reproduced the missing type aliases for both JS and JSX and after sync. Index v28 restores TSX parsing for Flow with the original suffix and stored language. Run `python3 tests/test_bulk.py`.
 
 Both pins now share all 118 tuples across six JS files. The full command still reports six differing groups against development and eight against release, with 16 diagnosed files out of 202. In ArkTS the new namespace reader additionally identifies the declared Shapes namespace and qualifies its area function. Do not equate exact matching on the JS files with a clean all-language run.
+
+## Next.js component transitions, index v29
+
+Run `python3 tests/next_routes.py --node "$NODE24"`. The added project has four pages and five intended source/destination pairs in a page, functions and an arrow component. A sixth expression pushes a path onto an ordinary array. Compare all stored navigation pairs to the authored list, not to another engine's output.
+
+| Build | Correct pairs | Missing | Extra |
+|---|---:|---|---|
+| CodeGraph 1.6.7 | 4/5 | object pathname | array push |
+| CodeGraph 84428f98 | 4/5 | object pathname | array push |
+| Bloodgraph v28 | 0/5 | all five | none |
+| Bloodgraph v29 | 5/5 | none | none |
+
+The positive cases are a redirect, router push, template Link, literal anchor expression and Link with a pathname object. Bloodgraph assigns each to a declaration by line and UTF-16 column. In this example both peers report the root route at line 1 (import); Bloodgraph reports line 2 (function). The original six routes and one navigation pair still match.
+
+The worker caches unbound destinations in changed files of active Next projects. It resolves them against the whole route table after edits. Separate controls cover a non-BMP character before a function, aliasing, block and parameter shadows, spreads, template holes, ambiguous destinations, file removal and reactivation. After editing a menu, sync matched a clean rebuild.
+
+These are static links, not observed navigation. Link tags use spelling, not identity. Programmatic targets require supported imports and direct literals or whole-segment holes. Arbitrary computed paths, all lexical scopes, anonymous callbacks, proxies, optional catch-all base paths and middleware are not qualified. This small project is not a performance result.

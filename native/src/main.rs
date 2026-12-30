@@ -20,7 +20,7 @@ use std::{
     path::{Component, Path},
 };
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
-const INDEX_VERSION: i32 = 28;
+const INDEX_VERSION: i32 = 29;
 const SCHEMA: &str = concat!(include_str!("schema.sql"), include_str!("search.sql"));
 const LIMIT: u64 = 4 * 1024 * 1024;
 fn language(p: &str) -> Option<&'static str> {
@@ -293,7 +293,7 @@ fn index(tx: rusqlite::Transaction<'_>, full: bool, automatic: bool) -> Res<Valu
     }
     let previous = next::stored(&tx)?;
     if roots != previous || (!roots.is_empty() && (full || !changed.is_empty())) {
-        next::refresh(&tx, &paths, &roots)?;
+        next::refresh(&tx, &paths, &roots, full || roots != previous, &changed)?;
     }
     let mut report = status(&tx)?;
     if automatic && report["incomplete"] != 0 {

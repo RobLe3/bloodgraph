@@ -137,84 +137,7 @@ fn matches_path(pattern: &str, href: &str) -> bool {
     segments.next().is_none()
 }
 
-// Inspect literal hrefs in the selected component body only. Do not scan
-// comments or strings, and don't guess which computed destination wins.
-fn links(src: &str, lang: &str, first: usize, last: usize) -> Res<Vec<(String, usize)>> {
-    let mut parser = tree_sitter::Parser::new();
-    parser.set_language(&codegraph_kernel::grammar_for(lang).ok_or("missing JSX grammar")?)?;
-    let tree = parser.parse(src, None).ok_or("route parser stopped")?;
-    let mut out = Vec::new();
-    let root = tree.root_node();
-    let mut stack = Vec::new();
-    for child in root.named_children(&mut root.walk()) {
-        if child.kind() != "export_statement" {
-            continue;
-        }
-        let Some(decl) = child.child_by_field_name("declaration") else {
-            continue;
-        };
-        if decl.start_position().row + 1 == first
-            && decl.end_position().row + 1 == last
-            && child
-                .children(&mut child.walk())
-                .any(|x| x.kind() == "default")
-        {
-            if let Some(body) = decl.child_by_field_name("body") {
-                stack.push(body);
-            }
-        }
-    }
-    while let Some(node) = stack.pop() {
-        let line = node.start_position().row + 1;
-        if line > last || node.end_position().row + 1 < first {
-            continue;
-        }
-        if matches!(
-            node.kind(),
-            "function_declaration"
-                | "function_expression"
-                | "generator_function_declaration"
-                | "generator_function"
-                | "arrow_function"
-                | "method_definition"
-                | "class_declaration"
-        ) {
-            continue;
-        }
-        if node.kind() == "jsx_attribute" {
-            let Some(parent) = node.parent() else {
-                continue;
-            };
-            let Some(tag) = parent.child_by_field_name("name") else {
-                continue;
-            };
-            if !matches!(&src[tag.byte_range()], "a" | "Link") {
-                continue;
-            }
-            let (Some(k), Some(v)) = (node.named_child(0), node.named_child(1)) else {
-                continue;
-            };
-            if &src[k.byte_range()] != "href" || v.kind() != "string" {
-                continue;
-            }
-            let raw = &src[v.byte_range()];
-            if raw.len() < 3 || !raw.starts_with(['"', '\'']) {
-                continue;
-            }
-            let Some(value) = raw.get(1..raw.len() - 1) else {
-                continue;
-            };
-            let href = value.split(['?', '#']).next().unwrap_or("");
-            if href.starts_with('/') && !href.starts_with("//") && !href.contains(['\\', '{', '}'])
-            {
-                out.push((href.to_owned(), line));
-            }
-        } else {
-            stack.extend(node.named_children(&mut node.walk()));
-        }
-    }
-    Ok(out)
-}
+mod navigation;
 
 pub fn stored(db: &Connection) -> Res<HashSet<String>> {
     Ok(db
@@ -223,7 +146,16 @@ pub fn stored(db: &Connection) -> Res<HashSet<String>> {
         .collect::<Result<_, _>>()?)
 }
 
-pub fn refresh(db: &Connection, paths: &[String], active: &HashSet<String>) -> Res<()> {
+pub fn refresh(
+    db: &Connection,
+    paths: &[String],
+    active: &HashSet<String>,
+    reset: bool,
+    changed: &HashSet<String>,
+) -> Res<()> {
+    if reset {
+        db.execute("DELETE FROM refs WHERE kind='next_href'", [])?;
+    }
     db.execute("DELETE FROM next_roots", [])?;
     for dir in active {
         db.prepare_cached("INSERT INTO next_roots VALUES(?)")?
@@ -238,7 +170,7 @@ pub fn refresh(db: &Connection, paths: &[String], active: &HashSet<String>) -> R
         return Ok(());
     }
     let mut pages: HashMap<&Path, BTreeMap<String, Vec<String>>> = HashMap::new();
-    let mut pending = Vec::new();
+    let mut eligible = db.prepare_cached("SELECT lang FROM files WHERE path=? AND error='' AND lang IN ('tsx','jsx','javascript','typescript')")?;
     let mut verified = node::Verified::default();
     let mut handlers=db.prepare_cached(
         "SELECT s.id,s.name,s.start,s.end,s.col,s.end_col,
@@ -256,6 +188,13 @@ pub fn refresh(db: &Connection, paths: &[String], active: &HashSet<String>) -> R
         let Some(root) = path.ancestors().find(|p| roots.contains(*p)) else {
             continue;
         };
+        if reset || changed.contains(file) {
+            let mut rows = eligible.query([file])?;
+            if let Some(row) = rows.next()? {
+                let text = verified.read(db, file)?;
+                navigation::capture(db, file, &row.get::<_, String>(0)?, &text)?;
+            }
+        }
         let rel = path
             .strip_prefix(root)?
             .to_str()
@@ -317,20 +256,24 @@ pub fn refresh(db: &Connection, paths: &[String], active: &HashSet<String>) -> R
                     .entry(url.clone())
                     .or_default()
                     .push(id);
-                let lang = language(file).ok_or("unknown route language")?;
-                if matches!(lang, "tsx" | "jsx" | "javascript") {
-                    let text = verified.read(db, file)?;
-                    if text.contains("href") {
-                        for (href, line) in links(&text, lang, first, last)? {
-                            pending.push((root, file, target.clone(), href, line));
-                        }
-                    }
-                }
             }
         }
     }
-    for (root, file, origin, href, line) in pending {
-        let table = &pages[root];
+    let mut links =
+        db.prepare_cached("SELECT path,src,name,line FROM refs WHERE kind='next_href'")?;
+    let mut pending = links.query([])?;
+    let mut seen = HashSet::new();
+    while let Some(row) = pending.next()? {
+        let file: String = row.get(0)?;
+        let origin: String = row.get(1)?;
+        let href: String = row.get(2)?;
+        let line: usize = row.get(3)?;
+        let Some(root) = Path::new(&file).ancestors().find(|p| roots.contains(*p)) else {
+            continue;
+        };
+        let Some(table) = pages.get(root) else {
+            continue;
+        };
         let ids = if let Some(exact) = table.get(&href) {
             exact
         } else {
@@ -346,7 +289,9 @@ pub fn refresh(db: &Connection, paths: &[String], active: &HashSet<String>) -> R
             ids
         };
         if let [dest] = ids.as_slice() {
-            edge.execute(params![file, origin, dest, "navigates", line])?;
+            if seen.insert((origin.clone(), dest.clone())) {
+                edge.execute(params![file, origin, dest, "navigates", line])?;
+            }
         }
     }
     Ok(())
