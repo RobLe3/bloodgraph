@@ -404,6 +404,89 @@ function invalid(){api.read()}""",
         cli(self.root, "index")
         self.assertEqual(before, canonical(self.root))
 
+    def test_component_sync_does_not_rewrite_unrelated_calls(self):
+        self.put("other.ts", "function unrelated(){helper()} function helper(){}")
+        self.put(
+            "feature/main.ts",
+            "import * as app from './barrel'; export function show(){app.draw()}",
+        )
+        self.put("feature/barrel.ts", "export {draw} from './impl.js';")
+        self.put("feature/impl.js", "export function draw() {}")
+        cli(self.root, "index")
+        for destination in ("impl.ts", "impl.js", None):
+            with sqlite3.connect(self.root / ".bloodgraph/index.sqlite") as db:
+                db.execute(
+                    "CREATE TRIGGER keep_other BEFORE DELETE ON edges WHEN old.derived=1 AND old.path='other.ts' BEGIN SELECT RAISE(ABORT,'unrelated edge rewritten'); END"
+                )
+            if destination == "impl.ts":
+                self.put(
+                    "feature/impl.ts",
+                    "export function draw(){local()} function local(){}",
+                )
+            elif destination == "impl.js":
+                (self.root / "feature/impl.ts").unlink()
+            else:
+                (self.root / "feature/impl.js").rename(self.root / "feature/renamed.js")
+            cli(self.root, "sync")
+            self.assertEqual(
+                [x["path"] for x in cli(self.root, "callees", "show")],
+                ["feature/" + destination] if destination else [],
+            )
+            with sqlite3.connect(self.root / ".bloodgraph/index.sqlite") as db:
+                db.execute("DROP TRIGGER keep_other")
+            before = canonical(self.root)
+            cli(self.root, "index")
+            self.assertEqual(before, canonical(self.root))
+
+    def test_component_changes_match_full_rebuild(self):
+        self.put("separate.js", "export function external() { return 12 }")
+        self.put("src/model.ts", "export class Text { print(){} }")
+        self.put("src/transit.ts", "export type { Text as Page } from './model'")
+        self.put(
+            "src/entry.ts",
+            """import type {Page} from './transit';
+import { visit } from './child';
+export function start(doc:Page) {doc.print();visit()}
+""",
+        )
+        self.put(
+            "src/child.ts",
+            "import {start} from './entry'; export function visit(){start()}",
+        )
+        cli(self.root, "index")
+        for stage in range(5):
+            if stage == 0:
+                self.put("src/model.ts", "export class Text { redraw(){} }")
+            elif stage == 1:
+                self.put("src/model.ts", "export class Text { print(){} }")
+                self.put(
+                    "src/child.ts",
+                    "export function visit(){second()} function second(){}",
+                )
+            elif stage == 2:
+                (self.root / "src/transit.ts").unlink()
+            elif stage == 3:
+                self.put(
+                    "src/transit.ts", "export type { Text as Page } from './model'"
+                )
+                # Force the global path: the changed group exceeds the fast-path cap.
+                for n in range(34):
+                    self.put(
+                        f"c{n}.ts",
+                        "import { start } from './src/entry'; export function outside(){start()}",
+                    )
+            else:
+                (self.root / "src/entry.ts").rename(self.root / "src/moved.ts")
+            cli(self.root, "sync")
+            expected = ["Text::print", "visit"] if stage in [1, 3, 4] else ["visit"]
+            self.assertEqual(
+                sorted(x["qualified"] for x in cli(self.root, "callees", "start")),
+                expected,
+            )
+            before = canonical(self.root)
+            cli(self.root, "index")
+            self.assertEqual(before, canonical(self.root), stage)
+
     def test_retarget_import_after_add_and_remove(self):
         self.put("a.ts", "import { first } from './api'; function run() { first() }")
         self.put("api/index.ts", "export function first() {}")

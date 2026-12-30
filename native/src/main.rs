@@ -1,5 +1,6 @@
 // SQLite and kernel adapter. Query policy and presentation belong to the Blood client.
 mod bridge;
+mod component;
 mod context;
 mod evidence;
 mod extract;
@@ -213,7 +214,11 @@ fn index(tx: rusqlite::Transaction<'_>, full: bool, automatic: bool) -> Res<Valu
             changed.insert(p.clone());
         }
     }
-    if full || (!changed.is_empty() && !modules::isolated(&tx, &old, &paths, &changed)?) {
+    if full
+        || (!changed.is_empty()
+            && !modules::isolated(&tx, &old, &paths, &changed)?
+            && !component::refresh(&tx, &old, &paths, &changed)?)
+    {
         resolve::resolve(&tx, &paths)?
     }
     let mut report = status(&tx)?;

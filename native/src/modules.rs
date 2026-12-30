@@ -2,7 +2,7 @@
 use crate::*;
 use std::collections::HashMap;
 
-fn target<'a>(files: &HashSet<&'a str>, parent: &str, module: &str) -> Option<&'a str> {
+pub(crate) fn target<'a>(files: &HashSet<&'a str>, parent: &str, module: &str) -> Option<&'a str> {
     let mut path = Path::new(parent).parent()?.to_path_buf();
     for part in Path::new(module).components() {
         match part {

@@ -155,3 +155,7 @@ The [third load replay](benchmarks/DEVELOPMENT.md#repeated-source-verification-a
 [Scanner audit](benchmarks/LANGUAGES.md#ts-and-js-scanner-follow-up-v14): 12 of 203 UTF-16 parse trees differed before the scanner change, zero afterward. The 362-file CodeGraph snapshot no longer reports three incomplete files. Symbol, reference, binding and edge rows matched the previous index exactly. All 283 previously exact development answers still passed, with no gains or losses. Run `sync` to upgrade to v14.
 
 The isolated strict edit workload now passes 30/30 on both CodeGraph and Excalidraw at both loads. Worst times at one and eight clients: CodeGraph 99/203 ms; Excalidraw 102/256 ms. Each trial used two extra synthetic files in an isolated copy. No watcher or linked-call performance claim.
+
+## Incremental graph resolution
+
+The [eight-client linked edit run](benchmarks/SEMANTIC.md#small-import-components) passed 30/30 per project. On CodeGraph the median fell from 794 to 193 ms. Tests compare all six fact tables after retargeting imports, switching type exports, breaking a cycle, renaming or deleting files, and falling back on a large component. A trigger that failed against the previous worker now confirms that a disconnected caller was not rewritten. Large connected edits still need measurement.

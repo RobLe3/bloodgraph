@@ -34,3 +34,17 @@ Use `python3 benchmarks/load_score.py benchmarks/results/load.jsonl` to validate
 Run `python3 benchmarks/edits.py --fresh --clients 8 --project typescript`, then repeat with one client. Each client must see the right location or explicit absence after every edit without a separate sync. Time from edit through the last reply, not the fastest client. An unchanged control must still answer. The 321-file TypeScript snapshot is copied to a disposable directory; a permanent control and one changing file are added.
 
 Add `--linked` to keep a second caller file in the project. Its import must resolve after addition and disappear after a rename or removal. The timed interval includes an extra CLI read of the callee edge. This is more demanding than isolated edits. Neither mode simulates a watcher, races with simultaneous source writes, or qualifies all kinds of refactors.
+
+## Small import components
+
+Run the linked edit workload above at eight clients for each of `codegraph`, `typescript` and `excalidraw`. On this shared Mac, the new worker passed all 30 changes in each project. Times are milliseconds from the write through the final graph check.
+
+| Project | Passed | Median | Worst |
+|---|---:|---:|---:|
+| CodeGraph | 30/30 | 193 | 215 |
+| TypeScript | 30/30 | 194 | 217 |
+| Excalidraw | 30/30 | 262 | 277 |
+
+The before run on CodeGraph at `f05bc3c` passed 30/30 with median 794 and maximum 919 ms. These are sequential diagnostics, not counterbalanced comparisons. The synthetic dependency is a small, separate component in a large workspace. **This does not measure editing the project's own densely connected core.**
+
+The worker forms an undirected component using relative imports in both the previous and current file manifests. It resolves small JS/TS components in memory with the ordinary resolver, then replaces their derived edges and bindings in the update transaction. Other languages, whole-project components or more than 32 files fall back to global resolution. Expanding resolution beyond the relative-import model requires expanding the component calculation or disabling the optimization.
