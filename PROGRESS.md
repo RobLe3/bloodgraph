@@ -391,3 +391,9 @@ Full tests, both live sessions, SDK, v28 migration and rollback, the two-referen
 Fixed a compiler-confirmed missed call and missing service, failure and layer relationships in index v30. [Blood compiler comparison](benchmarks/LANGUAGES.md#blood-namespace-lookup-index-v30): 15 declarations, 10 incoming calls and eight contract references matched. A second test verifies namespace shadowing, deletion and rebuild against compiler output. Sync older companion indexes before use.
 
 `make test`, both session peers, SDK, v29 migration and rollback, Next.js probes, quiet sync and online drift review passed. The Microsoft TypeScript timing job uses the previous isolated c21ef63 build, not v30. Next exercise project-bound MCP startup outside the project directory.
+
+## M6: editor launch from another workspace
+
+Four [project-bound configuration previews](docs/SUPPORT.md#project-bound-mcp-launch) launched native MCP through the test harness. A fifth launch exercised the compatibility profile with fresh reads. All five selected the intended project, refused the other root and answered again. Both CodeGraph pins selected the explicit path. The Codex CLI parsed the entry in a disposable profile. No existing settings changed. Other clients have not been tested inside their own applications.
+
+Full tests, reference sessions, SDK, distribution rehearsal, Next.js probes, sync checks and online drift review passed. The CLI now parses server options in a separate function. The self-index control checks every step in the resulting five-node path instead of only its old length.

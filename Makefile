@@ -31,6 +31,7 @@ test: all
 	python3 tests/dependencies.py
 	python3 tests/context_cli.py
 	python3 tests/viewer.py
+	python3 tests/agent_config.py
 	python3 tests/test_parity.py
 	python3 tests/test_snapshot.py
 	python3 tests/test_focus.py
@@ -48,6 +49,7 @@ test-sessions:
 	python3 tests/bridge.py --node "$(NODE24)"
 	python3 tests/continuity.py --node "$(NODE24)"
 	python3 tests/handoff.py --node "$(NODE24)"
+	python3 tests/agent_config.py --node "$(NODE24)"
 
 # Optional embedding surface; no Node dependency for the native product.
 .PHONY: test-sdk

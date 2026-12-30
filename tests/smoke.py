@@ -176,7 +176,19 @@ class Workspace(unittest.TestCase):
                 (self.root / src.name).write_bytes(src.read_bytes())
         self.assertEqual(self.run_cli("sync")["incomplete"], 0)
         self.assertEqual(
-            len(self.run_cli("path", "bloodgraph.main", "bloodgraph.respond")), 4
+            [
+                step.split(" (")[0]
+                for step in self.run_cli(
+                    "path", "bloodgraph.main", "bloodgraph.respond"
+                )
+            ],
+            [
+                "bloodgraph.main",
+                "bloodgraph.serve_cli",
+                "bloodgraph.serve",
+                "bloodgraph.handle",
+                "bloodgraph.respond",
+            ],
         )
         self.assertTrue(self.run_cli("node", "rust_bindings"))
 

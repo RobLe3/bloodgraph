@@ -691,6 +691,11 @@ fn fresh_read(op: &str, q: &str, verified: &mut node::Verified) -> Res<Value> {
 
 fn session(fresh: bool) -> Res<()> {
     use std::io::{self, BufRead, Read, Write};
+    if let Some(expected) = std::env::args_os().nth(2) {
+        if std::env::current_dir()?.as_os_str() != expected {
+            return Err("worker root does not match the requested project".into());
+        }
+    }
     let mut input = io::stdin().lock();
     let mut output = io::stdout().lock();
     let mut db = None;

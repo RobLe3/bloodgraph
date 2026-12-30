@@ -16,7 +16,7 @@ For **each cell**, retain the build revision, pinned tools and dependencies, nat
 | CLI and MCP | Partial command overlap and an eight-tool compatibility catalog | Compare arguments, responses, errors, lifecycle and cancellation. |
 | Sessions | [Cooperative focus handoff](SNAPSHOTS.md), not conversation transfer | Recheck reconnect, rollback, access boundaries and source freshness. |
 | SDK and viewer | [Partial Node reader](../sdk/node/README.md); [offline snapshot](PARITY.md#viewer-boundary) only | Replay public methods, events and interactive tasks. |
-| Editors and agents | No installer parity | Exercise each advertised client in an isolated profile, including removal and preservation of user edits. |
+| Editors and agents | [Four configuration previews](#project-bound-mcp-launch), not installer parity | Exercise each advertised client in an isolated profile, including removal and preservation of user edits. |
 
 Do not register an editor, redirect a client or replace a working installation as part of these tests. Use only disposable roots until the owner approves a switch. See the [replacement checklist](PARITY.md) for the open behavior comparisons.
 
@@ -25,3 +25,17 @@ Do not register an editor, redirect a client or replace a working installation a
 Run `python3 tests/distribution.py --current dist --previous /path/to/older/pair` on trusted local builds with successive index formats. Without an older build, migration is skipped. Both pairs are copied into temporary directories and verified against their inputs. The test moves the new pair, runs it with a restricted PATH, removes the worker to check failure, then removes only the owned executable. It checks an unrelated neighbor, mock CodeGraph marker, synthetic source, home file and retained companion index.
 
 The migration case tests refusal before sync, upgrade, rejection by the older worker, SQLite backup restoration and an old-worker source read. These checks passed locally for 6b2b3a0 (index 26) to 2bf32cf (27). Only the synthetic companion database is restored. This is not an operating-system installer test, artifact authentication, a production rollback plan or an assertion about published files.
+
+## Project-bound MCP launch
+
+From an indexed project, `bloodgraph agent-config codex` prints **one entry**, not a replacement settings file. The other targets are `cursor`, `vscode` and `claude`. Inspect the result privately. It contains absolute paths to both the executable and the project. The entry uses native tool names and the last synced index. Do not copy it to other machines, commit it, overwrite settings, or register it without approval.
+
+| Target | Entry | Evidence |
+|---|---|---|
+| Codex | TOML, `mcp_servers.bloodgraph` | Disposable CLI profile read the command and argument list |
+| VS Code | JSON, `servers.bloodgraph` | Parsed and launched independently of the editor |
+| Cursor and Claude Code | JSON, `mcpServers.bloodgraph` | Parsed and launched independently of the editors |
+
+Run `python3 tests/agent_config.py --node "$NODE24" --codex /path/to/codex`. The client harness launches each entry from a second indexed directory with the same symbol name and different source. It checks correct content, refusal of a different explicit workspace and recovery. A fifth session uses CodeGraph compatibility and fresh reads. Both references were also tested from another indexed directory with `--path` and watching disabled. Those checks require positive retrieval, not identical cross-project policy.
+
+This is not a GUI, trust-prompt, permissions or installer test. The exporter never merges or removes settings, adds instructions or installs a prompt hook. If an approved trial later adds an entry, record its exact content and keep the original file. To revert, stop only that trial server and remove only its unchanged entry. Review intervening edits before restoring any file.

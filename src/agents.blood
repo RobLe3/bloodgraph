@@ -1,0 +1,54 @@
+namespace bloodgraph
+
+// Produce a single entry for manual review. Never open an editor's own
+// settings, merge registrations, or emit a command shell.
+priv fn agent_config(client: str) -> u8 needs { std.sys.Process, std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError } {
+    let root = std.sys.Fs.resolve(".")?
+    let program = std.sys.Process.self_path()?
+    if !std.sys.Fs.exists(std.path.join(root, ".bloodgraph/index.sqlite"))? {
+        std.sys.Stdio.eprintln("Index this project before exporting a server entry.")
+        return 1
+    }
+    for value in [root.clone(), program.clone()] {
+        if !std.path.is_abs(value) || value.contains(r"${") { return 2 }
+        for c in value.chars() {
+            if c < 32 || c == 127 { return 2 }
+        }
+    }
+    let command = std.json.encode(program)
+    let argv: Vec<str> = ["serve", "--mcp", "--path", root.clone()]
+    let args = std.json.encode(argv)
+    if client == "codex" {
+        std.sys.Stdio.write_out("[mcp_servers.bloodgraph]\ncommand = $command\nargs = $args\n")?
+        return 0
+    }
+    let key = match client {
+        "vscode" => "servers"
+        "cursor" | "claude" => "mcpServers"
+        _ => return 2
+    }
+    std.sys.Stdio.write_out("{\"$key\":{\"bloodgraph\":{\"type\":\"stdio\",\"command\":$command,\"args\":$args}}}\n")?
+    0
+}
+
+priv fn serve_cli(args: Vec<str>) -> u8 needs { std.sys.Process, std.sys.Stdio, std.sys.Fs, std.sys.Env }
+    fails { std.sys.IoError, mcp.Error } {
+    let workspace = "."
+    let compat = false
+    let fresh = false
+    let i: u64 = 2
+    while i < args.len() {
+        let key = args[i].clone()
+        i += 1
+        if key == "--fresh" && !fresh { fresh = true; continue }
+        if i >= args.len() { return 2 }
+        let value = args[i].clone()
+        i += 1
+        if key == "--compat" && !compat && value == "codegraph" {
+            compat = true
+        } else if key == "--path" && workspace == "." && std.path.is_abs(value) {
+            workspace = value.clone()
+        } else { return 2 }
+    }
+    serve(compat, fresh, workspace)?
+}

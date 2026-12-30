@@ -36,6 +36,8 @@ Run `sync` explicitly. Use `sync --quiet` or `sync -q` for silent operation and 
 
 ## Use alongside CodeGraph
 
+For clients that launch elsewhere, `bloodgraph agent-config codex` prints a [project-bound entry](docs/SUPPORT.md#project-bound-mcp-launch) for review. Also accepts `vscode`, `cursor` or `claude`. It does not configure a client. The generated `serve --mcp --path ABSOLUTE_ROOT` requires an existing companion index and uses native tool names.
+
 Start `bloodgraph serve --mcp` in the indexed root for fourteen read-only `bloodgraph_*` tools. Use `--compat codegraph` on a **separate connection** for CodeGraph names and the 2024-11-05 tools handshake. Only `codegraph_explore` is listed by default. Select more with `CODEGRAPH_MCP_TOOLS=explore,search,callers`. Use the basic query/symbol arguments, this root’s `projectPath` and an optional integer `maxFiles` (1–20) on explore. By default each session owns a read-only worker. Run `sync` after edits; restart the server if you replace its index file. Do not register duplicate tool names on the same client.
 
 Native `bloodgraph_callers` and `bloodgraph_callees` accept `{"symbol":"run","file":"worker.ts","line":17,"directOnly":true,"limit":20,"offset":0}`. The optional one-based declaration start line requires a file. Without these filters, same-name declarations are combined. `directOnly` excludes relationships marked as callback-only **before** paging. A mixed direct and callback relationship still counts. Unmarked edges may be inferred, not proven dispatch. The native page defaults to 100 neighbors, compatibility to 20.
