@@ -177,7 +177,10 @@ fn nominal_owner(ty: &str) -> Option<&str> {
 // A default on a different parameter cannot bind the receiver. Accept
 // only simple expressions whose boundaries are unambiguous in a signature.
 fn unrelated_default(value: &str) -> bool {
-    if identifier(value) || matches!(value, "{}" | "[]" | "() => {}") {
+    if identifier(value)
+        || value.strip_prefix("this.").is_some_and(identifier)
+        || matches!(value, "{}" | "[]" | "() => {}")
+    {
         return true;
     }
     let expr = value.strip_prefix("new ").unwrap_or(value);
@@ -200,7 +203,53 @@ fn field_type<'a>(sig: &'a str, key: &str) -> Option<&'a str> {
     (name == key).then_some(ty).and_then(nominal_owner)
 }
 
+enum Receiver<'a> {
+    Direct(&'a str),
+    Field { host: &'a str, key: &'a str },
+}
+
+// Only flat bindings are understood. A rename changes the local name,
+// never the key looked up in the declared host. A defaulted binding or
+// rest object cannot identify a single declared field.
+fn pattern_key<'a>(fields: &'a str, receiver: &str) -> Option<Option<&'a str>> {
+    let mut found = None;
+    let mut parts = fields.trim().trim_end_matches(',').split(',').peekable();
+    while let Some(part) = parts.next() {
+        let part = part.trim();
+        if let Some(rest) = part.strip_prefix("...") {
+            if !identifier(rest.trim()) || rest.trim() == receiver || parts.peek().is_some() {
+                return None;
+            }
+            continue;
+        }
+        let (binding, defaulted) = match part.split_once('=') {
+            Some((binding, value)) if identifier(value.trim()) => (binding.trim(), true),
+            Some(_) => return None,
+            None => (part, false),
+        };
+        let (key, name) = binding.split_once(':').unwrap_or((binding, binding));
+        if !identifier(key.trim()) || !identifier(name.trim()) {
+            return None;
+        }
+        if name.trim() == receiver {
+            if defaulted || found.is_some() {
+                return None;
+            }
+            found = Some(key.trim());
+        }
+    }
+    Some(found)
+}
+
 fn parameter_type<'a>(sig: &'a str, receiver: &str, usage: Annotation) -> Option<Option<&'a str>> {
+    match binding(sig, receiver, usage)? {
+        Some(Receiver::Field { .. }) => None,
+        Some(Receiver::Direct(ty)) => Some(Some(ty)),
+        None => Some(None),
+    }
+}
+
+fn binding<'a>(sig: &'a str, receiver: &str, usage: Annotation) -> Option<Option<Receiver<'a>>> {
     let args = sig.strip_prefix('(')?;
     let mut stack = Vec::new();
     let mut start = 0;
@@ -214,8 +263,8 @@ fn parameter_type<'a>(sig: &'a str, receiver: &str, usage: Annotation) -> Option
             '{' => stack.push('}'),
             '<' => stack.push('>'),
             ',' | ')' if stack.is_empty() => {
-                // Do not use a default expression to infer a type. Only
-                // skip simple defaults on *other* parameters.
+                // Defaults must have unambiguous boundaries. Only use
+                // explicit annotations, not the initializer, for dispatch.
                 let end = if let Some(at) = default_at.take() {
                     let value = args[at + 1..i].trim();
                     if !unrelated_default(value) {
@@ -227,20 +276,20 @@ fn parameter_type<'a>(sig: &'a str, receiver: &str, usage: Annotation) -> Option
                 };
                 let param = args[start..end].trim();
                 if !param.is_empty() {
-                    let (key, ty) = param.split_once(':').unwrap_or((param, ""));
-                    // A plain destructuring list binds only its listed names.
-                    // Renames, defaults and nested patterns remain uncertain.
-                    if let Some(fields) = key
-                        .trim()
-                        .strip_prefix('{')
-                        .and_then(|v| v.strip_suffix('}'))
-                    {
-                        if fields
-                            .split(',')
-                            .map(str::trim)
-                            .any(|field| !identifier(field) || field == receiver)
-                        {
-                            return None;
+                    if let Some(pattern) = param.strip_prefix('{') {
+                        let (fields, suffix) = pattern.split_once('}')?;
+                        if let Some(key) = pattern_key(fields, receiver)? {
+                            if !matches!(usage, Annotation::Parameter)
+                                || bound.is_some()
+                                || end != i
+                            {
+                                return None;
+                            }
+                            let host = nominal_owner(suffix.trim().strip_prefix(':')?)?;
+                            if !identifier(host) {
+                                return None;
+                            }
+                            bound = Some(Receiver::Field { host, key });
                         }
                         if c == ')' {
                             return Some(bound);
@@ -248,6 +297,7 @@ fn parameter_type<'a>(sig: &'a str, receiver: &str, usage: Annotation) -> Option
                         start = i + 1;
                         continue;
                     }
+                    let (key, ty) = param.split_once(':').unwrap_or((param, ""));
                     let mut parts = key.split_whitespace();
                     let key = parts.next_back()?.trim_end_matches('?');
                     let rest = key.strip_prefix("...");
@@ -269,7 +319,18 @@ fn parameter_type<'a>(sig: &'a str, receiver: &str, usage: Annotation) -> Option
                         let null_default = end != i
                             && matches!(args[end + 1..i].trim(), "null" | "undefined")
                             && ty.split('|').any(|v| v.trim() == args[end + 1..i].trim());
-                        if rest.is_some() || (end != i && !null_default) {
+                        let annotated_default =
+                            end != i && matches!(usage, Annotation::Parameter) && {
+                                let expr = args[end + 1..i].trim();
+                                expr.strip_prefix("this.").is_some_and(identifier)
+                                    || expr
+                                        .strip_prefix("new ")
+                                        .and_then(|v| v.strip_suffix("()"))
+                                        .is_some_and(|class| {
+                                            identifier(class) && class == ty.trim()
+                                        })
+                            };
+                        if rest.is_some() || (end != i && !null_default && !annotated_default) {
                             return None;
                         }
                         if matches!(usage, Annotation::Property) && !property {
@@ -285,7 +346,7 @@ fn parameter_type<'a>(sig: &'a str, receiver: &str, usage: Annotation) -> Option
                         {
                             return None;
                         }
-                        bound = Some(ty);
+                        bound = Some(Receiver::Direct(ty));
                     }
                 }
                 if c == ')' {
@@ -294,6 +355,7 @@ fn parameter_type<'a>(sig: &'a str, receiver: &str, usage: Annotation) -> Option
                 start = i + 1;
             }
             '=' if args[i..].starts_with("=>") => {}
+            '=' if stack == ['}'] && args[start..i].trim_start().starts_with('{') => {}
             '=' if stack.is_empty() && default_at.is_none() => default_at = Some(i),
             '>' if args[..i].ends_with('=') => {}
             ')' | ']' | '}' | '>' => {
@@ -632,42 +694,48 @@ fn receivers(db: &Connection, mut types: modules::QualifiedTypes) -> Res<()> {
                 property = ty;
                 &property
             }
-        } else if let Some((base, key)) = receiver.split_once('.') {
-            if !identifier(base) || !identifier(key) {
-                continue;
-            }
-            let Some(Some(host)) = parameter_type(&sig, base, Annotation::Parameter) else {
-                if !sig
-                    .split(|c: char| !c.is_alphanumeric() && c != '_' && c != '$')
-                    .any(|word| word == base)
-                {
-                    singleton.execute(params![
-                        path,
-                        row.get::<_, String>(1)?,
-                        row.get::<_, i64>(3)?,
-                        base,
-                        key,
-                        method,
-                        row.get::<_, String>(7)?
-                    ])?;
-                }
-                continue;
-            };
-            let mut props = structural.query(params![path, host, key])?;
-            let Some(hit) = props.next()? else { continue };
-            module = hit.get(0)?;
-            scope = &module;
-            property = hit.get(1)?;
-            let Some(ty) = field_type(&property, key) else {
-                continue;
-            };
-            ty
         } else {
-            if receiver == "this" || !identifier(receiver) {
-                continue;
-            }
-            match parameter_type(&sig, receiver, Annotation::Parameter) {
-                Some(Some(ty)) => ty,
+            let selected = if let Some((base, key)) = receiver.split_once('.') {
+                if !identifier(base) || !identifier(key) {
+                    continue;
+                }
+                let Some(Some(host)) = parameter_type(&sig, base, Annotation::Parameter) else {
+                    if !sig
+                        .split(|c: char| !c.is_alphanumeric() && c != '_' && c != '$')
+                        .any(|word| word == base)
+                    {
+                        singleton.execute(params![
+                            path,
+                            row.get::<_, String>(1)?,
+                            row.get::<_, i64>(3)?,
+                            base,
+                            key,
+                            method,
+                            row.get::<_, String>(7)?
+                        ])?;
+                    }
+                    continue;
+                };
+                Some(Some(Receiver::Field { host, key }))
+            } else {
+                if receiver == "this" || !identifier(receiver) {
+                    continue;
+                }
+                binding(&sig, receiver, Annotation::Parameter)
+            };
+            match selected {
+                Some(Some(Receiver::Direct(ty))) => ty,
+                Some(Some(Receiver::Field { host, key })) => {
+                    let mut props = structural.query(params![path, host, key])?;
+                    let Some(hit) = props.next()? else { continue };
+                    module = hit.get(0)?;
+                    scope = &module;
+                    property = hit.get(1)?;
+                    let Some(ty) = field_type(&property, key) else {
+                        continue;
+                    };
+                    ty
+                }
                 Some(None) => {
                     let mut holders = constant.query(params![path, receiver])?;
                     if let Some(holder) = holders.next()? {

@@ -48,7 +48,15 @@ if (mode === "call-targets") {
       if (ts.isCallExpression(node)) {
         const row = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
         if (lines.has(row)) {
-          const decl = checker.getResolvedSignature(node)?.declaration;
+          let decl = checker.getResolvedSignature(node)?.declaration;
+          // A class field owns the name and declaration span; its arrow
+          // initializer supplies the resolved signature. Do not infer a
+          // target from the call spelling or from anonymous callbacks.
+          if (decl && ts.isArrowFunction(decl) &&
+              ts.isPropertyDeclaration(decl.parent) &&
+              decl.parent.initializer === decl && ts.isIdentifier(decl.parent.name)) {
+            decl = decl.parent;
+          }
           const dest = decl?.getSourceFile();
           const target = dest && decl.name?.text ? [
             dest.fileName.slice(root.length), decl.name.text,

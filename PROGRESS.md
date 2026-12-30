@@ -536,3 +536,11 @@ Both reference session suites, SDK, distribution migration and rollback from v40
 ## M5: stabilize namespace edge order
 
 Ordering namespace writes made the [ten Microsoft index sizes](benchmarks/EDITS.md#repeating-namespace-inserts) identical versus a 64 KiB spread on 4797dd1. All canonical tables matched across 1,444 input files. The namespace regression and full local suite passed, including 63 benchmark tests. No method, binding or dispatch change. CPU and elapsed intervals include equality. The candidate had a worse elapsed maximum (3,140 vs 2,475 ms), cause unresolved. Report ranges separately from intervals.
+
+## M5: typed defaults and renamed object bindings
+
+Index v42 gained [19 exact method answers](benchmarks/RECEIVERS.md#object-parameters-and-typed-defaults-v42) with no selected extras or losses. Still needed: 106 Microsoft TS, 129 CodeGraph TS and 54 Excalidraw TS. TSX and vendor JS stayed above target. The five floors apply separately. No call tuple was lost across the three snapshots. Eight initially unnamed compiler destinations were arrow initializers of declared class fields. Fixed only the diagnostic and preserved both reports. Fourteen of 57 additions matched one of several calls on a line and remain less conclusive.
+
+Local tests, both reference sessions, distribution migration and rollback from v41, SDK, upstream, framework and language checks passed. The two development replays stayed at 284/300 and 294/300. All 33,359 named binding sites, 18/18 advanced dispatch and 35/35 basic controls stayed exact. The language corpus still has 17 diagnostics. Do not assign v41 timing or edit results to v42.
+
+Fresh indexes of all 1,233 files on both pinned CodeGraph builds and Bloodgraph matched all 15 retained method rows. This used the development selector, not either retired holdout.

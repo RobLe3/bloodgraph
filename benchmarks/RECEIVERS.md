@@ -135,3 +135,21 @@ python3 benchmarks/call_delta.py --node "$NODE24" --previous /path/to/53f4f47/di
 ## Cold check after v40 and v41
 
 [Ten alternating Microsoft TS pairs vs 53f4f47](cost-v39-v41.csv) retained all 321 files with 159 additional call rows. Median wall time rose from 2,357 to 2,365 ms (+0.30%), CPU from 3,083 to 3,095 ms (+0.39%), sampled RSS by 0.21% and index size by 0.05%. All four paired 95% intervals include equality. The storage change is eight 4 KiB pages at the median. This check covers the combined cost of the new receiver rules and routing changes on TS; it does not measure the extra parser pass on Dart or Go.
+
+## Object parameters and typed defaults (v42)
+
+[Method controls](members-v42.csv) · [Local pattern tests](../tests/test_contracts.py) · [Changed calls](call-delta-v42.csv)
+
+A flat object pattern can rename a receiver. For `{ account: local }: Page`, resolve the field named `account` in the module declaring `Page`, not a class named `local` at the call site. A sibling flag with a simple default or an unrelated rest binding no longer hides a known receiver. Reject nested or computed bindings, a default on the selected field, rest objects and competing field types. For a directly typed parameter, a simple matching construction or a default from a property of `this` does not replace the declared owner. This locates a static declaration, not a guarantee of the runtime body.
+
+| Caller | v41 | v42 | CodeGraph, each | Floor | Still needed |
+|---|---:|---:|---:|---:|---:|
+| CodeGraph TS | 4,871 | 4,873/5,040 | 4,963 | 5,002 | 129 |
+| Microsoft TS | 2,812 | 2,819/3,066 | 2,784 | 2,925 | 106 |
+| Excalidraw TS | 3,041 | 3,051/3,116 | 3,093 | 3,105 | 54 |
+| Excalidraw TSX | 1,120 | 1,120/1,121 | 1,061 | 1,091 | 0 |
+| Commander JS | 188 | 188/188 | 185 | 187 | 0 |
+
+All 19 gains were new exact answers with no selected extras or losses. The gains were from previously blocked parameter, namespace and class lookups. The local destructuring example tests a separate path. All 33,359 named binding sites stayed exact. The method controls remain development evidence, not a holdout.
+
+Across the three snapshots 57 distinct call tuples were added and none removed. The [first audit](call-delta-v42-before-fields.csv) had eight unknowns in Excalidraw. The compiler points to anonymous arrow initializers. The [revised diagnostic](import_sites.cjs) uses the declared name and span of the immediately enclosing class field only when that arrow is its initializer. The [compiler check](../tests/call_targets.py) leaves computed names, anonymous calls and missing methods unresolved. Neither the five method answer sets nor their scoring changed. Of 57 additions, 43 matched single-call lines and 14 matched one compiler target among multiple calls on the line. Those 14 are not unique confirmations.

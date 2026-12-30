@@ -1567,6 +1567,81 @@ function invalidUnion(h: Handler | Date) { h.act() }
         cli(self.root, "index")
         self.assertEqual(canonical(self.root), synced)
 
+    def test_flat_parameter_patterns_and_annotated_defaults(self):
+        self.put("remote.ts", "export class Ledger { post() {} }")
+        self.put(
+            "types.ts",
+            """import type {Ledger as Owner} from './remote';
+export interface Page { account: Owner; }
+export type Ambiguous = { account: Owner | Date };""",
+        )
+        self.put(
+            "app.ts",
+            """import type { Page, Ambiguous } from './types';
+import {Ledger} from './remote';
+class Owner { post() {} }
+function withFlags(l: Ledger, { slow = false, log = true, }: { slow?: boolean, log?: boolean }) { l.post() }
+function withRest({text, ...extras}: { text: string }, l: Ledger) { l.post() }
+function renamed({account: l}: Page) { l.post() }
+function direct({account}: Page) { account.post() }
+function uncertain({account}: Ambiguous) { account.post() }
+function wrong({account: other}: Page) { account.post() }
+function unrelated({account: other}: Page, account: Owner) { account.post() }
+function shadow({account: Ledger}: Page) { Ledger.post() }
+function reject({account = new Owner()}: Page) { account.post() }
+function arrayPattern([account]: Ledger[]) { account.post() }
+function maskedObject({ ...account }: Page) { account.post() }
+function maskedDefault({account = missing}: Page) { account.post() }
+function unsupported({deep: {account}}: {deep: Page}) { account.post() }
+function untyped({account}: any) { account.post() }
+function withDefault(l: Ledger = new Ledger()) { l.post() }
+class Client {
+  fallback: Ledger;
+  go(l: Ledger = this.fallback) { l.post() }
+}
+""",
+        )
+        cli(self.root, "index")
+
+        def targets(name):
+            return [
+                x["path"]
+                for x in cli(self.root, "callees", name)
+                if x["name"] == "post"
+            ]
+
+        for caller in (
+            "withFlags",
+            "withRest",
+            "renamed",
+            "direct",
+            "shadow",
+            "withDefault",
+            "Client::go",
+        ):
+            with self.subTest(caller=caller):
+                self.assertEqual(targets(caller), ["remote.ts"])
+        for caller in (
+            "uncertain",
+            "wrong",
+            "reject",
+            "unsupported",
+            "untyped",
+            "arrayPattern",
+            "maskedObject",
+            "maskedDefault",
+        ):
+            with self.subTest(caller=caller):
+                self.assertEqual(targets(caller), [])
+        self.assertEqual(targets("unrelated"), ["app.ts"])
+        self.put("types.ts", "export interface Page { account: Date; }")
+        cli(self.root, "sync")
+        self.assertFalse(targets("renamed"))
+        self.assertFalse(targets("direct"))
+        after = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(after, canonical(self.root))
+
     def test_imported_typed_fields(self):
         self.put("real.ts", "export class Store { renderDoc() {} }")
         self.put("barrel.ts", "export { Store as Renderer } from './real';")
