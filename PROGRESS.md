@@ -143,3 +143,9 @@ On the TypeScript snapshot, one-client source median/p95 fell from 0.795/0.892 m
 The v13 worker follows a single field of a typed structural parameter, resolving that field in the declaring module. It also handles leading line comments and quoted literal types in other parameters. Three new positive cases failed before the change and passed afterward; union types, deeper chains and unrelated receivers remained unresolved. Removal and rebuild agreed. Run `sync` to refresh earlier indexes.
 
 The development pass recovered three previously missing Excalidraw callers. Exact caller sets rose to 67/75 (13/15 on Excalidraw); callees stayed at 66/75. Lookup and source stayed at 75/75 each. One missing endpoint and 18 extra remain under the original scorer. No holdout data used.
+
+## Bounded task context and parity check
+
+`tests/context_cli.py --node /path/to/node24` initially passed both references and failed on Bloodgraph. It now passes all three for a cross-file call, JSON fields and counts, Markdown, node cap, no-code mode and invalid options. Native controls cover stale source, same-name decoys, UTF-16 sizing, oversized declarations and root refusal. This is one synthetic task, not ranking equivalence. The latest online check still found upstream at `a31b01cc`; 16/26 registered names appear in local help.
+
+The [third load replay](benchmarks/DEVELOPMENT.md#repeated-source-verification-at-b86efea) at `b86efea` completed all 54,000 replies without tool errors. TypeScript source median was 0.229 ms at one client; at eight clients p95 was 2.334 ms against 2.915 ms for the faster reference. The latter interval spans a slowdown. Keep M2 open.

@@ -83,3 +83,9 @@ git diff --name-only | dist/bloodgraph affected --stdin --quiet
 ```
 
 Run from the indexed root. `cycles` groups mutually dependent files and exits 1 if it finds a group. `affected` follows reverse imports to likely test files. It stops at tests and uses five hops by default. These commands use the last committed graph and may miss unresolved imports, aliases and generated dependencies. Use relative paths. Custom filters, cross-tier links and arbitrary roots are not supported. The prototype refuses file graphs above 100,000 nodes or 500,000 links.
+
+### Task context
+
+Run `dist/bloodgraph context explain updateView --format json --max-nodes 8` or use Markdown (default). Add `--no-code` for structure only. The scope is the current indexed root (`--path .`); arbitrary roots are not supported. Choose 1–100 nodes, default 20.
+
+Bloodgraph searches for up to three entry points, follows direct calls in both directions and reports omissions. It includes up to five complete declaration spans of at most 1,500 UTF-16 units each. A requested source read fails if the file no longer matches the index. Structure-only queries use the last sync. Output over 64 KiB is refused, not cut mid-JSON. This is not CodeGraph's full ranking, metadata or graph expansion.

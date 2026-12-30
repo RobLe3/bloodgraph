@@ -1,0 +1,160 @@
+namespace bloodgraph
+
+@derive(std.Json)
+priv struct ContextNode {
+    id: str
+    name: str
+    kind: str
+    qualifiedName: str
+    filePath: str
+    language: str
+    startLine: u64
+    endLine: u64
+}
+
+@derive(std.Json)
+priv struct ContextEdge {
+    source: str
+    target: str
+    kind: str
+    line: u64
+}
+
+@derive(std.Json)
+priv struct CodeBlock {
+    filePath: str
+    startLine: u64
+    endLine: u64
+    nodeName: str
+    nodeKind: str
+    language: str
+    content: str
+}
+
+@derive(std.Json)
+priv struct ContextRows {
+    nodes: Vec<ContextNode>
+    edges: Vec<ContextEdge>
+    blocks: Vec<CodeBlock>
+    seeds: u64
+    more: bool
+}
+
+@derive(Copy, std.Json)
+priv struct ContextStats {
+    nodeCount: u64
+    edgeCount: u64
+    fileCount: u64
+    codeBlockCount: u64
+    totalCodeSize: u64
+}
+
+@derive(std.Json)
+priv struct TaskContext {
+    query: str
+    summary: str
+    entryPoints: Vec<ContextNode>
+    nodes: Vec<ContextNode>
+    edges: Vec<ContextEdge>
+    codeBlocks: Vec<CodeBlock>
+    relatedFiles: Vec<str>
+    stats: ContextStats
+}
+
+priv fn format_context(raw: str, query: str, json: bool) -> str fails { std.json.Bad } {
+    let rows = std.json.decode<ContextRows>(raw)?
+    let seen = Set.new<str>()
+    let files: Vec<str> = []
+    let seeds: Vec<ContextNode> = []
+    let labels = Map.new<str, str>()
+    let summary = "${rows.nodes.len()} symbols, ${rows.edges.len()} direct calls."
+    if rows.more { summary.push(" Additional matches, calls or source omitted.") }
+    let text = "## Code Context\n\n**Query:** $query\n\n$summary\n"
+    if rows.seeds > 0 { text.push("\n### Entry Points\n") }
+    for i in 0..rows.nodes.len() {
+        let n = rows.nodes[i].clone()
+        if seen.insert(n.filePath.clone()) { files.push(n.filePath.clone()) }
+        let _ = labels.insert(n.id.clone(), n.qualifiedName.clone())
+        if i < rows.seeds { seeds.push(n.clone()) }
+        if i == rows.seeds { text.push("\n### Related Symbols\n") }
+        text.push("- **${n.qualifiedName}** (${n.kind}) - ${n.filePath}:${n.startLine}\n")
+    }
+    if !rows.edges.is_empty() { text.push("\n### Calls\n") }
+    for edge in rows.edges {
+        let a = labels.get_cloned(edge.source) ?? "?"
+        let b = labels.get_cloned(edge.target) ?? "?"
+        text.push("- $a -> $b (line ${edge.line})\n")
+    }
+    let size: u64 = 0
+    if !rows.blocks.is_empty() { text.push("\n### Code\n") }
+    for block in rows.blocks {
+        size += std.utf16.utf8_to_utf16(block.content).len()
+        text.push("\n#### ${block.nodeName} (${block.filePath}:${block.startLine})\n")
+        for line in block.content.split("\n") { text.push("    $line\n") }
+    }
+    if !json { return text.trim() }
+    let stats = ContextStats {
+        nodeCount: rows.nodes.len(), edgeCount: rows.edges.len(), fileCount: files.len(),
+        codeBlockCount: rows.blocks.len(), totalCodeSize: size
+    }
+    std.json.encode(TaskContext {
+        query: query.clone(), summary: summary, entryPoints: seeds, nodes: rows.nodes,
+        edges: rows.edges, codeBlocks: rows.blocks, relatedFiles: files, stats: stats
+    })
+}
+
+// Do not let common request words outrank the symbol in a task.
+// A query consisting entirely of these words can itself name a symbol.
+priv fn context_terms(task: str) -> str {
+    let parts: Vec<str> = []
+    for part in task.split(" ") {
+        match std.text.ascii_lower_str(part) {
+            "" | "a" | "an" | "the" | "of" | "in" | "for" | "to" | "and" | "how" | "is" | "does" | "explain" | "find" | "show" | "me" | "where" => continue
+            _ => parts.push(part.clone())
+        }
+    }
+    if parts.is_empty() { return task.clone() }
+    std.text.join(parts, " ")
+}
+
+test "context keeps names and filters request words" {
+    assert context_terms("Show me the PageRenderer") == "PageRenderer"
+    assert context_terms("find") == "find"
+}
+
+priv fn context_cli(args: Vec<str>) -> u8 needs { std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let parts: Vec<str> = []
+    let limit: u64 = 20
+    let format = "markdown"
+    let code = true
+    let i: u64 = 1
+    while i < args.len() {
+        let arg = args[i].clone()
+        i += 1
+        if arg == "--no-code" { code = false; continue }
+        if !arg.starts_with("-") { parts.push(arg); continue }
+        if i >= args.len() { return 2 }
+        let value = args[i].clone()
+        i += 1
+        if arg == "--path" || arg == "-p" {
+            if value != "." { std.sys.Stdio.eprintln("Run context from the indexed root."); return 2 }
+        } else if arg == "--format" || arg == "-f" {
+            if value != "json" && value != "markdown" { return 2 }
+            format = value.clone()
+        } else if arg == "--max-nodes" || arg == "-n" {
+            limit = std.num.parse_u64(value) ?? return 2
+            if limit < 1 || limit > 100 { return 2 }
+        } else { return 2 }
+    }
+    let task = std.text.join(parts, " ").trim()
+    if task.is_empty() || task.len() > 4096 { return 2 }
+    let packet = "["
+    packet.push(std.json.encode(context_terms(task)))
+    packet.push(",$limit,$code]")
+    let answer = execute("context", packet, false)?
+    if !answer.ok { std.sys.Stdio.eprintln(answer.text); return 1 }
+    let result = format_context(answer.text, task, format == "json") ?? return 1
+    if result.len() >= 65536 { std.sys.Stdio.eprintln("Context too large; lower --max-nodes."); return 1 }
+    std.sys.Stdio.write_out("$result\n")?
+    0
+}

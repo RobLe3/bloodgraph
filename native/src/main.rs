@@ -1,5 +1,6 @@
 // SQLite and kernel adapter. Query policy and presentation belong to the Blood client.
 mod bridge;
+mod context;
 mod evidence;
 mod extract;
 mod listing;
@@ -454,6 +455,7 @@ fn read_snapshot(
     verified: &mut node::Verified,
 ) -> Res<Value> {
     match op {
+        "context" => context::fetch(db, q, verified),
         "compat_node" => node::select(db, q, verified),
         "compat_graph" => node::graph(db, q),
         "compat_files" => listing::select(db, q),
