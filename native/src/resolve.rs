@@ -60,7 +60,7 @@ fn owner_calls(db: &Connection) -> Res<()> {
         "SELECT r.path,r.src,r.name,r.line,a.q,f.lang,r.kind FROM refs r
          JOIN symbols a ON a.id=r.src JOIN files f ON f.path=r.path
          WHERE r.kind IN ('calls','callback_calls') AND a.kind='method'
-         AND (r.name GLOB 'this.*' OR r.name GLOB 'self.*' OR r.name GLOB 'Self::*' OR f.lang='ruby')",
+         AND (r.name GLOB 'this.*' OR r.name GLOB 'self.*' OR r.name GLOB 'Self::*' OR f.lang IN ('ruby','cfml','cfscript','razor'))",
     )?;
     let mut rows = stmt.query([])?;
     let mut insert = db.prepare_cached(
@@ -78,6 +78,7 @@ fn owner_calls(db: &Connection) -> Res<()> {
         };
         let method = match lang.as_str() {
             "ruby" => Some(name.strip_prefix("self.").unwrap_or(&name)),
+            "cfml" | "cfscript" | "razor" => Some(name.strip_prefix("this.").unwrap_or(&name)),
             "rust" => name
                 .strip_prefix("self.")
                 .or_else(|| name.strip_prefix("Self::")),

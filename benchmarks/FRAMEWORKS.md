@@ -16,3 +16,25 @@ A temporary project has a config, a root page, a grouped dynamic product page, a
 Additional Bloodgraph-only checks cover CLI and MCP queries, ambiguous ownership, project boundaries, catch-all segments, group stripping and false links in a string, a nested helper and a same-line neighbor. Removing a destination and editing API exports produced the same stored graph as a rebuild. Removing the config removed its routes. Manifest-only edits changed activation under a connected fresh reader.
 
 The native adapter derives routes in the index transaction. It scopes them to the nearest detected project and never evaluates configs. Only recognized named default declarations and exported HTTP functions are bound. A route points to declaration source, not a fictional URL span. The navigation pass handles literal internal anchor and Link hrefs on supported page functions. It skips competing dynamic destinations. Complex exports, custom link identities, optional catch-all base paths, programmatic navigation, middleware and complete framework parity remain unverified. Route synthesis currently rebuilds on edits in activated workspaces. This is not a speed result.
+
+## Embedded source, index v25
+
+Run `python3 benchmarks/embedded.py --node "$NODE24"` after preparing the pinned peers. [Before](embedded-v24.csv) · [After](embedded-v25.csv) · [Authored cases](embedded.py)
+
+Nine host forms × two placements × LF and CRLF. Each case contains two named declarations, a non-BMP character before each declaration and one direct call. Require both names exactly once, both complete UTF-16 ranges, the directed call and no extra calls involving these symbols. This compares stored facts, not speed. Separate native CLI tests also read the 72 bodies byte for byte and check a multiline edit, deletion of the old declaration and a commented-out Razor block.
+
+| Host | v24 | v25 | CodeGraph, each |
+|---|---:|---:|---:|
+| Vue script | 2/4 | 4/4 | 2/4 |
+| Vue setup | 2/4 | 4/4 | 2/4 |
+| Svelte | 2/4 | 4/4 | 2/4 |
+| Astro frontmatter | 4/4 | 4/4 | 4/4 |
+| Astro client script | 2/4 | 4/4 | 2/4 |
+| CFML script block | 0/4 | 4/4 | 0/4 |
+| CFML component | 0/4 | 4/4 | 4/4 |
+| Razor code | 0/4 | 4/4 | 0/4 |
+| CSHTML functions | 0/4 | 4/4 | 0/4 |
+
+Only the first line of a part needs its opening column added. The worker now applies that offset while the parser knows the host position. It keeps C# method owners instead of attributing all references to the containing template. The resolver links unique same-owner calls in these templates and CFML components. Razor method declarations extend the pinned contract; upstream's [documented Razor support](https://github.com/colbymchenry/codegraph/blob/84428f98/README.md#supported-languages) focuses on markup links.
+
+The strict 202-file tuple comparison now exits nonzero for six extension groups against development and eight against release. Against development, the two moved start columns point at the actual Astro variable and CFML function. The eleven additional declarations are six Razor methods and five object members in ArkTS and TSX. Inspection confirmed each in source. Release also differs in CFC and CFS. Sixteen files still have diagnostics. Do not mask these differences or describe this sample as broad framework qualification.

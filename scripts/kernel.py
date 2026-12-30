@@ -1,6 +1,7 @@
 """Materialize only the upstream MIT kernel, never edit the reference checkout."""
 
 from pathlib import Path
+import embedded_kernel
 import subprocess as sp
 import os
 import hashlib
@@ -89,7 +90,11 @@ if not (src / ".git").exists():
 out = root / ".build" / "codegraph-kernel"
 marker = out / ".bloodgraph-pin"
 receivers = root / "native/kernel/receivers.rs"
-stamp = hashlib.sha256(Path(__file__).read_bytes() + receivers.read_bytes()).hexdigest()
+adapter = root / "native/kernel/embedded.rs"
+stamp = hashlib.sha256(
+    Path(__file__).read_bytes() + receivers.read_bytes()
+    + Path(embedded_kernel.__file__).read_bytes() + adapter.read_bytes()
+).hexdigest()
 if not marker.exists() or marker.read_text() != stamp:
     marker.unlink(missing_ok=True)
     proc = sp.Popen(
@@ -98,6 +103,7 @@ if not marker.exists() or marker.read_text() != stamp:
     sp.run(["tar", "-xf", "-", "-C", root / ".build"], stdin=proc.stdout, check=True)
     if proc.wait():
         raise SystemExit("missing pinned CodeGraph revision")
+    embedded_kernel.apply(out, adapter)
     manifest = out / "Cargo.toml"
     s = manifest.read_text()
     s = re.sub(r"(?m)^napi[^\n]*\n", "", s).replace(

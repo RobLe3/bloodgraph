@@ -335,3 +335,9 @@ Single-pass development comparison: 295/300 against 260/300 on each CodeGraph bu
 The [six-route control](benchmarks/FRAMEWORKS.md) now matches both pins, including the navigation link. Blood CLI and native MCP expose handlers and destinations without adding names to the CodeGraph catalog. The worker checks project scope and manifest activation on sync and strict reads. The full tests, live session suite, route comparison, Rust comparison and M4 replays passed. The two development samples stayed at 283/300 and 295/300. Online drift review found no new delta. Upgrade a disposable Bloodgraph index with `sync` (format v24).
 
 A new embedded-source probe found incorrect UTF-16 columns for inline scripts and missing component calls. These and the other framework routes remain open.
+
+## M5: embedded declaration and call coordinates
+
+[Host probes](benchmarks/FRAMEWORKS.md#embedded-source-index-v25) rose from 12/36 to 36/36, against 16/36 on each CodeGraph pin. All 72 native source reads matched. Index v25 projects first-line columns into the host and retains Razor methods. The strict upstream tuple comparison still fails in six development and eight release extension groups; see the report for the reviewed differences. Those results are separate from the authored probes.
+
+The full tests, session suite, Rust compiler comparison and M4 replays passed. The two development samples stayed at 283/300 and 295/300. The upstream check found a new CFML change at e01c7d75. Next review prefixed tags and measure cold costs on an identical vendor manifest.
