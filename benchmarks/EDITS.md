@@ -138,3 +138,7 @@ python3 benchmarks/fresh_cost.py --previous /path/to/5883c8e/dist --project exca
 The higher medians in the separate v44 run did not repeat consistently. We alternated two sets of eight live clients, ten pairs per action in each project, five in each order. Run `python3 benchmarks/fresh_cost.py --previous /path/to/ff90e3c/dist --candidate /path/to/a8d5528/dist --project typescript`, then repeat for `codegraph` and `excalidraw`.
 
 [All 90 pairs](dense-a8d5528.csv) were correct and on time. All nine rebuilds per build matched. Relative median elapsed changes ranged from −2.1% to +0.9%, CPU from −2.9% to +2.1%. All 18 paired 95% intervals include equality. The largest elapsed observation was a Microsoft removal, 1,608 ms on a8d5528. Its addition maximum rose by 39 ms. Ten observations per action make p95 the maximum, so these runs cannot rule out tail regressions. These are comparisons between Bloodgraph builds, not against CodeGraph.
+
+## d058fd6: MCP recursion and namesakes
+
+[All nine cells](edits-d058fd6.csv) passed 30/30 on macOS ARM64. Nine dense rebuilds matched. The slowest workload remained Microsoft TypeScript dense edits at eight clients (median 1,470 ms, p95 1,623 ms, maximum 1,643 ms). The CodeGraph dense median fell 1 ms vs a8d5528. The other eight medians rose by 4–19 ms. The Microsoft one-client linked maximum rose from 174 to 227 ms, although p95 rose by only 4 ms. This matrix was not interleaved with a8d5528. Recheck these differences separately from the warm neighbor timings before attributing them to the new query logic.
