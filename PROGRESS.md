@@ -1,6 +1,12 @@
 # Progress
 
-**Release:** [v1.0.0](GOAL.md) is in M1. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. The terminal monitor counts M1 issues only.
+**Release:** [v1.0.0](GOAL.md) is in M2. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. The terminal monitor shows verified milestones separately from M1 issue counts.
+
+## Current evidence and next work
+
+- **M1 reproduced** at [37f1e1b](benchmarks/REPLAY.md) in a separate public checkout: 90 fresh indexes, all 21,600 ordered result lists and error flags matched the first run, all 90 explicit-sync controls passed. GitHub and local inventory checks found no new drift beyond [the reviewed CFML changes](docs/PARITY.md). This does not qualify subsequent binaries.
+- **M2 in progress.** Compare development answers with both pinned references under one and eight clients. Investigate graph differences by declaration, test strict refresh at project scale, then freeze an evaluator and candidate before any holdout run.
+- **M3–M6 open.** Detached import and coexistence do not establish session transfer. Keep CodeGraph installed. No cutover, release or change to client registrations.
 
 ## First working slice
 
@@ -13,15 +19,6 @@
 - A public checkout of `eab7721` reproduced the original pilot counts. The updated receiver rules increased overlap with CodeGraph to 15,311/19,552 TS and 11,108/20,458 Rust call pairs. See the [follow-up](benchmarks/PILOT.md#receiver-follow-up) for mismatches.
 - All 445 symbol tuples matched across 18 upstream TS, TSX, JS, JSX and Rust fixtures. Two files needed recovery. A separate Blood example compiles and distinguishes service declarations from layer implementations.
 - Current checks: four native Blood tests, one compiler-fixture test, ten integration tests and live coexistence passed. Run `sync` once to reindex prototype v1 data with the new extraction rules.
-
-## Next work
-
-1. Bucket call differences by receiver, import, shadowing, macro and dispatch patterns. Turn the largest classes into independently checked positive and negative fixtures.
-2. Compare recovered references, source spans and diagnostics. Verify TSX, JS and JSX on real projects. Expand Blood fixtures to generic calls and trait implementations.
-3. Build the full benchmark with held-out answers, per-language scoring, warm MCP, concurrent clients, edits and resource measurements.
-4. Test compatibility schemas, explicit snapshot import and cooperative handoff. No client cutover or history transfer has occurred.
-
-M1 remains open. See [the milestone](https://github.com/RobLe3/bloodgraph/milestone/1).
 
 ## Index and retrieval checks
 
@@ -38,7 +35,7 @@ M1 remains open. See [the milestone](https://github.com/RobLe3/bloodgraph/milest
 ## Frozen lookup comparison
 
 - [First results](benchmarks/M1.md) for runtime `68df002` and [reproduction steps](benchmarks/LOOKUPS.md) at `37f1e1b`. Two independent preparations produced the same input and question hashes. The scored runs used 30 repetitions at one and eight clients: 21,600 replies. Bloodgraph answered 99/100 application questions first; each reference answered 96/100. Both references excluded the vendor files. All three passed 30/30 tiny explicit-sync changes.
-- Only one fresh index was timed per project and engine in this run. The separate ten-trial clean-clone check remains open. Bloodgraph still has fewer call rows on every snapshot. Investigate those differences before attributing the indexing gap to optimization.
+- Only one fresh index was timed per project and engine in this run. The [ten-trial replay](benchmarks/REPLAY.md) followed. Bloodgraph still has fewer call rows on every snapshot. Investigate those differences before attributing the indexing gap to optimization.
 - Next: check clean-run coverage and intervals, verify language-specific resolution and expand the independently scored tasks. The frozen lookup set is now development evidence, not a holdout.
 
 ## Blood compiler follow-up
@@ -49,7 +46,7 @@ The compiler exposed a missing `impl` container: a member appeared as a namespac
 
 - The v6 index adds grouped aliases, simple parent imports, trait implementations and conservative typed-parameter calls. [Rust pilot](benchmarks/PILOT.md#rust-module-and-trait-follow-up): 11,467 shared call pairs out of 20,458. All 126 upstream Rust fixture symbol records still matched.
 - `make test` passed: 4 Rust tests including two compiled fixture tests, 6 Blood, 1 compiler comparison, 20 integration and 10 benchmark tests. Run `sync` after upgrading from earlier prototypes.
-- At `37f1e1b`, the separate public clone reproduced all 21,600 ordered result lists and error flags from the first measurement and all 90 explicit-sync controls. That runtime predates v5 and v6. The ten-trial index comparison is still pending; the paired run is not release evidence for later binaries.
+- At `37f1e1b`, the separate public clone reproduced all 21,600 ordered result lists and error flags from the first measurement and all 90 explicit-sync controls. That runtime predates v5 and v6. The [ten-trial comparison](benchmarks/REPLAY.md) is not release evidence for later binaries.
 
 ## M2 development corpus
 

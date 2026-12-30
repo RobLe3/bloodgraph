@@ -3,6 +3,7 @@
 import argparse
 from datetime import datetime
 import json
+import re
 import subprocess
 import time
 from urllib.request import urlopen
@@ -44,6 +45,28 @@ def issues():
     }
 
 
+def gates(body):
+    matches = re.findall(r"^- \[([ xX])\] M([1-6])\b", body, re.M)
+    if sorted(n for _, n in matches) != list("123456"):
+        raise ValueError("unexpected milestone checklist in #26")
+    return [flag.lower() == "x" for flag, _ in matches]
+
+
+def release():
+    url = API.split("?")[0] + "/26"
+    try:
+        body = subprocess.check_output(
+            ["gh", "api", url, "--jq", ".body"],
+            text=True,
+            timeout=30,
+            stderr=subprocess.PIPE,
+        )
+    except (FileNotFoundError, subprocess.CalledProcessError):
+        with urlopen(url, timeout=15) as response:
+            body = json.load(response)["body"]
+    return gates(body)
+
+
 def bar(name, values):
     total = len(values)
     if not total:
@@ -53,12 +76,16 @@ def bar(name, values):
     return f"{name:<21} {'█' * blocks}{'░' * (20 - blocks)} {100 * done / total:5.1f}%  {done}/{total}"
 
 
-def display(rows):
+def display(rows, milestones):
+    if set(rows) != set(range(1, 26)):
+        raise ValueError("unexpected M1 issue list")
+    print(bar("Release gates M1–M6", milestones))
     print(bar("Bloodgraph M1", list(rows.values())))
     for name, ids in GROUPS.items():
         print(bar(name, [rows[n] for n in ids if n in rows]))
     print(
-        "Completed GitHub issues, not estimated effort or semantic parity.", flush=True
+        "Tracker counts, not effort or parity. Owner approval and publication are separate.",
+        flush=True,
     )
 
 
@@ -74,7 +101,7 @@ def main():
         started = time.monotonic()
         print(datetime.now().astimezone().isoformat(timespec="seconds"), flush=True)
         try:
-            display(issues())
+            display(issues(), release())
         except (OSError, ValueError, KeyError, subprocess.TimeoutExpired) as error:
             print(f"GitHub status unavailable: {error}", flush=True)
             if not args.watch:
