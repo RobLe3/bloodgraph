@@ -108,3 +108,7 @@ The namespace resolver grouped calls by importing file and iterated a randomized
 ## a4413e4: v42 edit replay
 
 [All nine cells](edits-a4413e4.csv) passed 30/30 on macOS ARM64. Each edit returned correct results and kept the live control usable, with no silent stale answers. The three dense workloads matched fresh rebuilds at all nine checkpoints. Linked rows check dependencies instead. The slowest row was Microsoft TypeScript with 213 importers and eight clients: median 1,468 ms, p95 1,629 ms, maximum 1,643 ms. The previous run on 4797dd1 was not interleaved, so the lower observed maximum does not establish a speedup. Neither run measures competing watchers.
+
+## 5883c8e: lexical capture replay
+
+[Edit matrix](edits-5883c8e.csv). All nine workloads passed 30/30 on macOS ARM64, including live-session checks. All nine dense rebuild comparisons matched. Microsoft TypeScript dense edits at eight clients were slowest: median 1,473 ms, p95 1,639 ms and maximum 1,649 ms. That maximum is 6 ms higher than a4413e4. These runs were not interleaved, so the difference cannot establish the cost of the new resolver. The paired cold regression remains a separate finding.

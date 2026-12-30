@@ -180,3 +180,22 @@ python3 benchmarks/call_delta.py --node "$NODE24" --previous /path/to/a4413e4/di
 ```
 
 [Ten alternating Microsoft TS cold pairs against v42](cost-v42-v43.csv): wall median 2,196 → 2,228 ms (+1.44%, paired 95% ratio 1.011–1.020), CPU 2,880 → 2,924 ms (+1.54%, 1.013–1.020). Both regressed. Storage rose by 256 KiB (+0.40%). Sampled RSS was inconclusive. The graph gained 627 call rows but 626 distinct tuples. Profile scope walking and additional edge resolution separately. Do not remove supported relationships to recover time. This comparison is not against CodeGraph.
+
+The extra row is intentional. In the pinned Microsoft snapshot, `src/compiler/scanner.ts:1119` calls `scanner.getTokenFullStart()` twice on one line. Both calls reach the same declaration. Preserve two rows in the index, but count one distinct endpoint tuple in the delta. The new [multiplicity test](../tests/test_contracts.py) checks same-line repetitions, callback kind, separate module aliases and changes after sync.
+
+## Profiling typed and static receivers
+
+Three disposable, instrumented Microsoft TypeScript indexes at 5883c8e each visited 24,056 dotted references. The 4,892 typed lookups had 2,559 distinct keys, took 47–51 ms and wrote 2,687 rows. Another 10,776 lookups checked for a local construction then a possible static call, but just 46 reached a static method. This latter path took 49–52 ms, not including the successful construction branch. These are exploratory timings, not competitive trials.
+
+[Negative filters only, with borrowed row strings](cost-v42-filter.csv): ten alternating pairs on the same Microsoft files versus a4413e4 (v42). Median wall time fell 0.86% and CPU rose 0.05%. Both paired intervals include equality. This was not enough to rule out the regression.
+
+[Filters plus transaction-local method targets](cost-v42-targets.csv): ten more alternating pairs against a4413e4. Median elapsed time fell from 2,203 to 2,175 ms (−1.27%, paired 95% ratio 0.982–0.990) and median CPU from 2,887 to 2,871 ms (−0.54%, 0.989–0.997). Sampled RSS was inconclusive. Storage was still 256 KiB above v42. This addresses the observed cold timing regression on this snapshot, not the general performance target.
+
+[Same graph, optimized vs 5883c8e](cost-v43-targets.csv). With 58,040 call rows on each side, ten alternating pairs took 2,165 vs 2,234 ms elapsed (−3.11%, paired 95% ratio 0.964–0.972) and 2,865 vs 2,930 ms CPU (−2.21%, 0.973–0.982). Sampled RSS rose 1.11% at the median but the interval included equality (0.989–1.015). Storage matched in all trials. Both builds had the same timing scope. A slower outlier on the baseline reached 2,549 ms; the new maximum was 2,220 ms. A ten-run maximum is not a production percentile.
+
+[Seven-table replay](equivalent-v43.csv) compared all stored rows across 1,444 input files, including repeated calls, declarations, bindings and diagnostics. All matched. Identical incomplete extraction on 17 matrix files remains incomplete. This does not compare the search index, SQLite layout, session behavior or external peers.
+
+```sh
+python3 benchmarks/graph_equivalence.py --previous /path/to/5883c8e/dist
+python3 benchmarks/candidate_cost.py --previous /path/to/5883c8e/dist --project typescript
+```

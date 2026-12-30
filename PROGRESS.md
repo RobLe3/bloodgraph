@@ -560,3 +560,13 @@ Fresh indexes of all 1,233 files on both pinned CodeGraph builds and Bloodgraph 
 Fresh indexes on both pins and the candidate reproduced all 15 method rows. The local suite passed, including 55 contracts, the interrupted-writer cases, both reference sessions, the SDK and migration and rollback from v42. Development replays scored 284/300 and 294/300. The second scored 260/300 on both pins. The strict upstream inventory still reports head 8713ef8 without changing either reference. All 18 dispatch and 35 basic controls stayed exact. The language corpus still reports 17 diagnostics. Do not assign v42 edit timing to v43.
 
 [Ten matched Microsoft TS pairs](benchmarks/cost-v42-v43.csv) showed **+1.44% wall and +1.54% CPU** against v42. Index size rose 256 KiB. Investigate both latency and storage, including the one-row difference between added rows and distinct tuples.
+
+## 5883c8e: strict edits and receiver costs
+
+[All nine edit cells](benchmarks/EDITS.md#5883c8e-lexical-capture-replay) passed 30/30. All nine dense rebuild comparisons matched. Worst edit 1,649 ms. Two identical calls in one line of Microsoft's scanner explain the extra row versus unique tuples. Keep both.
+
+Profiling found 10,776 potential static lookups for 46 actual static edges. [ADR 053](docs/adr/053.md) skips impossible queries and reuses typed destinations within one resolution transaction. [Ten paired Microsoft cold indexes](benchmarks/RECEIVERS.md#profiling-typed-and-static-receivers) now take 1.27% less elapsed time and 0.54% less CPU than v42 with 627 more call rows. The 256 KiB storage increase remains. Neither CodeGraph comparison nor a release pass.
+
+[Same-graph comparison](benchmarks/cost-v43-targets.csv) vs 5883c8e: 3.11% less elapsed and 2.21% less CPU for cold Microsoft indexing. Sampled RSS rose 1.11% at the median with the interval crossing equality. Index sizes matched. The new [equivalence runner](benchmarks/graph_equivalence.py) confirmed all seven graph tables including repeated rows across 1,444 files, not just totals.
+
+The optimized pair passed local tests, both reference sessions, SDK, distribution upgrade and rollback from v42, strict online drift and both development replays (284/300 and 294/300). All 270 edits met their deadlines with nine dense rebuilds equal. Worst edit 1,646 ms. Excalidraw linked medians rose on both client counts in the non-interleaved replay. They need a matched check, not an assumption of timing noise.

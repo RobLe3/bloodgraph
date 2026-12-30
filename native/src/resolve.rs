@@ -481,28 +481,33 @@ fn receivers(db: &Connection, mut types: modules::QualifiedTypes) -> Res<()> {
            ON p.path=o.path AND p.q=o.q||'::'||?3 AND p.kind='property'
            WHERE (SELECT count(*) FROM owners)=1 HAVING count(*)=1",
     )?;
-    let mut insert = db.prepare_cached(
+    let mut direct = db.prepare_cached(
         "WITH candidates(path,name) AS (
-           SELECT ?6,?4 UNION SELECT target,name FROM temp.type_bindings WHERE NOT ?8 AND path=?6 AND alias=?4
+           SELECT ?3,?1 UNION SELECT target,name FROM temp.type_bindings WHERE NOT ?4 AND path=?3 AND alias=?1
          ), owners AS MATERIALIZED (
            SELECT t.q,t.path FROM candidates b CROSS JOIN symbols t INDEXED BY sym_q ON t.path=b.path AND t.q=b.name
-           WHERE t.kind IN ('class','interface') AND (NOT ?8 OR t.exported=1)
-         ) INSERT INTO edges SELECT ?1,?2,min(m.id),?7,?3,1
-           FROM owners o CROSS JOIN symbols m INDEXED BY sym_q ON m.path=o.path AND m.q=o.q||'::'||?5 AND m.kind='method'
+           WHERE t.kind IN ('class','interface') AND (NOT ?4 OR t.exported=1)
+         ) SELECT min(m.id)
+           FROM owners o CROSS JOIN symbols m INDEXED BY sym_q ON m.path=o.path AND m.q=o.q||'::'||?2 AND m.kind='method'
            WHERE (SELECT count(*) FROM owners)=1 AND NOT EXISTS (SELECT 1 FROM static_members WHERE id=m.id)
            HAVING count(*)=1",
     )?;
     let mut inherited = db.prepare_cached(
         "WITH candidates(path,name) AS (
-           SELECT ?6,?4 UNION SELECT target,name FROM temp.type_bindings WHERE NOT ?8 AND path=?6 AND alias=?4
+           SELECT ?3,?1 UNION SELECT target,name FROM temp.type_bindings WHERE NOT ?4 AND path=?3 AND alias=?1
          ), owners AS MATERIALIZED (
            SELECT t.q,t.path FROM candidates b CROSS JOIN symbols t INDEXED BY sym_q ON t.path=b.path AND t.q=b.name
-           WHERE t.kind IN ('class','interface') AND (NOT ?8 OR t.exported=1)
-         ) INSERT INTO edges SELECT ?1,?2,i.target,?7,?3,1 FROM owners o
-           CROSS JOIN temp.inherited i ON i.path=o.path AND i.owner=o.q AND i.name=?5 AND i.is_static=0
+           WHERE t.kind IN ('class','interface') AND (NOT ?4 OR t.exported=1)
+         ) SELECT i.target FROM owners o
+           CROSS JOIN temp.inherited i ON i.path=o.path AND i.owner=o.q AND i.name=?2 AND i.is_static=0
            WHERE (SELECT count(*) FROM owners)=1
-           AND NOT EXISTS (SELECT 1 FROM symbols x WHERE x.path=o.path AND x.q=o.q||'::'||?5)",
+           AND NOT EXISTS (SELECT 1 FROM symbols x WHERE x.path=o.path AND x.q=o.q||'::'||?2)",
     )?;
+    // A type, member, declaring module and export rule determine the
+    // target for this transaction only. Keep the *site* out of the cache.
+    use rusqlite::OptionalExtension;
+    let mut destinations = std::collections::HashMap::new();
+    let mut write = db.prepare_cached("INSERT INTO edges VALUES(?,?,?,?,?,1)")?;
     // An imported singleton may own a constructed service. Match
     // both actual initializers before following a method on that field.
     let mut singleton=db.prepare_cached(
@@ -561,6 +566,25 @@ fn receivers(db: &Connection, mut types: modules::QualifiedTypes) -> Res<()> {
             ))
           HAVING count(*)=1",
     )?;
+    // Most dotted calls have no local construction or static member
+    // anywhere in the graph. Use only necessary conditions as filters;
+    // a name hit must still pass the original module and ambiguity checks.
+    let constructed_names = db
+        .prepare(
+            "SELECT s.q FROM temp.constructions c CROSS JOIN symbols s ON s.id=c.id
+         WHERE s.kind='constant'",
+        )?
+        .query_map([], |r| r.get(0))?
+        .collect::<Result<HashSet<String>, _>>()?;
+    let mut static_names = HashSet::new();
+    let mut statics =
+        db.prepare("SELECT s.q FROM static_members m CROSS JOIN symbols s ON s.id=m.id")?;
+    let mut names = statics.query([])?;
+    while let Some(row) = names.next()? {
+        if let Some((_, name)) = row.get_ref(0)?.as_str()?.rsplit_once("::") {
+            static_names.insert(name.to_owned());
+        }
+    }
     let mut constant = db.prepare_cached(
         "SELECT min(c.target),min(c.class) FROM symbols s INDEXED BY sym_q
           JOIN temp.constructions c ON c.id=s.id
@@ -578,35 +602,34 @@ fn receivers(db: &Connection, mut types: modules::QualifiedTypes) -> Res<()> {
            HAVING count(*)=1",
     )?;
     while let Some(row) = rows.next()? {
-        let name: String = row.get(2)?;
+        let name = row.get_ref(2)?.as_str()?;
         let Some((receiver, method)) = name.rsplit_once('.') else {
             continue;
         };
         if !identifier(method) {
             continue;
         }
-        let path: String = row.get(0)?;
-        let sig: String = row.get(4)?;
+        let path = row.get_ref(0)?.as_str()?;
+        let sig = row.get_ref(4)?.as_str()?;
         let property: String;
         let module: String;
-        let mut scope = &path;
+        let mut scope = path;
         if let Some((left, right)) = receiver
             .strip_prefix("<fallback ")
             .and_then(|v| v.strip_suffix('>'))
             .and_then(|v| v.split_once(' '))
         {
             if [left, right].iter().all(|v| {
-                identifier(v)
-                    && matches!(parameter_type(&sig, v, Annotation::Parameter), Some(None))
+                identifier(v) && matches!(parameter_type(sig, v, Annotation::Parameter), Some(None))
             }) {
                 fallback.execute(params![
                     path,
-                    row.get::<_, String>(1)?,
+                    row.get_ref(1)?.as_str()?,
                     row.get::<_, i64>(3)?,
                     left,
                     right,
                     method,
-                    row.get::<_, String>(7)?
+                    row.get_ref(7)?.as_str()?
                 ])?;
             }
             continue;
@@ -614,12 +637,12 @@ fn receivers(db: &Connection, mut types: modules::QualifiedTypes) -> Res<()> {
         let mut instance = |target: &str, class: &str, imports: bool| -> Res<()> {
             constructed.execute(params![
                 path,
-                row.get::<_, String>(1)?,
+                row.get_ref(1)?.as_str()?,
                 row.get::<_, i64>(3)?,
                 target,
                 class,
                 method,
-                row.get::<_, String>(7)?,
+                row.get_ref(7)?.as_str()?,
                 imports
             ])?;
             Ok(())
@@ -637,19 +660,19 @@ fn receivers(db: &Connection, mut types: modules::QualifiedTypes) -> Res<()> {
             .and_then(|v| v.strip_suffix("()"))
             .filter(|v| identifier(v))
         {
-            match parameter_type(&sig, class, Annotation::Constructor) {
+            match parameter_type(sig, class, Annotation::Constructor) {
                 Some(None) => {
-                    instance(&path, class, true)?;
+                    instance(path, class, true)?;
                     continue;
                 }
                 Some(Some(injected)) => injected,
                 None => continue,
             }
         } else if let Some(key) = receiver.strip_prefix("this.") {
-            if !identifier(key) || row.get::<_, String>(6)? != "method" || row.get::<_, bool>(8)? {
+            if !identifier(key) || row.get_ref(6)?.as_str()? != "method" || row.get::<_, bool>(8)? {
                 continue;
             }
-            let q: String = row.get(5)?;
+            let q = row.get_ref(5)?.as_str()?;
             let Some((owner, _)) = q.rsplit_once("::") else {
                 continue;
             };
@@ -707,19 +730,19 @@ fn receivers(db: &Connection, mut types: modules::QualifiedTypes) -> Res<()> {
                 if !identifier(base) || !identifier(key) {
                     continue;
                 }
-                let Some(Some(host)) = parameter_type(&sig, base, Annotation::Parameter) else {
+                let Some(Some(host)) = parameter_type(sig, base, Annotation::Parameter) else {
                     if !sig
                         .split(|c: char| !c.is_alphanumeric() && c != '_' && c != '$')
                         .any(|word| word == base)
                     {
                         singleton.execute(params![
                             path,
-                            row.get::<_, String>(1)?,
+                            row.get_ref(1)?.as_str()?,
                             row.get::<_, i64>(3)?,
                             base,
                             key,
                             method,
-                            row.get::<_, String>(7)?
+                            row.get_ref(7)?.as_str()?
                         ])?;
                     }
                     continue;
@@ -729,7 +752,7 @@ fn receivers(db: &Connection, mut types: modules::QualifiedTypes) -> Res<()> {
                 if receiver == "this" || !identifier(receiver) {
                     continue;
                 }
-                binding(&sig, receiver, Annotation::Parameter)
+                binding(sig, receiver, Annotation::Parameter)
             };
             match selected {
                 Some(Some(Receiver::Direct(ty))) => ty,
@@ -745,22 +768,27 @@ fn receivers(db: &Connection, mut types: modules::QualifiedTypes) -> Res<()> {
                     ty
                 }
                 Some(None) => {
-                    let mut holders = constant.query(params![path, receiver])?;
-                    if let Some(holder) = holders.next()? {
-                        instance(
-                            &holder.get::<_, String>(0)?,
-                            &holder.get::<_, String>(1)?,
-                            false,
-                        )?;
+                    if constructed_names.contains(receiver) {
+                        let mut holders = constant.query(params![path, receiver])?;
+                        if let Some(holder) = holders.next()? {
+                            instance(
+                                &holder.get::<_, String>(0)?,
+                                &holder.get::<_, String>(1)?,
+                                false,
+                            )?;
+                            continue;
+                        }
+                    }
+                    if !static_names.contains(method) {
                         continue;
                     }
                     static_call.execute(params![
                         path,
-                        row.get::<_, String>(1)?,
+                        row.get_ref(1)?.as_str()?,
                         row.get::<_, i64>(3)?,
                         receiver,
                         method,
-                        row.get::<_, String>(7)?
+                        row.get_ref(7)?.as_str()?
                     ])?;
                     continue;
                 }
@@ -772,16 +800,35 @@ fn receivers(db: &Connection, mut types: modules::QualifiedTypes) -> Res<()> {
             let Some((file, name)) = types.lookup(scope, ty) else {
                 continue;
             };
-            (file, name.as_str())
+            (file.as_str(), name.as_str())
         } else {
             (scope, ty)
         };
         let source = row.get_ref(1)?.as_str()?;
         let line = row.get::<_, i64>(3)?;
         let relation = row.get_ref(7)?.as_str()?;
-        let args = params![path, source, line, ty, method, scope, relation, qualified];
-        if insert.execute(args)? == 0 {
-            inherited.execute(args)?;
+        if destinations.len() >= 1024 {
+            destinations.clear();
+        }
+        let key = (
+            scope.to_owned(),
+            ty.to_owned(),
+            method.to_owned(),
+            qualified,
+        );
+        let target = match destinations.entry(key) {
+            std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
+            std::collections::hash_map::Entry::Vacant(e) => {
+                let args = params![ty, method, scope, qualified];
+                let hit: Option<String> = direct.query_row(args, |r| r.get(0)).optional()?;
+                e.insert(match hit {
+                    Some(_) => hit,
+                    None => inherited.query_row(args, |r| r.get(0)).optional()?,
+                })
+            }
+        };
+        if let Some(dst) = target.as_deref() {
+            write.execute(params![path, source, dst, relation, line])?;
         }
     }
     Ok(())

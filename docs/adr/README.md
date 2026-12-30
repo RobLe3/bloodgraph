@@ -52,3 +52,4 @@
 - [050 Resolve local dispatch only with receiver evidence](050.md)
 - [051 Let fresh readers retry after a peer commit](051.md)
 - [052 Keep typed captures separate from construction](052.md)
+- [053 Reuse receiver targets within one resolution pass](053.md)

@@ -1,5 +1,6 @@
 """Portable workspace, extraction and persistence checks in disposable roots."""
 
+from contextlib import closing
 import json
 import os
 from pathlib import Path
@@ -1397,6 +1398,56 @@ function escaped() { { const item = new Brush() } item.apply() }
         self.assertEqual(calls("paintLocal"), [second])
         self.assertEqual(calls("Poster::plotBrush"), [])
         self.assertEqual(calls("Poster::plotTip"), [first])
+        before = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(before, canonical(self.root))
+
+    def test_repeated_receiver_sites_keep_scope_kind_and_multiplicity(self):
+        self.put("a.ts", "export class First { run() {} }")
+        self.put("b.ts", "export class Second { run() {} }")
+        self.put("c.ts", "export class Other {}")
+        for label, module, owner in [
+            ("alpha", "a", "First"),
+            ("beta", "b", "Second"),
+            ("missing", "c", "Other"),
+        ]:
+            self.put(
+                label + ".ts",
+                f"""import type {{{owner} as Port}} from './{module}';
+export function {label}(p: Port) {{
+    p.run(); p.run();
+    defer(() => p.run());
+    p.run();
+}}
+""",
+            )
+
+        def sites():
+            with closing(sqlite3.connect(self.root / ".bloodgraph/index.sqlite")) as db:
+                return sorted(
+                    db.execute("""
+                 SELECT caller.name, target.path, e.kind, e.line FROM edges e
+                  JOIN symbols caller ON caller.id=e.src
+                  JOIN symbols target ON target.id=e.dst
+                 WHERE target.name='run' AND e.kind IN ('calls','callback_calls')
+                """)
+                )
+
+        def expected(caller, path):
+            return [(caller, path, "calls", line) for line in (3, 3, 5)] + [
+                (caller, path, "callback_calls", 4)
+            ]
+
+        cli(self.root, "index")
+        self.assertEqual(
+            sites(), sorted(expected("alpha", "a.ts") + expected("beta", "b.ts"))
+        )
+        self.put("a.ts", "export class First {}")
+        self.put("c.ts", "export class Other { run() {} }")
+        cli(self.root, "sync")
+        self.assertEqual(
+            sites(), sorted(expected("beta", "b.ts") + expected("missing", "c.ts"))
+        )
         before = canonical(self.root)
         cli(self.root, "index")
         self.assertEqual(before, canonical(self.root))
