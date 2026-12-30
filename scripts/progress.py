@@ -115,6 +115,57 @@ def development(cells):
     return lines
 
 
+def compatibility(cells, split):
+    """Report each order/load; never fill a missing result from another run."""
+    counts = {"development": (30, 30, 15), "holdout": (10, 10, 5)}[split]
+    projects = dict(zip(("codegraph", "typescript", "excalidraw"), counts, strict=True))
+    revisions = {c["revision"] for c in cells}
+    if len(revisions) != 1 or not re.fullmatch(r"[a-f0-9]{12}", next(iter(revisions))):
+        raise ValueError("missing or mixed revisions")
+    expected = {
+        (order, clients, engine, project, task): n
+        for order in ("forward", "reverse")
+        for clients in ("1", "8")
+        for engine in ("bloodgraph", "release", "development")
+        for project, n in projects.items()
+        for task in ("query", "node", "callers", "callees")
+    }
+    actual = {}
+    seen = set()
+    totals = {}
+    sample = {}
+    for c in cells:
+        key = tuple(c[k] for k in ("order", "clients", "engine", "project", "task"))
+        stamp = (*key, c["suffix"], c["vendor"])
+        n = int(c["questions"])
+        exact = int(c["always_located"] if c["task"] == "node" else c["always_exact"])
+        if stamp in seen or int(c["n"]) != 30 * n or n <= 0 or not 0 <= exact <= n:
+            raise ValueError("invalid compatibility result")
+        seen.add(stamp)
+        actual[key] = actual.get(key, 0) + n
+        totals[key[:3]] = totals.get(key[:3], 0) + exact
+        group = (*key[3:], c["suffix"], c["vendor"])
+        if sample.setdefault(group, n) != n:
+            raise ValueError("unmatched question counts")
+    if actual != expected or len(seen) != 12 * len(sample):
+        raise ValueError("incomplete compatibility comparison")
+    lines = [
+        f"M2 matched {split} at {next(iter(revisions))} (located source, not a gate):"
+    ]
+    total = 4 * sum(counts)
+    for clients in ("1", "8"):
+        for order in ("forward", "reverse"):
+            bg, release, dev = (
+                totals[order, clients, engine]
+                for engine in ("bloodgraph", "release", "development")
+            )
+            score = bar(f"  {order}, n={clients}", [True] * bg + [False] * (total - bg))
+            lines.append(
+                f"{score}  CodeGraph release {release}/{total}, dev {dev}/{total}"
+            )
+    return lines
+
+
 def display(rows, milestones):
     if set(rows) != set(range(1, 26)):
         raise ValueError("unexpected M1 issue list")
@@ -129,6 +180,16 @@ def display(rows, milestones):
                 print(line)
     except (OSError, KeyError, ValueError, TypeError, csv.Error) as error:
         print(f"M2 replay unavailable: {error}")
+    for split in ("development", "holdout"):
+        report = summary.with_name(f"m2-{split}.csv")
+        if not report.exists():
+            continue
+        try:
+            with report.open(newline="") as stream:
+                for line in compatibility(list(csv.DictReader(stream)), split):
+                    print(line)
+        except (OSError, KeyError, ValueError, TypeError, csv.Error) as error:
+            print(f"M2 matched {split} unavailable: {error}")
     print(
         "Tracker counts, not effort or parity. Owner approval and publication are separate.",
         flush=True,

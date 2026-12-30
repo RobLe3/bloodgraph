@@ -5,7 +5,7 @@
 ## Current evidence and next work
 
 - **M1 reproduced** at [37f1e1b](benchmarks/REPLAY.md) in a separate public checkout: 90 fresh indexes, all 21,600 ordered result lists and error flags matched the first run, all 90 explicit-sync controls passed. GitHub and local inventory checks found no new drift beyond [the reviewed CFML changes](docs/PARITY.md). This does not qualify subsequent binaries.
-- **M2 in progress.** The paired replay at 625d89a returned 284/300 exact native answers per load. At cd61121, [matched compatibility requests](benchmarks/DEVELOPMENT.md#matched-compatibility-replay-at-cd61121) scored 283/300 versus 275/300 for both references in both orders at each load. Keep the 100 withheld questions closed. Address remaining declaration differences, verify active-write handling and rerun the paired tests before freezing a candidate and evaluator.
+- **M2 failed for 463f4bd.** [The protected comparison](benchmarks/M2.md) scored 95/100 versus 90/100 but lost one exact answer and showed lower callee recall in two groups. This holdout is retired. Continue with independent compiler fixtures and a new evaluation corpus. Do not retry or tune on the protected records.
 - **M3–M6 open.** Detached import and coexistence do not establish session transfer. Keep CodeGraph installed. No cutover, release or change to client registrations.
 
 ## First working slice
@@ -239,3 +239,7 @@ All 180 changes included the dependency check. These tests use disposable copies
 [Registered candidate and scorer](benchmarks/M2-candidate.json): 463f4bd, native index v16. Matched development requests produced 283/300 versus 275/300 for both references in each load and order. No lost exact answers or unstable questions. Worst upper TypeScript ratio bounds were 0.682 median and 0.608 p95. Three missed and 18 extra graph endpoints remain. The host was shared and independent development activity overlapped some indexing. These results do not meet every M5 target.
 
 The [single-use evaluation](benchmarks/SEMANTIC.md#single-use-m2-evaluation) will use the identical scorer, binaries, compatibility request limits, two orders, loads and 30 repetitions. Report both raw source inclusion and exact located source. Require no lost exact answers, errors, unstable answers or per-cell graph precision/recall regression, and TypeScript repository median and p95 upper ratio bounds at most 0.8. Report undefined or underpowered comparisons rather than calling them wins. No withholding gate has been passed by this registration.
+
+## Protected result at 463f4bd
+
+The registered single-use run completed all 36,000 replies. The [report and per-order cells](benchmarks/M2.md) show why M2 stays open. Warm TypeScript timing cleared the 20% threshold, but recall failed on the TypeScript and Excalidraw snapshots. The monitor now displays each order and client load separately. Preserve the private reservation. Do not select fixes by opening the raw results.

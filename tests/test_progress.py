@@ -7,7 +7,7 @@ import unittest
 
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "scripts"))
-from progress import development, gates  # noqa: E402
+from progress import compatibility, development, gates  # noqa: E402
 
 
 class Monitor(unittest.TestCase):
@@ -16,6 +16,24 @@ class Monitor(unittest.TestCase):
         self.assertEqual(sum(gates(body + "\n- [x] release approval")), 0)
         with self.assertRaises(ValueError):
             gates(body + "\n- [x] M2 duplicate")
+
+    def test_matched_orders_reject_incomplete_or_mixed_runs(self):
+        with (root / "benchmarks/matched.csv").open(newline="") as stream:
+            rows = list(csv.DictReader(stream))
+        lines = compatibility(rows, "development")
+        self.assertEqual(len(lines), 5)
+        for line in lines[1:]:
+            self.assertIn("283/300", line)
+            self.assertIn("275/300", line)
+        for wrong in (
+            rows[:-1],
+            rows + rows[:1],
+            [dict(rows[0], revision="a" * 12)] + rows[1:],
+        ):
+            with self.assertRaises(ValueError):
+                compatibility(wrong, "development")
+        with self.assertRaises(ValueError):
+            compatibility(rows, "holdout")
 
     def test_paired_coverage(self):
         with (root / "benchmarks/development.csv").open(newline="") as f:
