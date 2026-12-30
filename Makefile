@@ -19,6 +19,7 @@ test: all
 	python3 tests/blood_compiler.py
 	python3 tests/rust_compiler.py
 	python3 tests/smoke.py
+	python3 tests/cli_help.py
 	python3 tests/test_bulk.py
 	python3 tests/fresh.py
 	python3 tests/sync_contention.py
@@ -50,6 +51,7 @@ test-sessions:
 	python3 tests/test_snapshot.py
 	python3 tests/test_focus.py
 	python3 tests/coexist.py
+	python3 tests/cli_help.py --node "$(NODE24)"
 	python3 tests/profile.py --node "$(NODE24)"
 	python3 tests/bridge.py --node "$(NODE24)"
 	python3 tests/continuity.py --node "$(NODE24)"

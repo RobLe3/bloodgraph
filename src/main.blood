@@ -110,6 +110,49 @@ priv fn execute(op: str, q: str, json: bool, target: str = "") -> Answer needs {
     Answer { ok: false, text: out.stderr.trim() }
 }
 
+priv const USAGE: str = "bloodgraph version\nbloodgraph ui|web SYMBOL --html [--include-code] [--max-nodes N]\nbloodgraph context TASK... [--format markdown|json] [--max-nodes N] [--no-code] [--path .]\nbloodgraph agent-config codex|vscode|cursor|claude\nbloodgraph serve --mcp [--compat codegraph] [--fresh] [--path ABSOLUTE_ROOT]\nbloodgraph import-codegraph SNAPSHOT [--json]\nbloodgraph cycles [.] [--json]\nbloodgraph affected FILE... [--stdin] [--depth N] [--quiet|--json]\nbloodgraph path FROM TO [--json]\nbloodgraph index|status|files [--json]\nbloodgraph sync [--quiet|-q|--json]\nbloodgraph query|node|explore|impact|callers|callees|needs|providers|fails|implementations|handlers|navigates QUERY [--json]\n"
+
+// Resolve help before a command can open an index, read stdin or launch a worker.
+priv fn command_help(op: str) -> str {
+    let note = match op {
+        "version" => "Print the Bloodgraph version."
+        "ui" | "web" => "Write a bounded HTML graph to stdout. Source is opt-in."
+        "context" => "Collect local source context for a task in the indexed project."
+        "agent-config" => "Print an entry for manual review. This does not register a client."
+        "serve" => "Serve MCP over stdio. With --fresh, a request may update the Bloodgraph index."
+        "import-codegraph" => "Read a detached snapshot into separate Bloodgraph storage."
+        "cycles" => "Find cycles in the indexed file dependency graph."
+        "affected" => "Follow reverse file dependencies from the supplied paths."
+        "path" => "Find a route between two indexed symbols."
+        "index" => "Build a Bloodgraph index for the current project."
+        "sync" => "Refresh changed files. Quiet mode suppresses output, not the exit status."
+        "status" => "Show the state of the local Bloodgraph index."
+        "files" => "List indexed files and parser diagnostics."
+        "callers" => "Find callers of the selected symbol."
+        "callees" => "Find calls made by the selected symbol."
+        "impact" => "Follow incoming calls to find affected symbols."
+        "implementations" => "Find implementations of the selected contract."
+        "needs" => "Show service requirements."
+        "providers" => "Show explicitly provided layers or a named service default."
+        "fails" => "Show declared failure types."
+        "handlers" => "Find route handlers."
+        "navigates" => "Find navigation targets."
+        "query" | "node" | "explore" => "Look up a symbol in the local index."
+        _ => return ""
+    }
+    for line in USAGE.split("\n") {
+        let fields = line.split(" ")
+        if fields.len() < 2 { continue }
+        for name in fields[1].split("|") {
+            if name == op {
+                let syntax = line.replace(fields[1], op)
+                return "$syntax\n$note\n"
+            }
+        }
+    }
+    ""
+}
+
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Process, std.sys.Fs } fails { std.sys.IoError, mcp.Error } {
     let args = std.os.args()
     let op = args.get_cloned(0) ?? "help"
@@ -117,21 +160,30 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Process, std.sys
         std.sys.Stdio.write_out("$VERSION\n")?
         return 0
     }
+    if args.len() <= 1 && (op == "help" || op == "--help" || op == "-h") {
+        std.sys.Stdio.write_out(USAGE)?
+        return 0
+    }
+    let mcp_help = op == "serve" && args.len() == 3 && args[1] == "--mcp" && (args[2] == "--help" || args[2] == "-h")
+    if op == "help" || (args.len() == 2 && (args[1] == "-h" || args[1] == "--help")) || mcp_help {
+        let text = if op == "help" && args.len() == 2 { command_help(args[1]) } else { command_help(op) }
+        if text.is_empty() {
+            std.sys.Stdio.eprintln(USAGE)
+            return 2
+        }
+        std.sys.Stdio.write_out(text)?
+        return 0
+    }
     if op == "context" || op == "ui" || op == "web" { return context_cli(args)? }
     if op == "cycles" || op == "affected" { return dependency_cli(args)? }
     if op == "agent-config" && args.len() == 2 { return agent_config(args[1])? }
     if op == "serve" && args.len() >= 2 && args[1] == "--mcp" { return serve_cli(args)? }
-    let usage = "bloodgraph version\nbloodgraph ui|web SYMBOL --html [--include-code] [--max-nodes N]\nbloodgraph context TASK... [--format markdown|json] [--max-nodes N] [--no-code] [--path .]\nbloodgraph agent-config codex|vscode|cursor|claude\nbloodgraph serve --mcp [--compat codegraph] [--fresh] [--path ABSOLUTE_ROOT]\nbloodgraph import-codegraph SNAPSHOT [--json]\nbloodgraph cycles [.] [--json]\nbloodgraph affected FILE... [--stdin] [--depth N] [--quiet|--json]\nbloodgraph path FROM TO [--json]\nbloodgraph index|status|files\nbloodgraph sync [--quiet|-q|--json]\nbloodgraph query|node|explore|impact|callers|callees|needs|providers|fails|implementations|handlers|navigates QUERY [--json]\n"
-    if op == "help" || op == "--help" {
-        std.sys.Stdio.write_out(usage)?
-        return 0
-    }
     let meta = op == "index" || op == "sync" || op == "status" || op == "files"
     let count: u64 = if meta { 1 } else if op == "path" { 3 } else { 2 }
     let json = args.len() == count + 1 && args[count] == "--json"
     let quiet = op == "sync" && args.len() == 2 && (args[1] == "--quiet" || args[1] == "-q")
     if (!meta && op != "path" && op != "import-codegraph" && !search_op(op)) || (!json && !quiet && args.len() != count) {
-        std.sys.Stdio.eprintln(usage)
+        std.sys.Stdio.eprintln(USAGE)
         return 2
     }
     let q = if meta { "" } else { args[1].clone() }

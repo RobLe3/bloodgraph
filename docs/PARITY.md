@@ -73,3 +73,9 @@ Bloodgraph uses SQLite transactions, not CodeGraph PID records. [Contention test
 [Upstream 8713ef8c](https://github.com/colbymchenry/codegraph/commit/8713ef8c35dee9206284527b3137ea08b658885d) distinguishes an unverified endpoint from a stale one. A delayed hello is not grounds to prune a daemon. The registry also checks the inspected record before removing it, including its start time. The upstream tests include a delayed reply during unlock. README, latest release and benchmark pins are unchanged.
 
 This is a source review, not a run of that revision. Bloodgraph does not manage CodeGraph daemons. Preserve the registry, socket and PID record even on timeout. The pinned session tests check coexistence, not daemon-management parity.
+
+## Command help without a workspace
+
+Run `python3 tests/cli_help.py --node "$NODE24"` in the reference setup. The two pins and Bloodgraph accepted seven forms: global `-h`, `sync --help`, `help sync`, `index -h`, `serve --mcp --help`, `query --help` and `context --help`. Each command identified the expected program or topic and left the temporary project empty. This does not imply matching flags, descriptions or command behavior.
+
+A separate Bloodgraph-only check copies the CLI without its worker, removes PATH entries and requests help for every advertised command. Unknown topics and extra arguments to `help` return exit code 2. Help dispatch happens before opening an index, starting a server or generating a client entry. This does not close the nine missing CodeGraph commands.
