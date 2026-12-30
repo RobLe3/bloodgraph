@@ -90,3 +90,17 @@ The next version reuses a string buffer for one verification pass. It checks met
 | Remove | 1,723 → 1,535 | 0.841–0.968 | 2,530 → 2,587 | 0.958–1.091 |
 
 Elapsed medians fell **11.0%, 9.1% and 10.9%**. The previously clear CPU penalty was no longer detected. CPU medians moved +2.0%, −1.7% and +2.2% respectively, and the intervals still allow smaller regressions. Do not claim a CPU improvement, a twofold speedup or a win over CodeGraph.
+
+## Combined build 4797dd1
+
+[Ten paired cold indexes](cost-v41-fresh.csv) of Microsoft TypeScript against eaa606a showed median elapsed −0.28%, CPU −0.11% and sampled RSS +1.23%. All three intervals include equality. Both had 57,385 calls. The index size median grew by 28,672 bytes (+0.043%). Its ratio interval narrowly excluded equality. Investigate rather than round it to zero.
+
+In separate retained builds of the same snapshot, the two databases had identical canonical tables but 2,996 call and callback edge rows appeared in a different order. SQLite page counts shifted only in the path, source and destination edge indexes (+4, −5 and +3 pages respectively). These copies are not the timed trials. The observation identifies a source of variation, not a causal explanation for the full median difference.
+
+[Strict matrix](edits-4797dd1.csv): **30/30 on each workload**, 270/270 correct and on time, all nine rebuild checks equal. Microsoft TypeScript with 213 importers and eight clients had a median of 1,514 ms, p95 of 1,631 ms and maximum of 1,725 ms. That clears this sample, not the broader release gate. The original 2,031 ms miss remains part of the record.
+
+## Repeating namespace inserts
+
+The namespace resolver grouped calls by importing file and iterated a randomized hash map. A [24-importer control](../tests/test_contracts.py) saw caller04 first rather than caller00. Visit paths in sorted order and references within each path in row order. Keep alias lookups hashed. This changes neither the resolver's targets nor the index format.
+
+[Ten additional alternating pairs](cost-v41-ordered.csv) against 4797dd1: the previous index ranged from 66,322,432 to 66,387,968 bytes. The ordered build used **66,342,912 bytes on every trial**. This addresses variability in this sample, not the 30% storage goal or byte-for-byte reproducibility of arbitrary indexes. The elapsed, CPU, RSS and storage intervals all include equality. The candidate's worst elapsed time rose from 2,475 to 3,140 ms despite a lower median. Its CPU maximum fell. The aggregate data cannot identify a cause for that tail observation. Keep it open for replication and retain trial-level evidence.

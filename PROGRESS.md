@@ -528,3 +528,11 @@ A CPU profile placed most of the excess in clients rescanning together, not wait
 [Blood-native command help](docs/PARITY.md#command-help-without-a-workspace) works without a worker, index or Node. Seven help forms passed on the candidate and both pins in disposable projects. The CLI still lacks nine upstream command names. The current build matched all seven canonical tables across 1,444 input files against eaa606a. Dispatch, basic languages, method scores and named bindings were unchanged. The full local suite includes ten worker tests, ten native Blood tests across two packages and 61 benchmark tests.
 
 Both reference session suites, SDK, distribution migration and rollback from v40, upstream drift, language and framework checks passed. The two development replays stayed at 284/300 and 294/300, the latter versus 260/300 on each pin. No retired holdout was used. The complete nine-cell edit run and cold indexing on the combined build are separate checks. M5 and M6 remain open. No cutover.
+
+## 4797dd1: combined verification
+
+[All nine edit cells](benchmarks/EDITS.md#combined-build-4797dd1) passed 30/30 with no stale answers, 270/270 total and all nine rebuilds equal. Worst edit 1,725 ms. [Portable CI](https://github.com/RobLe3/bloodgraph/actions/runs/52817957065) passed. Ten alternating Microsoft TS cold pairs did not establish a timing or RSS change. The 28 KiB median index increase led to a reproducible insertion-order failure in a 24-file namespace control. The graph contents matched; physical storage still matters.
+
+## M5: stabilize namespace edge order
+
+Ordering namespace writes made the [ten Microsoft index sizes](benchmarks/EDITS.md#repeating-namespace-inserts) identical versus a 64 KiB spread on 4797dd1. All canonical tables matched across 1,444 input files. The namespace regression and full local suite passed, including 63 benchmark tests. No method, binding or dispatch change. CPU and elapsed intervals include equality. The candidate had a worse elapsed maximum (3,140 vs 2,475 ms), cause unresolved. Report ranges separately from intervals.

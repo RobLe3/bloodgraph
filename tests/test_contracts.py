@@ -55,6 +55,29 @@ class Contract(unittest.TestCase):
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(body)
 
+    def test_namespace_edges_follow_stable_file_order(self):
+        self.put("lib.ts", "export function run() {}")
+        # A hash iteration can preserve every answer while changing the
+        # SQLite insertion order and page splits from build to build.
+        paths = [f"caller{i:02}.ts" for i in range(24)]
+        for path in reversed(paths):
+            self.put(
+                path,
+                "import * as api from './lib';\n"
+                "export function invoke() { api.run(); }",
+            )
+        cli(self.root, "index")
+        db = sqlite3.connect(self.root / ".bloodgraph/index.sqlite")
+        try:
+            actual = db.execute(
+                "SELECT e.path FROM edges e JOIN symbols s ON s.id=e.dst "
+                "WHERE e.kind='calls' AND s.path='lib.ts' AND s.name='run' "
+                "ORDER BY e.rowid"
+            ).fetchall()
+        finally:
+            db.close()
+        self.assertEqual([p for (p,) in actual], paths)
+
     def test_implementation_beats_equal_property(self):
         self.put("a.ts", "export interface C { paintCanvas: (n: number) => void; }")
         self.put("b.ts", "function build() { function paintCanvas() {} }")

@@ -39,3 +39,15 @@ class Costs(unittest.TestCase):
         for key in ("missing", "unexpected", "definition_misses", "incomplete"):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 self.run_pair(**{key: 1})
+
+    def test_bad_costs_cannot_earn_a_speedup(self):
+        for value in (0, -1, None, True, float("nan"), float("inf")):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                self.run_pair(sampled_rss=value)
+
+    def test_storage_range_is_not_a_paired_interval(self):
+        results, _ = self.run_pair()
+        storage = next(row for row in results if row["metric"] == "index_bytes")
+        for side in ("previous", "candidate"):
+            self.assertEqual(storage[side + "_min"], 5)
+            self.assertEqual(storage[side + "_max"], 5)

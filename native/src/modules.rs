@@ -1,6 +1,6 @@
 // Named imports and re-exports. No filesystem probing outside the indexed manifest.
 use crate::*;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 pub(crate) fn target<'a>(files: &HashSet<&'a str>, parent: &str, module: &str) -> Option<&'a str> {
     let mut path = Path::new(parent).parent()?.to_path_buf();
@@ -188,7 +188,9 @@ fn namespace_calls(db: &Connection, exports: &Exports, mut spaces: Spaces) -> Re
     )?.query_map([],|r|Ok((r.get(0)?,r.get(1)?)))?.collect::<Result<HashSet<Symbol>,_>>()?;
     // Scan references once per importing file. A generated barrel can
     // have dozens of namespace imports, often with few real calls.
-    let mut by_file: HashMap<String, HashMap<String, Space>> = HashMap::new();
+    // Visit files in a stable order: insertion order changes the page
+    // splits of all three edge indexes. Aliases are lookup-only.
+    let mut by_file: BTreeMap<String, HashMap<String, Space>> = BTreeMap::new();
     for ((path, alias), mut destinations) in spaces {
         if destinations.len() == 1 {
             by_file
@@ -198,7 +200,7 @@ fn namespace_calls(db: &Connection, exports: &Exports, mut spaces: Spaces) -> Re
         }
     }
     let mut calls=db.prepare_cached(
-        "SELECT name,src,line,kind FROM refs WHERE path=? AND src IS NOT NULL AND kind IN ('calls','callback_calls') AND instr(name,'.')>0"
+        "SELECT name,src,line,kind FROM refs INDEXED BY refs_path WHERE path=? AND src IS NOT NULL AND kind IN ('calls','callback_calls') AND instr(name,'.')>0 ORDER BY rowid"
     )?;
     let mut owners = db.prepare_cached("SELECT sig,q FROM symbols WHERE id=?")?;
     let mut insert = db.prepare_cached("INSERT INTO edges SELECT ?1,?2,min(id),?6,?3,1 FROM symbols WHERE path=?4 AND q=?5 AND exported=1 AND kind IN ('function','variable','constant') HAVING count(*)=1")?;

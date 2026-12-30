@@ -3,6 +3,7 @@
 from argparse import ArgumentParser
 import csv
 from hashlib import sha256
+from math import isfinite
 from pathlib import Path
 from statistics import median
 import sys
@@ -35,6 +36,10 @@ def compare(source, project, folders):
                 for k in ("missing", "unexpected", "definition_misses", "incomplete")
             ):
                 raise ValueError("ineligible manifest, declaration or diagnostic")
+            for key in THRESHOLDS:
+                value = obs[key]
+                if type(value) not in (int, float) or not isfinite(value) or value <= 0:
+                    raise ValueError(f"invalid {key} in trial {trial}")
             rows[i].append(obs)
     if before != [identity(f) for f in folders]:
         raise ValueError("build changed during comparison")
@@ -55,6 +60,10 @@ def compare(source, project, folders):
             high=high,
             previous_calls=rows[0][0]["calls"],
             candidate_calls=rows[1][0]["calls"],
+            previous_min=min(a),
+            previous_max=max(a),
+            candidate_min=min(b),
+            candidate_max=max(b),
         )
 
 
