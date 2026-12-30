@@ -169,6 +169,64 @@ function notStream(q: Channel<number>[]) { q.flush() }
                 actual = [[r["path"], r["name"], r["first"]] for r in hits]
                 self.assertEqual(actual, [target[2]] if target[2] else [], name)
 
+    def test_chained_factory_switches_declaration_modules(self):
+        files = {
+            "sink.ts": "export class Log { append(){} }",
+            "builder.ts": """import {Log as Sink} from './sink';
+export class Factory { output(): Sink { return new Sink() } }
+export function build(): Factory { return new Factory() }
+""",
+            "publish.ts": """import {build} from './builder';
+class Sink { append(){} }
+function publish(){
+  const target = build().output()
+  target.append()
+}
+""",
+        }
+        with TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            answers = compiler_calls(base, files, "publish.ts", [4, 5])
+            expected = sorted((n, *target) for _, n, target in answers)
+            self.assertEqual(expected, [
+                (4, "builder.ts", "build", 3),
+                (4, "builder.ts", "output", 2),
+                (5, "sink.ts", "append", 1),
+            ])
+            work = base / "probe"
+            cli(work, "index")
+            with closing(sqlite3.connect(work / ".bloodgraph/index.sqlite")) as db:
+                rows = db.execute("""SELECT e.line,s.path,s.name,s.start FROM edges e
+                    JOIN symbols s ON s.id=e.dst WHERE e.path='publish.ts'
+                    AND e.kind IN ('calls','callback_calls')""")
+                self.assertEqual(sorted(rows), expected)
+
+    def test_closure_parameter_cannot_rebind_an_earlier_constructor(self):
+        files = {
+            "store.ts": "export class Cache<T> { clear(){} }",
+            "use.ts": """import {Cache as Memo} from './store';
+class Other { clear(){} }
+export function install(){
+  const local = new Memo<number>()
+  return function flush(Memo: new () => Other) {
+    local.clear()
+  }
+}
+""",
+        }
+        with TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            answers = compiler_calls(base, files, "use.ts", [6])
+            expected = ["store.ts", "clear", 1]
+            self.assertEqual(answers, [["use.ts", 6, expected]])
+            work = base / "probe"
+            cli(work, "index")
+            with closing(sqlite3.connect(work / ".bloodgraph/index.sqlite")) as db:
+                actual = db.execute("""SELECT s.path,s.name,s.start FROM edges e
+                    JOIN symbols s ON s.id=e.dst WHERE e.path='use.ts' AND e.line=6
+                    AND e.kind IN ('calls','callback_calls')""").fetchall()
+            self.assertEqual(actual, [tuple(expected)])
+
     def test_imported_types_and_callback_factory_agree_with_checker(self):
         files = {
             "network.ts": """export namespace Transport {

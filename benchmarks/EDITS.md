@@ -200,3 +200,41 @@ Microsoft TS dense p95 rose 248 ms and maximum rose 350 ms. Its first cycle acco
 At ten pairs per action, p95 is the maximum. Elapsed maxima increased for CodeGraph rename and removal, Microsoft rename and Excalidraw removal by 3–14 ms. All three Microsoft CPU maxima increased (5–63 ms), as did Excalidraw removal CPU (+145 ms). Keep the tails open even though every edit passed.
 
 [Storage after edits](dense-storage-7815578.csv): after the thirtieth edit, the candidate main database was smaller by 192 KiB on CodeGraph, 372 KiB on Microsoft and 252 KiB on Excalidraw. Both builds had an empty or absent log at the final check. The candidate had one nonempty post-edit sample on Microsoft (26.6 MB) and the previous build had one on Excalidraw (5.6 MB). These observations after responding are not peak storage estimates or an upgrade test.
+
+## 96ce6f2: scoped receiver changes
+
+[All nine workloads](edits-96ce6f2.csv) passed on macOS ARM64: 30/30 correct and timely in each, 270/270 total, with all clients still connected and all nine dense rebuild checks equal. The slowest observed answer was a Microsoft TypeScript dense rename at 1,392 ms. No incorrect or silent stale response was observed.
+
+Compared with the separate [7815578 run](edits-7815578.csv), dense medians fell by 6 ms on CodeGraph, 59 ms on Microsoft TS and 10 ms on Excalidraw. CodeGraph and Excalidraw dense maxima rose 16 and 4 ms respectively. Both occurred on removals. The Microsoft dense maximum fell 36 ms.
+
+Two linked medians rose: CodeGraph with eight clients (+6.9 ms) and Excalidraw with one (+4.2 ms). All three single-client maxima rose. The largest increase was Microsoft TS, 171 to 228 ms, on a rename. Its ten renames had a median of 163 ms. The CodeGraph eight-client maximum also rose 15 ms. These are unpaired observations. Repeat in alternating order before attributing the shifts to resolution cost. This matrix does not cover sustained daily use.
+
+## Index v48: missed deadlines during concurrent development
+
+[Early stress matrix](edits-v48-early-stress.csv), worker SHA-256 `b03b26dffdf65b2d59937bda8210cc7ad6de7205e544046adb616a33aa5339c1`. This was the development worker after captured constructors and before factory chains. A separate TypeScript indexing benchmark and other development work overlapped. Do not compare these timings as a paired trial with 96ce6f2.
+
+**Failed: 8/9 workloads.** Each linked cell and both other dense cells passed 30/30. Microsoft TS dense with eight readers passed only 27/30. All 270 answers were correct, all clients stayed connected, and all nine rebuild checks matched.
+
+| Zero-based cycle | Edit | Total ms | Reader range ms | Dependency check ms |
+|---:|---|---:|---:|---:|
+| 6 | Remove | 2,800 | 2,727–2,789 | 11 |
+| 7 | Add | 2,938 | 2,783–2,915 | 22 |
+| 7 | Remove | 2,334 | 2,299–2,324 | 10 |
+
+The source write took under 0.3 ms each time. Even the fastest reader missed the deadline. The dependency check followed the live query, so neither the write nor a single slow reader accounts for the misses. The shared update and host load need separate measurements. A subsequent pass would not erase this failure.
+
+## Index v48: alternating dense edits
+
+[30 matched pairs](v48d-dense.csv) · [Per-edit phases](v48d-dense-phases.csv). The next comparison ran the revised worker (SHA-256 `cc8c58cfe73233b26feb13e816d3be2988df695fadc91404f13836fa4f0d6156`) against 96ce6f2 on Microsoft TypeScript with eight live readers. The separate cold indexing run continued. This was not the identical load or worker from the failed stress run. Both builds passed 30/30 and all three rebuild checks. No change to the two-second threshold.
+
+| Change | v47 → v48 median ms | CPU ms | v47 → v48 maximum ms |
+|---|---:|---:|---:|
+| Add | 1,370 → 1,385 | 2,399 → 2,486 | 1,514 → 1,455 |
+| Rename | 1,347 → 1,370 | 2,434 → 2,485 | 1,459 → 1,404 |
+| Remove | 1,353 → 1,369 | 2,446 → 2,425 | 1,440 → 1,385 |
+
+All three elapsed medians rose. CPU rose for additions and renames. All six paired intervals include equality. Lower maxima in these ten pairs per action do not establish better tails. Reproduce the earlier burst with controlled competing load and instrument the shared writer before attributing the missed deadlines to a particular change.
+
+[Full replay on the revised worker](edits-v48-replay.csv): **9/9 workloads passed**, 30/30 in each. All 270 answers were correct and timely. All nine dense rebuilds matched. Slowest response: 1,415 ms on Microsoft TS. The separate TypeScript indexing benchmark continued but no additional build was running. This does not isolate a cause or reproduce the full competing workload.
+
+Against the separate v47 run, Microsoft and CodeGraph dense medians rose 56 and 27 ms. Excalidraw dense median fell 12 ms but its maximum rose 47 ms. All three linked single-client medians rose by 2–8 ms. Linked eight-client medians rose 8 ms on CodeGraph and 3 ms on Microsoft and fell 22 ms on Excalidraw. These unpaired changes warrant follow-up rather than credit as improvements.

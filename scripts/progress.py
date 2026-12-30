@@ -215,7 +215,7 @@ def method_progress(rows):
     return [bar("M5 method floors", passed), *details]
 
 
-def edit_progress(rows):
+def edit_progress(rows, label="M5 edit workloads"):
     """Report each cell separately. Never let a pooled score hide a missed edit."""
     required = {
         (project, workload, clients)
@@ -252,22 +252,80 @@ def edit_progress(rows):
         details.append(detail)
     if required:
         raise ValueError("incomplete edit matrix")
-    return [bar("M5 edit workloads", cells), *details]
+    return [bar(label, cells), *details]
+
+
+def depth_progress(rows):
+    """Report graph agreement on the recorded inputs, never language parity."""
+    peers = {"release": {}, "development": {}}
+    for row in rows:
+        peer = row["reference"]
+        route = (row["language"], row["extension"])
+        if peer not in peers or route in peers[peer] or not all(route):
+            raise ValueError("unexpected route or peer")
+        n = int(row["inputs"])
+        diagnostics = int(row["bg_diagnostics"])
+        deltas = [
+            int(row[f"{kind}_{side}_only"])
+            for side in ("bg", "ref")
+            for kind in ("files", "declarations", "calls", "contains", "other")
+        ]
+        if n < 1 or not 0 <= diagnostics <= n or min(deltas) < 0:
+            raise ValueError("invalid depth counts")
+        if int(row["files_shared"]) != n or deltas[0] or deltas[5]:
+            raise ValueError("path coverage mismatch")
+        peers[peer][route] = (n, diagnostics, any(deltas))
+    base, dev = peers.values()
+    if (
+        len(base) != 62
+        or base.keys() != dev.keys()
+        or any(base[key][:2] != dev[key][:2] for key in base)
+        or sum(v[0] for v in base.values()) != 211
+    ):
+        raise ValueError("incomplete or inconsistent depth matrix")
+    languages = {language for language, _ in base}
+    if len(languages) != 35:
+        raise ValueError("unexpected language count")
+    result = []
+    for peer, data in peers.items():
+        differing = {lang for (lang, _), v in data.items() if v[2]}
+        result.append(
+            bar(f"  vs {peer}", [name not in differing for name in languages])
+        )
+    result.append(
+        f"  Bloodgraph files with diagnostics: {sum(v[1] for v in base.values())}/211"
+    )
+    return result
 
 
 def recorded_edits(root):
     doc = (root / "PROGRESS.md").read_text()
     matches = re.findall(
-        r"\[Recorded edit matrix\]\(benchmarks/edits-([0-9a-f]{7,40})\.csv\)", doc
+        r"\[Recorded edit matrix\]\(benchmarks/edits-([0-9a-f]{7,40}|v[0-9]+-replay)\.csv\)",
+        doc,
     )
     if len(matches) != 1:
         raise ValueError("expected one recorded edit revision")
     revision = matches[0]
-    with (root / f"benchmarks/edits-{revision}.csv").open(newline="") as stream:
-        return [
-            f"Recorded edit controls ({revision}, not live qualification):",
-            *edit_progress(csv.DictReader(stream)),
-        ]
+
+    def matrix(label, revision, bar_name):
+        with (root / f"benchmarks/edits-{revision}.csv").open(newline="") as stream:
+            return [
+                f"{label} ({revision}, not live qualification):",
+                *edit_progress(csv.DictReader(stream), bar_name),
+            ]
+
+    lines = matrix("Recorded edit controls", revision, "M5 edit workloads")
+    stress = re.findall(
+        r"\[Recorded stress matrix\]\(benchmarks/edits-([a-z0-9-]+)\.csv\)", doc
+    )
+    if "[Recorded stress matrix]" in doc and len(stress) != 1:
+        raise ValueError("expected one recorded stress comparison")
+    if stress:
+        if stress[0] == revision:
+            raise ValueError("stress and baseline must be separate reports")
+        lines.extend(matrix("Concurrent development", stress[0], "Stress workloads"))
+    return lines
 
 
 def display(rows, milestones):
@@ -313,6 +371,20 @@ def display(rows, milestones):
         print(*lines, sep="\n")
     except (OSError, KeyError, ValueError, TypeError, csv.Error) as error:
         print(f"M5 method comparison unavailable: {error}")
+    try:
+        version, report = max(
+            (int(m[1]), p)
+            for p in summary.parent.glob("depth-v*.csv")
+            if (m := re.fullmatch(r"depth-v(\d+)\.csv", p.name))
+        )
+        with report.open(newline="") as stream:
+            lines = depth_progress(csv.DictReader(stream))
+        print(
+            f"Language groups with identical graph sets (v{version}, not depth parity):"
+        )
+        print(*lines, sep="\n")
+    except (OSError, KeyError, ValueError, TypeError, csv.Error) as error:
+        print(f"Depth matrix unavailable: {error}")
     try:
         print(*recorded_edits(summary.parent.parent), sep="\n")
     except (OSError, KeyError, ValueError, TypeError, csv.Error) as error:

@@ -19,6 +19,7 @@ test: all
 	python3 tests/blood_compiler.py
 	python3 tests/rust_compiler.py
 	python3 tests/smoke.py
+	python3 tests/readme_demo.py
 	python3 tests/cli_help.py
 	python3 tests/test_bulk.py
 	python3 tests/fresh.py
@@ -32,6 +33,7 @@ test: all
 	python3 tests/test_routes.py
 	python3 tests/test_typed_dispatch.py
 	python3 tests/test_heritage.py
+	python3 tests/test_pascal_packages.py
 	python3 tests/test_jsdoc.py
 	python3 tests/language_routes.py
 	python3 tests/next_routes.py

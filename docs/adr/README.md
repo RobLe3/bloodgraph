@@ -59,3 +59,6 @@
 - [057 Build secondary indexes in batches on first creation](057.md)
 - [058 Verify both executables from separate source exports](058.md)
 - [059 Keep namespace, type and factory evidence separate](059.md)
+- [060 Recover simple Delphi package declarations](060.md)
+- [061 Bind captured constructions at their creation site](061.md)
+- [062 Check one annotated step in a factory chain](062.md)

@@ -12,7 +12,7 @@ python3 benchmarks/dispatch_sites.py --node "$NODE24" --diagnose
 
 All inputs live in disposable copies. No downloaded project is run. Read the CSV values: successful execution means the audit ran, not that parity passed.
 
-[Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
+[Current diagnostics and review (v48)](#delphi-packages-and-relationship-review-v48) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
 
 ## Three different questions
 
@@ -146,3 +146,39 @@ No other outgoing call disappeared from the probed callers. These are endpoint c
 For example, the Svelte file imports `format` from `$lib/utils`, not the Vue component. The Vue setup imports `useStore` from `@/stores/main`, not the TSX fixture. The C++ expression takes the address of `helper<int>`; the Objective-C declaration is a non-template C function. In contrast, the Scala and Kotlin files share the package name `com.example.torture` and both mention `Registry`. Neither the perturbation nor the shared spelling proves that the two Scala calls can invoke that Kotlin method. A mixed-language build and type check remain necessary.
 
 Keep all 26 in the raw difference counts. This experiment covers the cross-language **calls**, not the 31 cross-language non-call pairs, and does not settle every call's correctness. Several inputs are malformed. Do not copy the peers' fallback choices or block all mixed-language links.
+
+## Syntax recovery at 96ce6f2
+
+[All 51 observations](recovery-v47.csv) · [Experiment](diagnostic_recovery.py). Run `python3 benchmarks/diagnostic_recovery.py --node "$NODE24"` after preparing the two pins. A successful exit checks manifests and both sync comparisons. Read the actual warning and declaration counts separately.
+
+All 211 files remained visible. In separate clean copies the runner made targeted syntax edits to the 16 broken examples while preserving non-ASCII text. For the seventeenth input, it substituted a Pascal program for a Delphi package at the same path. It then restored the original bytes and reapplied the edits in a separate Bloodgraph workspace. After each explicit sync, all seven stored graph tables matched a fresh build of that state, including duplicate rows.
+
+| Inputs | Bloodgraph warnings before → after | Each CodeGraph pin |
+|---|---:|---:|
+| Malformed Erlang app, CFML template and VB | 3 → 0 | 3 → 0 |
+| Malformed R, C++, C#, Dart, Kotlin, Lua, Luau, PHP, Ruby, Rust, Scala, Swift and Terraform | 13 → 0 | 0 → 0 |
+| Delphi package → Pascal program control | 1 → 0 | 1 → 0 |
+
+All engines recovered two more non-file declarations each in R and Ruby, one in Terraform and three in VB. A missing warning is not evidence that recovery was complete. The [native adapter](../native/src/extract.rs) marks Unicode fallback explicitly. Treat the extra warnings as a reporting difference on malformed input, not a reason to suppress them. The Erlang app had no non-file declarations in either condition. This experiment checks syntax response, not type correctness or every call relationship.
+
+The package case is different. [Embarcadero's package syntax](https://docwiki.embarcadero.com/RADStudio/Florence/en/Packages_%28Delphi%29) allows a package with a contains clause and no requires clause. The pinned Pascal grammar and walker handle programs but do not expose this package declaration. All engines produced zero non-file declarations for it and one for the substitute program. **Unsupported construct**, not a malformed fixture or a fixed package. The substitution is only a positive control for routing. No Delphi compiler ran.
+
+## Delphi packages and relationship review v48
+
+[Updated matrix](depth-v48.csv) · [Repair replay](recovery-v48.csv) · [Decision](../docs/adr/060.md). Only the Delphi package row changed from v47. Bloodgraph now records one module and its containment in the actual package file. Both pins still omit it. The program control still works. The warning count fell from 17 to 16, all on deliberately broken inputs. All seven tables matched clean rebuilds after both batches of edits. The other 16 syntax edits still cleared the corresponding Bloodgraph warnings. This tests the supported subset, not arbitrary Delphi projects.
+
+Use this worklist after building the references:
+
+```sh
+python3 benchmarks/language_depth.py --node "$NODE24" --differences > .build/relationships.csv
+python3 benchmarks/depth_review.py .build/relationships.csv --strict > .build/review.csv
+```
+
+**Strict review fails.** The [reviewer](depth_review.py) checks the inventory against the matrix by route, reference, direction and relationship group. It refuses duplicate decisions, stale endpoint identities and missing evidence. The [case notes](depth-reviews.csv) apply separately to each reference. Keep unresolved evidence visible. Do not remove differences from the graph comparison after reviewing them.
+
+| Pin | Raw relationships | CodeGraph defect | Unsupported construct | Unresolved evidence |
+|---|---:|---:|---:|---:|
+| Release | 1,037 | 15 | 1 | 1,021 |
+| Development | 1,027 | 15 | 1 | 1,011 |
+
+These are directed endpoint pairs, including containment, not unique questions or counts of broken features. The initial review covers the six previously checked name collisions per pin, two ArkTS constructions and two Flow links that contradict explicit module paths, five Swift constructions attributed to an unrelated Dart class, and the Delphi package omission. The Swift fixtures have no Dart bridge. The named Dart constructor parameter is required, while the Swift calls supply no arguments. These are judgments on isolated fixture graphs, not claims about projects with configured bridges. No other relationships have been cleared. The absence of adjudicated Bloodgraph defects in this first selection is not evidence that the remaining cases favor Bloodgraph.

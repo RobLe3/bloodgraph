@@ -3,6 +3,7 @@ mod ancestry;
 mod bridge;
 mod component;
 mod context;
+mod delphi;
 mod dispatch;
 mod evidence;
 mod extract;
@@ -26,7 +27,7 @@ use std::{
     path::{Component, Path},
 };
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
-const INDEX_VERSION: i32 = 47;
+const INDEX_VERSION: i32 = 48;
 const SCHEMA: &str = concat!(
     include_str!("schema.sql"),
     include_str!("indexes.sql"),

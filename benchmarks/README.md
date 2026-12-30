@@ -6,6 +6,10 @@ Alternate A/B and B/A order on the same host. Collect ten paired fresh-index tri
 
 A working comparison may lose. Replacement requires zero unexplained graph differences, no accuracy, recall or precision loss, 20% lower warm TypeScript median and p95 than the better baseline, cold time within 5%, memory within 10%, 30/30 small edits reflected within two seconds, no silent stale answers, and session isolation and rollback tests.
 
+## Find the current evidence
+
+Start with [PROGRESS.md](../PROGRESS.md) for the applicable build. Use [receiver checks](RECEIVERS.md) for exact identities, [language depth](DEPTH.md) for endpoint differences and parser recovery, [live edits](EDITS.md) for per-workload deadlines and [cold costs](COLD.md) for resource measurements. Keep trials from different binaries separate. A strict review failure is a result to record, not a reason to discard a row.
+
 ## Language coverage
 
 Report TS, TSX, JS, JSX and Rust separately. Add a Rust module and method corpus with Cargo metadata. For Blood, run self-indexing and a compiler-checked fixture suite covering namespaces, calls, services and edits. Record unsupported reference languages as not applicable rather than awarding points. The [first pilot](PILOT.md) covers TS and Rust only and cannot satisfy these gates.

@@ -361,6 +361,8 @@ if not marker.exists() or marker.read_text() != stamp:
                                 Some(Some(Init::Declared(ty))) => callee_name = format!("<declared {ty}>.{method_name}"),
                                 Some(Some(Init::Coalesce(a,b))) => callee_name = format!("<fallback {a} {b}>.{method_name}"),
                                 Some(Some(Init::Factory(line,name))) => callee_name = format!("<factory {line} {name}>.{method_name}"),
+                                Some(Some(Init::FactoryStep(line,name,step))) => callee_name = format!("<factory {line} {name}().{step}>.{method_name}"),
+                                Some(Some(Init::CapturedNew(class))) => callee_name = format!("<captured new {class}>.{method_name}"),
                                 Some(Some(Init::New(class))) => callee_name = format!("new {class}().{method_name}"),
                                 Some(None) => callee_name = format!("<local {receiver_name}>.{method_name}"),
                                 None => {"""

@@ -64,7 +64,12 @@ class Sync(unittest.TestCase):
                 (p.stat().st_ino, p.stat().st_mtime_ns, p.read_bytes()) for p in entries
             ]
 
-        for index, birth in enumerate((None, "unsupported-test-format")):
+        for index, (birth, ready) in enumerate((
+            (None, None),
+            ("unsupported-test-format", None),
+            ("local-boot:synthetic", False),
+            (None, False),
+        )):
             name = f"updated{index}"
             self.src.write_text(f"export function {name}(){{}}")
             with sp.Popen(
@@ -74,6 +79,8 @@ class Sync(unittest.TestCase):
                     record = dict(pid=proc.pid, mode="fallback", startedAt=1)
                     if birth is not None:
                         record["processBirth"] = birth
+                    if ready is not None:
+                        record["ready"] = ready
                     entries[0].write_text(json.dumps(record))
                     entries[1].write_text(
                         json.dumps(dict(pid=os.getpid(), mode="rebuild", startedAt=1))

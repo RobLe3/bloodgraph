@@ -12,10 +12,17 @@ Tested on macOS ARM64 with [Blood 0.0.28](https://github.com/anomalyco/blood/tre
 
 ```sh
 make test
-dist/bloodgraph index
-dist/bloodgraph explore execute
-dist/bloodgraph path bloodgraph.main bloodgraph.respond
+bg="$PWD/dist/bloodgraph"
+(
+  demo=$(mktemp -d) && cd "$demo" || exit 1
+  printf '%s\n' 'function render() {}' 'export function preview() { render() }' > demo.ts
+  "$bg" index
+  "$bg" callers render
+  "$bg" path preview render
+)
 ```
+
+The example creates a temporary project and leaves your working index alone. Expect one indexed file, one call, no incomplete files and a path from `preview` on line 2 to `render` on line 1.
 
 The first build fetches pinned inputs into `.build/`, using `../codegraph` or `CODEGRAPH_SRC` if available. The Blood grammar generator uses npx at build time. Keep both `dist/` binaries together. Neither needs Node at runtime. See NOTICE for the kernel license. No binaries are distributed. A successful test run exits zero and leaves `dist/bloodgraph` and `dist/bloodgraph-worker`. These are development builds. The [local reproducibility check](scripts/repro.py) builds two clean exports of a committed revision, not the working tree.
 
@@ -38,7 +45,13 @@ bg=/absolute/path/to/dist/bloodgraph
 
 Run `sync` explicitly. Use `sync --quiet` or `sync -q` for silent operation and check the exit status. Graph queries reflect the last committed index. `node` and `explore` verify content hashes before returning source. The scanner skips hidden and ignored files, nested Git roots, build directories and symlinks. Index linked worktrees separately. Files over 4 MiB are reported as incomplete. Positions use one-based lines and zero-based UTF-16 columns. Source results use exclusive end positions.
 
-This checkout writes a Bloodgraph index (format 47). To try it without migrating, index a separate copy of the source. Otherwise, keep the old binary pair and a consistent SQLite backup of the companion index before running `sync`. An upgrade rebuilds facts in a transaction. Older binaries cannot read the upgraded index. Roll back by restoring the matching pair and backup, not by opening a CodeGraph database. See the [migration rehearsal](docs/SUPPORT.md#local-relocation-rehearsal).
+This checkout writes a Bloodgraph index (format 48). To try it without migrating, index a separate copy of the source. Otherwise, keep the old binary pair and a consistent SQLite backup of the companion index before running `sync`. An upgrade rebuilds facts in a transaction. Older binaries cannot read the upgraded index. Roll back by restoring the matching pair and backup, not by opening a CodeGraph database. See the [migration rehearsal](docs/SUPPORT.md#local-relocation-rehearsal).
+
+### If the index is incomplete
+
+Check `bloodgraph status` and `bloodgraph files` in the indexed root. Correct the source if possible, run `bloodgraph sync`, then check the incomplete count again. Automatic fresh reads refuse incomplete results. A warning can coexist with partially recovered declarations. The [syntax recovery tests](benchmarks/DEPTH.md#syntax-recovery-at-96ce6f2) describe which edits cleared warnings and what they restored.
+
+For a simple Delphi `.dpk` containing `package Bundle; contains ExampleUnit; end.`, use `bloodgraph node Bundle` to see the module and its source. General search omits modules. This [experimental reader](docs/adr/060.md) does not follow package dependencies or support directives, comments or explicit unit paths.
 
 ## Use alongside CodeGraph
 
@@ -60,7 +73,7 @@ Leave existing sessions on CodeGraph. Bloodgraph neither reads their private his
 
 ## Follow the milestone
 
-Run `python3 scripts/progress.py` for a live GitHub issue summary. Add `--watch` to print inline terminal bars every 15 minutes until Ctrl+C. The monitor counts M1 issues and the six milestone checkboxes in #26 separately. Development scores, method targets and edit workloads come from recorded evidence. Refreshing the monitor does not rerun benchmarks. These figures do not measure engineering hours or CodeGraph parity. See the [M1 replay](benchmarks/REPLAY.md). The command does not start development work or install a background service.
+Run `python3 scripts/progress.py` for a live GitHub issue summary. Add `--watch` to print inline terminal bars every 15 minutes until Ctrl+C. The monitor counts M1 issues and the six milestone checkboxes in #26 separately. Development scores, method targets, graph comparisons and edit workloads come from recorded evidence. Concurrent development stress results appear separately from the baseline edit matrix. Graph bars count languages with identical declaration and relationship sets on the fixtures, not full language support. Refreshing the monitor does not rerun benchmarks. These figures do not measure engineering hours or CodeGraph parity. See the [M1 replay](benchmarks/REPLAY.md). The command does not start development work or install a background service.
 
 ## Inspect Blood contracts
 
@@ -114,7 +127,9 @@ Press `/` to filter by symbol or file, Enter to jump, Escape to clear. Select a 
 
 ### TypeScript method calls
 
-For `import type { Transport as Net } from "./api"`, a parameter typed as `Net.Queue` can link `queue.send()` to the exported class method. The type import alone does not make `Net.Queue.open()` a valid runtime call. A default export such as `class Queue { ... }; export default Queue` supplies the default type, not a named export. For a field typed as `Cache<string, string | null>`, Bloodgraph looks for methods on `Cache`. It does not choose between `Cache<string> | Other`. A constant initialized by a typed factory can retain its target inside a simple loop or inline callback. Reassignment and separately indexed closures can still leave calls unresolved.
+For `import type { Transport as Net } from "./api"`, a parameter typed as `Net.Queue` can link `queue.send()` to the exported class method. The type import alone does not make `Net.Queue.open()` a valid runtime call. A default export such as `class Queue { ... }; export default Queue` supplies the default type, not a named export. For a field typed as `Cache<string, string | null>`, Bloodgraph looks for methods on `Cache`. It does not choose between `Cache<string> | Other`. A constant initialized by a typed factory can retain its target inside a simple loop or inline callback. A nested function can also call methods on a constant created with `new` in an enclosing top-level function. The constructor name is resolved where the object was created.
+
+For `const out = build().output(); out.append()`, [one intermediate method](docs/adr/062.md) can resolve when the factory and method each declare an unambiguous class result. A getter is not the same as a method. Reassignment and captured factory results in separately indexed functions can still leave calls unresolved.
 
 These are static links. They do not identify which implementation ran.
 

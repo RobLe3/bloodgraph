@@ -94,7 +94,35 @@ impl Parsed {
             )?;
         }
         if let Some(message) = decode(db, path, &out, staged, &src)? {
-            diagnostic.push_str(&message);
+            // Recover only the kernel's single empty-tree warning. A
+            // different warning, partial tree or decoder error must survive.
+            let package = (lang == "pascal"
+                && path.ends_with(".dpk")
+                && diagnostic.is_empty()
+                && out.nodes.len() == 96
+                && out.edges.is_empty()
+                && out.refs.is_empty()
+                && empty_tree_warning(&message))
+            .then(|| delphi::package(&src))
+            .flatten();
+            if let Some(m) = package {
+                let key = digest(format!("{path}:module:{}:{}", m.name, m.start).as_bytes());
+                let id = format!("module:{}", &key[..32]);
+                put(
+                    db, false, path, &id, "module", m.name, m.name, m.start, m.end, m.col,
+                    m.end_col, "", false,
+                )?;
+                let count = db.execute(
+                    "INSERT INTO edges SELECT path,id,?2,'contains',4294967295,0
+                     FROM symbols WHERE path=?1 AND kind='file'",
+                    params![path, id],
+                )?;
+                if count != 1 {
+                    return Err("missing Delphi file owner".into());
+                }
+            } else {
+                diagnostic.push_str(&message);
+            }
         }
         if staged {
             // Compare every persisted column; the same ID can move, change its
@@ -176,6 +204,18 @@ fn extract(path: &str, src: &str, lang: &str) -> Result<(EmitOut, String), Strin
         other => other,
     }?;
     Ok((out, diagnostic))
+}
+
+fn empty_tree_warning(message: &str) -> bool {
+    let Some(raw) = message.strip_prefix("kernel diagnostics: ") else {
+        return false;
+    };
+    let Ok(items) = serde_json::from_str::<Vec<Value>>(raw) else {
+        return false;
+    };
+    matches!(items.as_slice(), [item] if item["severity"]=="warning"
+        && item["code"]=="parse_error" && item["message"].as_str().is_some_and(|s|
+            s.contains(": parse produced no symbols (tree has errors)")))
 }
 
 fn decode(

@@ -13,12 +13,29 @@ from progress import (  # noqa: E402
     development,
     gates,
     method_progress,
+    depth_progress,
     edit_progress,
     recorded_edits,
 )
 
 
 class Monitor(unittest.TestCase):
+    def test_graph_agreement_keeps_peers_and_warnings_separate(self):
+        with (root / "benchmarks/depth-v48.csv").open(newline="") as stream:
+            rows = list(csv.DictReader(stream))
+        lines = depth_progress(rows)
+        self.assertTrue(all(line.endswith("4/35") for line in lines[:2]))
+        self.assertIn("16/211", lines[2])
+        for bad in (
+            rows[1:],
+            rows + [rows[0]],
+            [dict(rows[0], files_shared=0), *rows[1:]],
+            [dict(rows[0], bg_diagnostics=99), *rows[1:]],
+            [dict(rows[0], calls_ref_only=-1), *rows[1:]],
+        ):
+            with self.assertRaises(ValueError):
+                depth_progress(bad)
+
     def test_edit_summary_fails_closed(self):
         with (root / "benchmarks/edits-9116dbb.csv").open(newline="") as stream:
             rows = list(csv.DictReader(stream))
@@ -35,7 +52,9 @@ class Monitor(unittest.TestCase):
         ):
             with self.assertRaises(ValueError):
                 edit_progress(bad)
-        self.assertIn("M5 edit workloads", recorded_edits(root)[1])
+        reports = recorded_edits(root)
+        self.assertIn("M5 edit workloads", reports[1])
+        self.assertTrue(any(line.startswith("Stress workloads") for line in reports))
 
     def test_no_pooling_or_partial_method_reports(self):
         with (root / "benchmarks/members-v40.csv").open(newline="") as stream:

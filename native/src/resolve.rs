@@ -762,6 +762,16 @@ fn receivers(db: &Connection, mut types: modules::QualifiedTypes) -> Res<()> {
             ])?;
             Ok(())
         };
+        // A captured initializer was checked in its own lexical scope.
+        // Look up a runtime class there, never in the callee's parameters.
+        if let Some(class) = receiver
+            .strip_prefix("<captured new ")
+            .and_then(|v| v.strip_suffix('>'))
+            .filter(|v| identifier(v))
+        {
+            instance(path, class, true)?;
+            continue;
+        }
         let ty = if let Some(annotation) = receiver
             .strip_prefix("<declared ")
             .and_then(|r| r.strip_suffix('>'))
@@ -980,7 +990,7 @@ fn factory_calls(db: &Connection) -> Res<()> {
         .query_map([], |r| r.get::<_, String>(0))?
         .collect::<Result<HashSet<_>, _>>()?;
     let mut raw = db.prepare_cached(
-        "SELECT name FROM refs WHERE path=? AND src=? AND line=? AND kind IN ('calls','callback_calls')",
+        "SELECT name,kind FROM refs WHERE path=? AND src=? AND line=? AND kind IN ('calls','callback_calls')",
     )?;
     let mut member = db.prepare_cached(
         "WITH candidates(path,name) AS (
@@ -994,6 +1004,12 @@ fn factory_calls(db: &Connection) -> Res<()> {
              AND NOT EXISTS (SELECT 1 FROM static_members WHERE id=m.id)
            HAVING count(*)=1",
     )?;
+    let mut step_result = db.prepare_cached(
+        "SELECT s.path,s.sig FROM symbols s WHERE s.id=? AND s.kind='method'
+         AND NOT EXISTS (SELECT 1 FROM refs r INDEXED BY refs_path
+           WHERE r.path=s.path AND r.src=s.id AND r.kind='getter_result')",
+    )?;
+    let mut intermediate = HashSet::new();
     // Stage results so an edge emitted here cannot become its own proof
     // or change another initializer's ambiguity in traversal order.
     let mut found = Vec::new();
@@ -1010,6 +1026,14 @@ fn factory_calls(db: &Connection) -> Res<()> {
         };
         let Ok(line) = line.parse::<usize>() else {
             continue;
+        };
+        let chain = name.split_once("().");
+        let (name, step) = match chain {
+            Some((head, step)) if identifier(head) && identifier(step) && head != step => {
+                (head, Some(step))
+            }
+            Some(_) => continue,
+            None => (name, None),
         };
         let root = name.split('.').next().unwrap_or("");
         if !identifier(method) || may_shadow(row.get_ref(5)?.as_str()?, root) {
@@ -1035,33 +1059,81 @@ fn factory_calls(db: &Connection) -> Res<()> {
         if !identifier(ty) {
             continue;
         }
-        let mut targets = member.query(params![hit.get_ref(0)?.as_str()?, ty, method])?;
-        if let Some(target) = targets.next()? {
-            // Edges lack columns: another call on this line might be
-            // unresolved. Never borrow its namesake's return type.
-            let mut candidates = raw.query(params![row.get_ref(0)?.as_str()?, source, line])?;
-            let mut matched = false;
-            while let Some(call) = candidates.next()? {
-                let raw_name = call.get_ref(0)?.as_str()?;
-                if raw_name.rsplit('.').next() == Some(terminal) {
-                    if matched || raw_name != name {
-                        matched = false;
-                        break;
-                    }
-                    matched = true;
+        let mut targets = member.query(params![
+            hit.get_ref(0)?.as_str()?,
+            ty,
+            step.unwrap_or(method)
+        ])?;
+        let Some(target) = targets.next()? else {
+            continue;
+        };
+        let first = target.get::<_, String>(0)?;
+        drop(targets);
+        // An edge alone cannot distinguish repeated or unresolved calls on
+        // the initializer line. Require the raw receiver spelling as well.
+        let path = row.get_ref(0)?.as_str()?;
+        let mut candidates = raw.query(params![path, source, line])?;
+        let mut matched = false;
+        let mut step_kind = None;
+        let expected = step.map(|m| format!("{name}().{m}"));
+        while let Some(call) = candidates.next()? {
+            let raw_name = call.get_ref(0)?.as_str()?;
+            if raw_name.rsplit('.').next() == Some(terminal) {
+                if matched || raw_name != name {
+                    matched = false;
+                    break;
                 }
+                matched = true;
             }
-            if !matched {
+            if Some(raw_name) == expected.as_deref() {
+                if step_kind.is_some() {
+                    matched = false;
+                    break;
+                }
+                step_kind = Some(call.get::<_, String>(1)?);
+            }
+        }
+        if !matched {
+            continue;
+        }
+        let destination = if step.is_some() {
+            let Some(kind) = step_kind else {
+                continue;
+            };
+            // Repeated uses of the same const prove one initializer call.
+            // Resolve its result in the method's own module, not the caller's.
+            let mut rows = step_result.query([&first])?;
+            let Some(decl) = rows.next()? else {
+                continue;
+            };
+            if excluded.contains(&first) {
                 continue;
             }
-            found.push((
-                row.get::<_, String>(0)?,
-                source.to_owned(),
-                target.get::<_, String>(0)?,
-                row.get::<_, String>(4)?,
-                row.get::<_, usize>(3)?,
-            ));
-        }
+            let Some((_, ret)) = decl.get_ref(1)?.as_str()?.rsplit_once("):") else {
+                continue;
+            };
+            let ret = ret.trim();
+            if !identifier(ret) {
+                continue;
+            }
+            if intermediate.insert((source.to_owned(), line, first.clone())) {
+                found.push((path.to_owned(), source.to_owned(), first, kind, line));
+            }
+            let mut targets = member.query(params![decl.get_ref(0)?.as_str()?, ret, method])?;
+            let Some(target) = targets.next()? else {
+                continue;
+            };
+            target.get::<_, String>(0)?
+        } else {
+            first
+        };
+        found.push((
+            path.to_owned(),
+            source.to_owned(),
+            destination,
+            row.get::<_, String>(4)?,
+            row.get::<_, usize>(3)?,
+        ));
     }
     let mut insert = db.prepare_cached("INSERT INTO edges VALUES(?,?,?,?,?,1)")?;
     for (path, src, dst, kind, line) in found {

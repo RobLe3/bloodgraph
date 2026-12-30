@@ -22,6 +22,12 @@ The core is a local modular monolith with a separate native process. The followi
 
 A workspace owns source units, not sessions. A source unit binds facts to one revision. A resolution batch records the evidence for its edges. A generation publishes all affected facts together. Readers pin a snapshot; context assembly must not mix source from another revision. An ambiguous reference is not an edge. A session owns only its own delivery history.
 
+## From syntax to a navigation result
+
+For a TypeScript call, the native walker records lexical evidence while the syntax tree is available. The resolver consults type and value exports separately. A [captured construction](adr/061.md) binds in the scope that created it; a [factory chain](adr/062.md) changes modules at the declaration of each result. Resolution stages new edges so they cannot prove themselves. Blood ranks and presents the resulting neighbors. An edge is not a trace of a running program.
+
+Extraction also owns [Delphi package recovery](adr/060.md). Recognizing a package records a module and file containment. Neither extraction nor the client should infer calls from the unit list. The [evaluation ledger](../benchmarks/DEPTH.md#delphi-packages-and-relationship-review-v48) records why a relationship differs. Those decisions never feed the resolver.
+
 ## Compatibility contract
 
 Use separate roots, sockets and writer locks. Support CodeGraph protocol 2024-11-05 in compatibility mode. Release 1.6.7 (1dd70eb2) and development 84428f98 both use schema 17 but extraction 30/31, ABI 2/3 and different derived fingerprint rules. Both fixture databases use SHA-256 for the ordinary source bytes checked during [snapshot import](SNAPSHOTS.md). Never select a decoder by package version alone.

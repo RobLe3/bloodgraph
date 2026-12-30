@@ -3,8 +3,10 @@
 #[derive(Clone, Copy)]
 pub(super) enum Init<'t> {
     New(&'t str),
+    CapturedNew(&'t str),
     Declared(&'t str),
     Factory(usize, &'t str),
+    FactoryStep(usize, &'t str, &'t str),
     Coalesce(&'t str, &'t str),
 }
 
@@ -47,6 +49,24 @@ impl<'t> Walker<'t> {
             "call_expression" => {
                 let f = value.child_by_field_name("function")?;
                 let name = self.text(f);
+                if f.kind() == "member_expression" {
+                    let obj = f.child_by_field_name("object")?;
+                    if obj.kind() == "call_expression" {
+                        let head = obj.child_by_field_name("function")?;
+                        let method = f.child_by_field_name("property")?;
+                        if head.kind() != "identifier"
+                            || method.kind() != "property_identifier"
+                            || head.start_position().row != method.start_position().row
+                        {
+                            return None;
+                        }
+                        return Some(Init::FactoryStep(
+                            head.start_position().row + 1,
+                            self.text(head),
+                            self.text(method),
+                        ));
+                    }
+                }
                 if matches!(f.kind(), "identifier" | "member_expression")
                     && name.split('.').all(|part| {
                         !part.is_empty() && part.chars().all(|c| c.is_alphanumeric() || c == '_')
@@ -327,6 +347,30 @@ impl<'t> Walker<'t> {
             let Some(binding) = locals.get(self.text(recv)) else {
                 continue;
             };
+            // The initializer of a closed-over const belongs to the outer
+            // function. A callback parameter can hide the constructor at the
+            // use site without affecting the earlier construction.
+            if let Some((end, Init::New(class))) = *binding {
+                if captured || loop_scope {
+                    let owner = p.parent()?;
+                    if owner.kind() != "function_declaration" {
+                        return None;
+                    }
+                    let mut outer = owner.parent()?;
+                    if outer.kind() == "export_statement" {
+                        outer = outer.parent()?;
+                    }
+                    if outer.kind() != "program" {
+                        return None;
+                    }
+                    return Some(
+                        (end <= recv.start_byte()
+                            && !locals.contains_key(class)
+                            && self.captured_argument(owner, class).is_none())
+                        .then_some(Init::CapturedNew(class)),
+                    );
+                }
+            }
             let same_factory = matches!(binding, Some((_, Init::Factory(..))))
                 && p.parent().is_some_and(|owner| self.stored_signature(owner));
             if !same_factory
@@ -338,7 +382,8 @@ impl<'t> Walker<'t> {
                 let unshadowed = match init {
                     Init::Declared(_) => true,
                     Init::New(class) => !locals.contains_key(class),
-                    Init::Factory(_, name) => {
+                    Init::CapturedNew(_) => false, // Never stored in the block cache.
+                    Init::Factory(_, name) | Init::FactoryStep(_, name, _) => {
                         let head = name.split('.').next()?;
                         !locals.contains_key(head)
                             && p.parent().is_some_and(|owner| {

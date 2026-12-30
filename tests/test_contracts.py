@@ -707,6 +707,97 @@ function outside(x: Cache<string, string | null>[]) { x.fetch() }
         for caller in ("competing", "outside"):
             self.assertFalse(cli(self.root, "callees", caller), caller)
 
+    def test_accessor_is_not_a_factory_step(self):
+        self.put("accessor.ts", """class Box { send(){} }
+class Registry { get current(): Box { return new Box() } }
+function load(): Registry { return new Registry() }
+function misuse(){
+  const item = load().current()
+  item.send()
+}
+""")
+        cli(self.root, "index")
+        self.assertEqual(
+            [r["qualified"] for r in cli(self.root, "callees", "misuse")],
+            ["load"],
+        )
+
+    def test_one_step_factory_uses_return_type_at_each_declaration(self):
+        self.put("items.ts", """export class Bag { pop(){} }
+export class Index { clone(): Bag { return new Bag() } }
+export function build(): Index { return new Index() }
+""")
+        self.put("consumer.ts", """import {build} from './items'
+class Bag { pop(){} }
+function take(){
+  const local = build().clone()
+  local.pop()
+  local.pop()
+}
+function shadow(build: any){
+  const local = build().clone()
+  local.pop()
+}
+function collision(){
+  const local = build().clone(); build()
+  local.pop()
+}
+""")
+        cli(self.root, "index")
+        with closing(sqlite3.connect(self.root / ".bloodgraph/index.sqlite")) as db:
+            rows = db.execute("""SELECT e.line,t.path,t.q FROM edges e
+                JOIN symbols t ON e.dst=t.id WHERE e.path='consumer.ts'
+                AND e.kind='calls' AND t.name IN ('clone','pop') ORDER BY e.line""")
+            self.assertEqual(list(rows), [
+                (4, "items.ts", "Index::clone"),
+                (5, "items.ts", "Bag::pop"),
+                (6, "items.ts", "Bag::pop"),
+            ])
+        self.put("items.ts", """export class Bag { pop(){} }
+export class Index { clone(): Bag | Other { return new Bag() } }
+export function build(): Index { return new Index() }
+""")
+        cli(self.root, "sync")
+        self.assertNotIn("Bag::pop", [r["qualified"] for r in cli(self.root, "callees", "take")])
+        synced = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(synced, canonical(self.root))
+
+    def test_captured_construction_keeps_creation_scope(self):
+        self.put("items.ts", "export class Stream<T> { read(){} }")
+        self.put("client.ts", """import { Stream as Pipe } from "./items";
+class Other { read(){} }
+export function install() {
+  const x = new Pipe<string>()
+  function inner(Pipe: new () => Other){ x.read() }
+  function shadow(x: any){ x.read() }
+  function local(){ const x = unresolved(); x.read() }
+  return inner
+}
+function injected(Pipe: new () => Other) {
+  const x = new Pipe()
+  function unsafe(){ x.read() }
+}
+function rebound() {
+  const Pipe = Other
+  const x = new Pipe()
+  function alsoUnsafe(){ x.read() }
+}
+""")
+        cli(self.root, "index")
+        self.assertEqual(
+            [r["qualified"] for r in cli(self.root, "callees", "inner")],
+            ["Stream::read"],
+        )
+        for name in ("unsafe", "alsoUnsafe", "shadow", "local"):
+            self.assertFalse(cli(self.root, "callees", name), name)
+        self.put("items.ts", "export class Stream<T> { write(){} }")
+        cli(self.root, "sync")
+        self.assertFalse(cli(self.root, "callees", "inner"))
+        synced = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(synced, canonical(self.root))
+
     def test_factory_results_across_loops_and_inline_callbacks(self):
         self.put(
             "loops.ts",

@@ -287,3 +287,19 @@ All 58 gains were additional exact answers. No previously exact selected site wa
 Across the broader graph, 212 calls were added and none removed. The compiler named the destination alone on 172 lines and among multiple calls on another 35. Do not count the other five as matches. On three Excalidraw calls to `focusContainer`, the checker points to the signature in `types.ts:1316`; the graph points to the annotated field in `App.tsx:2828`. The two remaining calls point to fields initialized with wrappers, `syncActionResult` and `resetShouldCacheIgnoreZoomDebounced`. The checker supplied no target for either. These are navigation destinations, not verified runtime calls. Keep the contract distinction and wrapper verification open.
 
 The same language controls, dispatch checks and depth audit produced identical CSVs to v46. The 31 differing language groups and 17 diagnostics remain open.
+
+## Captured constructions and factory chains v48
+
+[Both CodeGraph builds](members-v48.csv) · [Site preservation](preservation-v48.csv) · [Full change audit](call-delta-v48.csv) · [Decision](../docs/adr/061.md)
+
+| Development control | v47 → v48 | Sites | Each pin | Required | Still needed |
+|---|---:|---:|---:|---:|---:|
+| Microsoft TS | 2,879 → 2,889 | 3,066 | 2,784 | 2,925 | 36 |
+| CodeGraph TS | 4,960 → 4,976 | 5,040 | 4,963 | 5,002 | 26 |
+| Excalidraw TS | 3,073 → 3,073 | 3,116 | 3,093 | 3,105 | 32 |
+| Excalidraw TSX | 1,120 → 1,120 | 1,121 | 1,061 | 1,091 | 0 |
+| Commander vendor JS | 188 → 188 | 188 | 185 | 187 | 0 |
+
+Captures added 18 exact answers. [One annotated intermediate method](../docs/adr/062.md) added eight more. The first chain implementation treated a getter as a method. A new negative test failed before the fix and passed afterward. No selected exact answer was lost, there were no new competing destinations and all 33,359 named-function answers remained exact. Across all three projects, 40 calls were added and none removed. The compiler named the graph's target alone on 30 lines and among multiple calls on ten. The latter do not prove which expression bound to which target. Both development replays kept the same 284/300 and 294/300 answers. The five v47 exceptions remain open.
+
+CodeGraph TS now leads the references by 13 answers, but the error reduction is still short of the required half. Excalidraw TS trails both references by 20. Do not pool the gains across projects.
