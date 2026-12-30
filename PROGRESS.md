@@ -199,3 +199,7 @@ The TypeScript high fan-in retest passed 30/30 at eight clients, with a median o
 ## Direct calls and declaration selection
 
 The [native replay at 625d89a](benchmarks/DEVELOPMENT.md#repeat-at-625d89a) completed without tool errors. Added a one-hop graph query and native MCP filters for file, declaration start line, page and callback-only exclusion. The new request was rejected before implementation. `make test`, live coexistence, both bridge and focus controls passed. Single development passes: native defaults stayed at 284/300; opt-in direct calls scored 295/300. The latter is not a paired improvement. One 20-neighbor compatibility page missed three endpoints visible on the 100-neighbor native page.
+
+## Host-controlled task focus
+
+The optional [focus adapter](docs/SNAPSHOTS.md#optional-python-host-adapter) now handles explicit approval and two-stage rereads outside the test harness. It has no client discovery, persistent history or automatic rerouting. Both pinned CodeGraph connections remained usable in separate temporary-root tests. Three host tests covered denials, exact focus, ambiguity, changed replies, repeated reads, edits and reconnect. Real editor integration and release verification remain open.

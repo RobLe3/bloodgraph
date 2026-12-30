@@ -1,7 +1,8 @@
 """Client-driven focus handoff in disposable roots; no session credentials or history."""
 
 import argparse
-from dataclasses import dataclass
+from itertools import count
+import sys
 import os
 from pathlib import Path
 import subprocess as sp
@@ -12,18 +13,11 @@ from coexist import BG, client
 TOOLS = "explore,search,callers,callees,impact,node,files,status"
 
 
-@dataclass(frozen=True)
-class Focus:
-    project: Path
-    file: str
-    line: int
-    symbol: str
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from focus import Focus, Unavailable, resume  # noqa: E402
 
 
-def resume(connection, focus, request_id, *, approved=False):
-    """The host explicitly approves a new read, not a transfer of server state."""
-    if not approved:
-        raise PermissionError("No handoff approved")
+def request_node(connection, focus, request_id):
     args = {
         "projectPath": str(focus.project),
         "symbol": focus.symbol,
@@ -89,8 +83,21 @@ def check(cmd, label):
             str(root),
         ]
         companion = [BG, "serve", "--mcp", "--compat", "codegraph"]
+        ids = count(10)
+
+        def handoff(send, approved=False):
+            def call(tool, params):
+                return send("tools/call", dict(name=tool, arguments=params), next(ids))
+
+            return resume(
+                focus,
+                root=root,
+                approve=lambda target: approved and target == focus,
+                call=call,
+            )
+
         with client(live, root, env) as original:
-            first = resume(original, focus, 3, approved=True)
+            first = request_node(original, focus, 3)
             assert "return 4123" in body(first)
             with client(companion, root, local) as secondary:
                 actual, expected = schema(secondary), schema(original)
@@ -100,29 +107,34 @@ def check(cmd, label):
                     if actual.get(key) != expected.get(key)
                 }
                 try:
-                    resume(secondary, focus, 3)
+                    handoff(secondary)
                 except PermissionError:
                     pass
                 else:
                     raise AssertionError("handoff must be opt-in")
                 bad = Focus(other, focus.file, 2, focus.symbol)
-                assert resume(secondary, bad, 4, approved=True)["isError"]
-                assert "return 4123" in body(resume(secondary, focus, 5, approved=True))
+                assert request_node(secondary, bad, 4)["isError"]
+                assert "return 4123" in handoff(secondary, True)
                 assert original("ping", {}, 4) == {}
                 source.write_text(initial.replace("4123", "7270"))
-                assert resume(secondary, focus, 6, approved=True)["isError"]
+                try:
+                    handoff(secondary, True)
+                except Unavailable:
+                    pass
+                else:
+                    raise AssertionError("stale source was reused")
                 sp.run(
                     [BG, "sync"], cwd=root, env=local, check=True, capture_output=True
                 )
-                assert "return 7270" in body(resume(secondary, focus, 7, approved=True))
+                assert "return 7270" in handoff(secondary, True)
             # The host retains only a focus, not a previously emitted answer.
             with client(companion, root, local) as reconnected:
-                latest = body(resume(reconnected, focus, 3, approved=True))
+                latest = handoff(reconnected, True)
                 assert "return 7270" in latest and "4123" not in latest
             # Revert only our synthetic edit and resume on the original connection.
             source.write_text(initial)
             assert original("ping", {}, 5) == {}
-            assert "return 4123" in body(resume(original, focus, 6, approved=True))
+            assert "return 4123" in body(request_node(original, focus, 6))
             print(label, "focus, scoped reread, reconnect and rollback passed")
 
 

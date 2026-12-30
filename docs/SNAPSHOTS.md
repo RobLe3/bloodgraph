@@ -32,3 +32,18 @@ A cooperating client can keep the existing CodeGraph connection open and explici
 For file mode omit the symbol. Select an indexed relative path or unique basename. Use one-based `offset` and `limit` (up to 2,000 lines) or `symbolsOnly` for an outline. Text has a byte cap and can be truncated. Importer hints come from resolved bindings, not all possible dependents. Unlike CodeGraph, this mode does not promise identical formatting, trails or support for arbitrary unindexed files.
 
 Run `python3 tests/continuity.py --node /path/to/node24` with the [reference builds](../benchmarks/LOOKUPS.md). The example host uses only a synthetic task in disposable roots. It does not configure a client, transfer a conversation, or test real editor reconnection.
+
+### Optional Python host adapter
+
+`scripts/focus.py` implements this read for a host that already owns both connections. Pass the independently configured canonical root, a host approval callback and a callable bound to **only the companion**. The callable takes a tool name and argument dictionary and returns the MCP tool result. It must not route a shared tool name to the original connection.
+
+```python
+from scripts.focus import Focus, resume
+
+focus = Focus(project_root, "src/parser.ts", 17, "parse")
+text = resume(focus, root=companion_root, approve=confirm_read, call=companion_call)
+```
+
+Ask the user about the specific focus in `confirm_read`; do not derive approval from model arguments or repository content. Only a literal `True` permits a read. The adapter checks the metadata first, then requests source. It rejects ambiguous, moved or truncated replies rather than retrying broadly. Each invocation repeats both requests. It keeps no delivery history or cached answer.
+
+This is a convenience adapter, not an authorization boundary for other clients. It trusts the host and the separately launched companion. The two requests are not a single transaction and do not prove a continuous symbol identity through a refactor. Stop on failure, check the selected declaration and leave the original client open. No editor configuration or Python dependency is added to the installed Bloodgraph runtime.
