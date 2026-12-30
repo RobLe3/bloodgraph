@@ -9,3 +9,23 @@ A working comparison may lose. Replacement requires zero unexplained graph diffe
 ## Language coverage
 
 Report TS, TSX, JS, JSX and Rust separately. Add a Rust module and method corpus with Cargo metadata. For Blood, run self-indexing and a compiler-checked fixture suite covering namespaces, calls, services and edits. Record unsupported reference languages as not applicable rather than awarding points. The [first pilot](PILOT.md) covers TS and Rust only and cannot satisfy these gates.
+
+## Competitive target, separate from M1
+
+A runnable port can lose its first comparison. A claim of leadership cannot. For each workload, use the best eligible reference **per metric**, including the original implementation, published alternatives and their faster earlier variants. Compete against the stronger of these targets and the existing replacement criteria:
+
+- Halve wall time and process-tree CPU, including median and p95 latency. Reduce peak process-tree memory, total index storage and equivalent-response bytes by 30%. Do not drop evidence to save bytes.
+- Halve the remaining errors for exact answers, recall and precision separately. Require no failed runs, missing cases, stale answers or silent scope differences. Round required counts up. At 100% accuracy, match it and compete on cost.
+- Score each repository, language, task and caller-count band. Cover callers, callees, reach, paths, name lookup, source, outlines and text. Include Ruby in this track, even before support is complete. A missing operation or language is an open gap. Maintain separate compiler-based checks for Blood.
+- Measure startup, warm sessions, process-per-query, edits through the first correct result, and cold full/fast indexes separately. Never compare a freshness lease to strict reads. Test large files, duplicate names, high fan-in, worktrees, vendor code and interface dispatch. Audit other feature gaps separately; unmeasured capabilities cannot earn wins.
+- For a win, rerun pinned builds on identical hardware and trees, verify ground truth independently and use paired 95% intervals. No compensating for a regression with a pooled average. If evidence is insufficient, report the cell as unverified.
+
+### Generate local planning targets
+
+```sh
+python3 benchmarks/targets.py /path/to/report.html
+mkdir -p benchmarks/results
+python3 benchmarks/targets.py /path/to/report.html --json > benchmarks/results/targets.json
+```
+
+This reader accepts the Veins/CBM embedded JSON format. It never executes the page. Keep reports, identifying revisions and generated data local. The JSON includes observed baselines and thresholds, not Bloodgraph scores. `wall` is the median of question medians. `p95` is the median of per-question p95s, **not** a pooled tail percentile. CPU and elapsed times are milliseconds, memory MiB, disk and response sizes bytes. Missing timings on failed questions count as infinite; unavailable metrics are not wins. Precision excludes undefined answers and includes its denominator. Exact requires a known answer key, no failure and zero missed or extra items as reported. Aggregate records do not supply item identities or guarantee repeat-level correctness.

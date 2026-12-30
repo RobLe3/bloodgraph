@@ -14,3 +14,4 @@ test: all
 	blood test --engine native
 	cd tests/fixtures/blood && blood check && blood test --engine native
 	python3 tests/smoke.py
+	python3 -m unittest discover -s benchmarks -p "test_*.py"
