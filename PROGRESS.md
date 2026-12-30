@@ -415,3 +415,9 @@ Index v31 [recovered 60 selected caller/target pairs](benchmarks/COLD.md#optiona
 Index v32 reached [26,402/26,402 exact selected Microsoft TypeScript call sites](benchmarks/COLD.md#namespace-chains-and-lexical-ownership-in-v32). Each reference reached 25,410. All 16,177 named-import and 1,617 declared-namespace positives remained present. These checks overlap, and the development set informed the fixes. Another 290 new Microsoft records are outside the owned-site check. Distinct endpoint differences remain.
 
 Full tests, reference sessions, Node SDK, compiler and language controls, Next.js, embedded and CFML probes, v31 migration and rollback and online drift review passed. Development remained 283/300 and 295/300. Sync a previous companion index. Measure the cold cost of the additional resolution work before comparing another candidate.
+
+## M5: batched namespace resolution, still v32
+
+[Ten alternating pairs](benchmarks/COLD.md#cost-of-namespace-resolution) cut median Microsoft TypeScript cold indexing from 2,729 to 2,278 ms versus 8b537d3. CPU fell 15.1%. All seven sorted graph tables matched on all three snapshots. This is a within-port comparison. No index migration.
+
+Full tests, sessions, compiler and language controls, Next.js, embedded and CFML probes, SDK, migration and rollback and upstream inventory checks passed. Development remained 283/300 and 295/300. The broader upstream fixture comparison still flags six groups against development and eight against release, with 16/202 incomplete files. Next measure calls involving methods and function-valued bindings separately.

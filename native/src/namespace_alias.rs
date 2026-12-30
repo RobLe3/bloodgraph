@@ -127,6 +127,25 @@ pub fn capture(db: &Connection, path: &str, lang: &str, src: &str) -> Res<()> {
     if !src.contains("namespace") || !src.contains("typeof") {
         return Ok(());
     }
+    // Two common words do not justify another parse. The insert below
+    // requires an actual top-level namespace and a typeof annotation
+    // naming that namespace. Reject impossible files before building a tree.
+    let names = db
+        .prepare_cached("SELECT name FROM symbols WHERE path=? AND kind='namespace' AND q=name")?
+        .query_map([path], |r| r.get::<_, String>(0))?
+        .collect::<Result<HashSet<_>, _>>()?;
+    if names.is_empty()
+        || !src.match_indices("typeof").any(|(i, keyword)| {
+            let rest = src[i + keyword.len()..].trim_start();
+            let token = rest
+                .split(|c: char| !c.is_alphanumeric() && c != '_')
+                .next()
+                .unwrap_or("");
+            names.contains(token)
+        })
+    {
+        return Ok(());
+    }
     let mut parser = tree_sitter::Parser::new();
     parser
         .set_language(&codegraph_kernel::grammar_for(lang).ok_or("missing TypeScript grammar")?)?;

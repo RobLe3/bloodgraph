@@ -165,21 +165,40 @@ fn namespace_calls(db: &Connection, exports: &Exports, mut spaces: Spaces) -> Re
     let public = db.prepare_cached(
         "SELECT path,q FROM symbols WHERE kind='namespace' AND exported=1 GROUP BY path,q HAVING count(*)=1"
     )?.query_map([],|r|Ok((r.get(0)?,r.get(1)?)))?.collect::<Result<HashSet<Symbol>,_>>()?;
-    let mut calls = db.prepare_cached("SELECT DISTINCT r.name,r.src,r.line,s.sig,r.kind,s.q FROM refs r JOIN symbols s ON s.id=r.src WHERE r.path=?1 AND r.kind IN ('calls','callback_calls') AND substr(r.name,1,length(?2)+1)=?2||'.'")?;
+    // Scan references once per importing file. A generated barrel can
+    // have dozens of namespace imports, often with few real calls.
+    let mut by_file: HashMap<String, HashMap<String, Space>> = HashMap::new();
+    for ((path, alias), mut destinations) in spaces {
+        if destinations.len() == 1 {
+            by_file
+                .entry(path)
+                .or_default()
+                .insert(alias, destinations.pop().unwrap());
+        }
+    }
+    let mut calls=db.prepare_cached(
+        "SELECT name,src,line,kind FROM refs WHERE path=? AND src IS NOT NULL AND kind IN ('calls','callback_calls') AND instr(name,'.')>0"
+    )?;
+    let mut owners = db.prepare_cached("SELECT sig,q FROM symbols WHERE id=?")?;
     let mut insert = db.prepare_cached("INSERT INTO edges SELECT ?1,?2,min(id),?6,?3,1 FROM symbols WHERE path=?4 AND q=?5 AND exported=1 AND kind IN ('function','variable','constant') HAVING count(*)=1")?;
-    for ((path, alias), destinations) in spaces {
-        let [remote] = destinations.as_slice() else {
-            continue;
-        };
+    for (path, aliases) in by_file {
         let mut resolved = HashMap::new();
-        let mut rows = calls.query(params![path, alias])?;
+        let mut emitted = HashSet::new();
+        let mut rows = calls.query([&path])?;
         while let Some(row) = rows.next()? {
-            let name: String = row.get(0)?;
-            let Some((_, member)) = name.split_once('.') else {
+            let name = row.get_ref(0)?.as_str()?;
+            let Some((alias, member)) = name.split_once('.') else {
                 continue;
             };
-            let sig: String = row.get(3)?;
-            if resolve::may_shadow(&sig, &alias) {
+            let Some(remote) = aliases.get(alias) else {
+                continue;
+            };
+            let source = row.get_ref(1)?.as_str()?;
+            let mut caller_info = owners.query([source])?;
+            let Some(owner) = caller_info.next()? else {
+                continue;
+            };
+            if resolve::may_shadow(owner.get_ref(0)?.as_str()?, alias) {
                 continue;
             }
             if let Space::Namespace {
@@ -189,7 +208,7 @@ fn namespace_calls(db: &Connection, exports: &Exports, mut spaces: Spaces) -> Re
                 // A nested namespace can be named directly from its
                 // enclosing scope but is not a file-level declaration.
                 if let Some((parent, _)) = qualified.rsplit_once("::") {
-                    let caller: String = row.get(5)?;
+                    let caller = owner.get_ref(1)?.as_str()?;
                     if caller != parent
                         && !caller
                             .strip_prefix(parent)
@@ -200,17 +219,14 @@ fn namespace_calls(db: &Connection, exports: &Exports, mut spaces: Spaces) -> Re
                 }
             }
             let target = resolved
-                .entry(name.clone())
+                .entry(name.to_owned())
                 .or_insert_with(|| member_target(remote, member, exports, &public));
             if let Some((file, symbol)) = target.as_ref() {
-                insert.execute(params![
-                    path,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, i64>(2)?,
-                    file,
-                    symbol,
-                    row.get::<_, String>(4)?
-                ])?;
+                let line = row.get::<_, i64>(2)?;
+                let kind = row.get_ref(3)?.as_str()?;
+                if emitted.insert((source.to_owned(), name.to_owned(), line, kind.to_owned())) {
+                    insert.execute(params![path, source, line, file, symbol, kind])?;
+                }
             }
         }
     }

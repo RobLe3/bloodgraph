@@ -113,3 +113,24 @@ An import of a module object can be published again under a new name. The binder
 The first change recovered 148 of v31's 169 remaining selected lines on Microsoft TypeScript. The alias, shadow and lexical rules recovered the other 21. On the [owned-site definition](#owned-typescript-call-sites-index-v30), v32 reached 26,402/26,402 exact, versus 25,410 for each peer. All three builds matched 6,581/6,581 on CodeGraph and 376/376 on Excalidraw. This is a development set used for diagnosis, not a held-out result.
 
 No selected pair regressed. The Microsoft graph also gained 290 call records outside this check, and CodeGraph gained seven. They are not verified by the owned-site score. Microsoft TypeScript still has 7,916 distinct directed declaration pairs unique to each peer comparison and 2,030 unique to Bloodgraph. Neither aggregate implies which calls are real. No replacement claim.
+
+## Cost of namespace resolution
+
+Two **Bloodgraph-only** comparisons, each with ten fresh index pairs on the same 321-file Microsoft TypeScript snapshot. Alternate which version runs first. The intervals use 2,000 paired bootstrap resamples of the ratio of medians. These are separate runs on a shared machine, not a single three-way trial.
+
+| Change | Elapsed ms | Elapsed ratio (95% interval) | CPU ms | CPU ratio (95% interval) |
+|---|---:|---:|---:|---:|
+| [e672d55 → 8b537d3](cost-v31-v32.csv) | 2,648 → 2,723 | 1.028 (1.015–1.050) | 3,434 → 3,502 | 1.020 (1.006–1.045) |
+| [8b537d3 → batched v32](cost-v32-batch.csv) | 2,729 → 2,278 | 0.835 (0.826–0.853) | 3,524 → 2,992 | 0.849 (0.840–0.869) |
+
+The first change added 461 call rows and cost 2.8% in elapsed time. The second scans references once per importing file and skips the extra syntax tree when no local namespace can match. It cut elapsed time by 16.5% and CPU by 15.1% with 56,292 call rows on both sides. Sampled RSS and file size changed by less than 1% in that comparison; both intervals include equality.
+
+A separate check compared sorted rows, including duplicates, in files, symbols, edges, refs, bindings, static_members and next_roots before and after batching. All seven tables matched on all three snapshots (1,233 files, 62,656 symbols, 156,503 edges). That does not resolve the differences with CodeGraph.
+
+To repeat, build the previous pair separately, prepare the [pinned sources](LOOKUPS.md) and run:
+
+```sh
+python3 benchmarks/candidate_cost.py --previous /path/to/previous/dist --project typescript
+```
+
+The runner rejects changing binaries, inconsistent call counts within a build, incomplete observations and missing manifest or declaration controls. Do not combine these numbers with a different revision's CodeGraph timings.
