@@ -108,3 +108,21 @@ The worklist gives each unshared relation, direction, file pair, declaration pos
 All 17 warned files matched both pins on the measured declaration tuples. Four had warnings in both pins too: the Erlang app, the ColdFusion template, Visual Basic and the supplemental Delphi package. Only file nodes survived for the app, Visual Basic and package. Those three are not successful extractions. Fourteen files took native Unicode recovery, including Visual Basic. Keep the [recovery warning](../docs/adr/046.md).
 
 Six warned files differed in outgoing pairs. Besides the two collisions above, check the R helper against the loaded environment, the broken C++ call against its enclosing namespace, the Scala helper against the top-level declaration, and the Terraform resource self-reference against the output expression. Matching declarations alone does not establish correct recovery.
+
+## Six foreign-name collisions (v43)
+
+[Results by engine](cross-v43.csv) · [Experiment](cross_language.py) · [Runtime](https://github.com/RobLe3/bloodgraph/tree/ff90e3c)
+
+All three engines indexed the same 211 paths in six separate copies each. In each of five variants only one foreign name changed. Pascal needed the same change in its declaration and implementation. Every reported endpoint still had to exist. The local ColdFusion call from the file to `pageHelper` had to survive every run. Compare declaration anchors and direction, not just names. Run `python3 benchmarks/cross_language.py --node "$NODE24"`.
+
+| Unchanged source | Foreign declaration changed |
+|---|---|
+| CFML conditional and Solidity transfer | Terraform local `cond` |
+| ColdFusion template | Liquid section `header` |
+| Swift string method | Liquid capture `trimmed` |
+| Kotlin method `ok` | Scala method `helper` |
+| TSX decorator | Pascal function `Get` |
+
+Both pins emitted all six foreign calls before renaming and none afterward. Bloodgraph emitted none in either condition. In the broken Kotlin fixture, both pins also **switched to the local helper** when only the Scala method changed. Bloodgraph kept the Kotlin target before and after. No project configuration or source in these isolated fixtures connects these declarations. Treat the six foreign calls per pin as name collisions, not calls to copy. Several sources are deliberately malformed: this describes recovery on these inputs, not every-language compiler behavior.
+
+The unchanged [v41 matrix](depth-v41.csv) reproduced at ff90e3c. Keep the original counts. Of 26 cross-language reference-only calls per pin, 20 were outside this experiment. No blanket exception for cross-language edges. The other discrepancies, including 31 cross-language non-call pairs per pin, still need review.

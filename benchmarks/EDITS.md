@@ -112,3 +112,7 @@ The namespace resolver grouped calls by importing file and iterated a randomized
 ## 5883c8e: lexical capture replay
 
 [Edit matrix](edits-5883c8e.csv). All nine workloads passed 30/30 on macOS ARM64, including live-session checks. All nine dense rebuild comparisons matched. Microsoft TypeScript dense edits at eight clients were slowest: median 1,473 ms, p95 1,639 ms and maximum 1,649 ms. That maximum is 6 ms higher than a4413e4. These runs were not interleaved, so the difference cannot establish the cost of the new resolver. The paired cold regression remains a separate finding.
+
+## ff90e3c: transaction-local targets
+
+[All nine cells](edits-ff90e3c.csv) passed 30/30. All nine dense rebuilds matched and the maximum was 1,646 ms. Versus the preceding, non-interleaved run, the Excalidraw linked median increased from 133 to 144 ms with one client and 300 to 328 ms with eight. Its dense median rose 5 ms. Linked medians on the other projects also rose by 0.3–12.5 ms. Investigate with alternating live edits before attributing these changes to the resolver.

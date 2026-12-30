@@ -261,6 +261,26 @@ def diagnostics(files, graphs):
             )
 
 
+def extract_graph(label, cmd, tree, base, files):
+    work = base / label
+    home = base / (label + "-home")
+    home.mkdir()
+    shutil.copytree(tree, work)
+    bg = label == "bloodgraph"
+    invoke(
+        cmd + (["index"] if bg else ["init", "--local-only", "-y", "."]),
+        work,
+        home,
+    )
+    path = work / (".bloodgraph/index.sqlite" if bg else ".codegraph/codegraph.db")
+    # Closed disposable DBs only. Never ignore an outstanding WAL.
+    wal = Path(str(path) + "-wal")
+    if wal.exists() and wal.stat().st_size:
+        raise RuntimeError("uncheckpointed index")
+    with closing(sqlite3.connect(path.as_uri() + "?immutable=1", uri=True)) as db:
+        return snapshot(db, bg, files)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--node", required=True)
@@ -286,35 +306,18 @@ def main():
         files = corpus(repo, tree)
         graphs = {}
         for label, cmd in references(args).items():
-            work = base / label
-            home = base / (label + "-home")
-            home.mkdir()
-            shutil.copytree(tree, work)
-            bg = label == "bloodgraph"
-            invoke(
-                cmd + (["index"] if bg else ["init", "--local-only", "-y", "."]),
-                work,
-                home,
-            )
-            path = work / (
-                ".bloodgraph/index.sqlite" if bg else ".codegraph/codegraph.db"
-            )
-            # Closed disposable DBs only. Never ignore an outstanding WAL.
-            wal = Path(str(path) + "-wal")
-            if wal.exists() and wal.stat().st_size:
-                raise RuntimeError("uncheckpointed index")
-            with closing(
-                sqlite3.connect(path.as_uri() + "?immutable=1", uri=True)
-            ) as db:
-                graphs[label] = snapshot(db, bg, files)
-                if bg:
-                    print(
-                        "Candidate files with diagnostics:",
-                        db.execute(
-                            "SELECT count(*) FROM files WHERE error IS NOT NULL AND error!=''"
-                        ).fetchone()[0],
-                        file=sys.stderr,
-                    )
+            graph = extract_graph(label, cmd, tree, base, files)
+            graphs[label] = graph
+            if label == "bloodgraph":
+                print(
+                    "Candidate files with diagnostics:",
+                    sum(
+                        len(rows)
+                        for (_, kind), rows in graph.items()
+                        if kind == "diagnostics"
+                    ),
+                    file=sys.stderr,
+                )
         report = (
             diagnostics
             if args.diagnostics

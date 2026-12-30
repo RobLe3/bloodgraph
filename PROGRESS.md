@@ -570,3 +570,7 @@ Profiling found 10,776 potential static lookups for 46 actual static edges. [ADR
 [Same-graph comparison](benchmarks/cost-v43-targets.csv) vs 5883c8e: 3.11% less elapsed and 2.21% less CPU for cold Microsoft indexing. Sampled RSS rose 1.11% at the median with the interval crossing equality. Index sizes matched. The new [equivalence runner](benchmarks/graph_equivalence.py) confirmed all seven graph tables including repeated rows across 1,444 files, not just totals.
 
 The optimized pair passed local tests, both reference sessions, SDK, distribution upgrade and rollback from v42, strict online drift and both development replays (284/300 and 294/300). All 270 edits met their deadlines with nine dense rebuilds equal. Worst edit 1,646 ms. Excalidraw linked medians rose on both client counts in the non-interleaved replay. They need a matched check, not an assumption of timing noise.
+
+## ff90e3c: language differences under controlled renames
+
+[Six of 26 foreign call pairs per reference](benchmarks/DEPTH.md#six-foreign-name-collisions-v43) disappeared when only unrelated target names changed. Both peers also switched a Kotlin call from Scala to the local Kotlin helper. Bloodgraph kept the local target. All 18 indexes retained the same-file positive control. Keep the original v41 matrix counts. No exemption for the other 20 foreign calls. [Full edit results](benchmarks/edits-ff90e3c.csv).
