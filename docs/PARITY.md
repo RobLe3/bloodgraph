@@ -16,7 +16,7 @@ Before closing **each milestone**, after upstream drift and before proposing a r
 
 The [fourth change](https://github.com/colbymchenry/codegraph/commit/a31b01cca455e6f0c6ef4d13130f14cff363e368) alters a Rust test and changelog, not the resolver or README. It measures the same search distance at each size instead of comparing different partial blocks. Our 500/2,000/8,000/32,000-line fixture checks correct method locations at the last full block and partial tail. It does not measure the upstream helper or establish equal scaling.
 
-Add `--candidate` to the drift command to compare the trusted local build’s help with upstream CLI registrations. Currently 12 names overlap and 14 are missing. Run `python3 benchmarks/fixtures.py --all` for executable [extension coverage](../benchmarks/LANGUAGES.md). Run `python3 tests/continuity.py --node /path/to/node24` for the eight MCP input profiles. Neither a name match nor a matching schema earns a behavioral pass.
+Add `--candidate` to the drift command to compare the trusted local build’s help with upstream CLI registrations. Currently 15 names overlap and 11 are missing. Run `python3 benchmarks/fixtures.py --all` for executable [extension coverage](../benchmarks/LANGUAGES.md). Run `python3 tests/continuity.py --node /path/to/node24` for the eight MCP input profiles. Neither a name match nor a matching schema earns a behavioral pass.
 
 ## What must be demonstrated
 

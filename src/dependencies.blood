@@ -1,0 +1,169 @@
+namespace bloodgraph
+
+@derive(std.Json)
+priv struct FileGraph {
+    labels: Vec<str>
+    links: Vec<Vec<u64>>
+}
+
+priv fn test_file(path: str) -> bool {
+    let name = std.path.file_name(path) ?? path.clone()
+    let lower = std.text.ascii_lower_str(name)
+    if lower.contains(".test.") || lower.contains(".spec.") || lower.contains("_test.") ||
+        lower.contains("_unittest.") || lower.starts_with("test_") || lower.ends_with("_spec.rb") ||
+        name.contains("Test.java") || name.contains("Test.kt") || name.contains("Tests.cs") { return true }
+    for part in path.split("/") {
+        if part == "__tests__" || part == "tests" || part == "test" || part == "spec" { return true }
+    }
+    false
+}
+
+priv struct DependencyOutput {
+    text: str
+    exit: u8
+}
+
+priv fn dependencies(raw: str, cycles: bool, files: Vec<str>, depth: u64, json: bool, quiet: bool)
+    -> DependencyOutput fails { std.json.Bad, graph.Error } {
+    let data = std.json.decode<FileGraph>(raw)?
+    let graph_data = graph.DiGraph.with_capacity<u64, u64>(data.labels.len(), data.links.len())
+    let ids = Map.new<str, u64>()
+    let tests = Set.new<u64>()
+    for i in 0..data.labels.len() {
+        let _ = graph_data.add_node(i)?
+        let _ = ids.insert(data.labels[i].clone(), i)
+        if !cycles && test_file(data.labels[i]) { let _ = tests.insert(i) }
+    }
+    for edge in data.links {
+        if edge.len() != 2 || edge[0] >= data.labels.len() || edge[1] >= data.labels.len() {
+            return DependencyOutput { text: "Invalid file graph.", exit: 2 }
+        }
+        // Reverse the edges to find importers. Reversal preserves SCCs.
+        // Do not continue through a test file in affected mode.
+        if cycles || !tests.contains(edge[1]) {
+            let _ = graph_data.add_edge(graph.NodeId.new(edge[1])?, graph.NodeId.new(edge[0])?, 1)?
+        }
+    }
+    if cycles {
+        let components = graph_data.tarjan_scc()
+        let groups: Vec<Vec<str>> = []
+        for component in components.to_vecs() {
+            if component.len() < 2 { continue }
+            let paths: Vec<str> = []
+            for node in component { paths.push(data.labels[node.index()].clone()) }
+            paths.sort()
+            groups.push(move paths)
+        }
+        groups.sort_by { a, b =>
+            if a.len() > b.len() { .Less } else if a.len() < b.len() { .Greater }
+            else { a[0].cmp(b[0]) }
+        }
+        let message = ""
+        if json {
+            message.push(r#"{"count":"#)
+            message.push("${groups.len()}")
+            message.push(r#","cycles":"#)
+            message.push(std.json.encode(groups))
+            message.push("}")
+        } else if groups.is_empty() { message.push("No circular imports found.") }
+        else {
+            for group in groups {
+                message.push("Circular imports: ")
+                message.push(std.text.join(group, ", "))
+                message.push("\n")
+            }
+        }
+        return DependencyOutput { text: message.trim(), exit: if groups.is_empty() { 0 } else { 1 } }
+    }
+    let affected = Set.new<str>()
+    let visited = Set.new<u64>()
+    let matches: Vec<str> = []
+    for path in files {
+        if test_file(path) {
+            if affected.insert(path.clone()) { matches.push(path.clone()) }
+            continue
+        }
+        let .Some(start) = ids.get_cloned(path) else {
+            return DependencyOutput {text:"Not indexed: $path",exit:2}
+        }
+        let tree = graph_data.bfs_tree(graph.NodeId.new(start)?)?
+        for i in 0..data.labels.len() {
+            if i == start { continue }
+            let .Some(distance) = tree.distance(graph.NodeId.new(i)?) else { continue }
+            if distance > depth { continue }
+            let _ = visited.insert(i)
+            if tests.contains(i) && affected.insert(data.labels[i].clone()) {
+                matches.push(data.labels[i].clone())
+            }
+        }
+    }
+    matches.sort()
+    let result = ""
+    if json {
+        result.push(r#"{"changedFiles":"#)
+        result.push(std.json.encode(files))
+        result.push(r#","affectedTests":"#)
+        result.push(std.json.encode(matches))
+        result.push(r#","totalDependentsTraversed":"#)
+        result.push("${visited.len()}")
+        result.push("}")
+    } else {
+        if !quiet { result.push("Affected tests: ${matches.len()}\n") }
+        result.push(std.text.join(matches, "\n"))
+    }
+    DependencyOutput {text:result.trim(),exit:0}
+}
+
+priv fn dependency_cli(args: Vec<str>) -> u8 needs { std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let cycles = args[0] == "cycles"
+    let paths: Vec<str> = []
+    let json = false
+    let quiet = false
+    let stdin = false
+    let depth: u64 = 5
+    let i: u64 = 1
+    while i < args.len() {
+        let arg = args[i].clone()
+        i += 1
+        if arg == "--json" || arg == "-j" { json = true; continue }
+        if cycles {
+            if arg == "." { continue }
+            std.sys.Stdio.eprintln("Use cycles [.] [--json] from the indexed root.")
+            return 2
+        }
+        if arg == "--quiet" || arg == "-q" { quiet = true; continue }
+        if arg == "--stdin" { stdin = true; continue }
+        if arg == "--depth" || arg == "-d" {
+            if i == args.len() { return 2 }
+            depth = std.num.parse_u64(args[i]) ?? return 2
+            i += 1
+            continue
+        }
+        if arg.starts_with("-") { std.sys.Stdio.eprintln("Unsupported affected option: $arg"); return 2 }
+        paths.push(arg)
+    }
+    if stdin {
+        let bytes = std.sys.Stdio.read_all_bytes(1048576)?
+        let text = bytes.to_str() ?? return 2
+        for line in std.text.lines(text) {
+            if !line.trim().is_empty() { paths.push(line.trim()) }
+        }
+    }
+    if !cycles && paths.is_empty() { std.sys.Stdio.eprintln("Expected one or more changed files."); return 2 }
+    for path in paths {
+        if path.starts_with("/") || path.contains("../") { return 2 }
+    }
+    let raw = execute("file_graph", "", false)?
+    if !raw.ok { std.sys.Stdio.eprintln(raw.text); return 1 }
+    let result = dependencies(raw.text, cycles, paths, depth, json, quiet) ?? return 2
+    if result.exit == 2 { std.sys.Stdio.eprintln(result.text); return 2 }
+    if !result.text.is_empty() { std.sys.Stdio.write_out("${result.text}\n")? }
+    result.exit
+}
+
+test "cycle output isolates strongly connected imports" {
+    let raw = r#"{"labels":["a","b","c"],"links":[[0,1],[1,0],[2,1]]}"#
+    let answer = dependencies(raw, true, [], 5, true, false)?
+    assert answer.exit == 1
+    assert answer.text == r#"{"count":1,"cycles":[["a","b"]]}"#
+}

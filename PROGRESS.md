@@ -127,3 +127,7 @@ The upstream watcher check found another commit at `a31b01cc` without README cha
 The worker now rechecks peer commits before repeating a sync. For JS/TS changes without outgoing calls or imports, it skips global resolution only after checking incoming imports against both the old and new manifests. Tests prove that unrelated edges survive and that adding or removing a higher-priority module still retargets calls as a full rebuild would.
 
 On the same 321-file snapshot plus controls, 30/30 isolated edits passed per load. Worst times were 110 ms at one client and 210 ms at eight. Another 30/30 passed at eight clients with a linked caller and an extra callee check, worst 1,865 ms. One run per condition on a shared host. This evidence covers opt-in strict reads, not default automatic watching.
+
+## CLI file graph checks
+
+Blood now computes import components with Tarjan's algorithm and uses reverse breadth-first traversal to find affected tests. Run `python3 tests/dependencies.py --node /path/to/node24`. Both references and Bloodgraph passed a five-file case covering a cycle, its exit code, transitive test discovery, depth, stdin and removal after sync. Version flag checks also passed. As of the latest review, 15/26 registered upstream CLI names appear in local help; 11 do not. This checks names, not option or language parity.

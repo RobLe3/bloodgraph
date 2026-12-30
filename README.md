@@ -71,3 +71,13 @@ These tools do not promise identical output, ranking, annotations or client beha
 ## Experimental parser coverage
 
 The v12 scanner also indexes additional languages and embedded documents using the pinned kernel. See [the 202-file comparison](benchmarks/LANGUAGES.md) before relying on an extension. These routes can increase index scope, change snapshot compatibility and produce recovery diagnostics. Symbol extraction is not full code intelligence. Use `status` and `files` to check your workspace.
+
+## Trace file imports
+
+```sh
+dist/bloodgraph cycles --json
+dist/bloodgraph affected src/utils.ts --depth 5 --json
+git diff --name-only | dist/bloodgraph affected --stdin --quiet
+```
+
+Run from the indexed root. `cycles` groups mutually dependent files and exits 1 if it finds a group. `affected` follows reverse imports to likely test files. It stops at tests and uses five hops by default. These commands use the last committed graph and may miss unresolved imports, aliases and generated dependencies. Use relative paths. Custom filters, cross-tier links and arbitrary roots are not supported. The prototype refuses file graphs above 100,000 nodes or 500,000 links.

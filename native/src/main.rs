@@ -441,6 +441,7 @@ fn read_snapshot(db: &Connection, op: &str, q: &str, target: &str) -> Res<Value>
         "compat_files" => listing::select(db, q),
         "status" => status(db),
         "path" => snapshot::snapshot(db, q, target),
+        "file_graph" => modules::file_graph(db),
         "files" => {
             let mut stmt =
                 db.prepare("SELECT path,lang,error FROM files ORDER BY path LIMIT 1000")?;
@@ -580,7 +581,7 @@ fn run() -> Res<Value> {
     if op == "path" && args.len() != 4 {
         return Err("expected source and target".into());
     }
-    if !matches!(op, "files" | "status") && args.len() < 3 {
+    if !matches!(op, "files" | "status" | "file_graph") && args.len() < 3 {
         return Err("missing query".into());
     }
     read(&mut db, op, arg(2), arg(3))

@@ -280,3 +280,47 @@ pub fn isolated(
     }
     Ok(true)
 }
+
+// Export a compact, stable file graph in one read transaction. No source
+// execution, host package lookup or path traversal outside the manifest.
+pub fn file_graph(db: &Connection) -> Res<Value> {
+    let mut stmt = db.prepare("SELECT path FROM files ORDER BY path LIMIT 100001")?;
+    let labels = stmt
+        .query_map([], |r| r.get::<_, String>(0))?
+        .collect::<Result<Vec<_>, _>>()?;
+    if labels.len() > 100000 {
+        return Err("file graph node limit exceeded".into());
+    }
+    let files: HashSet<_> = labels.iter().map(String::as_str).collect();
+    let ids: HashMap<_, _> = labels
+        .iter()
+        .enumerate()
+        .map(|(i, k)| (k.as_str(), i))
+        .collect();
+    let mut links = std::collections::BTreeSet::new();
+    let mut stmt=db.prepare("SELECT path,name,0 FROM symbols WHERE kind='import' AND name LIKE '.%'
+        UNION ALL SELECT path,target,1 FROM bindings
+        UNION ALL SELECT a.path,b.path,1 FROM edges e JOIN symbols a ON a.id=e.src JOIN symbols b ON b.id=e.dst WHERE e.kind='imports'")?;
+    let mut rows = stmt.query([])?;
+    while let Some(row) = rows.next()? {
+        let path: String = row.get(0)?;
+        let dest: String = row.get(1)?;
+        let resolved = if row.get::<_, bool>(2)? {
+            Some(dest.as_str())
+        } else {
+            target(&files, &path, &dest)
+        };
+        if let Some(to) = resolved {
+            if path != to {
+                links.insert([
+                    *ids.get(path.as_str()).ok_or("missing import source")?,
+                    *ids.get(to).ok_or("missing import target")?,
+                ]);
+                if links.len() > 500000 {
+                    return Err("file graph edge limit exceeded".into());
+                }
+            }
+        }
+    }
+    Ok(json!({"labels":labels,"links":links}))
+}
