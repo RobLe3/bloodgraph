@@ -103,6 +103,7 @@ pub fn refresh(
     let mut scratch = Connection::open_in_memory()?;
     let tx = scratch.transaction()?;
     tx.execute_batch(include_str!("schema.sql"))?;
+    tx.execute_batch(include_str!("indexes.sql"))?;
     for table in ["files", "symbols", "refs", "static_members"] {
         transfer(db, &tx, table, &local, "")?;
     }

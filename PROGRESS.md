@@ -19,6 +19,10 @@
 - [Caller and callee parity](docs/PARITY.md#calls-between-definitions-with-the-same-name): 6/6 scoped and aggregate endpoints, up from 4/6. [Recursion](docs/adr/054.md) now 4/4 in MCP, including mixed calls. Measure the added text and latency on more recursive queries. [Development comparison](benchmarks/SEMANTIC.md#preserving-development-answers) preserved 284/300 and 294/300 after rejecting two regressions.
 - [Support matrix](docs/SUPPORT.md): macOS ARM64 local builds only. Independent candidate review, platform delivery, full integration parity and a reversible authorized pilot remain open.
 
+### Batch construction, index v46 unchanged
+
+[Fresh index checks](benchmarks/COLD.md#fresh-database-lookup-indexes) against f63981d: identical rows across all seven graph tables for 1,444 input paths. Median CPU fell 2.2–5.7% in ten alternating pairs per project. Fresh file sizes fell 260–552 KiB, more than the getter-related increase. Microsoft elapsed and Excalidraw RSS remain inconclusive. The [first prototype](docs/adr/057.md) failed on Go and Java. Preserving the two indexes used during dispatch fixed it. Local tests, isolated sessions, SDK, both development replays and a v45 rollback passed. These comparisons do not close the performance gate against CodeGraph.
+
 ### Typed getter verification
 
 [Getter evidence](docs/adr/056.md) added 20 exact answers, with no lost selected sites or changed answers on either development replay. All 15 method rows were rebuilt against both pins. Of 124 added call tuples, 91 matched the compiler on a single-call line. The other 33 matched one of several calls. No tuples disappeared.

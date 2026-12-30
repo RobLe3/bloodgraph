@@ -62,6 +62,39 @@ class Bulk(unittest.TestCase):
                 t: sorted(map(repr, db.execute("SELECT * FROM " + t))) for t in TABLES
             }
 
+    def test_bulk_and_rebuild_keep_the_same_access_paths(self):
+        def indexes():
+            with closing(sqlite3.connect(self.index)) as db:
+                self.assertEqual(
+                    db.execute("PRAGMA integrity_check").fetchall(), [("ok",)]
+                )
+                return dict(
+                    db.execute(
+                        "SELECT name,sql FROM sqlite_schema WHERE type='index' AND sql IS NOT NULL"
+                    )
+                )
+
+        original = indexes()
+        self.assertTrue(
+            {
+                "refs_path",
+                "sym_path",
+                "sym_q",
+                "sym_name",
+                "edge_src",
+                "edge_dst",
+                "edge_path",
+                "bind_path",
+                "static_path",
+            }
+            <= original.keys()
+        )
+        self.cli("index")
+        self.assertEqual(indexes(), original)
+        (self.root / "item05.ts").unlink()
+        self.cli("sync")
+        self.assertEqual(indexes(), original)
+
     def test_bulk_matches_rebuild_and_incremental_search(self):
         graph = self.snapshot()
         self.assertEqual([x["name"] for x in self.cli("callers", "chosen48")], ["pick"])

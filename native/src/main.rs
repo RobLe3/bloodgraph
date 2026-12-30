@@ -27,7 +27,11 @@ use std::{
 };
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
 const INDEX_VERSION: i32 = 46;
-const SCHEMA: &str = concat!(include_str!("schema.sql"), include_str!("search.sql"));
+const SCHEMA: &str = concat!(
+    include_str!("schema.sql"),
+    include_str!("indexes.sql"),
+    include_str!("search.sql")
+);
 const LIMIT: u64 = 4 * 1024 * 1024;
 fn language(p: &str) -> Option<&'static str> {
     match p.rsplit_once('.')?.1 {
@@ -222,7 +226,7 @@ fn load(
 }
 
 fn index(tx: rusqlite::Transaction<'_>, full: bool, automatic: bool) -> Res<Value> {
-    // Defer FTS maintenance only when creating an empty database. Rebuilds,
+    // Defer secondary indexes and FTS only for an empty database. Rebuilds,
     // imports and updates retain their triggers and existing reader snapshots.
     let fresh = full
         && !tx.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_schema)", [], |r| {
@@ -296,6 +300,9 @@ fn index(tx: rusqlite::Transaction<'_>, full: bool, automatic: bool) -> Res<Valu
         Ok(())
     })?;
     if fresh {
+        // Typed dispatch needs sym_q and refs_path while parsing.
+        // Build the remaining lookup indexes before global resolution.
+        tx.execute_batch(include_str!("indexes.sql"))?;
         tx.execute_batch(include_str!("search.sql"))?;
         tx.execute_batch("INSERT INTO terms(terms) VALUES('rebuild');")?;
     }

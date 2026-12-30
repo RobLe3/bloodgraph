@@ -198,3 +198,29 @@ Median elapsed time was 2.68× and 3.91× faster respectively. The observed p95 
 **Not a replacement pass.** CodeGraph had 24,489 call rows vs 25,681 per reference. Excalidraw had 8,261 vs 14,240. Some rows may be inferred or duplicate relationships, but those differences remain unqualified. The [method controls](RECEIVERS.md#object-parameters-and-typed-defaults-v42) also show accuracy gaps. Do not credit smaller indexes as equivalent storage until these differences are explained. Do not reuse the earlier Microsoft TypeScript timing as a v42 result.
 
 Run `python3 benchmarks/cold_tail.py LOG...` with completed cold-scope logs for the ranges and `--trials` for the individual observations. The reporter first applies the original coverage and order checks, then refuses mixed hosts, revisions or binary sets and duplicate projects.
+
+## Fresh database lookup indexes
+
+[Graph comparison](equivalence-v46-bulk.csv) · [Storage by database object](storage-v46-bulk.csv) · [Bulk tests](../tests/test_bulk.py)
+
+The first experiment postponed all secondary indexes until after extraction. The basic bulk tests and 60 contracts passed, but indexing the language matrix failed. Two standalone dispatch tests reproduced the error: Java overload and Go selector extraction use the qualified-name index during the syntax walk. That design is rejected.
+
+Keep primary keys, qualified names and reference paths available during extraction. Build the remaining lookup indexes before global resolution, only when initializing an empty database. Rebuilds and updates retain the complete set of indexes. The [row comparator](graph_equivalence.py) checked all seven tables with multiplicity on 1,444 input paths against f63981d. All matched, including the 17 diagnostics in the language matrix. The [storage check](storage_cost.py) measured these changes in separate fresh runs:
+
+| Project | Previous bytes | Trial bytes | Reduction |
+|---|---:|---:|---:|
+| CodeGraph | 37,486,592 | 37,216,256 | 264 KiB (0.72%) |
+| Microsoft TypeScript | 66,572,288 | 66,007,040 | 552 KiB (0.85%) |
+| Excalidraw | 23,719,936 | 23,453,696 | 260 KiB (1.12%) |
+
+All three fresh files were smaller than v45 as well. This does not reclaim space in existing indexes. No database compaction or user installation change.
+
+[Ten alternating pairs per project](cost-v46-bulk.csv) against f63981d. Negative percentages mean lower cost. Each interval below is for the ratio of medians. These are two Bloodgraph builds, **not** a new comparison with CodeGraph.
+
+| Project | Elapsed | CPU | Sampled RSS |
+|---|---:|---:|---:|
+| CodeGraph | −2.30% [0.966, 0.987] | −4.39% [0.941, 0.971] | −1.34% [0.980, 0.999] |
+| Microsoft TypeScript | −1.29% [0.977, 1.001] | −2.16% [0.965, 0.989] | −1.06% [0.982, 1.011] |
+| Excalidraw | −2.95% [0.959, 0.988] | −5.68% [0.934, 0.963] | +0.43% [0.995, 1.012] |
+
+[Reversed starting build, another ten pairs on CodeGraph](cost-v46-bulk-reverse.csv): now f63981d is the numerator. The CPU difference still favors batch construction. Neither elapsed nor RSS excludes equality in the repeat. The Excalidraw RSS increase, the small increase in minimum elapsed (772.3 to 773.1 ms) and Microsoft elapsed remain inconclusive. The paired CPU result and smaller files do not establish warm-query, update or replacement performance. See [ADR 057](../docs/adr/057.md).
