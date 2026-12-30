@@ -28,3 +28,9 @@ M1 remains open. See [the milestone](https://github.com/RobLe3/bloodgraph/milest
 - Added nested-worktree isolation, kernel decoder rejection tests, cycle-safe relative re-exports, structural tie-breaking, bounded source spans and canonical sync versus clean-rebuild checks. The index format is now v4. Run `sync` on a previous prototype index.
 - `make test` passed: 2 Rust, 5 Blood (including the separate fixture), 17 CLI/integration and 5 benchmark checks. `python3 tests/coexist.py` passed with the installed reference in a temporary project.
 - `python3 benchmarks/fixtures.py` matched 522 symbol tuples in 21 files, including 77 Ruby records. Three files still report recovery diagnostics. On the original 506-file sample against the release snapshot, shared TS call pairs increased from 15,311 to 15,315. Rust stayed at 11,108. This is not a new speed comparison.
+
+## MCP profile and warm reads
+
+- Run `python3 tests/profile.py --node /path/to/node24` with the development build in `.build/oracle` and 1.6.7 on PATH. All three default profiles negotiated 2024-11-05, answered ping and listed only `codegraph_explore`. Argument names, primitive types and required fields matched. The test does not equate descriptions, output or optional catalogs.
+- All three returned a tool error for a missing query and JSON-RPC −32602 for an unknown tool, then answered a valid request. Both references returned non-error responses for a different temporary root and a limit of 21. Bloodgraph intentionally rejects both. This tests response classes, not access to another project's contents.
+- Each MCP connection now reuses a read-only worker. A live test rejected stale source, observed a separate sync and honored file limits. `make test` passed (2 Rust, 5 Blood, 19 integration and 5 benchmark checks). Live coexistence passed. No session handoff or installation change.

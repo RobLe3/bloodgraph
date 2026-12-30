@@ -40,6 +40,9 @@ priv fn catalog(compat: bool) -> mcp.Catalog needs { std.sys.Env } fails { mcp.E
             let keys: Vec<str> = [key.clone()]
             required = std.json.encode(keys)
         }
+        if op == "explore" {
+            fields.push(r#","maxFiles":{"type":"number","minimum":1,"maximum":20}"#)
+        }
         let schema = r#"{"type":"object","properties":{"#
         schema.push(fields)
         schema.push(r#"},"required":"#)
@@ -60,23 +63,62 @@ priv fn catalog(compat: bool) -> mcp.Catalog needs { std.sys.Env } fails { mcp.E
     mcp.Catalog.new(mcp.Catalog.Spec { tools: move list })?
 }
 
-priv fn respond(call: mcp.Tool.Call, compat: bool, root: str) -> mcp.Tool.Result
-    needs { std.sys.Process } fails { std.sys.IoError, std.json.Bad } {
+// Serialize requests over private pipes. Only one response can be in flight.
+// A transport error ends the session rather than reusing a partial frame.
+priv fn request(mut worker: std.sys.IoChild, op: str, q: str) -> str fails { std.sys.IoError } {
+    let args: Vec<str> = [op.clone(), q.clone()]
+    let packet = std.json.encode(args)
+    packet.push("\n")
+    worker.write_all(packet)?
+    let chunk = std.bytes.Bytes.new()
+    let buf = std.bytes.Bytes.new()
+    loop {
+        chunk.clear()
+        let n = worker.read_stdout_within(mut chunk, 30000000000)?
+        if n == 0 { return "" }
+        buf.push_bytes(chunk.view_of())
+        if chunk.view_of()[n - 1] == 10 { break }
+    }
+    buf.to_str() ?? ""
+}
+
+priv fn respond(mut worker: std.sys.IoChild, call: mcp.Tool.Call, compat: bool, root: str) -> mcp.Tool.Result
+    fails { std.sys.IoError, std.json.Bad } {
     for op in tools() {
         if call.name != tool_name(op, compat) { continue }
-        let args = call.decode<Map<str, str>>()?
-        let project = args.get_cloned("projectPath") ?? "."
+        let args = call.decode<Map<str, std.json.Value>>()?
+        let input = std.json.Cursor.new(call.arguments_raw)
+        let project = input.str_or("projectPath", ".")?
         if project != "." && project != root {
             return mcp.Tool.Result.error("This session is bound to another workspace.")
         }
         let key = argument(op)
-        let q = if key.is_empty() { "" } else { args.get_cloned(key) ?? "" }
+        let q = if key.is_empty() { "" } else { input.str_or(key, "")? }
         let expected: u64 = if args.contains("projectPath") { 1 } else { 0 }
         if !key.is_empty() && args.contains(key) { expected += 1 }
+        let max_files: u64 = 20
+        if op == "explore" && args.contains("maxFiles") {
+            max_files = input.field("maxFiles")?.as_u64()?
+            if max_files < 1 || max_files > 20 {
+                return mcp.Tool.Result.error("Expected maxFiles from 1 to 20.")
+            }
+            expected += 1
+        }
         if args.len() != expected { return mcp.Tool.Result.error("Unsupported arguments.") }
-        let answer = execute(op, q, false)?
-        if answer.ok { return mcp.Tool.Result.text(answer.text) }
-        return mcp.Tool.Result.error(answer.text)
+        if search_op(op) && (q.trim().is_empty() || q.len() > 4096) {
+            return mcp.Tool.Result.error("Expected a query (1-4096 bytes).")
+        }
+        let raw = request(mut worker, op, q)?
+        if raw.is_empty() { return mcp.Tool.Result.error("Worker unavailable.") }
+        if raw.starts_with(r#"{"error":"#) {
+            return mcp.Tool.Result.error(std.json.Cursor.new(raw).field("error")?.as_str()?)
+        }
+        if !search_op(op) { return mcp.Tool.Result.text(raw.trim()) }
+        if compat && op == "explore" && !args.contains("maxFiles") {
+            let count = std.json.decode<u64>(request(mut worker, "file_count", "")?)?
+            max_files = if count < 150 { 4 } else if count < 500 { 5 } else { 8 }
+        }
+        return mcp.Tool.Result.text(present(raw, q, false, max_files)?)
     }
     mcp.Tool.Result.error("Unknown tool.")
 }
@@ -89,14 +131,14 @@ priv fn legacy_init(line: std.bytes.Bytes) -> bool fails { std.json.Bad } {
     request.field("params")?.field("protocolVersion")?.as_str()? == "2024-11-05"
 }
 
-priv fn handle(mut session: mcp.Session, line: std.bytes.Bytes, compat: bool, root: str)
-    needs { std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn handle(mut worker: std.sys.IoChild, mut session: mcp.Session, line: std.bytes.Bytes, compat: bool, root: str)
+    needs { std.sys.Stdio } fails { std.sys.IoError } {
     let legacy = compat && (legacy_init(line) ?? false)
     if session.feed(line.view_of()) is .Some(event) {
         if event is .CallTool(call) {
-            let result = respond(call, compat, root) catch {
+            let result = respond(mut worker, call, compat, root) catch {
                 std.json.Bad { .. } => mcp.Tool.Result.error("Invalid arguments.")
-                std.sys.IoError { .. } => mcp.Tool.Result.error("Worker unavailable.")
+                err => fail err
             }
             let _ = session.reply_tool(call.id, move result)
         }
@@ -118,6 +160,13 @@ priv fn serve(compat: bool) -> u8 needs { std.sys.Process, std.sys.Stdio, std.sy
     let config = mcp.Session.Config.new("bloodgraph", "0.1.0")
     let session = mcp.Session.new(move config, catalog(compat)?)?
     let root = std.sys.Fs.resolve(".")?
+    let dir = std.path.parent(std.sys.Process.self_path()?) ?? "."
+    let cmd = std.sys.command(std.path.join(dir, "bloodgraph-worker"))
+    cmd.args.push("--session")
+    let options = std.sys.SpawnOptions.piped()
+    options.stderr = .Inherit
+    let worker = std.sys.spawn_io(cmd, options)?
+    defer worker.abort()
     let chunk = std.bytes.Bytes.new()
     let line = std.bytes.Bytes.new()
     loop {
@@ -125,7 +174,7 @@ priv fn serve(compat: bool) -> u8 needs { std.sys.Process, std.sys.Stdio, std.sy
         if std.sys.Stdio.read_in(mut chunk)? == 0 { break }
         for b in chunk.view_of() {
             if b == 10 {
-                if line.len() > 0 { handle(mut session, line, compat, root)? }
+                if line.len() > 0 { handle(mut worker, mut session, line, compat, root)? }
                 line.clear()
             } else {
                 if line.len() >= 1048576 { return 2 }

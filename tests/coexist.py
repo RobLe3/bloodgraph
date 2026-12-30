@@ -17,7 +17,7 @@ def client(cmd, project, env):
         cmd, cwd=project, env=env, stdin=sp.PIPE, stdout=sp.PIPE, text=True
     ) as proc:
 
-        def send(method, params, request_id=None):
+        def send(method, params, request_id=None, *, raw=False):
             data = {"jsonrpc": "2.0", "method": method, "params": params}
             if request_id is not None:
                 data["id"] = request_id
@@ -28,7 +28,10 @@ def client(cmd, project, env):
             if not select.select([proc.stdout], [], [], 20)[0]:
                 raise TimeoutError(method)
             result = json.loads(proc.stdout.readline())
-            assert result["id"] == request_id and "result" in result, result
+            assert result["id"] == request_id, result
+            if raw:
+                return result
+            assert "result" in result, result
             return result["result"]
 
         try:
@@ -45,6 +48,8 @@ def client(cmd, project, env):
             send("notifications/initialized", {})
             available = send("tools/list", {}, 2)
             assert "codegraph_explore" in {t["name"] for t in available["tools"]}
+            send.hello = hello
+            send.tools = available["tools"]
             yield send
         finally:
             proc.stdin.close()

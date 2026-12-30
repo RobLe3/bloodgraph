@@ -219,7 +219,7 @@ class Workspace(unittest.TestCase):
                         self.assertEqual(len(names), 1 if compat else 8)
                         self.assertTrue(all(n.startswith(prefix) for n in names))
 
-                        def explore(root, n):
+                        def explore(root, n, **kwargs):
                             return send(
                                 "tools/call",
                                 {
@@ -227,6 +227,7 @@ class Workspace(unittest.TestCase):
                                     "arguments": {
                                         "query": "inc",
                                         "projectPath": str(root),
+                                        **kwargs,
                                     },
                                 },
                                 n,
@@ -237,6 +238,29 @@ class Workspace(unittest.TestCase):
                         )
                         self.assertTrue(explore(self.root.parent, 4)["isError"])
                         self.assertIn("x + 1", explore(".", 5)["content"][0]["text"])
+                        self.assertTrue(explore(".", 6, maxFiles=0)["isError"])
+                        self.assertTrue(explore(".", 7, maxFiles=21)["isError"])
+                        self.assertTrue(explore(".", 8, maxFiles="1")["isError"])
+                        self.assertTrue(explore(".", 9, unexpected="x")["isError"])
+                        src = self.root / "a.blood"
+                        try:
+                            src.write_text(SOURCES["a.blood"].replace("+ 1", "+ 9"))
+                            self.assertTrue(explore(".", 10)["isError"])
+                            (self.root / "z.ts").write_text(
+                                "export function inc() { return 100 }"
+                            )
+                            self.run_cli("sync")
+                            answer = explore(".", 11, maxFiles=1)["content"][0]["text"]
+                            self.assertIn("x + 9", answer)
+                            self.assertNotIn("z.ts", answer)
+                            self.assertIn(
+                                "z.ts",
+                                explore(".", 12, maxFiles=2)["content"][0]["text"],
+                            )
+                        finally:
+                            (self.root / "z.ts").unlink(missing_ok=True)
+                            src.write_text(SOURCES["a.blood"])
+                            self.run_cli("sync")
                     finally:
                         server.stdin.close()
                         server.wait(timeout=5)

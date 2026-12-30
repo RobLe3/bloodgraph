@@ -174,7 +174,7 @@ fn rows(db: &Connection, op: &str, q: &str) -> Res<Value> {
         "query"|"explore"=>format!("{projection} FROM symbols s WHERE {filter} AND (s.name=?1 COLLATE NOCASE OR s.q=?1 OR s.rowid IN (SELECT rowid FROM terms WHERE terms MATCH ?2)) ORDER BY s.name=?1 DESC,s.q=?1 DESC,s.name=?1 COLLATE NOCASE DESC,fan_in DESC,s.path,s.start,s.col,s.id LIMIT 64"),
         _=>return Err("unknown operation".into())
     };
-    let mut stmt = db.prepare(&query)?;
+    let mut stmt = db.prepare_cached(&query)?;
     stmt.raw_bind_parameter(1, q)?;
     if stmt.parameter_count() == 2 {
         let tokens: Vec<_> = q
@@ -220,10 +220,7 @@ fn rows(db: &Connection, op: &str, q: &str) -> Res<Value> {
     }
     Ok(Value::Array(out))
 }
-fn run() -> Res<Value> {
-    let args: Vec<_> = std::env::args().collect();
-    let op = args.get(1).ok_or("missing operation")?.as_str();
-    let write = matches!(op, "index" | "sync");
+fn open(write: bool) -> Res<(Connection, i32)> {
     let dir = Path::new(".bloodgraph");
     if write && !dir.exists() {
         fs::create_dir(dir)?
@@ -242,7 +239,7 @@ fn run() -> Res<Value> {
             return Err("refusing linked index".into());
         }
     }
-    let mut db = if write {
+    let db = if write {
         Connection::open(path)?
     } else {
         Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?
@@ -254,28 +251,92 @@ fn run() -> Res<Value> {
     if version != INDEX_VERSION && !(write && (0..INDEX_VERSION).contains(&version)) {
         return Err("unsupported index version".into());
     }
-    if write {
-        db.execute_batch("PRAGMA journal_mode=WAL;")?;
-        return index(&mut db, op == "index" || version != INDEX_VERSION);
-    }
-    db.execute_batch("BEGIN")?;
+    Ok((db, version))
+}
+
+fn read(conn: &mut Connection, op: &str, q: &str, target: &str) -> Res<Value> {
+    // Drop the read transaction even when the query fails. A subsequent
+    // request on this connection must see the latest committed sync.
+    let db = conn.transaction()?;
     match op {
         "status" => status(&db),
-        "path" => snapshot::snapshot(
-            &db,
-            args.get(2).ok_or("missing source")?,
-            args.get(3).ok_or("missing target")?,
-        ),
+        "path" => snapshot::snapshot(&db, q, target),
         "files" => {
             let mut stmt =
                 db.prepare("SELECT path,lang,error FROM files ORDER BY path LIMIT 1000")?;
             let result=stmt.query_map([],|r| Ok(json!({"path":r.get::<_,String>(0)?,"language":r.get::<_,String>(1)?,"error":r.get::<_,String>(2)?})))?.collect::<Result<Vec<_>,_>>()?;
             Ok(Value::Array(result))
         }
-        _ => rows(&db, op, args.get(2).ok_or("missing query")?),
+        _ => rows(&db, op, q),
     }
 }
+
+fn session() -> Res<()> {
+    use std::io::{self, BufRead, Read, Write};
+    let mut input = io::stdin().lock();
+    let mut output = io::stdout().lock();
+    let mut db = None;
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        if input.by_ref().take(32768).read_until(b'\n', &mut line)? == 0 {
+            return Ok(());
+        }
+        if !line.ends_with(b"\n") {
+            return Err("invalid worker frame".into());
+        }
+        let result = (|| -> Res<Value> {
+            let [op, q]: [String; 2] = serde_json::from_slice(&line)?;
+            if matches!(op.as_str(), "index" | "sync" | "path") || q.len() > 4096 {
+                return Err("unsupported session request".into());
+            }
+            if db.is_none() {
+                db = Some(open(false)?.0);
+            }
+            let conn = db.as_mut().ok_or("missing connection")?;
+            if op == "file_count" {
+                let count: i64 = conn.query_row("SELECT count(*) FROM files", [], |r| r.get(0))?;
+                return Ok(json!(count));
+            }
+            read(conn, &op, &q, "")
+        })();
+        let reply = result.unwrap_or_else(|e| json!({"error":e.to_string()}));
+        let encoded = serde_json::to_string(&reply)?;
+        if encoded.len() > 8 * 1024 * 1024 {
+            writeln!(output, "{}", json!({"error":"response too large"}))?;
+        } else {
+            writeln!(output, "{encoded}")?;
+        }
+        output.flush()?;
+    }
+}
+
+fn run() -> Res<Value> {
+    let args: Vec<_> = std::env::args().collect();
+    let op = args.get(1).ok_or("missing operation")?.as_str();
+    let write = matches!(op, "index" | "sync");
+    let (mut db, version) = open(write)?;
+    if write {
+        db.execute_batch("PRAGMA journal_mode=WAL;")?;
+        return index(&mut db, op == "index" || version != INDEX_VERSION);
+    }
+    let arg = |i: usize| args.get(i).map(String::as_str).unwrap_or_default();
+    if op == "path" && args.len() != 4 {
+        return Err("expected source and target".into());
+    }
+    if !matches!(op, "files" | "status") && args.len() < 3 {
+        return Err("missing query".into());
+    }
+    read(&mut db, op, arg(2), arg(3))
+}
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("--session") {
+        if let Err(e) = session() {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+        return;
+    }
     match run() {
         Ok(v) => println!("{v}"),
         Err(e) => {

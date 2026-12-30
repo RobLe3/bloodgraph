@@ -36,7 +36,7 @@ Run `sync` explicitly. Graph queries reflect the last committed index. `node` an
 
 ## Use alongside CodeGraph
 
-Start `bloodgraph serve --mcp` in the indexed root for eight read-only `bloodgraph_*` tools. Use `--compat codegraph` on a **separate connection** for CodeGraph names and the 2024-11-05 tools handshake. Only `codegraph_explore` is listed by default. Select more with `CODEGRAPH_MCP_TOOLS=explore,search,callers`. Only basic query/symbol arguments and this root's `projectPath` are supported. Do not register duplicate tool names on the same client.
+Start `bloodgraph serve --mcp` in the indexed root for eight read-only `bloodgraph_*` tools. Use `--compat codegraph` on a **separate connection** for CodeGraph names and the 2024-11-05 tools handshake. Only `codegraph_explore` is listed by default. Select more with `CODEGRAPH_MCP_TOOLS=explore,search,callers`. Use the basic query/symbol arguments, this root’s `projectPath` and an optional integer `maxFiles` (1–20) on explore. Each session owns a read-only worker. Run `sync` after edits; restart the server if you replace its index file. Do not register duplicate tool names on the same client.
 
 Leave existing sessions on CodeGraph. Bloodgraph neither reads their private history nor takes over their sockets. To stop using it, close its connection. Test coexistence with `python3 tests/coexist.py` and CodeGraph 1.6.7 on PATH.
 

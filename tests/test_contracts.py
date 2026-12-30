@@ -47,6 +47,33 @@ class Contract(unittest.TestCase):
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(body)
 
+    def test_implementation_beats_equal_property(self):
+        self.put("a.ts", "export interface C { paintCanvas: (n: number) => void; }")
+        self.put("b.ts", "function build() { function paintCanvas() {} }")
+        cli(self.root, "index")
+        hits = cli(self.root, "query", "paintCanvas")
+        self.assertEqual([x["kind"] for x in hits], ["function", "property"])
+
+    def test_session_frames_are_read_only(self):
+        self.put("a.ts", "export function greenApple() {}")
+        cli(self.root, "index")
+        before = canonical(self.root)
+        requests = [["index", ""], ["sync", ""], ["bad"], ["query", "greenApple"]]
+        reply = sp.run(
+            [APP.with_name("bloodgraph-worker"), "--session"],
+            cwd=self.root,
+            input="".join(json.dumps(q) + "\n" for q in requests),
+            text=True,
+            capture_output=True,
+            timeout=10,
+            check=True,
+        )
+        results = list(map(json.loads, reply.stdout.splitlines()))
+        self.assertEqual(len(results), 4)
+        self.assertTrue(all("error" in row for row in results[:3]))
+        self.assertEqual(results[-1][0]["name"], "greenApple")
+        self.assertEqual(before, canonical(self.root))
+
     def test_worktree(self):
         def git(*args):
             sp.run(
