@@ -405,3 +405,7 @@ The [owned-call control](benchmarks/COLD.md#owned-typescript-call-sites-index-v3
 ## M5: Microsoft TypeScript cold replay completed
 
 [30 fresh indexes at c21ef63](benchmarks/COLD.md#microsoft-typescript-cold-replay-at-c21ef63) matched the 321-file manifest and 40 declaration checks. Median elapsed time was 2.295 s versus 88.796 s for the faster reference. CPU, sampled RSS and index size also met the cost targets. The machine was shared and call coverage differed. No replacement pass or extrapolation to later revisions.
+
+## M5: optional TypeScript namespace values
+
+Index v31 [recovered 60 selected caller/target pairs](benchmarks/COLD.md#optional-namespace-handles-in-v31) with no losses: 26,233/26,402. Forty-one other new records remain outside the compiler control. Development replays held at 283/300 and 295/300. Full tests, session peers, SDK, v30 migration and rollback, language and library matrices, Rust, embedded, CFML, Next.js, quiet sync and drift checks passed. Run sync after upgrading a companion index. Next inspect cross-file namespace re-exports, which account for many of the remaining differences.

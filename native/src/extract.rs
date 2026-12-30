@@ -111,6 +111,8 @@ impl Parsed {
         }
         if lang == "rust" {
             rust::supplement(db, path, &src)?;
+        } else if diagnostic.is_empty() && matches!(lang, "typescript" | "tsx") {
+            namespace_alias::capture(db, path, lang, &src)?;
         }
         Ok(diagnostic)
     }

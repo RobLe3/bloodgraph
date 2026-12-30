@@ -633,6 +633,53 @@ function invalid(){return Nested.read()}
         for caller in ("outside", "invalid", "shadow", "block"):
             self.assertFalse(cli(self.root, "callees", caller))
 
+    def test_typed_namespace_requires_value_evidence(self):
+        module = """export let actions: typeof Enabled | undefined;
+export namespace Enabled {
+    export function send() {return 1}
+    function hidden() {return 2}
+    export function start(){actions=Enabled}
+    export function stop(){actions=undefined}
+}
+export function local(){return actions?.send()}
+"""
+        self.put("impl.ts", module)
+        self.put("barrel.ts", "export * from './impl.js';")
+        self.put(
+            "client.ts",
+            """import {actions as gateway} from './barrel.js';
+function use(){return gateway?.send()}
+function hiddenCall(){return gateway?.hidden()}
+function shadow(gateway: any){return gateway?.send()}
+""",
+        )
+        self.put(
+            "types.ts",
+            "import type {actions} from './impl'; function erased(){actions?.send()}",
+        )
+        cli(self.root, "index")
+        for caller in ("use", "local"):
+            self.assertEqual(
+                [x["qualified"] for x in cli(self.root, "callees", caller)],
+                ["Enabled::send"],
+            )
+        for caller in ("hiddenCall", "shadow", "erased"):
+            self.assertFalse(cli(self.root, "callees", caller))
+        for changed in (
+            module.replace("actions=Enabled", ""),
+            module + "function override(next: typeof Enabled){actions=next}",
+            module.replace("start()", "start(Enabled: any)"),
+            module.replace("typeof Enabled", "typeof Enabled | Other"),
+        ):
+            self.put("impl.ts", changed)
+            cli(self.root, "sync")
+            self.assertFalse(cli(self.root, "callees", "use"))
+        self.put("impl.ts", module)
+        cli(self.root, "sync")
+        before = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(before, canonical(self.root))
+
     def test_namespace_reexport_calls(self):
         self.put("lib.ts", "export function read() {}\nfunction write() {}")
         self.put("index.ts", "export * from './lib.js';")

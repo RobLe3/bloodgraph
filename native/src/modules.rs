@@ -101,12 +101,15 @@ fn namespace_calls(db: &Connection, exports: &Exports, mut spaces: Spaces) -> Re
     // Repeated or competing namespace definitions stay unresolved.
     let mut declared = db.prepare(
         "WITH declared AS MATERIALIZED (
-           SELECT s.path,s.name,s.q,s.exported FROM symbols s JOIN files f ON f.path=s.path
+           SELECT s.path,s.name,s.q,s.exported,s.q=s.name AS top_level FROM symbols s JOIN files f ON f.path=s.path
            WHERE s.kind='namespace' AND f.lang IN ('typescript','tsx')
+           UNION ALL
+           SELECT s.path,s.name,r.name,s.exported,1 FROM refs r JOIN symbols s ON s.id=r.src
+           WHERE r.kind='namespace_value'
          )
          SELECT path,name,path,q FROM declared
-         UNION ALL SELECT b.path,b.alias,n.path,n.name FROM bindings b JOIN declared n
-         ON b.target=n.path AND b.name=n.name AND n.exported=1 AND n.name=n.q",
+         UNION ALL SELECT b.path,b.alias,n.path,n.q FROM bindings b JOIN declared n
+         ON b.target=n.path AND b.name=n.name AND n.exported=1 AND n.top_level",
     )?;
     let mut declarations = declared.query([])?;
     while let Some(r) = declarations.next()? {

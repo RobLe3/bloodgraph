@@ -95,3 +95,11 @@ On Microsoft TypeScript, Bloodgraph returned no edge on 229 lines. Each peer ret
 The benchmark ran in a separate checkout on the same macOS host. Other development, builds and tests continued on that host. Intervals describe variation across these trials, not the effect of contention or a machine change. Fresh indexes do not mean empty filesystem caches.
 
 **Cost thresholds met, graph equivalence not established.** Bloodgraph stored 55,730 call rows versus 63,782 per reference. See the [v28 endpoint audit](calls-v28.csv): 8,122 distinct pairs appeared only in each reference and 1,762 only in Bloodgraph. Row counts do not tell us which calls are correct. Do not combine this timing with the later v30 quality results to qualify a single binary. The release candidate needs its own matched replay.
+
+## Optional namespace handles in v31
+
+[Results](owned-v31.csv) · [Regression tests](../tests/test_contracts.py)
+
+A binding such as `let actions: typeof Enabled | undefined` can expose the public operations of a namespace. A type alone is insufficient. The adapter now checks for an assignment of the named namespace, rejects recognized competing writes and shadows and follows runtime imports across barrels. It does not execute the program or infer that a particular call runs. Scope checks are conservative and do not model arbitrary mutation or control flow.
+
+On Microsoft TypeScript, 60 selected sites became exact and none regressed: 26,233/26,402, with 169 missing and no extra pairs on the selected lines. The graph gained 101 distinct call records by file, line and both declaration anchors. The other 41 were outside this control. Neither other snapshot changed. The 60 gains cluster on one optional tracing handle and should not be treated as 60 independent language patterns.
