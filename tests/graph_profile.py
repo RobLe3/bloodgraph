@@ -77,6 +77,59 @@ class GraphProfile(unittest.TestCase):
                 ):
                     call("callers", "leaf", True, **bad)
 
+    def test_recursion_is_distinct_from_external_neighbors(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            (root / "a.ts").write_text(
+                "function leaf(){}\n"
+                "function caller(){ rec() }\n"
+                "function rec(){ rec(); rec(); leaf() }\n"
+                "function indirect(){ [0].map(()=>indirect()) }\n"
+                "class C { rec(){} }\n"
+            )
+            (root / "b.ts").write_text("function rec(){}")
+            for i in range(10):
+                (root / f"many{i}.ts").write_text("function loop(){loop()}")
+            env = dict(os.environ, PATH="")
+            sp.run([BG, "index"], cwd=root, env=env, capture_output=True, check=True)
+            with client([BG, "serve", "--mcp"], root, env, native=True) as send:
+                seq = 2
+
+                def call(op, name="rec", **options):
+                    nonlocal seq
+                    seq += 1
+                    reply = send(
+                        "tools/call",
+                        {
+                            "name": "bloodgraph_" + op,
+                            "arguments": dict(symbol=name, **options),
+                        },
+                        seq,
+                    )
+                    self.assertFalse(reply.get("isError"), reply)
+                    return reply["content"][0]["text"]
+
+                for op, neighbor in [("callers", "caller"), ("callees", "leaf")]:
+                    text = call(op, limit=1, file="a.ts", line=3)
+                    self.assertIn("function " + neighbor, text)
+                    self.assertEqual(text.count("Self-call:"), 1)
+                    self.assertIn("Self-call: a.ts:3:0  function rec", text)
+                    self.assertNotIn("omitted", text)
+                    self.assertEqual(
+                        call(op, file="a.ts", line=3, offset=1), "No matches."
+                    )
+                    self.assertEqual(call(op, file="a.ts", line=5), "No matches.")
+                    self.assertEqual(call(op, file="b.ts"), "No matches.")
+                    self.assertIn("Self-call [callback]:", call(op, "indirect"))
+                    self.assertEqual(
+                        call(op, "indirect", directOnly=True), "No matches."
+                    )
+
+                text = call("callees", "loop")
+                self.assertEqual(text.count("Self-call:"), 8)
+                self.assertIn("[additional self-calls omitted]", text)
+                self.assertIn("many9.ts:1:", call("callers", "loop", file="many9.ts"))
+
     def test_select_and_page(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()

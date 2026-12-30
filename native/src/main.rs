@@ -456,13 +456,15 @@ fn rows_filtered(
             // can delegate to another definition with the same name.
             // Within a relationship tier, page external neighbors before
             // links inside the seed set so those links don't evict callers.
-            format!("WITH seeds AS MATERIALIZED (SELECT s.id FROM symbols s WHERE {EXACT}
-                       AND (?2='' OR s.path=?2) AND (?5=0 OR s.start=?5)),
-                     neighbors AS (SELECT e.{b} id,min(e.kind='callback_calls') via
-                       FROM seeds r JOIN edges e ON e.{a}=r.id AND {edge}
-                       WHERE e.{b}<>r.id GROUP BY e.{b})
+            // The same predicate works on either alias. Test it against
+            // the selected endpoint instead of building a second ID set.
+            let selected = format!("{EXACT} AND (?2='' OR s.path=?2) AND (?5=0 OR s.start=?5)");
+            format!("WITH neighbors AS (
+                SELECT e.{b} id,min(e.kind='callback_calls') via
+                FROM symbols s JOIN edges e ON e.{a}=s.id AND {edge}
+                WHERE {selected} AND e.{b}<>s.id GROUP BY e.{b})
               {projection},r.via FROM symbols s JOIN neighbors r ON r.id=s.id
-              ORDER BY r.via,r.id IN (SELECT id FROM seeds),s.path,s.start,s.col,s.id LIMIT ?3 OFFSET ?4")
+              ORDER BY r.via,({selected}),s.path,s.start,s.col,s.id LIMIT ?3 OFFSET ?4")
         },
         "impact"=>{
             let depth=opts.depth;

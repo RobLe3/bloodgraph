@@ -88,8 +88,14 @@ Run `python3 benchmarks/call_neighbors.py --node "$NODE24"` in the reference set
 |---|---:|---:|
 | Both pins, each | 6/6 | 2/2 |
 | a8d5528 | 4/6 | 0/2 |
-| v44 distinct endpoints | 6/6 | 0/2 |
+| 29ec796 distinct endpoints | 6/6 | 0/2 |
 
 The index contained the call from `save()` to `Writer.save()`. The query removed every endpoint whose name matched the search, even if the caller and target had different IDs. Filtering by file hid the bug. Keep distinct endpoints. Within direct and callback tiers, page external neighbors before links among the selected definitions. File and line scope apply to the starting declarations, not the endpoints.
 
-[Development replays](../benchmarks/SEMANTIC.md#preserving-development-answers) exposed two failed designs. Returning every self-edge as a neighbor reduced 284/300 to 278/300 and 294/300 to 285/300. The compiler deliberately excludes a declaration calling itself. The pins show these calls. Excluding only self-edges recovered all but one previously exact answer: a delegation in Excalidraw displaced another caller from the first page. Paging external neighbors first restored both samples without deleting the delegation. Recursion still needs separate evidence that does not consume an external result slot.
+[Development replays](../benchmarks/SEMANTIC.md#preserving-development-answers) exposed two failed designs. Returning every self-edge as a neighbor reduced 284/300 to 278/300 and 294/300 to 285/300. The compiler deliberately excludes a declaration calling itself. The pins show these calls. Excluding only self-edges recovered all but one previously exact answer: a delegation in Excalidraw displaced another caller from the first page. Paging external neighbors first restored both samples without deleting the delegation. The external-neighbor development metric does not qualify self-calls.
+
+### MCP recursion evidence
+
+[ADR 054](adr/054.md) separates recursive declarations from paged neighbors in both MCP profiles. The expanded probe counts the self-call annotations, not just ordinary list rows. It includes a function that calls itself and another function, with a separate external caller. All three builds returned 6/6 scoped and aggregate endpoints and 4/4 recursion answers. Before the new annotation 29ec796 failed all four recursion answers. This checks endpoint locations, not identical formatting or grouping by definition. `make test-sessions` now runs the probe.
+
+[Native profile checks](../tests/graph_profile.py) cover two recursive sites in one declaration, a one-neighbor page, offset, declaration lines, callback-only self-calls, the eight-declaration cap and narrowing after truncation. CLI and fan-in behavior stay unchanged.

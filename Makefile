@@ -53,6 +53,7 @@ test-sessions:
 	python3 tests/test_focus.py
 	python3 tests/coexist.py
 	python3 tests/cli_help.py --node "$(NODE24)"
+	python3 benchmarks/call_neighbors.py --node "$(NODE24)"
 	python3 tests/profile.py --node "$(NODE24)"
 	python3 tests/bridge.py --node "$(NODE24)"
 	python3 tests/continuity.py --node "$(NODE24)"

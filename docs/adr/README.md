@@ -53,3 +53,4 @@
 - [051 Let fresh readers retry after a peer commit](051.md)
 - [052 Keep typed captures separate from construction](052.md)
 - [053 Reuse receiver targets within one resolution pass](053.md)
+- [054 Separate recursion from neighbor pagination](054.md)

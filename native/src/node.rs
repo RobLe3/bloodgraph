@@ -195,7 +195,7 @@ pub fn graph(db: &Connection, request: &str) -> Res<Value> {
     } else {
         resolve_file(db, &file, true)?
     };
-    rows_filtered(
+    let hits = rows_filtered(
         db,
         &op,
         &query,
@@ -210,5 +210,39 @@ pub fn graph(db: &Connection, request: &str) -> Res<Value> {
             ..Default::default()
         },
         &mut Verified::default(),
-    )
+    )?;
+    if !matches!(op.as_str(), "callers" | "callees") {
+        return Ok(hits);
+    }
+    // A self-edge describes a selected declaration, not a second
+    // declaration. Read it in the same snapshot as the first page.
+    let mut recursion = Vec::new();
+    if offset == 0 {
+        // Start with exact declarations rather than materializing a
+        // second seed table or walking every edge in the index.
+        static SELF_CALLS: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+            format!(
+                "SELECT s.path,s.start,s.col,s.kind,s.q,min(e.kind='callback_calls')
+            FROM symbols s CROSS JOIN edges e ON e.src=s.id AND e.dst=s.id
+            WHERE {EXACT} AND (?2='' OR s.path=?2) AND (?3=0 OR s.start=?3)
+              AND (e.kind='calls' OR (?4=0 AND e.kind='callback_calls'))
+            GROUP BY s.id ORDER BY s.path,s.start,s.col,s.id LIMIT 9"
+            )
+        });
+        let mut stmt = db.prepare_cached(&SELF_CALLS)?;
+        let mut rows = stmt.query(params![query, path, line, direct])?;
+        while let Some(row) = rows.next()? {
+            recursion.push(json!({
+                "path":row.get::<_, String>(0)?,
+                "first":row.get::<_, usize>(1)?,
+                "column":row.get::<_, usize>(2)?,
+                "kind":row.get::<_, String>(3)?,
+                "qualified":row.get::<_, String>(4)?,
+                "callback":row.get::<_, bool>(5)?,
+            }));
+        }
+    }
+    let mut page = json!({"recursion":recursion});
+    page["hits"] = hits;
+    Ok(page)
 }

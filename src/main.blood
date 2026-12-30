@@ -40,6 +40,10 @@ priv fn score(name: str, qualified: str, query: str) -> u64 {
 
 priv fn present(raw: str, query: str, json: bool, op: str, max_files: u64 = 20) -> str fails { std.json.Bad } {
     let hits = std.json.decode<Vec<Hit>>(raw)?
+    render_hits(move hits, query, json, op, max_files, "")
+}
+
+priv fn render_hits(move hits: Vec<Hit>, query: str, json: bool, op: str, max_files: u64, note: str) -> str {
     hits.sort_by { a, b =>
         let x = score(a.name, a.qualified, query)
         let y = score(b.name, b.qualified, query)
@@ -55,8 +59,11 @@ priv fn present(raw: str, query: str, json: bool, op: str, max_files: u64 = 20) 
         else { .Equal }
     }
     if json { return std.json.encode(hits) }
-    if hits.is_empty() { return "No matches." }
-    let result = ""
+    if hits.is_empty() {
+        if note.is_empty() { return "No matches." }
+        return note.trim()
+    }
+    let result = note.clone()
     let graph = op == "callers" || op == "callees" || op == "page"
     let limit: u64 = if graph { 100 } else { 20 }
     let file_limit: u64 = if graph { 100 } else { max_files }

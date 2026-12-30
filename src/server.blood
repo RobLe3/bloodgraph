@@ -144,7 +144,7 @@ priv fn respond(mut worker: std.sys.IoChild, call: mcp.Tool.Call, compat: bool, 
         if search_op(op) && (q.trim().is_empty() || q.len() > 4096) {
             return mcp.Tool.Result.error("Expected a query (1-4096 bytes).")
         }
-        if (compat && (op == "impact" || op == "query")) || ((op == "callers" || op == "callees") && (compat || args.len() != expected)) {
+        if (compat && (op == "impact" || op == "query")) || op == "callers" || op == "callees" {
             return graph_page(mut worker, input, args, op, q, compat)?
         }
         if args.len() != expected { return mcp.Tool.Result.error("Unsupported arguments.") }

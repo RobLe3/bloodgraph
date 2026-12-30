@@ -70,6 +70,39 @@ priv fn compat_node(mut worker: std.sys.IoChild, input: std.json.Cursor, args: M
     mcp.Tool.Result.text(present(raw, symbol, false, "node")?)
 }
 
+@derive(std.Json)
+priv struct SelfCall {
+    path: str
+    first: u64
+    column: u64
+    kind: str
+    qualified: str
+    callback: bool
+}
+
+@derive(std.Json)
+priv struct CallPage {
+    hits: Vec<Hit>
+    recursion: Vec<SelfCall>
+}
+
+priv fn call_page(raw: str, query: str) -> str fails { std.json.Bad } {
+    let page = std.json.decode<CallPage>(raw)?
+    let note = ""
+    let count: u64 = 0
+    for item in page.recursion {
+        let via = if item.callback { " [callback]" } else { "" }
+        let text = "Self-call$via: ${item.path}:${item.first}:${item.column}  ${item.kind} ${item.qualified}\n"
+        if count == 8 || note.len() + text.len() > 2048 {
+            note.push("[additional self-calls omitted]\n")
+            break
+        }
+        note.push(text)
+        count += 1
+    }
+    render_hits(move page.hits, query, false, "page", 100, note)
+}
+
 priv fn graph_page(mut worker: std.sys.IoChild, input: std.json.Cursor, args: Map<str, std.json.Value>, op: str, query: str, compat: bool)
     -> mcp.Tool.Result fails { std.sys.IoError, std.json.Bad } {
     let kind = input.str_or("kind", "")?
@@ -115,5 +148,6 @@ priv fn graph_page(mut worker: std.sys.IoChild, input: std.json.Cursor, args: Ma
     if raw.starts_with(r#"{"error":"#) {
         return mcp.Tool.Result.error(std.json.Cursor.new(raw).field("error")?.as_str()?)
     }
+    if op == "callers" || op == "callees" { return mcp.Tool.Result.text(call_page(raw, query)?) }
     mcp.Tool.Result.text(present(raw, query, false, "page")?)
 }

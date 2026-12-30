@@ -22,6 +22,8 @@ CASES = (
     ("callees", "probe", "", [WRAPPER]),
     ("callers", "recurse", "", [SELF]),
     ("callees", "recurse", "", [SELF]),
+    ("callers", "branch", "", ["driver.ts:5", "driver.ts:6"]),
+    ("callees", "branch", "", [PROBE, "driver.ts:5"]),
 )
 
 
@@ -34,6 +36,10 @@ def endpoints(text, bg, op, symbol):
     # actual list items represent neighbors. Preserve duplicate endpoints.
     pattern = r"^([^:\n]+:\d+):\d+  " if bg else r"^- \w+ \(\w+\) - ([^:\n]+:\d+)\b"
     hits = re.findall(pattern, text, re.M)
+    if bg:
+        # Count the declaration annotations too. They occupy no external
+        # result slot, but omitting one must fail this reference check.
+        hits.extend(re.findall(r"^Self-call: ([^:\n]+:\d+):\d+  ", text, re.M))
     if not hits:
         raise ValueError(f"unrecognized response: {text!r}")
     return sorted(hits)
@@ -59,6 +65,8 @@ def compare(label, cmd):
             "export function save(){ Writer.save() }\n"
             "function recurse(){ recurse() }\n"
             "function probe(){save()}\n"
+            "function branch(){ branch(); probe() }\n"
+            "function visit(){ branch() }\n"
         )
         (root / "impl.ts").write_text("export class Writer { static save(){} }\n")
         init = ["index"] if bg else ["init", "-y", "--local-only", "."]
