@@ -1,6 +1,6 @@
 # M2 development replay, 2026-12-30
 
-**Not a replacement pass.** Bloodgraph lost one Excalidraw caller question relative to each reference, and its TypeScript source median missed the 20% improvement target. Output detail, graph page limits and vendor coverage differed. The protected 100 questions have not been opened.
+**Not a replacement pass.** In the first two runs, Bloodgraph lost one Excalidraw caller question relative to each reference, and its TypeScript source median missed the 20% improvement target. Output detail, graph page limits and vendor coverage differed. The [third run](#repeated-source-verification-at-b86efea) improved source latency but did not clear the eight-client tail gate. The protected 100 questions have not been opened.
 
 [Aggregated cells](development.csv) · [Workload and commands](SEMANTIC.md) · [Gates](README.md)
 
@@ -37,3 +37,16 @@ Median of question medians / median of question p95s, in ms. Each task had 30 qu
 | Source | 8 | 1.042 / 1.194 | 2.119 / 2.917 | 2.128 / 3.150 |
 
 The CSV gives p99, text bytes (`size`), attempts (`n`), item counts and ratios per task, suffix, project and load. On reference rows the latency intervals are lower:upper endpoints for Bloodgraph/reference using the paired 95% bootstrap. A blank is unavailable, not zero. Compare like outputs before crediting size. In particular, the references add line labels and navigation trails.
+
+## Repeated source verification at b86efea
+
+A third 54,000-reply replay used the same frozen inputs and a bounded verified-source cache. Each hit reread the entire file. The cache retains up to 8 MiB of text per worker. No tool errors. For both client counts, Bloodgraph returned 66/75 exact caller sets, 66/75 callee sets, 75/75 first locations and 75/75 located declarations. Both references returned 64, 63, 74 and 74 respectively. The raw inclusion caveat above still applies. These figures predate the structural field resolver.
+
+TypeScript source latency in ms, using the same per-question aggregation:
+
+| Clients | Bloodgraph median / p95 | Release | Development |
+|---|---:|---:|---:|
+| 1 | .229 / .322 | .769 / .924 | .813 / 1.046 |
+| 8 | .471 / 2.334 | 2.101 / 2.940 | 2.193 / 2.915 |
+
+The one-client median and p95 ratios both stayed below 0.8 throughout the paired intervals. The eight-client p95 point ratio against development was 0.8005, with a 95% interval of 0.4274–1.1001. **The tail target remains unverified.** Builds and tests ran during this shared-host replay. Repeat without concurrent work, measure retained memory and compare equal output and freshness settings before claiming a win.
