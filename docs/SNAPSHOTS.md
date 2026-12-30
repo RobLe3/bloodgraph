@@ -53,3 +53,7 @@ This is a convenience adapter, not an authorization boundary for other clients. 
 The two pinned producers and the companion agree on the four ordinary read-only tool hints and the eight selected input contracts after accounting for two restrictions: Bloodgraph disallows extra properties and declares the explore range 1–20. The schema check excludes descriptions and treats omitted required lists as empty. CodeGraph can clamp values that Bloodgraph rejects. A companion started with `--fresh` can write its own index and sets the read-only hint to false.
 
 Graph selectors accept an exact indexed path or an unambiguous suffix beginning at a directory boundary. A partial filename is not a match. Source selectors do not use multi-component suffix matching. The live bridge test also asks for the approved focus on an imported graph, refuses it after an edit and reads it again after restoring the synthetic source. No editor history is imported.
+
+### Detecting edits during handoff
+
+The optional host adapter checks file identity, size, modification and change time before asking for metadata and after each reply. A visible change stops the read, even when the name and line still match. If it happens before the source request, the adapter never sends that request. Ask for approval again after checking the new location. These metadata checks complement the companion's content hash. They cannot prove an uninterrupted file history, and a change after the final check is still possible.

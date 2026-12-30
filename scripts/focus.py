@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from pathlib import Path
 import re
+import stat
 from typing import Callable
 
 
@@ -47,14 +48,35 @@ def resume(
     if approve(focus) is not True:
         raise PermissionError("focus read not approved")
     file = root / path
-    if not file.is_file() or file.resolve(strict=True) != file:
-        raise Unavailable("missing or redirected file")
+
+    def identity():
+        # Check metadata only. The companion remains responsible for hashing
+        # and reading the source; the host does not ingest the entire file.
+        try:
+            if file.resolve(strict=True) != file:
+                raise Unavailable("redirected file")
+            current = file.lstat()
+        except (OSError, RuntimeError) as err:
+            raise Unavailable("missing or redirected file") from err
+        if not stat.S_ISREG(current.st_mode):
+            raise Unavailable("not a regular file")
+        return (
+            current.st_dev,
+            current.st_ino,
+            current.st_size,
+            current.st_mtime_ns,
+            current.st_ctime_ns,
+        )
+
+    original = identity()
     args = dict(
         projectPath=str(root), file=focus.file, line=focus.line, symbol=focus.symbol
     )
 
     def fetch(code):
         response = call("codegraph_node", dict(args, includeCode=code))
+        if identity() != original:
+            raise Unavailable("file changed while resuming; review focus again")
         parts = response.get("content", [])
         if response.get("isError") or len(parts) != 1 or parts[0].get("type") != "text":
             raise Unavailable("companion could not provide current evidence")

@@ -58,6 +58,46 @@ class CooperativeFocus(unittest.TestCase):
                 with self.assertRaises(Unavailable):
                     resume(focus, root=root, approve=lambda _: True, call=call)
 
+    def test_change_during_approved_read(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            focus = Focus(root, "a.ts", 1, "sample")
+            path = root / focus.file
+            header = "a.ts:1:0  function sample"
+            original = "function sample(){return 123}"
+            replacement = original.replace("123", "456")
+            for phase in ("before_code", "during_code", "stable"):
+                with self.subTest(phase=phase):
+                    path.write_text(original)
+                    requests = []
+
+                    def call(tool, args):
+                        code = args["includeCode"]
+                        requests.append(code)
+                        if phase == ("during_code" if code else "before_code"):
+                            # Equal-size, different inode. Restore the reported mtime.
+                            old = path.stat()
+                            incoming = root / "incoming"
+                            incoming.write_text(replacement)
+                            os.utime(incoming, ns=(old.st_atime_ns, old.st_mtime_ns))
+                            incoming.replace(path)
+                        text = header + ("\n" + original if code else "")
+                        return dict(content=[dict(type="text", text=text)])
+
+                    def read():
+                        return resume(
+                            focus, root=root, approve=lambda _: True, call=call
+                        )
+
+                    if phase == "stable":
+                        self.assertEqual(read(), header + "\n" + original)
+                    else:
+                        with self.assertRaises(Unavailable):
+                            read()
+                    self.assertEqual(
+                        requests, [False] if phase == "before_code" else [False, True]
+                    )
+
     def test_reconnect_edit_and_ambiguity(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
