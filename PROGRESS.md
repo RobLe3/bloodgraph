@@ -211,3 +211,9 @@ At cd61121 all 108,000 replies completed without errors. Bloodgraph gained eight
 ## Bounded task context
 
 A 110-caller test with long identifiers previously failed with a size error. Blood now fits the graph to the 64 KiB response budget using only the captured snapshot. It keeps whole nodes, drops edges and code blocks outside the retained set and reports omissions. `make test` passed, including JSON and Markdown with and without code. Both pinned reference context controls passed on the shared small fixture; the new stress case is Bloodgraph-only.
+
+## Skip unused resolver passes
+
+On a TypeScript-only sync, an instrumented worker spent about 60 ms scanning for Rust and Blood relationships. Eight alternating add/remove observations per variant gave median wall times of 1.20 s before and 1.14 s with a language-presence guard, at about 40 MiB peak RSS each. A separate larger SQLite cache experiment increased peak RSS to 55 MiB and was rejected. These are local diagnostics, not paired release measurements.
+
+The production guard checks all files in the current transaction, not just changed paths. `make test` passed, including adding Rust and Blood together, rebuilding, removing Rust while retaining Blood service resolution, and removing the final Blood files. Repeat the strict eight-client runs before claiming headroom.

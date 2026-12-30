@@ -196,6 +196,30 @@ class Contract(unittest.TestCase):
         self.assertLessEqual(len(display), 16000)
         self.assertIn(b"73 matches omitted", display)
 
+    def test_language_passes_follow_transaction_not_edits(self):
+        self.put("util.ts", "export function helper(){}")
+        cli(self.root, "index")
+        initial = canonical(self.root)
+        for family in ("rust", "blood"):
+            for f in (APP.parents[1] / "tests/fixtures" / family / "src").glob("*"):
+                if f.is_file():
+                    self.put(family + "/src/" + f.name, f.read_text())
+        cli(self.root, "sync")
+        self.assertEqual(len(cli(self.root, "implementations", "Paint")), 2)
+        self.assertTrue(cli(self.root, "needs", "example.total"))
+        before = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(before, canonical(self.root))
+        for f in (self.root / "rust/src").glob("*.rs"):
+            f.unlink()
+        cli(self.root, "sync")
+        self.assertFalse(cli(self.root, "implementations", "Paint"))
+        self.assertTrue(cli(self.root, "needs", "example.total"))
+        for f in (self.root / "blood/src").glob("*.blood"):
+            f.unlink()
+        cli(self.root, "sync")
+        self.assertEqual(initial, canonical(self.root))
+
     def test_rust_contracts(self):
         for f in (APP.parents[1] / "tests/fixtures/rust/src").glob("*.rs"):
             self.put("src/" + f.name, f.read_text())

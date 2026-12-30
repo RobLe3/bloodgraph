@@ -387,9 +387,22 @@ fn blood_contracts(db: &Connection) -> Res<()> {
 pub fn resolve(db: &Connection, paths: &[String]) -> Res<()> {
     db.execute_batch("DELETE FROM edges WHERE derived=1; DELETE FROM bindings;")?;
     let all: HashSet<_> = paths.iter().map(String::as_str).collect();
-    rust_bindings(db, &all)?;
-    rust::relations(db)?;
-    blood_contracts(db)?;
+    // Resolve only the languages in this transaction's complete file set.
+    // Re-evaluate after additions and removals, never just from the edit set.
+    let present = |lang: &str| {
+        db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM files WHERE lang=?1)",
+            [lang],
+            |r| r.get::<_, bool>(0),
+        )
+    };
+    if present("rust")? {
+        rust_bindings(db, &all)?;
+        rust::relations(db)?;
+    }
+    if present("blood")? {
+        blood_contracts(db)?;
+    }
     modules::bind(db, &all)?;
     receivers(db)?;
     owner_calls(db)?;
