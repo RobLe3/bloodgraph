@@ -45,18 +45,24 @@ pub fn parse(db: &Connection, path: &str, src: &str, lang: &str) -> Res<String> 
     if lang == "blood" {
         return blood(db, path, src).map(|_| String::new());
     }
+    // Route Flow through the TSX grammar, keeping the file's actual suffix.
+    let lang = if matches!(lang, "javascript" | "jsx") && codegraph_kernel::has_flow_pragma(src) {
+        "tsx"
+    } else {
+        lang
+    };
     let mut diagnostic = String::new();
-    let out = if lang == "rust" {
+    let first = if lang == "rust" {
         codegraph_kernel::extract_rust(path, src)
     } else {
-        match codegraph_kernel::extract_as_written(path, src, lang, None, Some(10000), true, false)
-        {
-            Err(why) if why.starts_with("defer: parse tree contains errors") && !src.is_ascii() => {
-                diagnostic = "Native Unicode recovery; compare with canonical WASM output".into();
-                codegraph_kernel::retry_unicode(path, src, lang)
-            }
-            other => other,
+        codegraph_kernel::extract_as_written(path, src, lang, None, Some(10000), true, false)
+    };
+    let out = match first {
+        Err(why) if why.starts_with("defer: parse tree contains errors") && !src.is_ascii() => {
+            diagnostic = "Native Unicode recovery; compare with canonical WASM output".into();
+            codegraph_kernel::retry_unicode(path, src, lang)
         }
+        other => other,
     }?;
     let m = &out.meta;
     if m.len() != 36
@@ -154,8 +160,8 @@ fn blood(db: &Connection, path: &str, src: &str) -> Res<()> {
         false,
     )?;
     let mut ns = String::new();
-    let mut stack = vec![(root, file)];
-    while let Some((n, mut owner)) = stack.pop() {
+    let mut stack = vec![(root, file, String::new())];
+    while let Some((n, mut owner, mut container)) = stack.pop() {
         let slice = |k: tree_sitter::Node| &src[k.byte_range()];
         let kind = match n.kind() {
             "namespace_item" => {
@@ -176,8 +182,14 @@ fn blood(db: &Connection, path: &str, src: &str) -> Res<()> {
             "layer_item" => "layer",
             "call_expr" | "generic_call_expr" => {
                 if let Some(f) = n.child_by_field_name("function") {
+                    let name = slice(f);
+                    let qualified = if ns.is_empty() || name.starts_with(&format!("{ns}.")) {
+                        name.to_owned()
+                    } else {
+                        format!("{ns}.{name}")
+                    };
                     db.prepare_cached("INSERT INTO refs VALUES(?,?,?,'calls',?)")?
-                        .execute(params![path, owner, slice(f), f.start_position().row + 1])?;
+                        .execute(params![path, owner, qualified, f.start_position().row + 1])?;
                 }
                 ""
             }
@@ -197,7 +209,9 @@ fn blood(db: &Connection, path: &str, src: &str) -> Res<()> {
                     }
                 }
                 let name = &src[first.start_byte()..last.end_byte()];
-                let q = if ns.is_empty() {
+                let q = if !container.is_empty() {
+                    format!("{container}.{name}")
+                } else if ns.is_empty() {
                     name.into()
                 } else {
                     format!("{ns}.{name}")
@@ -223,12 +237,20 @@ fn blood(db: &Connection, path: &str, src: &str) -> Res<()> {
                 )?;
                 db.prepare_cached("INSERT INTO edges VALUES(?,?,?,'contains',?,0)")?
                     .execute(params![path, owner, id, start.row + 1])?;
+                if matches!(kind, "layer" | "service" | "trait") {
+                    container = q;
+                }
                 owner = id;
             }
         }
         let mut c = n.walk();
         let children = n.named_children(&mut c).collect::<Vec<_>>();
-        stack.extend(children.into_iter().rev().map(|k| (k, owner.clone())));
+        stack.extend(
+            children
+                .into_iter()
+                .rev()
+                .map(|k| (k, owner.clone(), container.clone())),
+        );
     }
     if root.has_error() {
         return Err("Blood syntax tree has errors".into());

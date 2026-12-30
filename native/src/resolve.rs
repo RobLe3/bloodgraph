@@ -46,6 +46,47 @@ fn identifier(s: &str) -> bool {
     !s.is_empty() && s.chars().all(|c| c == '_' || c.is_alphanumeric())
 }
 
+// Keep the owner's prefix intact. A nested receiver (self.child.send) is
+// not the same thing as a call on self, even if both types have a send.
+fn owner_calls(db: &Connection) -> Res<()> {
+    let mut stmt = db.prepare(
+        "SELECT r.path,r.src,r.name,r.line,a.q,f.lang FROM refs r
+         JOIN symbols a ON a.id=r.src JOIN files f ON f.path=r.path
+         WHERE r.kind='calls' AND a.kind='method'
+         AND (r.name GLOB 'this.*' OR r.name GLOB 'self.*' OR r.name GLOB 'Self::*')",
+    )?;
+    let mut rows = stmt.query([])?;
+    let mut insert = db.prepare_cached(
+        "INSERT INTO edges SELECT ?1,?2,min(id),'calls',?3,1 FROM symbols
+         WHERE path=?1 AND q=?4 AND kind='method' HAVING count(*)=1",
+    )?;
+    while let Some(row) = rows.next()? {
+        let name: String = row.get(2)?;
+        let owner: String = row.get(4)?;
+        let lang: String = row.get(5)?;
+        let Some((prefix, _)) = owner.rsplit_once("::") else {
+            continue;
+        };
+        let method = match lang.as_str() {
+            "rust" => name
+                .strip_prefix("self.")
+                .or_else(|| name.strip_prefix("Self::")),
+            "javascript" | "typescript" | "jsx" | "tsx" => name.strip_prefix("this."),
+            _ => None,
+        };
+        let Some(method) = method.filter(|s| identifier(s)) else {
+            continue;
+        };
+        insert.execute(params![
+            row.get::<_, String>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, i64>(3)?,
+            format!("{prefix}::{method}")
+        ])?;
+    }
+    Ok(())
+}
+
 // Limit inference to explicit, unqualified parameter types and same-file methods.
 fn receivers(db: &Connection) -> Res<()> {
     let mut stmt = db.prepare(
@@ -97,6 +138,7 @@ pub fn resolve(db: &Connection, paths: &[String]) -> Res<()> {
     let all: HashSet<_> = paths.iter().map(String::as_str).collect();
     rust_bindings(db, &all)?;
     receivers(db)?;
+    owner_calls(db)?;
     let mut imports =
         db.prepare("SELECT path,name,sig FROM symbols WHERE kind='import' AND name LIKE '.%'")?;
     let mut it = imports.query([])?;
@@ -152,14 +194,14 @@ pub fn resolve(db: &Connection, paths: &[String]) -> Res<()> {
     // Only link calls with a single matching declaration. Never select by global popularity.
     db.execute_batch("WITH choices AS (
       SELECT r.rowid k,r.path,r.src,s.id dst,r.line FROM refs r JOIN symbols s ON s.path=r.path AND s.name=r.name
-       WHERE r.kind='calls' AND s.kind IN ('function','class','variable','constant')
+       JOIN files local ON local.path=r.path AND local.lang!='blood' WHERE r.kind='calls' AND s.kind IN ('function','class','variable','constant')
       UNION ALL
       SELECT r.rowid,r.path,r.src,s.id,r.line FROM refs r JOIN bindings b ON b.path=r.path AND b.alias=r.name
        JOIN symbols s ON s.path=b.target AND s.name=b.name JOIN files target ON target.path=b.target
        WHERE (s.exported=1 OR (target.lang='rust' AND s.kind='function')) AND r.kind='calls'
       UNION ALL
       SELECT r.rowid,r.path,r.src,s.id,r.line FROM refs r JOIN files f ON f.path=r.path AND f.lang='blood'
-       JOIN symbols a ON a.id=r.src JOIN symbols s ON s.q=substr(a.q,1,length(a.q)-length(a.name))||r.name AND s.path<>r.path
+       JOIN symbols s ON s.q=r.name
        JOIN files dest ON dest.path=s.path AND dest.lang='blood' WHERE r.kind='calls' AND s.kind='function'
     ) INSERT INTO edges SELECT path,src,min(dst),'calls',line,1 FROM choices GROUP BY k HAVING count(DISTINCT dst)=1;")?;
     Ok(())

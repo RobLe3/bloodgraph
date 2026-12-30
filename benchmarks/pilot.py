@@ -46,7 +46,7 @@ def invoke(argv, work, home):
     return elapsed, run.stdout
 
 
-def facts(work, bg):
+def facts(work, bg, extensions=(".ts", ".rs")):
     """Only for the closed, disposable DBs produced by this trial."""
     path = work / (".bloodgraph/index.sqlite" if bg else ".codegraph/codegraph.db")
     wal = Path(str(path) + "-wal")
@@ -68,7 +68,7 @@ def facts(work, bg):
             )
         )
     result = {}
-    for ext in (".ts", ".rs"):
+    for ext in extensions:
         symbols = {r for r in nodes if r[4].endswith(ext)}
         ids = {r[0] for r in symbols}
         result[ext, "declarations"] = symbols

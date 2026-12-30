@@ -1,0 +1,16 @@
+namespace example
+
+pub fn total() -> u64 needs { Counter } {
+    let point = Point.origin()
+    Counter.count() + point.x
+}
+
+pub fn main() -> u8 {
+    provide { Counter.Fixed } {
+        if total() == 7 { 0 } else { 1 }
+    }
+}
+
+test "layer result" {
+    assert main() == 0
+}

@@ -41,3 +41,16 @@ python3 benchmarks/pilot.py node /path/to/pinned/dist/bin/codegraph.js \
 ```
 
 Omit the two final command arguments for release only. The runner creates independent temporary projects and homes. It reads only its disposable, closed SQLite files and refuses to compare uncheckpointed WALs.
+
+## Receiver follow-up
+
+Rebuilding `eab7721` from GitHub reproduced the symbol and call-pair counts above. A subsequent run on the same inputs preserved direct `this.method()` references and added owner-scoped resolution for Rust `self.method()` and `Self::method()`. Both trials and both references gave the following counts. The lookup outcomes and symbol sets were unchanged.
+
+| Language | Shared calls | Bloodgraph only | CodeGraph only | Reference overlap |
+|---|---:|---:|---:|---:|
+| TypeScript | 15,311 | 54 | 4,241 | 78.3% |
+| Rust | 11,108 | 248 | 9,350 | 54.3% |
+
+Overlap is shared pairs divided by all reference pairs, not ground-truth accuracy. Rust gained 3,664 shared pairs, but candidate-only pairs increased from 31 to 248. Audit these independently, especially trait implementations and same-name methods.
+
+`python3 benchmarks/fixtures.py` separately compares upstream parser fixtures to the installed release. The first run exposed a JavaScript Flow mismatch. Using the upstream pragma test and TSX grammar restored the missing declarations. All 445 tuples matched across 18 files: TS 49, TSX 119, JS 118, JSX 33 and Rust 126. Two malformed Unicode fixtures still carry recovery warnings. Blood is checked against its compiler fixture, not scored against CodeGraph.

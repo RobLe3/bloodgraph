@@ -6,10 +6,16 @@
 - Checked TypeScript, TSX, JavaScript, JSX, Rust and Blood fixtures, including edits, deletion, rename, rollback, scoped MCP requests and self-indexing. `python3 tests/coexist.py` also kept a real CodeGraph 1.6.7 session usable across companion startup, sync and shutdown.
 - [Two-order pilot](benchmarks/PILOT.md): all 27,943 compared symbol tuples matched. Many call pairs differed. Three TS files still produce native recovery warnings.
 
+## Receiver and language follow-up
+
+- A public checkout of `eab7721` reproduced the original pilot counts. The updated receiver rules increased overlap with CodeGraph to 15,311/19,552 TS and 11,108/20,458 Rust call pairs. See the [follow-up](benchmarks/PILOT.md#receiver-follow-up) for mismatches.
+- All 445 symbol tuples matched across 18 upstream TS, TSX, JS, JSX and Rust fixtures. Two files needed recovery. A separate Blood example compiles and distinguishes service declarations from layer implementations.
+- Current checks: four native Blood tests, one compiler-fixture test, ten integration tests and live coexistence passed. Run `sync` once to reindex prototype v1 data with the new extraction rules.
+
 ## Next work
 
 1. Bucket call differences by receiver, import, shadowing, macro and dispatch patterns. Turn the largest classes into independently checked positive and negative fixtures.
-2. Compare recovered references, source spans and diagnostics. Verify TSX, JS and JSX on real projects. Expand Blood fixtures beyond self-indexing.
+2. Compare recovered references, source spans and diagnostics. Verify TSX, JS and JSX on real projects. Expand Blood fixtures to generic calls and trait implementations.
 3. Build the full benchmark with held-out answers, per-language scoring, warm MCP, concurrent clients, edits and resource measurements.
 4. Test compatibility schemas, explicit snapshot import and cooperative handoff. No client cutover or history transfer has occurred.
 

@@ -22,6 +22,9 @@ SOURCES = {
     "util.js": "function initial(){ return 1 } function second(){return initial()}\n",
     "emoji.ts": "// two functions\r\n/*😀*/ function before() {} function after() {}\r\n",
     "types.ts": "class A { ping() {} } class B { ping() {} }\nfunction callA(a: A){a.ping()}\n",
+    "receiver.ts": "class One { run(){this.send()} send(){} } class Two { send(){} }\n",
+    "receiver.rs": "struct Foo; impl Foo { fn run(&self){ self.send(); Self::create(); } fn send(&self) {} fn create() {} } struct Bar; impl Bar { fn send(&self) {} }\n",
+    "other.blood": "namespace other\npub fn inc(x: u64) -> u64 { x + 3 }\n",
     "cycle.ts": "function red(){blue()} function blue(){red()} function green(){blue()}\n",
 }
 
@@ -64,7 +67,7 @@ class Workspace(unittest.TestCase):
     def test_graph(self):
         for target, caller in [
             ("twice", "rust_entry"),
-            ("inc", "blood_entry"),
+            ("demo.inc", "blood_entry"),
             ("add", "Panel"),
             ("initial", "second"),
             ("A::ping", "callA"),
@@ -81,6 +84,18 @@ class Workspace(unittest.TestCase):
         self.assertEqual(
             {x["name"] for x in self.run_cli("impact", "red")}, {"blue", "green"}
         )
+
+    def test_receiver_owner(self):
+        for caller, targets in [
+            ("Foo::run", {"Foo::send", "Foo::create"}),
+            ("One::run", {"One::send"}),
+        ]:
+            with self.subTest(caller=caller):
+                self.assertEqual(
+                    {row["qualified"] for row in self.run_cli("callees", caller)},
+                    targets,
+                )
+        self.assertEqual(self.run_cli("callers", "other.inc"), [])
 
     def test_paths(self):
         path = self.run_cli("path", "green", "red")
@@ -104,6 +119,18 @@ class Workspace(unittest.TestCase):
         self.assertEqual(self.run_cli("query", "privateMarker"), [])
         self.assertEqual(self.run_cli("sync")["changed"], 0)
 
+    def test_blood_service(self):
+        for src in (ROOT / "tests/fixtures/blood/src").glob("*.blood"):
+            (self.root / src.name).write_bytes(src.read_bytes())
+        self.assertEqual(self.run_cli("sync")["incomplete"], 0)
+        calls = self.run_cli("callees", "example.total")
+        self.assertEqual(
+            {row["qualified"] for row in calls},
+            {"example.Counter.count", "example.Point.origin"},
+        )
+        self.assertEqual(len(self.run_cli("node", "example.Counter.Fixed.count")), 1)
+        self.assertEqual(self.run_cli("callers", "example.Counter.Fixed.count"), [])
+
     def test_self_index(self):
         for folder, pattern in (("src", "*.blood"), ("native/src", "*.rs")):
             for src in (ROOT / folder).glob(pattern):
@@ -126,6 +153,15 @@ class Workspace(unittest.TestCase):
         state = self.run_cli("status")
         self.run_cli("index")
         self.assertEqual(self.run_cli("status"), state)
+
+    def test_reindex_old_extractor(self):
+        with sqlite3.connect(self.root / ".bloodgraph/index.sqlite") as db:
+            self.assertEqual(db.execute("PRAGMA journal_mode").fetchone()[0], "wal")
+            db.execute("PRAGMA user_version=1")
+        self.assertIn("run sync", self.run_cli("status", fail=True))
+        self.assertEqual(self.run_cli("sync")["changed"], len(SOURCES))
+        self.assertEqual(self.run_cli("query", "blood_en")[0]["name"], "blood_entry")
+        self.assertEqual(self.run_cli("sync")["changed"], 0)
 
     def test_rollback(self):
         with sqlite3.connect(self.root / ".bloodgraph/index.sqlite") as db:

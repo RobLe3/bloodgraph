@@ -11,6 +11,7 @@ use std::{
     path::{Component, Path},
 };
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
+const INDEX_VERSION: i32 = 2;
 const LIMIT: u64 = 4 * 1024 * 1024;
 fn language(p: &str) -> Option<&'static str> {
     match p.rsplit('.').next()? {
@@ -42,6 +43,7 @@ fn source(path: &str) -> Res<String> {
 fn index(db: &mut Connection, full: bool) -> Res<Value> {
     let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     tx.execute_batch(include_str!("schema.sql"))?;
+    tx.pragma_update(None, "user_version", INDEX_VERSION)?;
     let old: std::collections::HashMap<String, String> = tx
         .prepare("SELECT path,hash FROM files")?
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
@@ -231,12 +233,15 @@ fn run() -> Res<Value> {
         Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?
     };
     let version: i32 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-    if version != 1 && !(write && version == 0) {
+    if !write && version == 1 {
+        return Err("outdated extractor; run sync".into());
+    }
+    if version != INDEX_VERSION && !(write && matches!(version, 0 | 1)) {
         return Err("unsupported index version".into());
     }
     if write {
         db.execute_batch("PRAGMA journal_mode=WAL;")?;
-        return index(&mut db, op == "index");
+        return index(&mut db, op == "index" || version != INDEX_VERSION);
     }
     db.execute_batch("BEGIN")?;
     match op {

@@ -42,6 +42,22 @@ if not marker.exists() or marker.read_text() != stamp:
     manifest.write_text(s)
     build = out / "build.rs"
     build.write_text(build.read_text().replace("napi_build::setup();", ""))
+    # The reference resolver looks back at source to distinguish this.f()
+    # from f(). Preserve this fact while the member AST is still available.
+    walker = out / "src/tsjs/extractors.rs"
+    original = walker.read_text()
+    branch = "} else if receiver.is_some_and(|r| self.is_unresolved_member_chain(r)) {"
+    if original.count(branch) != 1:
+        raise ValueError("unexpected TypeScript receiver walker")
+    walker.write_text(
+        original.replace(
+            branch,
+            """} else if receiver.is_some_and(|r| r.kind() == "this") {
+                        callee_name = format!("this.{method_name}");
+                    """
+            + branch,
+        )
+    )
     lib = out / "src/lib.rs"
     s = lib.read_text()
 
@@ -66,10 +82,17 @@ if not marker.exists() or marker.read_text() != stamp:
     )
     with lib.open("a") as f:
         f.write("""
+pub fn has_flow_pragma(text: &str) -> bool {
+    preparse::typescript::has_flow_pragma(&text.encode_utf16().take(4096).collect::<Vec<_>>())
+}
 // This is an explicitly marked native approximation, NOT wasm parity.
 pub fn retry_unicode(path: &str, text: &str, language: &str) -> Result<buffers::EmitOut,String> {
     tree::set_policy_override(language,Some(tree::Policy::All));
-    let out = extract_as_written(path,text,language,None,Some(10000),true,false);
+    let out = if language == "rust" {
+        extract_rust(path,text)
+    } else {
+        extract_as_written(path,text,language,None,Some(10000),true,false)
+    };
     tree::set_policy_override(language,None);
     out
 }

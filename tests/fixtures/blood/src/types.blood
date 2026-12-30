@@ -1,0 +1,7 @@
+namespace example
+
+pub service Counter default Counter.Fixed { fn count() -> u64; }
+pub layer Counter.Fixed: Counter { fn count() -> u64 { 7 } }
+
+pub struct Point { x: u64 }
+pub fn Point.origin() -> Point { Point { x: 0 } }

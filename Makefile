@@ -12,4 +12,5 @@ worker:
 	cp native/target/release/bloodgraph-worker dist/
 test: all
 	blood test --engine native
+	cd tests/fixtures/blood && blood check && blood test --engine native
 	python3 tests/smoke.py
