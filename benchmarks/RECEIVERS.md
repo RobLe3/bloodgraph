@@ -245,3 +245,21 @@ The resolver now consumes named arguments, commas, nested type applications and 
 [Ten alternating cold pairs](cost-v44-v45.csv) on the CodeGraph snapshot against d058fd6: elapsed median −0.11%, CPU −0.81%, sampled RSS +0.58%. All three paired 95% intervals include equality. The index stored seven additional call rows and grew by 8 KiB in every trial (37,404,672 to 37,412,864 bytes). This is a storage regression vs the prior Bloodgraph build. It is not a matched speed or coverage claim against CodeGraph.
 
 [Nonexact receivers by declaration](receiver-types-v45.csv): reproduce with `python3 benchmarks/member_gaps.py --node "$NODE24" --by-declaration`. Variables initialized by a call account for 43 of the 127 CodeGraph TS misses, 56 of 210 Microsoft TS misses and 3 of 51 Excalidraw TS misses. A parameter declared in an enclosing function accounts for another 9, 20 and 14 respectively. These are compiler syntax categories, not proof of the cause or estimates of recoverable answers. Investigate factory return types and captured parameters with conflicting local names before relaxing any owner check.
+
+## Typed getters (v46)
+
+A getter's annotation can identify the receiver of a subsequent call. Resolving it in the caller's scope can select a namesake instead. [ADR 056](../docs/adr/056.md) explains why we keep the accessor token, use the declaring module and stop at ordinary methods. A [compiler probe](../tests/call_targets.py) distinguishes an interface from the class constructed inside the getter and checks an invalid method access. [Sync controls](../tests/test_contracts.py) include a derived shadow, type parameter, static accessor and competing declarations.
+
+[Site preservation against 0d93795](preservation-v46.csv): 13 more exact CodeGraph TS answers and seven more on Microsoft TS. No selected losses, new competing targets or changes to the 33,359 named binding answers. [All changed call tuples](call-delta-v46.csv): 103 additions on CodeGraph and 21 on Microsoft TS, none removed. TypeScript confirmed 91 additions on single-call lines. For the other 33 the target is present among multiple calls on the line. This is weaker evidence than identifying the exact call. No Excalidraw tuples changed.
+
+[Fresh indexes, both pinned references](members-v46.csv):
+
+| Caller | v46 exact | CodeGraph, each | Floor | Still needed |
+|---|---:|---:|---:|---:|
+| CodeGraph TS | 4,926/5,040 | 4,963 | 5,002 | 76 |
+| Microsoft TS | 2,863/3,066 | 2,784 | 2,925 | 62 |
+| Excalidraw TS | 3,065/3,116 | 3,093 | 3,105 | 40 |
+| Excalidraw TSX | 1,120/1,121 | 1,061 | 1,091 | 0 |
+| Commander JS | 188/188 | 185 | 187 | 0 |
+
+[Ten alternating cold pairs](cost-v45-v46.csv) on the CodeGraph project vs 0d93795: median elapsed was 1,782 ms on both builds. CPU changed by −0.24%. Both intervals include equality. Sampled RSS rose by 1.09% (paired 95% ratio interval 1.002–1.026) and the main index grew 72 KiB on every trial. Keep both regressions open. The 103 additional calls change the stored graph, so this is not a matched performance comparison against CodeGraph.

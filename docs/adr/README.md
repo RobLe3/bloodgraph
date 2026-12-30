@@ -55,3 +55,4 @@
 - [053 Reuse receiver targets within one resolution pass](053.md)
 - [054 Separate recursion from neighbor pagination](054.md)
 - [055 Keep the automatic writer through the verified read](055.md)
+- [056 Resolve an accessor in its declaring module](056.md)

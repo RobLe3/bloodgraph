@@ -1725,6 +1725,68 @@ function callable(book: () => Book<number>) { book().post(7) }
         cli(self.root, "index")
         self.assertEqual(canonical(self.root), synced)
 
+    def test_getter_result_uses_declaring_scope(self):
+        self.put("remote.ts", "export class Ledger<T> { post(){} }")
+        owner = """import type {Ledger as Book} from './remote';
+export class Desk {
+  get book(): Book<number> | undefined { return undefined }
+  save() { this.book?.post() }
+}
+class Ordinary {
+  book(): Book<number> { throw Error() }
+  bad() { this.book.post() }
+}
+class Pair {
+  get book(): Book<number> { throw Error() }
+  set book(value: Book<number>) {}
+  bad() { this.book.post() }
+}
+class Static {
+  static get book(): Book<number> { throw Error() }
+  bad() { this.book.post() }
+}
+class Alias<Book> {
+  get book(): Book { throw Error() }
+  bad() { this.book.post() }
+}
+class Other { post(){} }
+class Either {
+  get book(): Book<number> | Other { throw Error() }
+  bad() { this.book.post() }
+}
+"""
+        self.put("office.ts", owner)
+        self.put(
+            "app.ts",
+            """import {Desk} from './office';
+class Book { post(){} }
+class Branch extends Desk { publish() { this.book?.post() } }
+class Shadow extends Desk {
+  book() { return new Book() }
+  bad() { this.book.post() }
+}
+""",
+        )
+        cli(self.root, "index")
+        for caller in ("Desk::save", "Branch::publish"):
+            self.assertEqual(
+                [
+                    (x["path"], x["qualified"])
+                    for x in cli(self.root, "callees", caller)
+                ],
+                [("remote.ts", "Ledger::post")],
+                caller,
+            )
+        for name in ("Static", "Pair", "Alias", "Ordinary", "Either", "Shadow"):
+            self.assertFalse(cli(self.root, "callees", name + "::bad"), name)
+        self.put("office.ts", owner.replace("get book()", "book()"))
+        cli(self.root, "sync")
+        for caller in ("Desk::save", "Branch::publish"):
+            self.assertFalse(cli(self.root, "callees", caller))
+        synced = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(canonical(self.root), synced)
+
     def test_generic_arguments_do_not_change_the_receiver(self):
         self.put("remote.ts", "export class Ledger<T> { post(){} }")
         self.put(

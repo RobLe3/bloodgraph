@@ -11,13 +11,19 @@
 - **M4 verified for the seven specified languages** at [319ffc2](benchmarks/LANGUAGES.md#m4-checks-on-index-v22).
 - **M5–M6 open.** Keep CodeGraph installed. No cutover, release or change to client registrations.
 
-### Current development checkpoint: index v45
+### Current development checkpoint: index v46
 
-- [Receiver controls](benchmarks/RECEIVERS.md#nested-generic-arguments-v45): 2/5 floors. Need another 69 exact answers on Microsoft TS, 89 on CodeGraph TS and 40 on Excalidraw TS. Preserve caller identity and reject ambiguous owner guesses. Next investigate imported namespace types, factory returns and property chains. Do not retry retired holdouts.
+- [Receiver controls](benchmarks/RECEIVERS.md#typed-getters-v46): 2/5 floors. Need another 62 exact answers on Microsoft TS, 76 on CodeGraph TS and 40 on Excalidraw TS. Preserve caller identity and reject ambiguous owner guesses. Next investigate imported namespace types, factory returns and property chains. Do not retry retired holdouts.
 - [Language audit](benchmarks/DEPTH.md#six-foreign-name-collisions-v43): 35/35 simple and 18/18 dispatch controls, not language parity. Reconcile remaining differences across 31 language groups and 17 diagnostics. Do not copy cross-language collisions.
 - [Edit matrix at 0d93795](benchmarks/EDITS.md#0d93795-full-matrix-after-writer-changes): 270/270 correct and on time, 9/9 dense rebuilds matched, maximum 1,426 ms. [9116dbb failed](benchmarks/EDITS.md#9116dbb-failed-freshness-gate) at 3,143 ms. The writer change addressed accumulating log cost, not every possible cause of a slow edit. In 180 further alternating linked pairs, both builds passed all edits. Investigate Excalidraw single-client tails, longer sessions and retained readers before a pilot.
 - [Caller and callee parity](docs/PARITY.md#calls-between-definitions-with-the-same-name): 6/6 scoped and aggregate endpoints, up from 4/6. [Recursion](docs/adr/054.md) now 4/4 in MCP, including mixed calls. Measure the added text and latency on more recursive queries. [Development comparison](benchmarks/SEMANTIC.md#preserving-development-answers) preserved 284/300 and 294/300 after rejecting two regressions.
 - [Support matrix](docs/SUPPORT.md): macOS ARM64 local builds only. Independent candidate review, platform delivery, full integration parity and a reversible authorized pilot remain open.
+
+### Typed getter verification
+
+[Getter evidence](docs/adr/056.md) added 20 exact answers, with no lost selected sites or changed answers on either development replay. All 15 method rows were rebuilt against both pins. Of 124 added call tuples, 91 matched the compiler on a single-call line. The other 33 matched one of several calls. No tuples disappeared.
+
+The 35-language, dispatch and graph audits reproduced the preceding matrices. Both development replays and the isolated session checks ran before a formatting-only change. The formatted pair produced identical rows across seven graph tables for all 1,444 input files. Repeated the local suite (60 contracts and 73 benchmark checks), TypeScript compiler probes, SDK checks against both pins and v45 migration and rollback on that pair. Sync only Bloodgraph indexes with matching binaries. Repeat the full live edit matrix for v46; the v45 result is not transferable.
 
 ## First working slice
 

@@ -68,6 +68,27 @@ impl<'t> Walker<'t> {
     // the resolver decides whether this annotation has one nominal owner.
     fn declaration(&mut self, binding: Node<'t>) -> Option<Init<'t>> {
         let annotation = binding.child_by_field_name("type")?;
+        self.typed_binding(binding, annotation)
+    }
+
+    fn flag_getter_result(&mut self, node: Node<'t>, row: u32) {
+        let Some(ret) = node.child_by_field_name("return_type") else {
+            return;
+        };
+        if !self.variant.is_ts()
+            || !node
+                .children(&mut node.walk())
+                .any(|child| child.kind() == "get")
+            || self.is_static(node).unwrap_or(false)
+        {
+            return;
+        }
+        if let Some(Init::Declared(ty)) = self.typed_binding(node, ret) {
+            self.push_ref(row, ty, 211, ret);
+        }
+    }
+
+    fn typed_binding(&mut self, binding: Node<'t>, annotation: Node<'t>) -> Option<Init<'t>> {
         let ty = self.text(annotation).strip_prefix(':')?.trim();
         if ty.len() > 256
             || !ty.chars().all(|c| {

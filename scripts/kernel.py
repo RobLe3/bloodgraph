@@ -151,7 +151,10 @@ if not marker.exists() or marker.read_text() != stamp:
     if original.count(method_marker) != 1:
         raise ValueError("unexpected method result walker")
     original = original.replace(
-        method_marker, method_marker + "\n        self.flag_generic_result(node, row);"
+        method_marker,
+        method_marker
+        + "\n        self.flag_generic_result(node, row);"
+        + "\n        self.flag_getter_result(node, row);",
     )
     original = original.replace(
         fn_marker,

@@ -169,6 +169,47 @@ function notStream(q: Channel<number>[]) { q.flush() }
                 actual = [[r["path"], r["name"], r["first"]] for r in hits]
                 self.assertEqual(actual, [target[2]] if target[2] else [], name)
 
+    def test_inherited_accessors_keep_their_declared_contract(self):
+        files = {
+            "provider.ts": """export interface Port { emit(): number }
+export class Writer implements Port {
+  emit() { return 7 }
+}
+export class Provider {
+  get service(): Port { return new Writer() }
+  get local(): Writer { return new Writer() }
+  ordinary(): Writer { return new Writer() }
+}
+""",
+            "consumer.ts": """import { Provider } from './provider';
+class Writer { emit() {return 8} }
+class Consumer extends Provider {
+  contract() { return this.service.emit() }
+  concrete() { return this.local.emit() }
+  invalid() { return this.ordinary.emit() }
+}
+""",
+        }
+        with TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            answers = compiler_calls(base, files, "consumer.ts", [4, 5, 6])
+            self.assertEqual(
+                answers,
+                [
+                    ["consumer.ts", 4, ["provider.ts", "emit", 1]],
+                    ["consumer.ts", 5, ["provider.ts", "emit", 3]],
+                    ["consumer.ts", 6, None],
+                ],
+            )
+            work = base / "probe"
+            cli(work, "index")
+            for name, target in zip(
+                ("contract", "concrete", "invalid"), answers, strict=True
+            ):
+                hits = cli(work, "callees", "Consumer::" + name)
+                actual = [[r["path"], r["name"], r["first"]] for r in hits]
+                self.assertEqual(actual, [target[2]] if target[2] else [], name)
+
     def test_arrow_field_and_anonymous_exclusions(self):
         src = """class A {
   run =

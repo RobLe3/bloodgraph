@@ -519,10 +519,22 @@ fn receivers(db: &Connection, mut types: modules::QualifiedTypes) -> Res<()> {
           LEFT JOIN temp.constructions c ON c.id=s.id
           WHERE s.path=? AND s.q=? AND s.kind='property' HAVING count(*)=1",
     )?;
+    // A method's displayed signature cannot distinguish a getter from
+    // an ordinary method. Require the accessor token and an explicit
+    // return annotation. Skip groups with competing member declarations.
+    let getters = db
+        .prepare(
+            "SELECT r.src,r.name FROM refs r CROSS JOIN symbols s ON s.id=r.src
+         WHERE r.kind='getter_result' AND s.kind='method'
+           AND NOT EXISTS (SELECT 1 FROM symbols m INDEXED BY sym_q
+             WHERE m.path=s.path AND m.q=s.q AND m.id<>s.id)",
+        )?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<Result<std::collections::HashMap<String, String>, _>>()?;
     let mut ctor = db.prepare_cached(
         "WITH bases(file,owner,depth) AS (
            SELECT ?1,?2,0 UNION ALL SELECT base_path,base,depth FROM temp.ancestry WHERE path=?1 AND owner=?2
-         ) SELECT b.file,s.sig,s.kind FROM bases b CROSS JOIN symbols s INDEXED BY sym_q
+         ) SELECT b.file,s.sig,s.kind,s.id,s.name FROM bases b CROSS JOIN symbols s INDEXED BY sym_q
            ON s.path=b.file AND s.q IN (b.owner||'::constructor',b.owner||'::'||?3)
            WHERE s.kind IN ('property','method') ORDER BY b.depth,s.kind='method',s.start",
     )?;
@@ -766,6 +778,16 @@ fn receivers(db: &Connection, mut types: modules::QualifiedTypes) -> Res<()> {
                     let sig = hit.get_ref(1)?.as_str()?;
                     if hit.get_ref(2)?.as_str()? == "property" {
                         if let Some(ty) = field_type(sig, key) {
+                            found = Some((hit.get::<_, String>(0)?, ty.to_owned()));
+                        }
+                        break;
+                    }
+                    if hit.get_ref(4)?.as_str()? != "constructor" {
+                        // Never fall through a nearer method to a base getter.
+                        if let Some(ty) = getters
+                            .get(hit.get_ref(3)?.as_str()?)
+                            .and_then(|v| nominal_owner(v))
+                        {
                             found = Some((hit.get::<_, String>(0)?, ty.to_owned()));
                         }
                         break;
