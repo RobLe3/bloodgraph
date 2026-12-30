@@ -27,4 +27,5 @@ test: all
 	python3 tests/dependencies.py
 	python3 tests/context_cli.py
 	python3 tests/test_parity.py
+	python3 tests/test_progress.py
 	python3 -m unittest discover -s benchmarks -p "test_*.py"

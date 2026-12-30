@@ -1,6 +1,8 @@
 """Read-only terminal progress. No daemon, scheduler installation or repo writes."""
 
 import argparse
+import csv
+from pathlib import Path
 from datetime import datetime
 import json
 import re
@@ -76,6 +78,43 @@ def bar(name, values):
     return f"{name:<21} {'█' * blocks}{'░' * (20 - blocks)} {100 * done / total:5.1f}%  {done}/{total}"
 
 
+def development(cells):
+    """Show the last complete reviewed replay, never a partial live run."""
+    if not cells or not re.fullmatch(r"[a-f0-9]{7,40}", cells[-1]["runner"]):
+        raise ValueError("missing development revision")
+    revision = cells[-1]["runner"]
+    measured = {}
+    counts = {"codegraph": 30, "typescript": 30, "excalidraw": 15}
+    for c in cells:
+        if c["runner"] != revision or c["engine"] != "bloodgraph":
+            continue
+        key = (int(c["clients"]), c["project"], c["task"], c["suffix"], c["vendor"])
+        n = int(c["questions"])
+        exact = int(c["always_exact"])
+        if key in measured or not 0 <= exact <= n or n <= 0 or int(c["n"]) != n * 30:
+            raise ValueError("invalid or duplicate development cell")
+        measured[key] = (n, exact)
+    expected = {
+        (clients, project, task): n
+        for clients in [1, 8]
+        for project, n in counts.items()
+        for task in ("callers", "callees", "query", "node")
+    }
+    actual = {}
+    for key, (n, _) in measured.items():
+        actual[key[:3]] = actual.get(key[:3], 0) + n
+    if actual != expected:
+        raise ValueError("incomplete development run")
+    lines = [f"M2 development at {revision} (exact on all 30 attempts, not holdout):"]
+    for clients in (1, 8):
+        scores = []
+        for key, (n, exact) in measured.items():
+            if key[0] == clients:
+                scores.extend([True] * exact + [False] * (n - exact))
+        lines.append(bar(f"  {clients} client" + ("s" if clients > 1 else ""), scores))
+    return lines
+
+
 def display(rows, milestones):
     if set(rows) != set(range(1, 26)):
         raise ValueError("unexpected M1 issue list")
@@ -83,6 +122,13 @@ def display(rows, milestones):
     print(bar("Bloodgraph M1", list(rows.values())))
     for name, ids in GROUPS.items():
         print(bar(name, [rows[n] for n in ids if n in rows]))
+    summary = Path(__file__).resolve().parents[1] / "benchmarks/development.csv"
+    try:
+        with summary.open(newline="") as stream:
+            for line in development(list(csv.DictReader(stream))):
+                print(line)
+    except (OSError, KeyError, ValueError, TypeError, csv.Error) as error:
+        print(f"M2 replay unavailable: {error}")
     print(
         "Tracker counts, not effort or parity. Owner approval and publication are separate.",
         flush=True,

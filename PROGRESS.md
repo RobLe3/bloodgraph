@@ -159,3 +159,7 @@ The isolated strict edit workload now passes 30/30 on both CodeGraph and Excalid
 ## Incremental graph resolution
 
 The [eight-client linked edit run](benchmarks/SEMANTIC.md#small-import-components) passed 30/30 per project. On CodeGraph the median fell from 794 to 193 ms. Tests compare all six fact tables after retargeting imports, switching type exports, breaking a cycle, renaming or deleting files, and falling back on a large component. A trigger that failed against the previous worker now confirms that a disconnected caller was not rewritten. Large connected edits still need measurement.
+
+## Fourth development load replay
+
+At [7260304](benchmarks/DEVELOPMENT.md#repeat-at-7260304) the repeat passed the 20% warm TypeScript latency target on this development workload, including eight-client source p95. All 54,000 requests completed without a tool error. The monitor now shows 283/300 always-exact native answers for each client count separately from the milestone bars. No holdout run or parity claim.

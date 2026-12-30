@@ -48,7 +48,7 @@ Leave existing sessions on CodeGraph. Bloodgraph neither reads their private his
 
 ## Follow the milestone
 
-Run `python3 scripts/progress.py` for a live GitHub issue summary. Add `--watch` to print inline terminal bars every 15 minutes until Ctrl+C. The monitor counts M1 issues and the six milestone checkboxes in #26 separately. Neither measures engineering hours or CodeGraph parity. See the [M1 replay](benchmarks/REPLAY.md). The command does not start development work or install a background service.
+Run `python3 scripts/progress.py` for a live GitHub issue summary. Add `--watch` to print inline terminal bars every 15 minutes until Ctrl+C. The monitor counts M1 issues and the six milestone checkboxes in #26 separately. It also shows development accuracy at one and eight clients from the latest reviewed CSV run, labeled with its revision. These figures do not measure engineering hours or CodeGraph parity. See the [M1 replay](benchmarks/REPLAY.md). The command does not start development work or install a background service.
 
 ## Inspect Blood contracts
 

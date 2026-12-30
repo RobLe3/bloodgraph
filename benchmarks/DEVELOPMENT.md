@@ -50,3 +50,9 @@ TypeScript source latency in ms, using the same per-question aggregation:
 | 8 | .471 / 2.334 | 2.101 / 2.940 | 2.193 / 2.915 |
 
 The one-client median and p95 ratios both stayed below 0.8 throughout the paired intervals. The eight-client p95 point ratio against development was 0.8005, with a 95% interval of 0.4274–1.1001. **The tail target remains unverified.** Builds and tests ran during this shared-host replay. Repeat without concurrent work, measure retained memory and compare equal output and freshness settings before claiming a win.
+
+## Repeat at 7260304
+
+This replay used the current receiver and scanner changes, without another Bloodgraph build during the run. The shared host was not reserved. All 54,000 responses completed without tool errors. Both loads produced 283/300 always-exact Bloodgraph answers (67 callers, 66 callees, 75 first locations, 75 source). The separate located-source measure remained at 75/75 versus 74/75 for each reference.
+
+On the TypeScript snapshot all eight task/load combinations had upper paired 95% ratio bounds below 0.8 for median and p95 against both references. The largest upper bounds were 0.650 and 0.576 respectively. Source at eight clients measured 0.516/1.015 ms median/p95 versus 2.127/3.289 and 2.597/3.770 ms. The p95 ratio interval against release was 0.247–0.516. This clears the 20% timing target **in this development run**, not the stricter competitive gate. The prior tail miss, differing reply details and caps, shared host, disabled watching, and untested holdout still matter.
