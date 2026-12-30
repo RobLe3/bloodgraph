@@ -1,0 +1,33 @@
+# CodeGraph replacement checklist
+
+**Not ready for cutover.** A working lookup, a matching command name and a faster partial index are three different results. Bloodgraph must preserve useful behavior and answer quality at equal scope before any speed advantage counts.
+
+## References and change review
+
+Use the [1.6.7 release](https://github.com/colbymchenry/codegraph/releases/tag/v1.6.7), [pinned development tree](https://github.com/colbymchenry/codegraph/tree/84428f9836c126e8fff812c0e4bb592d0bc3f13f) and [README](https://github.com/colbymchenry/codegraph/blob/84428f9836c126e8fff812c0e4bb592d0bc3f13f/README.md) separately. The [inventory](codegraph-inventory.json) is a static discovery aid. It lists 35 README language rows, 18 agent entries, 26 CLI registrations, eight MCP tool definitions and 120 possible SDK methods. These counts are not guarantees of support. Internal language IDs include sublanguages and an unknown sentinel.
+
+Before closing **each milestone**, after upstream drift and before proposing a release:
+
+1. Run `python3 scripts/parity.py --online --strict` with Git, GitHub CLI and both reference commits in `../codegraph`. Use `--repo PATH` for a different clone. Without `--online` the check is local only. It reads committed objects, not local edits. No checkout, fetch, upstream execution or installation.
+2. Review changed README sections, changelog, source, tests, exports, flags and platform workflows. Inspect the full diff if the comparison is truncated, diverged or missing. A failed lookup is not a clean check. Add fixtures and a tracked gap for new behavior before updating the review revision.
+3. Re-run affected contracts against isolated builds. Keep previous pins and results. Do not compare different revisions as if they were the same engine. Record the exact revision and evidence in PROGRESS and [#26](https://github.com/RobLe3/bloodgraph/issues/26). A clean drift exit says nothing about runtime parity.
+
+**2026-12-30:** development adds `isIndexedNodeSourceCurrent` and has 1,112 test files matching `__tests__/**/*.test.ts` versus 1,015 at release. The [next three upstream changes](https://github.com/colbymchenry/codegraph/compare/84428f9836c126e8fff812c0e4bb592d0bc3f13f...7b6bf85c1a6d8ab182596ab236201ac8e9c7448e) change CFML extraction and tests without changing the README. Track adjacent tag expressions, HTML void elements and hash literals in enclosing methods. CFML is unsupported here. No benchmark pin changed.
+
+## What must be demonstrated
+
+| Dimension | Evidence today | Required before replacement |
+|---|---|---|
+| Discovery, storage and recovery | SQLite, FTS, incremental transactions, scoped roots and rollback tests | Compare complete manifests, generated and ignored files, aliases, extension overrides, vendor policy, corruption and index replacement. Explain every coverage difference. |
+| Languages | [Fixture report](../benchmarks/PILOT.md) for TS, TSX, JS, JSX, Rust and Ruby. Blood adds compiler checks. | Qualify every upstream language row, extension and embedded mode independently. Include partial upstream behavior and malformed inputs. Blood cannot compensate for a missing upstream language. |
+| Resolution and graph | Calls, direct implementations, three-hop impact and a shortest path | Compare positive and negative edges, scoping, imports, inheritance, overloads, dispatch, callbacks, references, cycles and affected tests. Audit paths and impact depth, not just node counts. |
+| Frameworks and cross-language flows | Not qualified | Exercise route discovery, router navigation, templates, mobile bridges, Tauri and synthesis passes from the pinned source. Include updates and removals. |
+| Context and retrieval | [Location benchmark](../benchmarks/M1.md), bounded source and omissions | Match task context, exploration, overloads, line ranges, file reads, ordering, navigation trails, ambiguity and truncation. Verify byte fidelity and useful answer size. |
+| Freshness and concurrency | Explicit sync, source hash checks, one/eight client lookup replay | Test automatic watching, pending-change notices, connect-time catch-up, lock contention, root changes, daemon recovery and stale-read denial. Explicit sync alone fails automatic freshness. |
+| CLI and configuration | Prototype subset, not argument-compatible | Replay every registered command, help, JSON formats, flags, filters, errors, exits, project settings and lifecycle operations in disposable roots. Include hidden commands and interactive paths. |
+| MCP and session continuity | [Profile and coexistence](../PROGRESS.md#mcp-profile-and-warm-reads) | Verify optional catalogs, full schemas, responses, cancellations, authorized multi-project access, snapshots, cooperative handoff, reconnect and rollback. Keep cross-root denial unless explicitly authorized. |
+| Library, viewer and agents | No equivalent SDK, viewer or installation suite | Exercise library entry points, asynchronous and synchronous calls, events, UI, agent config and hooks. Verify install and removal without damaging other registrations. |
+| Distribution, privacy and operations | Local macOS ARM64 build; no Node required at runtime | Verify Windows, Linux and macOS x64/ARM64, resource limits, local data handling, telemetry choices, dependencies, licenses, provenance, update and rollback. Do not introduce tracking merely for parity. |
+| Quality and cost | Narrow positive results with call and scope gaps | Apply [paired gates](../benchmarks/README.md) per engine, project, language, task and load. Include accuracy, recall, precision, source, coverage, cold/warm tails, edits, CPU, RSS, disk and equivalent bytes. Compare Veins and CBM separately. |
+
+Every row stays open until executable checks and matched results support it. Any proposed difference needs an explicit owner decision, not a silent reduction in scope. Publication still requires separate approval.

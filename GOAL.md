@@ -20,3 +20,7 @@ Use Blood for the application core and documented native adapters where justifie
 ## Finish line
 
 Present the exact candidate revision and evidence for owner approval. Do not waive a failed gate, tag or publish a release, replace an installation or change client registrations without explicit approval. If approved for release, publish only the reviewed artifacts, verify their checksums and smoke-test a fresh installation. Close the tracker only after that verification. Otherwise record **awaiting approval**, not **released**.
+
+## Upstream review
+
+Before closing each milestone, run the [CodeGraph drift and parity review](docs/PARITY.md). Review upstream README and source changes independently, retain the pinned comparisons and track any new replacement gaps in issue #26. A clean inventory check cannot close a behavior or performance gate.

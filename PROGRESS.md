@@ -55,3 +55,7 @@ The compiler exposed a missing `impl` container: a member appeared as a namespac
 
 - [Protocol](benchmarks/SEMANTIC.md): froze 300 development and 100 withheld questions before the first candidate run. SHA-256 commitments: development `371d340c921d305b125b77bf74015b93a5b95969fe5fbec50c1aa01b8579ce3d`; holdout `c7157ecb3283b71e622a7a6cdb740dd18ba5fa877bb11b030fede5bf6404a14d`. No holdout score yet.
 - Initial `e246e6c` development results: 61/75 caller sets, 62/75 callee sets, 74/75 first locations and 62/75 source inclusions. All 13 source misses lacked an export prefix. Preserving same-line export prefixes raised source inclusion to 75/75 without changing the other counts. This is single-client development evidence, not a comparison or release qualification.
+
+## Upstream watch
+
+On 2026-12-30, the local CodeGraph checkout matched `84428f98`. GitHub main was three commits ahead at `7b6bf85c`. CFML behavior changed without README changes. [Review and open gaps](docs/PARITY.md). The latest release was still v1.6.7. Existing benchmark pins, installations and registrations are unchanged.
