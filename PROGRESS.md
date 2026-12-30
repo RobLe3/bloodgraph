@@ -488,3 +488,9 @@ Index v39 reached [18/18 advanced controls](benchmarks/DEPTH.md#typed-dispatch-v
 Full tests, reference sessions, Rust, language and library probes, embedded, CFML, Next.js, contention, SDK and v38 migration/rollback checks passed. The two development sets stayed at 284/300 and 294/300. Named bindings stayed 33,359/33,359. The method controls still need 136 Microsoft TS, 180 CodeGraph TS and 71 Excalidraw TS answers. No retired holdout was replayed.
 
 The online check flagged [a new upstream daemon fix](docs/PARITY.md#slow-daemon-handshakes). Reviewed the change and tests, then reran the strict check successfully. Neither pin moved. Cold indexing, independent evaluation, broader parity and M6 remain open. Keep CodeGraph installed and active.
+
+## M5: cold export lookup
+
+[Ten alternating Microsoft TS pairs](benchmarks/RECEIVERS.md#cold-export-lookup-v39) showed 4.4% less median elapsed time and 3.3% less CPU vs 13e39de. All seven canonical tables matched across 1,444 input files. Compared directly with v35, timing intervals include equality and storage rose 0.28% with 177 more call rows. Do not count this as a CodeGraph speed win. Rejected a separate index experiment that raised sampled RSS by about 11%.
+
+Full tests, reference sessions, distribution, strict drift and development replays passed without score changes. Dispatch stayed 18/18, basic links 35/35. M5 and M6 remain open.

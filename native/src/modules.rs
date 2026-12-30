@@ -48,44 +48,69 @@ pub(crate) fn target<'a>(files: &HashSet<&'a str>, parent: &str, module: &str) -
 
 type Symbol = (String, String);
 
-#[derive(Default)]
+#[derive(Clone, Default)]
+struct PublicNames {
+    direct: HashSet<String>,
+    named: HashMap<String, Vec<Symbol>>,
+    stars: Vec<String>,
+    defaults: HashSet<Symbol>,
+}
+
+#[derive(Clone, Default)]
 struct Exports {
-    direct: HashSet<Symbol>,
-    defaults: HashMap<String, HashSet<Symbol>>,
-    named: HashMap<Symbol, Vec<Symbol>>,
-    stars: HashMap<String, Vec<String>>,
+    files: HashMap<String, PublicNames>,
 }
 
 impl Exports {
-    // Follow only names actually requested, with explicit exports shadowing stars.
-    fn destinations(&self, first: Symbol) -> HashSet<Symbol> {
-        let mut found = HashSet::new();
+    fn reexport(&mut self, (path, name): Symbol, remote: Symbol) {
+        self.files
+            .entry(path)
+            .or_default()
+            .named
+            .entry(name)
+            .or_default()
+            .push(remote);
+    }
+
+    // Borrow both strings along star chains. Only a unique terminal needs
+    // owned strings. Multiple paths to the same terminal are not ambiguous.
+    fn unique(&self, path: &str, name: &str) -> Option<Symbol> {
+        let mut found = None;
         let mut seen = HashSet::new();
-        let mut todo = vec![first];
-        while let Some(key) = todo.pop() {
-            if !seen.insert(key.clone()) {
+        let mut todo = vec![(path, name)];
+        while let Some((file, member)) = todo.pop() {
+            if !seen.insert((file, member)) {
                 continue;
             }
-            if key.1 == "default" {
-                if let Some(declarations) = self.defaults.get(&key.0) {
-                    found.extend(declarations.iter().cloned());
+            let target = if member == "*" {
+                (file, member)
+            } else {
+                let Some(names) = self.files.get(file) else {
+                    continue;
+                };
+                if member == "default" && !names.defaults.is_empty() {
+                    if names.defaults.len() != 1 {
+                        return None;
+                    }
+                    let (p, n) = names.defaults.iter().next()?;
+                    (p.as_str(), n.as_str())
+                } else if names.direct.contains(member) {
+                    (file, member)
+                } else {
+                    if let Some(next) = names.named.get(member) {
+                        todo.extend(next.iter().map(|(p, n)| (p.as_str(), n.as_str())));
+                    } else if member != "default" {
+                        todo.extend(names.stars.iter().map(|p| (p.as_str(), member)));
+                    }
                     continue;
                 }
+            };
+            if found.is_some_and(|prior| prior != target) {
+                return None;
             }
-            // "*" denotes the module object itself, never a declaration.
-            if key.1 == "*" || self.direct.contains(&key) {
-                found.insert(key);
-                continue;
-            }
-            if let Some(next) = self.named.get(&key) {
-                todo.extend(next.iter().cloned());
-            } else if key.1 != "default" {
-                if let Some(stars) = self.stars.get(&key.0) {
-                    todo.extend(stars.iter().map(|p| (p.clone(), key.1.clone())));
-                }
-            }
+            found = Some(target);
         }
-        found
+        found.map(|(p, n)| (p.to_owned(), n.to_owned()))
     }
 }
 
@@ -115,11 +140,7 @@ fn member_target(
         let symbol = if let Some(owner) = scope.take() {
             (file, format!("{owner}::{member}"))
         } else {
-            let choices = exports.destinations((file, member.to_owned()));
-            if choices.len() != 1 {
-                return None;
-            }
-            choices.into_iter().next()?
+            exports.unique(&file, member)?
         };
         if parts.peek().is_none() {
             return (symbol.1 != "*").then_some(symbol);
@@ -298,7 +319,8 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<QualifiedTypes> {
          WHERE s.exported=1 AND (s.q=s.name OR f.lang NOT IN ('typescript','tsx','javascript','jsx'))",
     )?;
     for item in declarations.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))? {
-        exports.direct.insert(item?);
+        let (path, name): Symbol = item?;
+        exports.files.entry(path).or_default().direct.insert(name);
     }
     let mut defaults = db.prepare(
         "SELECT path,name,kind='default_identifier' FROM refs WHERE kind IN ('default_declaration','default_identifier')",
@@ -307,26 +329,21 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<QualifiedTypes> {
         let (decl, separate): (Symbol, bool) = item?;
         // A separate identifier can name an already public declaration.
         // Leave expressions and non-public locals unresolved.
+        let Some(names) = exports.files.get_mut(&decl.0) else {
+            continue;
+        };
         let known = if separate {
-            exports.direct.contains(&decl)
+            names.direct.contains(&decl.1)
         } else {
-            exports.direct.remove(&decl)
+            names.direct.remove(&decl.1)
         };
         if known {
-            exports
-                .defaults
-                .entry(decl.0.clone())
-                .or_default()
-                .insert(decl);
+            names.defaults.insert(decl);
         }
     }
     // Type-only exports may supply receiver annotations, but they must
     // never turn into runtime calls. Keep the two namespaces separate.
-    let mut types = Exports {
-        direct: exports.direct.clone(),
-        defaults: exports.defaults.clone(),
-        ..Default::default()
-    };
+    let mut types = exports.clone();
     let mut imports = Vec::new();
     let mut spaces = Spaces::new();
     let mut type_spaces = Spaces::new();
@@ -372,13 +389,9 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<QualifiedTypes> {
                     let key = (path, alias.to_owned());
                     if reexport {
                         let remote = (dest.to_owned(), "*".into());
-                        types
-                            .named
-                            .entry(key.clone())
-                            .or_default()
-                            .push(remote.clone());
+                        types.reexport(key.clone(), remote.clone());
                         if !type_only {
-                            exports.named.entry(key).or_default().push(remote);
+                            exports.reexport(key, remote);
                         }
                     } else {
                         type_spaces
@@ -398,12 +411,18 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<QualifiedTypes> {
         }
         if reexport && next == Some("*") && words.next() == Some("from") {
             types
-                .stars
+                .files
                 .entry(path.clone())
                 .or_default()
+                .stars
                 .push(dest.to_owned());
             if !type_only {
-                exports.stars.entry(path).or_default().push(dest.to_owned());
+                exports
+                    .files
+                    .entry(path)
+                    .or_default()
+                    .stars
+                    .push(dest.to_owned());
             }
             continue;
         }
@@ -427,13 +446,9 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<QualifiedTypes> {
             let key = (path.clone(), alias.to_owned());
             let remote = (dest.to_owned(), name.to_owned());
             if reexport {
-                types
-                    .named
-                    .entry(key.clone())
-                    .or_default()
-                    .push(remote.clone());
+                types.reexport(key.clone(), remote.clone());
                 if !type_only {
-                    exports.named.entry(key).or_default().push(remote)
+                    exports.reexport(key, remote)
                 }
             } else {
                 imports.push((key, remote, type_only))
@@ -472,12 +487,8 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<QualifiedTypes> {
                 if pick {
                     imports.push((key.clone(), target.clone(), false));
                 }
-                types
-                    .named
-                    .entry(key.clone())
-                    .or_default()
-                    .push(target.clone());
-                exports.named.entry(key).or_default().push(target);
+                types.reexport(key.clone(), target.clone());
+                exports.reexport(key, target);
             }
         }
     }
@@ -495,14 +506,9 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<QualifiedTypes> {
             (&types, &mut annotation, &mut type_cache, &mut type_spaces),
             (&exports, &mut value, &mut value_cache, &mut spaces),
         ] {
-            let unique = cache.entry(remote.clone()).or_insert_with(|| {
-                let candidates = space.destinations(remote.clone());
-                if candidates.len() == 1 {
-                    candidates.into_iter().next()
-                } else {
-                    None
-                }
-            });
+            let unique = cache
+                .entry(remote.clone())
+                .or_insert_with(|| space.unique(&remote.0, &remote.1));
             if let Some((dest, name)) = unique.as_ref() {
                 if name == "*" {
                     roots

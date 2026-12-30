@@ -95,3 +95,18 @@ A negative control caught a false link: an unresolved call and a resolved namesa
 No selected losses. The 106 gains include 67 fewer misses on call-initialized variables. All 33,359 named-function sites stayed exact. The two changed snapshots gained 239 distinct call facts, 133 outside the selected method control. Those require separate review. No general accuracy win follows.
 
 **Regression:** in ten alternating Microsoft TS cold pairs against v35, median elapsed rose from 2,441 to 2,499 ms (ratio interval 1.015–1.039). CPU rose 2.3%, storage 0.25%. The sampled RSS interval includes equality. Profile the two additional reference scans and repeated same-line checks before expanding inference. This compares Bloodgraph builds, not CodeGraph timing.
+
+## Cold export lookup (v39)
+
+The [v36 regression](cost-v35-v36.csv) prompted a stage profile on Microsoft TypeScript. In one instrumented run, binding took 302 ms, including 209 ms walking imports and writing bindings. The graph search cloned paths and identifiers on every star re-export. Index exports by module and borrow the name on each hop instead. Only a unique destination is copied. A second distinct terminal is ambiguous even if more paths remain. Type and runtime graphs stay separate.
+
+Ten alternating fresh-index pairs per comparison on the same host, with 321 files and no diagnostics:
+
+| Baseline | Wall median → candidate | CPU median → candidate | Paired 95% ratios, wall / CPU |
+|---|---:|---:|---|
+| [13e39de, before lookup change](cost-v39-binding.csv) | 2,378 → 2,275 ms | 3,087 → 2,985 ms | 0.945–0.971 / 0.957–0.977 |
+| [v35, before receiver changes](cost-v35-binding.csv) | 2,282 → 2,255 ms | 2,973 → 2,958 ms | 0.981–1.008 / 0.989–1.012 |
+
+Against 13e39de the medians fell **4.4% elapsed and 3.3% CPU**. Neither sampled RSS nor index size changed conclusively. The candidate matched all seven [canonical tables](../tests/test_contracts.py) including duplicates on the three project snapshots and the language corpus (1,444 files in total). The v35 comparison includes 177 more call rows. Its timing intervals cross equality, so the prior slowdown was not detected but a small regression is still possible. Index size rose 0.28% vs v35. Neither comparison is against CodeGraph.
+
+A separate experiment delayed the path and destination edge indexes until resolution completed. Sampled RSS rose about 11% and both timing intervals included equality. Rejected.
