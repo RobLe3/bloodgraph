@@ -87,6 +87,12 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<()> {
     for item in declarations.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))? {
         exports.direct.insert(item?);
     }
+    // Type-only exports may supply receiver annotations, but they must
+    // never turn into runtime calls. Keep the two namespaces separate.
+    let mut types = Exports {
+        direct: exports.direct.clone(),
+        ..Default::default()
+    };
     let mut imports = Vec::new();
     let mut stmt=db.prepare("SELECT path,name,sig FROM symbols WHERE kind='import' AND name LIKE '.%' ORDER BY path,start,col")?;
     let mut rows = stmt.query([])?;
@@ -107,11 +113,17 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<()> {
             _ => continue,
         };
         let next = words.next();
-        if next == Some("type") {
-            continue;
-        }
+        let type_only = next.is_some_and(|s| s == "type" || s.starts_with("type{"));
+        let next = if type_only { words.next() } else { next };
         if reexport && next == Some("*") && words.next() == Some("from") {
-            exports.stars.entry(path).or_default().push(dest.to_owned());
+            types
+                .stars
+                .entry(path.clone())
+                .or_default()
+                .push(dest.to_owned());
+            if !type_only {
+                exports.stars.entry(path).or_default().push(dest.to_owned());
+            }
             continue;
         }
         let Some((_, tail)) = sig.split_once('{') else {
@@ -122,7 +134,11 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<()> {
         };
         for binding in names.split(',') {
             let parts: Vec<_> = binding.split_whitespace().collect();
-            let (name, alias) = match parts.as_slice() {
+            let (parts, type_only) = match parts.as_slice() {
+                ["type", name, ..] if *name != "as" => (&parts[1..], true),
+                rest => (rest, type_only),
+            };
+            let (name, alias) = match parts {
                 [a] => (*a, *a),
                 [a, "as", b] => (*a, *b),
                 _ => continue,
@@ -130,18 +146,33 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<()> {
             let key = (path.clone(), alias.to_owned());
             let remote = (dest.to_owned(), name.to_owned());
             if reexport {
-                exports.named.entry(key).or_default().push(remote)
+                types
+                    .named
+                    .entry(key.clone())
+                    .or_default()
+                    .push(remote.clone());
+                if !type_only {
+                    exports.named.entry(key).or_default().push(remote)
+                }
             } else {
-                imports.push((key, remote))
+                imports.push((key, remote, type_only))
             }
         }
     }
-    let mut insert = db.prepare_cached("INSERT INTO bindings VALUES(?,?,?,?)")?;
-    for ((path, alias), remote) in imports {
-        let candidates = exports.destinations(remote);
-        if candidates.len() == 1 {
-            let (dest, name) = candidates.into_iter().next().unwrap();
-            insert.execute(params![path, alias, dest, name])?;
+    db.execute_batch("CREATE TEMP TABLE IF NOT EXISTS type_bindings(path TEXT,alias TEXT,target TEXT,name TEXT);
+      CREATE INDEX IF NOT EXISTS temp.type_path ON type_bindings(path,alias); DELETE FROM temp.type_bindings;")?;
+    let mut value = db.prepare_cached("INSERT INTO bindings VALUES(?,?,?,?)")?;
+    let mut annotation = db.prepare_cached("INSERT INTO temp.type_bindings VALUES(?,?,?,?)")?;
+    for ((path, alias), remote, type_only) in imports {
+        for (space, insert) in [(&types, &mut annotation), (&exports, &mut value)] {
+            let candidates = space.destinations(remote.clone());
+            if candidates.len() == 1 {
+                let (dest, name) = candidates.into_iter().next().unwrap();
+                insert.execute(params![path, alias, dest, name])?;
+            }
+            if type_only {
+                break;
+            }
         }
     }
     Ok(())

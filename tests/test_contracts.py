@@ -230,6 +230,36 @@ class Contract(unittest.TestCase):
         cli(self.root, "index")
         self.assertEqual(after, canonical(self.root))
 
+    def test_type_only_imports_are_not_value_bindings(self):
+        self.put(
+            "real.ts",
+            "export class Store { renderDoc() {} }\nexport function helper() {}",
+        )
+        self.put("barrel.ts", "export type { Store as Widget } from './real';")
+        self.put(
+            "app.ts",
+            """import type{ Store as Remote, helper } from './real';
+import { type Widget as Page } from './barrel';
+function display(a: Remote) { a.renderDoc() }
+function paint(a: Page) { a.renderDoc() }
+function invalid() { helper() }
+""",
+        )
+        cli(self.root, "index")
+        for key in ["display", "paint"]:
+            self.assertEqual(
+                [x["qualified"] for x in cli(self.root, "callees", key)],
+                ["Store::renderDoc"],
+                key,
+            )
+        self.assertFalse(cli(self.root, "callees", "invalid"))
+        (self.root / "real.ts").unlink()
+        cli(self.root, "sync")
+        self.assertFalse(cli(self.root, "callees", "paint"))
+        after = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(after, canonical(self.root))
+
     def test_imported_typed_fields(self):
         self.put("real.ts", "export class Store { renderDoc() {} }")
         self.put("barrel.ts", "export { Store as Renderer } from './real';")

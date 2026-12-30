@@ -74,3 +74,7 @@ Both schema-17 producer fixtures (extraction 30 and 31) passed `tests/bridge.py`
 
 - Run `python3 benchmarks/edits.py --fresh --clients 1` and repeat with 8. Without an explicit sync, all clients returned correct first results for 30/30 small edits per condition. Worst edit to last reply: 3.7 ms and 95.6 ms respectively (rounded up). All unchanged controls passed. This is a synthetic two-file maximum, not large-project latency or a comparison against either reference.
 - `make test`, coexistence, profiles and both snapshot producers passed. Tests include same-size edits with preserved timestamps, refused cross-root writes, transaction failure and recovery, oversize sources and stale imports. The opt-in mode rereads every file. Default read-only sessions still require explicit sync.
+
+## Type-only imports
+
+On the frozen 300-question development set, the v8 resolver recovered six missing endpoints in Excalidraw without losing any previously exact answers. The counts are now 62/75 caller sets, 64/75 callee sets and 75/75 for both lookup and source inclusion. The resolver keeps type-only names out of value calls. Tests cover renamed imports, re-exports, compact syntax, a denied value call and deletion versus rebuild. Run `sync` after upgrading. The holdout remains unused.

@@ -121,7 +121,7 @@ fn receivers(db: &Connection) -> Res<()> {
     )?;
     let mut insert = db.prepare_cached(
         "WITH candidates(path,name) AS (
-           SELECT ?1,?4 UNION SELECT target,name FROM bindings WHERE path=?1 AND alias=?4
+           SELECT ?1,?4 UNION SELECT target,name FROM temp.type_bindings WHERE path=?1 AND alias=?4
          ), owners AS MATERIALIZED (
            SELECT t.q,t.path FROM candidates b CROSS JOIN symbols t INDEXED BY sym_q ON t.path=b.path AND t.q=b.name
            WHERE t.kind IN ('class','interface')
