@@ -224,3 +224,21 @@ All three fresh files were smaller than v45 as well. This does not reclaim space
 | Excalidraw | −2.95% [0.959, 0.988] | −5.68% [0.934, 0.963] | +0.43% [0.995, 1.012] |
 
 [Reversed starting build, another ten pairs on CodeGraph](cost-v46-bulk-reverse.csv): now f63981d is the numerator. The CPU difference still favors batch construction. Neither elapsed nor RSS excludes equality in the repeat. The Excalidraw RSS increase, the small increase in minimum elapsed (772.3 to 773.1 ms) and Microsoft elapsed remain inconclusive. The paired CPU result and smaller files do not establish warm-query, update or replacement performance. See [ADR 057](../docs/adr/057.md).
+
+## Scoped receiver replay at 96ce6f2
+
+[Both comparisons](cold-96ce6f2.csv) · [Trial order and raw costs](cold-96ce6f2-trials.csv) · [Ranges and percentiles](cold-96ce6f2-tail.csv)
+
+Ten fresh indexes per build per project, with reversed and rotated order on macOS ARM64. All paths and 40 selected declarations were present on every run. Results include vendor paths where present. These are whole-project observations, not standalone vendor costs. The better peer is selected separately for each metric.
+
+| Project | Wall median, Bloodgraph vs faster pin | CPU ratio | Sampled RSS ratio | Index ratio | Calls, Bloodgraph vs each pin |
+|---|---:|---:|---:|---:|---:|
+| CodeGraph | 1,758 vs 5,000 ms | 0.129 | 0.079 | 0.515 | 24,837 vs 25,681 |
+| Excalidraw | 759 vs 3,055 ms | 0.128 | 0.071 | 0.542 | 8,380 vs 14,240 |
+| Microsoft TS | 2,266 vs 90,757 ms | 0.0125 | 0.082 | 0.662 | 58,117 vs 63,782 |
+
+The Microsoft run overlapped other builds, tests and indexing on the same host. It used the frozen 96ce6f2 binary pair, not the next worker being built. Elapsed times ranged from 2.178 to 3.362 s for Bloodgraph and 86.9 to 123.3 s across the two references. Compared with the separate c21ef63 series, Bloodgraph's sampled median RSS rose from 152.0 to 154.2 MB and its index from 65.7 to 66.1 MB. It stored 2,387 more calls. Repeat under controlled load before attributing the differences.
+
+The CodeGraph and Excalidraw elapsed medians improved relative to the separate v42 runs. CodeGraph sampled RSS rose from 138.3 to 139.2 MB and Excalidraw from 58.8 to 61.5 MB. Excalidraw's maximum elapsed time rose from 773 to 791 ms. These are not alternating v42/v47 trials and cannot isolate a cause. On ten trials p95 and p99 both equal the maximum.
+
+**No performance gate credit.** Index sizes and elapsed times are not equivalent-output wins while the call sets differ. This checkpoint does not establish warm latency, response size or daily reliability. Do not transfer these timings to later builds.
