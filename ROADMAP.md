@@ -1,0 +1,39 @@
+# Roadmap
+
+## M1 — Benchmarkable TypeScript Port
+
+Every row needs executable evidence. A failed comparison is still a result; an unimplemented path is not a pass.
+
+| ID | Deliverable | Verification |
+|---|---|---|
+| BG-001 | Public repository | Clean public clone and initial commit |
+| BG-002 | Domain and architecture contracts | Review context map, decisions and invariants |
+| BG-003 | Reference environments | Run release and pinned development builds |
+| BG-004 | Blood build | Produce native executable from clean checkout |
+| BG-005 | Workspace discovery | Compare paths, skips, ignores and worktrees |
+| BG-006 | SQLite integration | Exercise WAL, FTS5, rollback and restart |
+| BG-007 | Native kernel | Extract without Node installed |
+| BG-008 | Extraction ABI | Validate version, sizes, bounds and symbols |
+| BG-009 | TypeScript family | Index real TS, JS, TSX and JSX sources |
+| BG-010 | Source coordinates | Compare Unicode, CRLF and same-line symbols |
+| BG-011 | Graph persistence | Reopen and traverse committed edges |
+| BG-012 | Module resolution | Resolve named imports, exports and aliases |
+| BG-013 | Receiver resolution | Distinguish same-name methods on typed receivers |
+| BG-014 | Traversal | Test callers, callees, impact and paths including cycles |
+| BG-015 | Retrieval | Check exact, lexical and structural ranking |
+| BG-016 | Context | Verify actual source and locations, budgets and omissions |
+| BG-017 | Change processing | Compare edit, rename and deletion with clean rebuilds |
+| BG-018 | CLI | Run an end-to-end command sequence |
+| BG-019 | Native MCP | Drive a real stdio client through multiple calls |
+| BG-020 | CodeGraph profile | Compare handshake, tools, schemas and errors |
+| BG-021 | Benchmark runner | Pin three corpora and score 120 questions |
+| BG-022 | Comparative report | Publish quality, timing, freshness and resource results |
+| BG-023 | Reproduction | Repeat build and benchmark outside development checkout |
+
+## After M1
+
+- M2: improve TypeScript recall, dynamic resolution and warm performance on a 400-question corpus with a 100-question holdout.
+- M3: verify snapshot import, concurrent operation, cooperative session handoff and rollback.
+- M4: compare four languages, adding Rust and Ruby. Separate vendor and application results.
+- M5: expand language, framework and embedded-document coverage; index Blood itself.
+- M6: SDK, viewer, editor integrations, cross-platform distribution and release assessment.
