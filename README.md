@@ -99,3 +99,7 @@ Bloodgraph searches for up to three entry points, follows one hop of calls in bo
 ### Callback attribution
 
 In JS and TS, `function[callback]` means the edge comes from a call inside an anonymous function argument. The enclosing symbol remains searchable. JSON graph rows use `via_callback`, and context edges use `callback_calls`. If both a direct and a callback path reach a result, the direct path takes precedence. Impact and shortest paths still include callbacks. This is lexical evidence, not proof the callback runs. It does not cover every wrapper, event or dynamic dispatch pattern. Imported graphs lack this additional attribution until rebuilt.
+
+### Optional Node embedding
+
+The [Node reader](sdk/node/README.md) opens a Bloodgraph index for exact lookup, ranked search, verified source and graph traversal. It does not replace the full CodeGraph SDK. See the [proposed support matrix](docs/SUPPORT.md) before considering migration.

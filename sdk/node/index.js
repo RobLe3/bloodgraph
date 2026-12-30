@@ -1,0 +1,296 @@
+"use strict";
+
+// Optional embedding adapter. The Blood CLI and MCP server do not load Node.
+const fs = require("node:fs");
+const path = require("node:path");
+const { execFile, execFileSync } = require("node:child_process");
+const exec = require("node:util").promisify(execFile);
+const { DatabaseSync } = require("node:sqlite");
+
+const executable = path.resolve(__dirname, "../../dist",
+  process.platform === "win32" ? "bloodgraph.exe" : "bloodgraph");
+const format = 28;
+const fields = `s.id,s.kind,s.name,s.q AS qualifiedName,s.path AS filePath,
+  f.lang AS language,s.start AS startLine,s.end AS endLine,s.col AS startColumn,
+  s.end_col AS endColumn,s.sig AS signature,s.exported AS isExported`;
+const tables = "symbols s JOIN files f ON f.path=s.path";
+const order = " ORDER BY s.path,s.start,s.id";
+const containers = new Set(["class", "interface", "struct", "union", "trait", "protocol", "module", "enum", "namespace"]);
+const callKinds = "'calls','callback_calls','references','imports','instantiates','navigates'";
+
+function options(value, allowed) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw TypeError("expected options");
+  for (const key of Object.keys(value)) {
+    if (!allowed.includes(key)) throw TypeError("unsupported option: " + key);
+  }
+}
+
+function integer(n, max) {
+  if (!Number.isSafeInteger(n) || n < 0 || n > max) throw RangeError("integer outside supported range");
+  return n;
+}
+
+function identity(root) {
+  const dir = path.join(root, ".bloodgraph");
+  if (fs.realpathSync(root) !== root || !fs.lstatSync(dir).isDirectory()) {
+    throw Error("unsafe project or index directory");
+  }
+  for (const suffix of ["-wal", "-shm", "-journal"]) {
+    if (fs.lstatSync(path.join(dir, "index.sqlite" + suffix), { throwIfNoEntry: false })?.isSymbolicLink()) {
+      throw Error("refusing linked index sidecar");
+    }
+  }
+  const stat = fs.lstatSync(path.join(dir, "index.sqlite"), { bigint: true });
+  if (!stat.isFile()) throw Error("expected a regular index");
+  return stat.dev + ":" + stat.ino;
+}
+
+function node(row) {
+  if (!row) return null;
+  const item = { ...row, isExported: Boolean(row.isExported) };
+  if (!item.signature) delete item.signature;
+  return item;
+}
+
+function edgeOf(row) {
+  const { source, target, relation, line } = row;
+  const edge = { source, target, kind: relation === "callback_calls" ? "calls" : relation };
+  if (line > 0) edge.line = line;
+  if (relation === "callback_calls") edge.metadata = { viaCallback: true };
+  return edge;
+}
+
+class Bloodgraph {
+  #db;
+  #root;
+  #identity;
+  #statements = new Map();
+
+  static openSync(projectRoot, opts = {}) {
+    options(opts, ["readOnly"]);
+    if (opts.readOnly !== undefined && opts.readOnly !== true) throw Error("only readOnly opens supported");
+    return new Bloodgraph(projectRoot);
+  }
+
+  static async open(projectRoot, opts = {}) {
+    return Bloodgraph.openSync(projectRoot, opts);
+  }
+
+  static isInitialized(projectRoot) {
+    try {
+      const session = Bloodgraph.openSync(projectRoot);
+      session.close();
+      return true;
+    } catch (error) {
+      if (error.code === "ENOENT") return false;
+      throw error;
+    }
+  }
+
+  constructor(projectRoot) {
+    if (typeof projectRoot !== "string" || !projectRoot) throw TypeError("projectRoot required");
+    this.#root = fs.realpathSync(projectRoot);
+    this.#identity = identity(this.#root);
+    this.#db = new DatabaseSync(path.join(this.#root, ".bloodgraph", "index.sqlite"), { readOnly: true });
+    try {
+      this.#db.exec("PRAGMA query_only=ON; PRAGMA trusted_schema=OFF");
+      this.#read(() => this.#lookup(""));
+    } catch (error) {
+      this.close();
+      throw error;
+    }
+  }
+
+  close() {
+    this.#statements.clear();
+    this.#db?.close();
+    this.#db = undefined;
+  }
+
+  getProjectRoot() { return this.#root; }
+
+  #stmt(sql) {
+    if (!this.#statements.has(sql)) this.#statements.set(sql, this.#db.prepare(sql));
+    return this.#statements.get(sql);
+  }
+
+  #read(fn) {
+    if (!this.#db) throw Error("graph is closed");
+    if (identity(this.#root) !== this.#identity) throw Error("index replaced; reopen");
+    this.#db.exec("BEGIN");
+    try {
+      if (this.#stmt("PRAGMA user_version").get().user_version !== format) {
+        throw Error("unsupported index version; check the build and run sync");
+      }
+      return fn();
+    } finally {
+      this.#db.exec("ROLLBACK");
+    }
+  }
+
+  #lookup(id) {
+    return node(this.#stmt(`SELECT ${fields} FROM ${tables} WHERE s.id=?`).get(id));
+  }
+
+  getNode(id) { return this.#read(() => this.#lookup(id)); }
+
+  #select(condition, ...params) {
+    return this.#read(() => this.#stmt(
+      `SELECT ${fields} FROM ${tables} WHERE ${condition}${order}`).all(...params).map(node));
+  }
+
+  getNodesByName(name) { return this.#select("s.name=? COLLATE NOCASE AND s.name=?", name, name); }
+  getNodesByKind(kind) { return this.#select("s.kind=?", kind); }
+  getNodesInFile(file) { return this.#select("s.path=?", file); }
+
+  #cli(op, query, project) {
+    // No shell and no PATH or current-project lookup for the executable.
+    // Reject a concurrent commit rather than joining two index generations.
+    const version = () => this.#stmt("PRAGMA data_version").get().data_version;
+    const start = this.#read(version);
+    const args = [op, query, "--json"];
+    const opts = {
+      cwd: this.#root, encoding: "utf8", timeout: 30000, maxBuffer: 32 * 1024 * 1024,
+      stdio: ["ignore", "pipe", "pipe"],
+    };
+    const finish = output => this.#read(() => {
+      if (version() !== start) throw Error("index changed; retry");
+      return project(JSON.parse(output));
+    });
+    // The upstream source API is asynchronous; ranking is synchronous.
+    if (op === "node") return exec(executable, args, opts).then(({stdout}) => finish(stdout));
+    return finish(execFileSync(executable, args, opts));
+  }
+
+  searchNodes(query, opts = {}) {
+    options(opts, ["limit"]);
+    const limit = integer(opts.limit ?? 20, 64);
+    return this.#cli("query", query, hits => hits.slice(0, limit).map((hit, rank) => {
+      const item = this.#lookup(hit.id);
+      if (!item || item.filePath !== hit.path || item.startLine !== hit.first) {
+        throw Error("index changed; retry");
+      }
+      // Public scores are relative. Preserve Blood's order, not a fictitious BM25.
+      return { node: item, score: hits.length - rank };
+    }));
+  }
+
+  async getCode(id) {
+    if (!this.getNode(id)) return null;
+    return this.#cli("node", id, hits => {
+      const hit = hits.find(entry => entry.id === id);
+      if (!hit) throw Error("index changed; retry");
+      return hit.body;
+    });
+  }
+
+  *#links(id, incoming, filter) {
+    const from = incoming ? "dst" : "src";
+    const to = incoming ? "src" : "dst";
+    const stmt = this.#stmt(`SELECT ${fields},e.src AS source,e.dst AS target,
+      e.kind AS relation,e.line FROM edges e JOIN symbols s ON s.id=e.${to}
+      JOIN files f ON f.path=s.path WHERE e.${from}=? AND ${filter}
+      ORDER BY e.line,e.src,e.dst,e.kind`);
+    for (const row of stmt.iterate(id)) {
+      const { source, target, relation, line, ...item } = row;
+      yield { node: node(item), edge: edgeOf({ source, target, relation, line }) };
+    }
+  }
+
+  #neighbors(id, depth, incoming) {
+    integer(depth, 64);
+    return this.#read(() => {
+      const result = [];
+      const seen = new Set([id]);
+      let frontier = [id];
+      for (let d = 0; d < depth && frontier.length; ++d) {
+        const next = [];
+        for (const current of frontier) {
+          for (const step of this.#links(current, incoming, `e.kind IN (${callKinds})`)) {
+            if (seen.has(step.node.id)) continue;
+            result.push(step);
+            seen.add(step.node.id);
+            next.push(step.node.id);
+          }
+        }
+        frontier = next;
+      }
+      return result;
+    });
+  }
+
+  findPath(from, to, edgeKinds = []) {
+    if (!Array.isArray(edgeKinds) || edgeKinds.some(k => typeof k !== "string")) {
+      throw TypeError("expected an array of edge kinds");
+    }
+    const allowed = new Set(edgeKinds);
+    return this.#read(() => {
+      const first = this.#lookup(from);
+      if (!first || !this.#lookup(to)) return null;
+      const path = new Map([[from, { node: first, edge: null }]]);
+      const queue = [from];
+      for (const id of queue) {
+        if (id === to) {
+          const steps = [];
+          for (let step = path.get(id); step; step = step.edge && path.get(step.edge.source)) {
+            steps.push(step);
+          }
+          return steps.reverse();
+        }
+        for (const step of this.#links(id, false, "1")) {
+          if (path.has(step.node.id) || (allowed.size && !allowed.has(step.edge.kind))) continue;
+          path.set(step.node.id, step);
+          queue.push(step.node.id);
+        }
+      }
+      return null;
+    });
+  }
+
+  getImpactRadius(id, depth = 3, opts = {}) {
+    integer(depth, 64);
+    options(opts, ["maxNodes", "maxEdges"]);
+    const maxNodes = Math.max(1, integer(opts.maxNodes ?? 10000, Number.MAX_SAFE_INTEGER));
+    const maxEdges = integer(opts.maxEdges ?? 50000, Number.MAX_SAFE_INTEGER);
+    return this.#read(() => {
+      const root = this.#lookup(id);
+      const nodes = new Map();
+      const edges = [];
+      if (!root) return { nodes, edges, roots: [] };
+      nodes.set(id, root);
+      const expanded = new Set();
+      let frontier = [root];
+      let truncated;
+      for (let d = 0; d < depth && frontier.length; ++d) {
+        const next = [];
+        for (const current of frontier) {
+          if (expanded.has(current.id)) continue;
+          expanded.add(current.id);
+          const expand = (incoming, filter, queue) => {
+            for (const step of this.#links(current.id, incoming, filter)) {
+              if (edges.length >= maxEdges) { truncated = true; break; }
+              const present = nodes.has(step.node.id);
+              if (!present && nodes.size >= maxNodes) { truncated = true; continue; }
+              if (incoming || !present) edges.push(step.edge);
+              if (!present) nodes.set(step.node.id, step.node);
+              if (!expanded.has(step.node.id)) queue.push(step.node);
+            }
+          };
+          // Contained methods are part of the class. Follow them at zero
+          // cost, but never climb from a member to unrelated siblings.
+          if (containers.has(current.kind)) expand(false, "e.kind='contains'", frontier);
+          expand(true, "e.kind!='contains'", next);
+        }
+        frontier = next;
+      }
+      return { nodes, edges, roots: [id], truncated };
+    });
+  }
+
+  getCallers(id, depth = 1) { return this.#neighbors(id, depth, true); }
+  getCallees(id, depth = 1) { return this.#neighbors(id, depth, false); }
+}
+
+module.exports = Bloodgraph;
+module.exports.Bloodgraph = Bloodgraph;
+module.exports.CodeGraph = Bloodgraph;

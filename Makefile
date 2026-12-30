@@ -47,3 +47,10 @@ test-sessions:
 	python3 tests/bridge.py --node "$(NODE24)"
 	python3 tests/continuity.py --node "$(NODE24)"
 	python3 tests/handoff.py --node "$(NODE24)"
+
+# Optional embedding surface; no Node dependency for the native product.
+.PHONY: test-sdk
+test-sdk:
+	@test -n "$(NODE24)" || { echo 'Set NODE24 to an absolute Node 24 path' >&2; exit 1; }
+	"$(NODE24)" .build/oracle/node_modules/typescript/bin/tsc --noEmit --strict --module node16 --target es2022 --types node --typeRoots .build/oracle/node_modules/@types tests/sdk_types.ts
+	python3 tests/sdk.py --node "$(NODE24)" --peers
