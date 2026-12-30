@@ -116,6 +116,22 @@ if not marker.exists() or marker.read_text() != stamp:
     # Keep the lexical caller but mark calls in anonymous function
     # arguments separately (private ref code 201). A nested named function
     # pushes its own scope and should not inherit the callback attribution.
+    # Reuse the pinned method visitor. A returned field owns a callable,
+    # but does not introduce a lexical binding in the enclosing function.
+    method = original.index("    pub(super) fn extract_method(")
+    head = "        let name = self.extract_name(node);"
+    start = original.index(head, method)
+    if start > original.index('self.create_node("method"', method):
+        raise ValueError("unexpected method walker")
+    original = (
+        original[:start]
+        + """        let name = self.extract_name(node);
+        self.bg_method_body(node, name);
+    }
+
+    pub(super) fn bg_method_body(&mut self, node: Node<'t>, name: String) {"""
+        + original[start + len(head) :]
+    )
     children = """for c in node.named_children(&mut node.walk()) {
             self.visit_for_calls_and_structure(c);
         }"""
@@ -130,7 +146,17 @@ if not marker.exists() or marker.read_text() != stamp:
         if kind == "method_definition" && node.parent().is_some_and(|p| p.kind() == "object") {
             if let Some(key) = node.child_by_field_name("name")
                 .filter(|key| matches!(key.kind(), "property_identifier" | "identifier")) {
-                self.extract_function(node, Some(self.text(key).to_owned()));
+                self.bg_method_body(node, self.text(key).to_owned());
+                return;
+            }
+        }
+        if matches!(kind, "arrow_function" | "function_expression" | "generator_function")
+            && node.child_by_field_name("name").is_none() {
+            if let Some(key) = node.parent()
+                .filter(|p| p.kind() == "pair" && p.child_by_field_name("value") == Some(node))
+                .and_then(|p| p.child_by_field_name("key"))
+                .filter(|key| key.kind() == "property_identifier") {
+                self.bg_method_body(node, self.text(key).to_owned());
                 return;
             }
         }

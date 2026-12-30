@@ -323,3 +323,9 @@ The full suite, live Rust compiler comparison and session suite passed. The seve
 ## M5: measure gaps independently
 
 The upstream review through e8a53e98 and M4 replays are recorded in [#26](https://github.com/RobLe3/bloodgraph/issues/26). The [private diagnostic](benchmarks/README.md#second-sample-development-diagnostic) separates paired requirements and historical planning lines. Do not rank unmatched workloads. Next address false outgoing edges in object literals, verify framework and embedded coordinates, and measure costs with matched opt-in vendor scope.
+
+## M5: correct deferred calls in returned objects
+
+The v23 worker records an anonymous arrow or function stored in an identifier-keyed object field as a method when walking a function body. Constructing the object does not run the deferred body or bind the key as a local function. A failing independent fixture now distinguishes defaults, immediate values, nested fields and an unrelated bare call. Changing the property into a direct invocation matches a full rebuild.
+
+Single-pass development comparison: 295/300 against 260/300 on each CodeGraph build, up from 293/300 without any lost answers. Callers scored 75/75, callees 71/75, first locations 74/75 and located source 75/75. Three marked callbacks and an interface edge still count as extras. Original development remained 283/300. The full tests, session suite, Rust compiler comparison and both language matrices passed. This is not a new protected score or timing claim. A separate Next.js probe found six route nodes in each reference and none in Bloodgraph.

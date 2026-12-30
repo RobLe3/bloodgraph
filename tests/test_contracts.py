@@ -701,6 +701,50 @@ function parent(){ nested() }
         self.assertEqual(display.count(b"  function "), 100)
         self.assertLessEqual(len(display), 16000)
 
+    def test_returned_fields_are_not_calls_or_local_bindings(self):
+        self.put(
+            "deferred.ts",
+            """function tick(){}
+function ready(){}
+function mark(){}
+function build(){
+  return {
+    immediate: ready(),
+    schedule: (n = tick()) => mark(),
+    asyncRun: async () => tick(),
+    nested: { later: function () { mark() } },
+  }
+}
+function outside(){ schedule() }
+function stale(){ return { run: () => tick() }; run() }
+""",
+        )
+        cli(self.root, "index")
+
+        def targets(name):
+            return sorted(x["name"] for x in cli(self.root, "callees", name))
+
+        self.assertEqual(targets("build"), ["ready"])
+        self.assertEqual(targets("schedule"), ["mark", "tick"])
+        self.assertEqual(targets("asyncRun"), ["tick"])
+        self.assertEqual(targets("later"), ["mark"])
+        self.assertEqual(targets("outside"), [])
+        self.assertEqual(targets("stale"), [])
+        self.assertEqual(
+            sorted(x["name"] for x in cli(self.root, "callers", "tick")),
+            ["asyncRun", "run", "schedule"],
+        )
+        self.put(
+            "deferred.ts",
+            "function tick(){} function build(){return {schedule:tick()}}",
+        )
+        cli(self.root, "sync")
+        self.assertEqual(targets("build"), ["tick"])
+        self.assertFalse(cli(self.root, "node", "schedule"))
+        before = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(before, canonical(self.root))
+
     def test_inline_method_boundaries(self):
         self.put(
             "handlers.ts",
