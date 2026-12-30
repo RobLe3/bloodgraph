@@ -201,6 +201,33 @@ if not marker.exists() or marker.read_text() != stamp:
                 }
             }
         }
+        // A local export list can publish an imported module namespace.
+        // Preserve the local and public names; type-only names never bind.
+        if kind == "export_statement" && node.parent().is_some_and(|p| p.kind() == "program")
+            && node.child_by_field_name("source").is_none()
+            && !node.children(&mut node.walk()).any(|c| c.kind() == "type") {
+            // TypeScript export import X = Module.member is both a
+            // local binding and a runtime re-export.
+            for binding in node.named_children(&mut node.walk()).filter(|n| n.kind() == "import_alias") {
+                if let (Some(key),Some(value)) = (binding.named_child(0),binding.named_child(1)) {
+                    if key.kind()=="identifier" && value.kind()=="nested_identifier" {
+                        let pair = format!("{} {}",self.text(key),self.text(value));
+                        self.push_ref(self.top_row(),&pair,207,binding);
+                    }
+                }
+            }
+            for clause in node.named_children(&mut node.walk()).filter(|n| n.kind() == "export_clause") {
+                for spec in clause.named_children(&mut clause.walk()).filter(|n| n.kind() == "export_specifier") {
+                    if spec.children(&mut spec.walk()).any(|c| c.kind() == "type") { continue; }
+                    let Some(name) = spec.child_by_field_name("name") else { continue; };
+                    let exposed = spec.child_by_field_name("alias").unwrap_or(name);
+                    if name.kind() == "identifier" && exposed.kind() == "identifier" {
+                        let pair = format!("{} {}", self.text(name), self.text(exposed));
+                        self.push_ref(self.top_row(), &pair, 206, spec);
+                    }
+                }
+            }
+        }
         // A named default declaration is not a named export. Preserve the
         // declaration's local name for default imports and barrel aliases.
         if kind == "export_statement" && node.parent().is_some_and(|p| p.kind() == "program")

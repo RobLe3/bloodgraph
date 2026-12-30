@@ -103,3 +103,13 @@ The benchmark ran in a separate checkout on the same macOS host. Other developme
 A binding such as `let actions: typeof Enabled | undefined` can expose the public operations of a namespace. A type alone is insufficient. The adapter now checks for an assignment of the named namespace, rejects recognized competing writes and shadows and follows runtime imports across barrels. It does not execute the program or infer that a particular call runs. Scope checks are conservative and do not model arbitrary mutation or control flow.
 
 On Microsoft TypeScript, 60 selected sites became exact and none regressed: 26,233/26,402, with 169 missing and no extra pairs on the selected lines. The graph gained 101 distinct call records by file, line and both declaration anchors. The other 41 were outside this control. Neither other snapshot changed. The 60 gains cluster on one optional tracing handle and should not be treated as 60 independent language patterns.
+
+## Namespace chains and lexical ownership in v32
+
+[Owned sites](owned-v32.csv) · [Named imports and endpoint counts](calls-v32.csv) · [Declared namespaces](namespaces-v32.csv)
+
+An import of a module object can be published again under a new name. The binder now follows explicit runtime exports through multiple namespace layers, including TypeScript's `export import` aliases. Intermediate namespaces have to be exported. A bare call prefers the nearest eligible enclosing declaration over an outer definition or import. Equally near competitors stay unresolved. A simple destructuring parameter no longer hides a namespace used only in another parameter's type.
+
+The first change recovered 148 of v31's 169 remaining selected lines on Microsoft TypeScript. The alias, shadow and lexical rules recovered the other 21. On the [owned-site definition](#owned-typescript-call-sites-index-v30), v32 reached 26,402/26,402 exact, versus 25,410 for each peer. All three builds matched 6,581/6,581 on CodeGraph and 376/376 on Excalidraw. This is a development set used for diagnosis, not a held-out result.
+
+No selected pair regressed. The Microsoft graph also gained 290 call records outside this check, and CodeGraph gained seven. They are not verified by the owned-site score. Microsoft TypeScript still has 7,916 distinct directed declaration pairs unique to each peer comparison and 2,030 unique to Bloodgraph. Neither aggregate implies which calls are real. No replacement claim.

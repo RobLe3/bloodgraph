@@ -409,3 +409,9 @@ The [owned-call control](benchmarks/COLD.md#owned-typescript-call-sites-index-v3
 ## M5: optional TypeScript namespace values
 
 Index v31 [recovered 60 selected caller/target pairs](benchmarks/COLD.md#optional-namespace-handles-in-v31) with no losses: 26,233/26,402. Forty-one other new records remain outside the compiler control. Development replays held at 283/300 and 295/300. Full tests, session peers, SDK, v30 migration and rollback, language and library matrices, Rust, embedded, CFML, Next.js, quiet sync and drift checks passed. Run sync after upgrading a companion index. Next inspect cross-file namespace re-exports, which account for many of the remaining differences.
+
+## M5: namespace re-exports and lexical call targets
+
+Index v32 reached [26,402/26,402 exact selected Microsoft TypeScript call sites](benchmarks/COLD.md#namespace-chains-and-lexical-ownership-in-v32). Each reference reached 25,410. All 16,177 named-import and 1,617 declared-namespace positives remained present. These checks overlap, and the development set informed the fixes. Another 290 new Microsoft records are outside the owned-site check. Distinct endpoint differences remain.
+
+Full tests, reference sessions, Node SDK, compiler and language controls, Next.js, embedded and CFML probes, v31 migration and rollback and online drift review passed. Development remained 283/300 and 295/300. Sync a previous companion index. Measure the cold cost of the additional resolution work before comparing another candidate.

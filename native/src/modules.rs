@@ -72,7 +72,8 @@ impl Exports {
                     continue;
                 }
             }
-            if self.direct.contains(&key) {
+            // "*" denotes the module object itself, never a declaration.
+            if key.1 == "*" || self.direct.contains(&key) {
                 found.insert(key);
                 continue;
             }
@@ -93,6 +94,46 @@ enum Space {
     Namespace { file: String, name: String },
 }
 type Spaces = HashMap<Symbol, Vec<Space>>;
+
+// Follow only explicitly published namespaces. A public object or class
+// with similarly named members is not itself a namespace.
+fn member_target(
+    root: &Space,
+    tail: &str,
+    exports: &Exports,
+    public: &HashSet<Symbol>,
+) -> Option<Symbol> {
+    let (mut file, mut scope) = match root {
+        Space::Module(file) => (file.clone(), None),
+        Space::Namespace { file, name } => (file.clone(), Some(name.clone())),
+    };
+    let mut parts = tail.split('.').peekable();
+    while let Some(member) = parts.next() {
+        if !resolve::identifier(member) {
+            return None;
+        }
+        let symbol = if let Some(owner) = scope.take() {
+            (file, format!("{owner}::{member}"))
+        } else {
+            let choices = exports.destinations((file, member.to_owned()));
+            if choices.len() != 1 {
+                return None;
+            }
+            choices.into_iter().next()?
+        };
+        if parts.peek().is_none() {
+            return (symbol.1 != "*").then_some(symbol);
+        }
+        if symbol.1 != "*" {
+            if !public.contains(&symbol) {
+                return None;
+            }
+            scope = Some(symbol.1);
+        }
+        file = symbol.0;
+    }
+    None
+}
 
 // Resolve only observed direct namespace calls. Neither arbitrary dotted
 // receivers nor type-only imports should turn into namespace bindings.
@@ -121,6 +162,9 @@ fn namespace_calls(db: &Connection, exports: &Exports, mut spaces: Spaces) -> Re
                 name: r.get(3)?,
             });
     }
+    let public = db.prepare_cached(
+        "SELECT path,q FROM symbols WHERE kind='namespace' AND exported=1 GROUP BY path,q HAVING count(*)=1"
+    )?.query_map([],|r|Ok((r.get(0)?,r.get(1)?)))?.collect::<Result<HashSet<Symbol>,_>>()?;
     let mut calls = db.prepare_cached("SELECT DISTINCT r.name,r.src,r.line,s.sig,r.kind,s.q FROM refs r JOIN symbols s ON s.id=r.src WHERE r.path=?1 AND r.kind IN ('calls','callback_calls') AND substr(r.name,1,length(?2)+1)=?2||'.'")?;
     let mut insert = db.prepare_cached("INSERT INTO edges SELECT ?1,?2,min(id),?6,?3,1 FROM symbols WHERE path=?4 AND q=?5 AND exported=1 AND kind IN ('function','variable','constant') HAVING count(*)=1")?;
     for ((path, alias), destinations) in spaces {
@@ -134,9 +178,6 @@ fn namespace_calls(db: &Connection, exports: &Exports, mut spaces: Spaces) -> Re
             let Some((_, member)) = name.split_once('.') else {
                 continue;
             };
-            if !super::resolve::identifier(member) {
-                continue;
-            }
             let sig: String = row.get(3)?;
             if resolve::may_shadow(&sig, &alias) {
                 continue;
@@ -158,20 +199,9 @@ fn namespace_calls(db: &Connection, exports: &Exports, mut spaces: Spaces) -> Re
                     }
                 }
             }
-            let target = resolved.entry(name.clone()).or_insert_with(|| {
-                let remote = match remote {
-                    Space::Module(file) => file,
-                    Space::Namespace { file, name } => {
-                        return Some((file.clone(), format!("{name}::{member}")))
-                    }
-                };
-                let choices = exports.destinations((remote.clone(), member.to_string()));
-                if choices.len() == 1 {
-                    choices.into_iter().next()
-                } else {
-                    None
-                }
-            });
+            let target = resolved
+                .entry(name.clone())
+                .or_insert_with(|| member_target(remote, member, exports, &public));
             if let Some((file, symbol)) = target.as_ref() {
                 insert.execute(params![
                     path,
@@ -254,13 +284,23 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<()> {
                 }
             }
         }
-        if !reexport && !type_only && next == Some("*") && words.next() == Some("as") {
+        if !type_only && next == Some("*") && words.clone().next() == Some("as") {
+            words.next();
             if let Some(alias) = words.next().filter(|s| super::resolve::identifier(s)) {
                 if words.next() == Some("from") {
-                    spaces
-                        .entry((path, alias.to_owned()))
-                        .or_default()
-                        .push(Space::Module(dest.to_owned()));
+                    let key = (path, alias.to_owned());
+                    if reexport {
+                        exports
+                            .named
+                            .entry(key)
+                            .or_default()
+                            .push((dest.to_owned(), "*".into()));
+                    } else {
+                        spaces
+                            .entry(key)
+                            .or_default()
+                            .push(Space::Module(dest.to_owned()));
+                    }
                 }
             }
             continue;
@@ -309,6 +349,42 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<()> {
             }
         }
     }
+    if !spaces.is_empty() {
+        let mut published = db.prepare_cached(
+            "SELECT path,name,kind FROM refs WHERE kind IN ('local_export','namespace_pick')",
+        )?;
+        let mut local = published.query([])?;
+        while let Some(row) = local.next()? {
+            let path: String = row.get(0)?;
+            let pair: String = row.get(1)?;
+            let Some((name, alias)) = pair.split_once(' ') else {
+                continue;
+            };
+            let pick = row.get::<_, String>(2)? == "namespace_pick";
+            let (module, exposed, member) = if pick {
+                let Some((module, member)) = alias.split_once('.') else {
+                    continue;
+                };
+                if !resolve::identifier(member) {
+                    continue;
+                }
+                (module, name, member)
+            } else {
+                (name, alias, "*")
+            };
+            if let Some([Space::Module(file)]) = spaces
+                .get(&(path.clone(), module.into()))
+                .map(Vec::as_slice)
+            {
+                let key = (path, exposed.to_owned());
+                let target = (file.clone(), member.to_owned());
+                if pick {
+                    imports.push((key.clone(), target.clone(), false));
+                }
+                exports.named.entry(key).or_default().push(target);
+            }
+        }
+    }
     db.execute_batch("CREATE TEMP TABLE IF NOT EXISTS type_bindings(path TEXT,alias TEXT,target TEXT,name TEXT);
       CREATE INDEX IF NOT EXISTS temp.type_path ON type_bindings(path,alias); DELETE FROM temp.type_bindings;")?;
     let mut value = db.prepare_cached("INSERT INTO bindings VALUES(?,?,?,?)")?;
@@ -332,7 +408,14 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<()> {
                 }
             });
             if let Some((dest, name)) = unique.as_ref() {
-                insert.execute(params![path, alias, dest, name])?;
+                if name == "*" {
+                    spaces
+                        .entry((path.clone(), alias.clone()))
+                        .or_default()
+                        .push(Space::Module(dest.clone()));
+                } else {
+                    insert.execute(params![path, alias, dest, name])?;
+                }
             }
             if type_only {
                 break;

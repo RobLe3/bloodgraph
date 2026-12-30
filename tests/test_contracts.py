@@ -680,6 +680,124 @@ function shadow(gateway: any){return gateway?.send()}
         cli(self.root, "index")
         self.assertEqual(before, canonical(self.root))
 
+    def test_type_alias_export_and_lexical_precedence(self):
+        self.put("lib.ts", "export function build(){return 1}")
+        self.put(
+            "bridge.ts",
+            """import * as tools from './lib'
+export import make = tools.build
+export function render(){return make()}
+""",
+        )
+        self.put(
+            "main.ts",
+            """import * as api from './bridge'
+import {build} from './lib'
+function run(){return api.make()}
+function parse({count, id}: api.Options){return api.render()}
+function hidden({api}: api.Options){return api.render()}
+function outer(){
+    function build(){return 2}
+    function inner(){
+        function build(){return 3}
+        return build()
+    }
+    function sibling(){return build()}
+    return inner()
+}
+function moduleScope(){return build()}
+""",
+        )
+        cli(self.root, "index")
+        for caller, callee in [
+            ("run", "build"),
+            ("render", "build"),
+            ("parse", "render"),
+            ("outer::inner", "outer::inner::build"),
+            ("outer::sibling", "outer::build"),
+            ("moduleScope", "build"),
+        ]:
+            self.assertEqual(
+                [x["qualified"] for x in cli(self.root, "callees", caller)],
+                [callee],
+                caller,
+            )
+        self.assertFalse(cli(self.root, "callees", "hidden"))
+        self.put(
+            "bridge.ts",
+            "import type * as tools from './lib'; export import make = tools.build",
+        )
+        cli(self.root, "sync")
+        self.assertFalse(cli(self.root, "callees", "run"))
+
+    def test_namespace_reexports_and_nested_chains(self):
+        self.put(
+            "api.ts",
+            """export function read(){return 1}
+export namespace Cache {
+    export function flush(){return 2}
+    export namespace Pages { export function clear(){return 3} }
+    namespace Hidden { export function internal(){return 4} }
+    function privateMethod(){return 5}
+}
+export function local(){return Cache.Pages.clear()}
+""",
+        )
+        self.put(
+            "forward.ts", "import * as items from './api'; export { items as library };"
+        )
+        self.put("barrel.ts", "export * from './forward';")
+        self.put(
+            "client.ts",
+            """import {library as kit} from './barrel'
+import * as api from './api'
+import * as group from './barrel'
+function readItem(){return kit.read()}
+function cleanup(){return kit.Cache.Pages.clear()}
+function reset(){return api.Cache.flush()}
+function chained(){return group.library.Cache.flush()}
+function privateMember(){return api.Cache.privateMethod()}
+function hidden(){return kit.Cache.Hidden.internal()}
+function shadow(kit: any){return kit.read()}
+""",
+        )
+        self.put(
+            "erased.ts",
+            "import type {library} from './barrel'; function typeOnly(){library.read()}",
+        )
+        cli(self.root, "index")
+        for caller, callee in (
+            ("readItem", "read"),
+            ("cleanup", "Cache::Pages::clear"),
+            ("reset", "Cache::flush"),
+            ("chained", "Cache::flush"),
+            ("local", "Cache::Pages::clear"),
+        ):
+            self.assertEqual(
+                [x["qualified"] for x in cli(self.root, "callees", caller)],
+                [callee],
+                caller,
+            )
+        for caller in ["hidden", "typeOnly", "privateMember", "shadow"]:
+            self.assertFalse(cli(self.root, "callees", caller), caller)
+        for new in [
+            "export type {items as library}",
+            "export {type items as library}",
+            "/* export {items as library} */",
+        ]:
+            self.put("forward.ts", "import * as items from './api'; " + new)
+            cli(self.root, "sync")
+            for caller in ["readItem", "cleanup", "chained"]:
+                self.assertFalse(cli(self.root, "callees", caller), caller)
+        self.put("forward.ts", "export * as library from './api'")
+        cli(self.root, "sync")
+        self.assertEqual(
+            [x["name"] for x in cli(self.root, "callees", "readItem")], ["read"]
+        )
+        before = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(before, canonical(self.root))
+
     def test_namespace_reexport_calls(self):
         self.put("lib.ts", "export function read() {}\nfunction write() {}")
         self.put("index.ts", "export * from './lib.js';")

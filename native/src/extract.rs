@@ -282,6 +282,10 @@ fn decode(db: &Connection, path: &str, out: &EmitOut, staged: bool) -> Res<Optio
             "nullable_type"
         } else if r[4] == 205 {
             "member_value"
+        } else if r[4] == 206 {
+            "local_export"
+        } else if r[4] == 207 {
+            "namespace_pick"
         } else {
             *EDGE_KINDS.get(r[4] as usize).ok_or("bad ref")?
         };

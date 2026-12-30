@@ -126,6 +126,26 @@ fn parameter_type<'a>(sig: &'a str, receiver: &str, usage: Annotation) -> Option
                 let param = args[start..i].trim();
                 if !param.is_empty() {
                     let (key, ty) = param.split_once(':').unwrap_or((param, ""));
+                    // A plain destructuring list binds only its listed names.
+                    // Renames, defaults and nested patterns remain uncertain.
+                    if let Some(fields) = key
+                        .trim()
+                        .strip_prefix('{')
+                        .and_then(|v| v.strip_suffix('}'))
+                    {
+                        if fields
+                            .split(',')
+                            .map(str::trim)
+                            .any(|field| !identifier(field) || field == receiver)
+                        {
+                            return None;
+                        }
+                        if c == ')' {
+                            return Some(bound);
+                        }
+                        start = i + 1;
+                        continue;
+                    }
                     let mut parts = key.split_whitespace();
                     let key = parts.next_back()?.trim_end_matches('?');
                     let mut property = false;
@@ -605,7 +625,9 @@ pub fn resolve(db: &Connection, paths: &[String]) -> Res<()> {
 // Drive the join from references. Starting from a binding scans every
 // reference in an importing file once per binding on large barrels.
 const CALLS: &str = "WITH choices AS (
-      SELECT r.rowid k,r.path,r.src,s.id dst,r.line,r.kind relation FROM refs r JOIN symbols s ON s.path=r.path AND s.name=r.name
+      SELECT r.rowid k,r.path,r.src,s.id dst,r.line,r.kind relation,
+       CASE WHEN local.lang IN ('typescript','tsx','javascript','jsx') THEN length(s.q)-length(s.name) ELSE 0 END depth
+       FROM refs r JOIN symbols s ON s.path=r.path AND s.name=r.name
        JOIN files local ON local.path=r.path AND local.lang!='blood'
        WHERE r.kind IN ('calls','callback_calls') AND s.kind IN ('function','class','variable','constant')
        AND s.id NOT IN (SELECT src FROM refs WHERE kind='member_value' AND src IS NOT NULL)
@@ -617,11 +639,16 @@ const CALLS: &str = "WITH choices AS (
              AND substr(caller.q||'::',1,length(s.q)-length(s.name)) =
                  substr(s.q,1,length(s.q)-length(s.name)))))
       UNION ALL
-      SELECT r.rowid,r.path,r.src,s.id,r.line,r.kind FROM refs r CROSS JOIN bindings b INDEXED BY bind_path ON b.path=r.path AND b.alias=r.name
+      SELECT r.rowid,r.path,r.src,s.id,r.line,r.kind,0 FROM refs r CROSS JOIN bindings b INDEXED BY bind_path ON b.path=r.path AND b.alias=r.name
        CROSS JOIN symbols s INDEXED BY sym_path ON s.path=b.target AND s.name=b.name CROSS JOIN files target ON target.path=b.target
        WHERE s.kind!='namespace' AND (s.q=s.name OR target.lang NOT IN ('typescript','tsx','javascript','jsx'))
        AND (s.exported=1 OR (target.lang='rust' AND s.kind='function')) AND r.kind IN ('calls','callback_calls')
-    ) INSERT INTO edges SELECT path,src,min(dst),relation,line,1 FROM choices GROUP BY k HAVING count(DISTINCT dst)=1;";
+    ), lexical AS (
+       -- Eligible owner paths are prefixes of the same caller path.
+       -- The longest prefix wins, but equal-depth conflicts remain unresolved.
+       SELECT *,max(depth) OVER (PARTITION BY k) nearest FROM choices
+    ) INSERT INTO edges SELECT path,src,min(dst),relation,line,1 FROM lexical WHERE depth=nearest
+      GROUP BY k HAVING count(DISTINCT dst)=1;";
 
 #[test]
 fn import_call_lookup_uses_alias_and_path() {
