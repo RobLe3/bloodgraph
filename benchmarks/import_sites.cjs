@@ -35,8 +35,8 @@ const program = ts.createProgram([...files.keys()], options, {
 });
 const checker = program.getTypeChecker();
 const mode = process.argv[5] ?? "imports";
-if (mode === "owned") {
-  const sites = require("./owned_sites.cjs")(ts, program, checker, root);
+if (mode === "owned" || mode === "members") {
+  const sites = require("./owned_sites.cjs")(ts, program, checker, root, mode === "members");
   process.stdout.write(JSON.stringify(sites));
   return;
 }

@@ -127,7 +127,9 @@ def main():
     parser.add_argument("--source", type=Path, default=ROOT / ".build/m1-src")
     parser.add_argument("--project", choices=tuple(PROJECTS))
     parser.add_argument(
-        "--control", choices=("imports", "namespaces", "owned"), default="imports"
+        "--control",
+        choices=("imports", "namespaces", "owned", "members"),
+        default="imports",
     )
     args = parser.parse_args()
     if args.control == "namespaces" and not args.project:
@@ -153,9 +155,9 @@ def main():
                         db,
                         native,
                         manifest[project]["files"],
-                        owners=args.control == "owned",
+                        owners=args.control in ("owned", "members"),
                     )
-            if args.control == "owned":
+            if args.control in ("owned", "members"):
                 for label, (_, _, actual) in observations.items():
                     results.extend(owned_scores(project, label, expected, actual))
                 continue

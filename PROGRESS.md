@@ -425,3 +425,7 @@ Full tests, sessions, compiler and language controls, Next.js, embedded and CFML
 ## M6: context in the optional Node reader
 
 The [adapter](sdk/node/README.md) now supports the upstream README's asynchronous buildContext example. The strict TypeScript check and the five-function comparison passed for Bloodgraph and both CodeGraph libraries. Checks cover the selected entry, call target, source span, task description, no-code result and Markdown output. Bloodgraph also rejected stale source, unsupported options and reads completed after close. The adapter is still read-only; these checks do not establish full context or lifecycle parity.
+
+## M5: new compiler control exposes a replacement gap
+
+Fresh comparisons at 5ca70c9 [score 12,531 additional lines](benchmarks/COLD.md#calls-involving-methods-and-function-valued-bindings) involving class methods or function-valued bindings. All five cells trail both CodeGraph pins. The Microsoft TypeScript result is 2,298/3,066 versus 2,784. The earlier function-only sample did not cover these calls. Next resolve qualified annotations and check for losses on both controls.

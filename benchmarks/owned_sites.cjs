@@ -1,10 +1,22 @@
 // A deliberately narrow test of both endpoints. Count *all* eligible lines,
 // including lines on which an engine produced no record.
-module.exports = function ownedSites(ts, program, checker, root) {
+module.exports = function ownedSites(ts, program, checker, root, extended = false) {
   const anchors = new Map();
   const candidates = [];
   const files = program.getSourceFiles();
   const line = (source, pos) => source.getLineAndCharacterOfPosition(pos).line + 1;
+  // Keep the original function-only control frozen. The second sample
+  // requires at least one concrete method or directly bound initializer.
+  function declaration(fn) {
+    if (!fn?.body) return;
+    if (ts.isFunctionDeclaration(fn) && fn.name) return fn;
+    if (!extended) return;
+    if (ts.isMethodDeclaration(fn) && ts.isClassLike(fn.parent)
+        && ts.isIdentifier(fn.name)) return fn;
+    if ((ts.isArrowFunction(fn) || ts.isFunctionExpression(fn))
+        && ts.isVariableDeclaration(fn.parent) && fn.parent.initializer === fn
+        && ts.isIdentifier(fn.parent.name)) return fn.parent;
+  }
   function anchor(fn) {
     const source = fn.getSourceFile();
     return [source.fileName.slice(root.length), fn.name.text, line(source, fn.getStart(source))];
@@ -14,8 +26,9 @@ module.exports = function ownedSites(ts, program, checker, root) {
     // other possible call forms too, even ones the checker cannot resolve.
     const sites = new Map();
     function visit(n) {
-      if (ts.isFunctionDeclaration(n) && n.name && n.body) {
-        const key = JSON.stringify(anchor(n));
+      const def = declaration(n);
+      if (def) {
+        const key = JSON.stringify(anchor(def));
         anchors.set(key, (anchors.get(key) || 0) + 1);
       }
       if (ts.isCallExpression(n) || ts.isNewExpression(n) || ts.isTaggedTemplateExpression(n)
@@ -33,17 +46,18 @@ module.exports = function ownedSites(ts, program, checker, root) {
       if (line(source, expr.end) !== row) continue;
       let owner = n.parent;
       while (owner && !ts.isFunctionLike(owner) && !ts.isClassLike(owner)) owner = owner.parent;
-      if (!owner || !ts.isFunctionDeclaration(owner) || !owner.name || !owner.body
-          || n.pos < owner.body.pos) continue;
+      const caller = declaration(owner);
+      if (!caller || n.pos < owner.body.pos) continue;
       let symbol = checker.getSymbolAtLocation(ts.isIdentifier(expr) ? expr : expr.name);
       if (!symbol) continue;
       if (symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
       const target = checker.getResolvedSignature(n)?.declaration;
-      if (!target || target !== symbol.valueDeclaration || target === owner
-          || !ts.isFunctionDeclaration(target) || !target.body || !target.name) continue;
-      const a = anchor(owner), b = anchor(target);
-      if (a[2] !== line(source, owner.name.getStart(source))
-          || b[2] !== line(target.getSourceFile(), target.name.getStart())) continue;
+      const callee = declaration(target);
+      if (!callee || callee !== symbol.valueDeclaration || target === owner) continue;
+      if (extended && ts.isFunctionDeclaration(owner) && ts.isFunctionDeclaration(target)) continue;
+      const a = anchor(caller), b = anchor(callee);
+      if (a[2] !== line(source, caller.name.getStart(source))
+          || b[2] !== line(callee.getSourceFile(), callee.name.getStart())) continue;
       candidates.push([row, a, b]);
     }
   }

@@ -134,3 +134,26 @@ python3 benchmarks/candidate_cost.py --previous /path/to/previous/dist --project
 ```
 
 The runner rejects changing binaries, inconsistent call counts within a build, incomplete observations and missing manifest or declaration controls. Do not combine these numbers with a different revision's CodeGraph timings.
+
+## Calls involving methods and function-valued bindings
+
+[Fresh v32 results](members-v32.csv) · [Compiler control](owned_sites.cjs)
+
+The earlier named-function score does not describe methods. This second sample uses the same line and endpoint rules, but at least one endpoint must be a class method with a body, a directly variable-bound arrow or a directly variable-bound function expression. The other can also be a named function declaration. Bind the initializer by the variable's name and line. Require the resolved signature and the referenced value declaration to agree. Do not count interface-only signatures, recursion or multiple calls on one line. The key is a static declaration, not a prediction of runtime dispatch.
+
+```sh
+"$NODE24" tests/compiler_sites.cjs "$PWD/.build/oracle/node_modules/typescript/lib/typescript.js"
+python3 benchmarks/call_scope.py --node "$NODE24" --control members
+```
+
+On the frozen 1,233 files, fresh indexes for 5ca70c9 and both CodeGraph pins reproduced the scores from the retained graphs in every cell. Rerunning the older function-only selector produced identical keys on each snapshot. The two samples are disjoint. The new one is a development diagnostic, not a holdout or proof of coverage beyond its selection.
+
+| Caller snapshot | Sites | Bloodgraph v32 exact | CodeGraph, each | Half-error target |
+|---|---:|---:|---:|---:|
+| CodeGraph vendor JS | 188 | 127 | 185 | 187 |
+| CodeGraph TS | 5,040 | 4,618 | 4,963 | 5,002 |
+| Microsoft TypeScript | 3,066 | 2,298 | 2,784 | 2,925 |
+| Excalidraw TS | 3,116 | 2,980 | 3,093 | 3,105 |
+| Excalidraw TSX | 1,121 | 1,058 | 1,061 | 1,091 |
+
+Bloodgraph trails on every row. The largest absolute deficit is Microsoft TypeScript. Both peers return 39 extra pairs there; Bloodgraph has none but returns no answer on 768 lines. The Excalidraw TSX scores include 60 extra pairs per engine. Start-line differences can cost a match even when the name is right. Inspect the records before concluding that a call was invented.
