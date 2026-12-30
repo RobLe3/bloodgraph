@@ -13,6 +13,15 @@ spec.loader.exec_module(parity)
 
 
 class Drift(unittest.TestCase):
+    def test_cli_surface_is_not_a_pass(self):
+        got = parity.cli_gap(
+            ["index", "query", "ui"], "bloodgraph index|query TERM\nbloodgraph extra\n"
+        )
+        self.assertEqual(got["not_advertised"], ["ui"])
+        self.assertEqual(got["candidate_only"], ["extra"])
+        with self.assertRaises(ValueError):
+            parity.cli_gap(["ui"], "")
+
     def test_inventory(self):
         self.assertEqual(parity.changes({"a": ["x"]}, {"a": ["x"]}), {})
         self.assertEqual(

@@ -127,6 +127,19 @@ def upstream():
     return result
 
 
+def cli_gap(reference, help_text):
+    commands = set()
+    for entry in re.findall(r"^bloodgraph ([a-z|-]+)(?:\s|$)", help_text, re.M):
+        commands.update(entry.split("|"))
+    if not commands or "" in commands:
+        raise ValueError("unrecognized Bloodgraph command list")
+    return {
+        "not_advertised": sorted(set(reference) - commands),
+        "also_advertised": sorted(set(reference) & commands),
+        "candidate_only": sorted(commands - set(reference)),
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", type=Path, default=ROOT.parent / "codegraph")
@@ -143,6 +156,11 @@ def main():
         action="store_true",
         help="fail on unreviewed drift; not a release approval",
     )
+    parser.add_argument(
+        "--candidate",
+        action="store_true",
+        help="also inspect the locally built, trusted Bloodgraph --help",
+    )
     args = parser.parse_args()
     base = inventory(args.repo, BASE)
     if args.inventory:
@@ -158,6 +176,11 @@ def main():
         local_from_pin=local,
         release_to_development=release,
     )
+    if args.candidate:
+        help_text = sp.check_output(
+            [ROOT / "dist/bloodgraph", "--help"], text=True, timeout=10
+        )
+        result["cli_names_only"] = cli_gap(base["cli"], help_text)
     drift = bool(delta or local)
     if args.online:
         latest = upstream()

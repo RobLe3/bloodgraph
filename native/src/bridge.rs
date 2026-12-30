@@ -86,9 +86,10 @@ fn validate(db: &Connection) -> Res<i32> {
     let mut rows = stmt.query([])?;
     for path in paths {
         let r = rows.next()?.ok_or("short snapshot")?;
+        let content = source(&path)?;
         if path != r.get::<_, String>(0)?
-            || language(&path) != Some(r.get_ref(2)?.as_str()?)
-            || digest(source(&path)?.as_bytes()) != r.get::<_, String>(1)?
+            || detected(&path, &content) != Some(r.get_ref(2)?.as_str()?)
+            || digest(content.as_bytes()) != r.get::<_, String>(1)?
         {
             return Err("stale or different workspace files".into());
         }

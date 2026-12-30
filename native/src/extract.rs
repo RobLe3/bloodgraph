@@ -53,28 +53,59 @@ pub fn parse(db: &Connection, path: &str, src: &str, lang: &str) -> Res<String> 
         lang
     };
     let mut diagnostic = String::new();
-    let first = if lang == "rust" {
-        codegraph_kernel::extract_rust(path, src)
-    } else if lang == "ruby" {
-        codegraph_kernel::extract_ruby(path, src)
-    } else {
-        codegraph_kernel::extract_as_written(path, src, lang, None, Some(10000), true, false)
+    let parse = || {
+        if lang == "rust" {
+            codegraph_kernel::extract_rust(path, src)
+        } else if lang == "ruby" {
+            codegraph_kernel::extract_ruby(path, src)
+        } else if matches!(
+            lang,
+            "typescript"
+                | "tsx"
+                | "javascript"
+                | "jsx"
+                | "csharp"
+                | "kotlin"
+                | "php"
+                | "swift"
+                | "vbnet"
+                | "cobol"
+                | "c"
+                | "cpp"
+        ) || (lang == "objc" && !path.ends_with(".mm"))
+            || (lang == "pascal" && !path.ends_with(".dfm") && !path.ends_with(".fmx"))
+        {
+            let js = matches!(lang, "typescript" | "tsx" | "javascript" | "jsx");
+            codegraph_kernel::extract_as_written(
+                path,
+                src,
+                lang,
+                None,
+                Some(10000),
+                js,
+                lang == "cpp",
+            )
+        } else {
+            codegraph_kernel::extract_extra(path, src, lang)
+        }
     };
-    let out = match first {
+    let out = match parse() {
         Err(why) if why.starts_with("defer: parse tree contains errors") && !src.is_ascii() => {
             diagnostic = "Native Unicode recovery; compare with canonical WASM output".into();
-            codegraph_kernel::retry_unicode(path, src, lang)
+            codegraph_kernel::retry_unicode(lang, parse)
         }
         other => other,
     }?;
-    decode(db, path, &out)?;
+    if let Some(message) = decode(db, path, &out)? {
+        diagnostic.push_str(&message);
+    }
     if lang == "rust" {
         rust::supplement(db, path, src)?;
     }
     Ok(diagnostic)
 }
 
-fn decode(db: &Connection, path: &str, out: &EmitOut) -> Res<()> {
+fn decode(db: &Connection, path: &str, out: &EmitOut) -> Res<Option<String>> {
     let m = &out.meta;
     if m.len() != 36
         || m[0] != 3
@@ -88,10 +119,10 @@ fn decode(db: &Connection, path: &str, out: &EmitOut) -> Res<()> {
     }
     let arena = &out.arena;
     let errors = text(m, 20, arena)?;
-    if !errors.is_empty() && errors != "[]" {
-        return Err(format!("kernel diagnostics: {}", errors).into());
-    }
+    let diagnostic =
+        (!errors.is_empty() && errors != "[]").then(|| format!("kernel diagnostics: {errors}"));
     let mut ids = Vec::new();
+    let mut seen = HashSet::new();
     for row in out.nodes.chunks_exact(96) {
         let s = |i| text(row, i, arena);
         // Validate even optional text descriptors not persisted in the graph.
@@ -101,6 +132,19 @@ fn decode(db: &Connection, path: &str, out: &EmitOut) -> Res<()> {
         let id = s(36)?;
         if s(20)?.is_empty() || row[1] > 4 {
             return Err("invalid symbol header".into());
+        }
+        // The Dart walker may emit a declaration twice within one file.
+        // Match the reference's last row without replacing another file's
+        // symbol or leaving an orphaned FTS record.
+        if path.ends_with(".dart") && !seen.insert(id) {
+            db.execute(
+                "DELETE FROM static_members WHERE id=? AND path=?",
+                params![id, path],
+            )?;
+            db.execute(
+                "DELETE FROM symbols WHERE id=? AND path=?",
+                params![id, path],
+            )?;
         }
         put(
             db,
@@ -170,7 +214,7 @@ fn decode(db: &Connection, path: &str, out: &EmitOut) -> Res<()> {
                 word(r, 8)?
             ])?;
     }
-    Ok(())
+    Ok(diagnostic)
 }
 
 extern "C" {
@@ -359,7 +403,27 @@ mod tests {
         change(&mut out);
         let db = Connection::open_in_memory()?;
         db.execute_batch(include_str!("schema.sql"))?;
-        decode(&db, "x.ts", &out)
+        decode(&db, "x.ts", &out).map(|_| ())
+    }
+    #[test]
+    fn dart_duplicate_ids_preserve_local_index_integrity() {
+        let mut rows = sample();
+        rows.nodes.extend_from_within(0..96);
+        let n = word(&rows.meta, 4).unwrap() + 1;
+        rows.meta[4..8].copy_from_slice(&n.to_le_bytes());
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch(include_str!("schema.sql")).unwrap();
+        decode(&db, "x.dart", &rows).unwrap();
+        let count: i64 = db
+            .query_row("SELECT count(*) FROM symbols", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(count, i64::from(n) - 1);
+        db.execute(
+            "INSERT INTO terms(terms,rank) VALUES('integrity-check',1)",
+            [],
+        )
+        .unwrap();
+        assert!(decode(&db, "y.dart", &rows).is_err());
     }
     #[test]
     fn valid_kernel_and_corrupt_rows() {

@@ -82,19 +82,41 @@ if not marker.exists() or marker.read_text() != stamp:
     )
     with lib.open("a") as f:
         f.write("""
+pub fn extract_extra(path:&str, text:&str, language:&str) -> Result<buffers::EmitOut,String> {
+    let kind=match language {
+        "svelte"|"vue"|"astro"|"liquid"|"razor"=> Some(language),
+        "cfml"|"cfscript"=>Some("cfml"),
+        "objc" if path.ends_with(".mm")=>Some("objcpp"),
+        "pascal" if path.ends_with(".dfm")||path.ends_with(".fmx")=>Some("dfm"),
+        _=>None,
+    };
+    if let Some(kind)=kind {
+        return guarded(Some(20000),text.len(),|| doc::extract(path,text,kind,language));
+    }
+    guarded(Some(20000),text.len(),|| match language {
+        "java"=>java::extract(path,text),
+        "python"=>python::extract(path,text),
+        "go"=>go::extract(path,text),
+        "r"=>rlang::extract(path,text),
+        "lua"|"luau"=>lua::extract(path,text,language),
+        "scala"=>scala::extract(path,text),
+        "dart"=>dart::extract(path,text),
+        "nix"=>nix::extract(path,text),
+        "terraform"=>terraform::extract(path,text),
+        "solidity"=>solidity::extract(path,text),
+        "erlang"=>erlang::extract(path,text),
+        "arkts"=>tsjs::extract(path,text,language),
+        _=>Err("unsupported adapter".to_string()),
+    })
+}
 pub fn has_flow_pragma(text: &str) -> bool {
     preparse::typescript::has_flow_pragma(&text.encode_utf16().take(4096).collect::<Vec<_>>())
 }
 // This is an explicitly marked native approximation, NOT wasm parity.
-pub fn retry_unicode(path: &str, text: &str, language: &str) -> Result<buffers::EmitOut,String> {
+pub fn retry_unicode<F>(language: &str, parse: F) -> Result<buffers::EmitOut,String>
+where F: FnOnce() -> Result<buffers::EmitOut,String> {
     tree::set_policy_override(language,Some(tree::Policy::All));
-    let out = if language == "rust" {
-        extract_rust(path,text)
-    } else if language == "ruby" {
-        extract_ruby(path,text)
-    } else {
-        extract_as_written(path,text,language,None,Some(10000),true,false)
-    };
+    let out=parse();
     tree::set_policy_override(language,None);
     out
 }

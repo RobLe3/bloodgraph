@@ -113,3 +113,9 @@ The v11 resolver excludes JS/TS locals in unrelated scopes and object members th
 ## Paired development replay
 
 [Two 54,000-reply runs](benchmarks/DEVELOPMENT.md) with one and eight clients finished without tool errors. At `9b951b8`, TypeScript one-client callers took 0.142 ms versus 0.423 and 0.426 ms median, but the source median of 0.837 ms missed the 20% target. Excalidraw callers lost 11/15 versus 12/15. Verifying line labels recovered all 74 application source answers for each reference; the unmatched vendor question is a coverage difference. The report separates raw and location-verified scores. Later resolver changes need another paired run.
+
+## README-driven parser comparison and upstream review
+
+The v12 scanner now routes standalone and embedded sources from the upstream extension list. [Fixture results](benchmarks/LANGUAGES.md): 4,782 matching symbol tuples against development, 4,775 against release. Release CFML disagreements, 17 diagnostic files and eight unrepresented extensions remain visible. Use `sync` after upgrading.
+
+The upstream watcher check found another commit at `a31b01cc` without README changes. It corrects the search distance in a Rust performance test, not the resolver. [The review](docs/PARITY.md) includes a corresponding local correctness fixture. The CLI comparison found 14 unadvertised names out of 26. Neither CodeGraph pin changed.

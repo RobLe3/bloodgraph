@@ -17,7 +17,7 @@ use std::{
     path::{Component, Path},
 };
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
-const INDEX_VERSION: i32 = 11;
+const INDEX_VERSION: i32 = 12;
 const LIMIT: u64 = 4 * 1024 * 1024;
 fn language(p: &str) -> Option<&'static str> {
     match p.rsplit_once('.')?.1 {
@@ -25,6 +25,37 @@ fn language(p: &str) -> Option<&'static str> {
         "tsx" => Some("tsx"),
         "js" | "cjs" | "mjs" => Some("javascript"),
         "jsx" => Some("jsx"),
+        "py" => Some("python"),
+        "go" => Some("go"),
+        "java" => Some("java"),
+        "ets" => Some("arkts"),
+        "cs" => Some("csharp"),
+        "cshtml" | "razor" => Some("razor"),
+        "php" => Some("php"),
+        "c" | "h" => Some("c"),
+        "cpp" | "hpp" | "cc" | "cuh" | "cu" | "metal" => Some("cpp"),
+        "m" | "mm" => Some("objc"),
+        "swift" => Some("swift"),
+        "kt" | "kts" => Some("kotlin"),
+        "scala" | "sc" => Some("scala"),
+        "dart" => Some("dart"),
+        "svelte" => Some("svelte"),
+        "vue" => Some("vue"),
+        "astro" => Some("astro"),
+        "liquid" => Some("liquid"),
+        "pas" | "dpr" | "dpk" | "lpr" | "dfm" | "fmx" => Some("pascal"),
+        "lua" => Some("lua"),
+        "luau" => Some("luau"),
+        "R" | "r" => Some("r"),
+        "cfc" | "cfm" => Some("cfml"),
+        "cfs" => Some("cfscript"),
+        "cbl" | "cob" | "cpy" | "CPY" => Some("cobol"),
+        "vb" => Some("vbnet"),
+        "erl" | "hrl" | "escript" | "app" => Some("erlang"),
+        "src" if p.ends_with(".app.src") => Some("erlang"),
+        "sol" => Some("solidity"),
+        "tf" | "tfvars" | "tofu" => Some("terraform"),
+        "nix" => Some("nix"),
         "rb" => Some("ruby"),
         "rs" => Some("rust"),
         "blood" if !["package.blood", "workspace.blood"].contains(&p.rsplit('/').next()?) => {
@@ -32,6 +63,31 @@ fn language(p: &str) -> Option<&'static str> {
         }
         _ => None,
     }
+}
+fn detected(p: &str, text: &str) -> Option<&'static str> {
+    if !p.ends_with(".h") {
+        return language(p);
+    }
+    // Disambiguate common header constructs without using comments or
+    // quoted strings as evidence. Plain declarations default to C.
+    use regex::Regex;
+    use std::sync::LazyLock;
+    static COMMENTS: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r#"(?s:/\*.*?\*/)|//[^\n]*|"(?:[^"\\]|\\.)*""#).unwrap());
+    static CPP: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"\b(namespace\s*\w*\s*\{|class\s+(?:[A-Z_]+\s+)?\w+\s*(?:final\s*)?[:{]|template\s*<|struct\s+\w+\s*:\s*\w|virtual\s+\w|using\s+(?:namespace\b|\w+\s*=)|(?:private|protected|public)\s*:)").unwrap()
+    });
+    static OBJC: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"@(interface|implementation|protocol|synthesize)\b").unwrap());
+    let prefix = text.chars().take(8192).collect::<String>();
+    let sample = COMMENTS.replace_all(&prefix, " ");
+    Some(if CPP.is_match(&sample) {
+        "cpp"
+    } else if OBJC.is_match(&sample) {
+        "objc"
+    } else {
+        "c"
+    })
 }
 fn digest(data: &[u8]) -> String {
     format!("{:x}", Sha256::digest(data))
@@ -123,8 +179,8 @@ fn index(db: &mut Connection, full: bool, automatic: bool) -> Res<Value> {
     let paths = discover()?;
     let mut changed = 0;
     for p in &paths {
-        let lang = language(p).unwrap();
         let data = source(p);
+        let lang = detected(p, data.as_deref().unwrap_or_default()).unwrap();
         let hash = data
             .as_ref()
             .map(|s| digest(s.as_bytes()))
