@@ -35,7 +35,7 @@ priv fn score(name: str, qualified: str, query: str) -> u64 {
     std.num.min(weight, 70)
 }
 
-priv fn present(raw: str, query: str, json: bool, max_files: u64 = 20) -> str fails { std.json.Bad } {
+priv fn present(raw: str, query: str, json: bool, op: str, max_files: u64 = 20) -> str fails { std.json.Bad } {
     let hits = std.json.decode<Vec<Hit>>(raw)?
     hits.sort_by { a, b =>
         let x = score(a.name, a.qualified, query)
@@ -52,13 +52,16 @@ priv fn present(raw: str, query: str, json: bool, max_files: u64 = 20) -> str fa
     if json { return std.json.encode(hits) }
     if hits.is_empty() { return "No matches." }
     let result = ""
+    let graph = op == "callers" || op == "callees"
+    let limit: u64 = if graph { 100 } else { 20 }
+    let file_limit: u64 = if graph { 100 } else { max_files }
     let shown: u64 = 0
     let paths = Set.new<str>()
     for h in hits {
-        if paths.len() >= max_files && !paths.contains(h.path) { continue }
+        if paths.len() >= file_limit && !paths.contains(h.path) { continue }
         let _ = paths.insert(h.path.clone())
         let header = "${h.path}:${h.first}:${h.body_column}  ${h.kind} ${h.qualified}\n"
-        if shown >= 20 || result.len() + header.len() + h.body.len() > 15936 { break }
+        if shown >= limit || result.len() + header.len() + h.body.len() > 15936 { break }
         result.push(header)
         if !h.body.is_empty() {
             result.push(h.body)
@@ -93,7 +96,7 @@ priv fn execute(op: str, q: str, json: bool, target: str = "") -> Answer needs {
             return Answer { ok: true, text: text }
         }
         if !search_op(op) { return Answer { ok: true, text: out.stdout.trim() } }
-        let text = present(out.stdout, q, json) catch {
+        let text = present(out.stdout, q, json, op) catch {
             std.json.Bad { .. } => return Answer { ok: false, text: "Invalid worker output." }
         }
         return Answer { ok: true, text: text }

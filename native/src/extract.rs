@@ -116,6 +116,11 @@ fn decode(db: &Connection, path: &str, out: &EmitOut) -> Res<()> {
             s(52)?,
             row[2] & 3 == 3,
         )?;
+        // ABI 3: flag pair 2 is isStatic (presence bit, then value).
+        if (row[2] & 0x30) == 0x30 && NODE_KINDS[row[0] as usize] == "method" {
+            db.prepare_cached("INSERT INTO static_members VALUES(?,?)")?
+                .execute(params![id, path])?;
+        }
         ids.push(id);
     }
     let ident = |r: &[u8], i, j| -> Res<&str> {

@@ -65,7 +65,9 @@ fn owner_calls(db: &Connection) -> Res<()> {
     let mut rows = stmt.query([])?;
     let mut insert = db.prepare_cached(
         "INSERT INTO edges SELECT ?1,?2,min(id),'calls',?3,1 FROM symbols
-         WHERE path=?1 AND q=?4 AND kind='method' HAVING count(*)=1",
+         WHERE path=?1 AND q=?4 AND kind='method' AND
+         (?5=0 OR (id IN (SELECT id FROM static_members))=(?2 IN (SELECT id FROM static_members)))
+         HAVING count(*)=1",
     )?;
     while let Some(row) = rows.next()? {
         let name: String = row.get(2)?;
@@ -89,7 +91,8 @@ fn owner_calls(db: &Connection) -> Res<()> {
             row.get::<_, String>(0)?,
             row.get::<_, String>(1)?,
             row.get::<_, i64>(3)?,
-            format!("{prefix}::{method}")
+            format!("{prefix}::{method}"),
+            matches!(lang.as_str(), "typescript" | "tsx" | "javascript" | "jsx")
         ])?;
     }
     Ok(())
@@ -97,16 +100,52 @@ fn owner_calls(db: &Connection) -> Res<()> {
 
 // A single named parameter or this.field can supply the static type. Never
 // collapse a nested access to this.method, or guess from a global name.
-fn parameter_type<'a>(sig: &'a str, receiver: &str) -> Option<&'a str> {
-    let (args, _) = sig.strip_prefix('(')?.split_once(')')?;
-    if args.contains(['(', '{', '[', '<', '=']) {
-        return None;
+// Some(None) means the parameter list is understood and doesn't bind
+// receiver. None means unknown: never fall back to a class on that path.
+fn parameter_type<'a>(sig: &'a str, receiver: &str) -> Option<Option<&'a str>> {
+    let args = sig.strip_prefix('(')?;
+    let mut stack = Vec::new();
+    let mut start = 0;
+    let mut bound = None;
+    for (i, c) in args.char_indices() {
+        match c {
+            '(' => stack.push(')'),
+            '[' => stack.push(']'),
+            '{' => stack.push('}'),
+            '<' => stack.push('>'),
+            ',' | ')' if stack.is_empty() => {
+                let param = args[start..i].trim();
+                if !param.is_empty() {
+                    let (key, ty) = param.split_once(':').unwrap_or((param, ""));
+                    let key = key.trim().trim_end_matches('?');
+                    if !identifier(key) {
+                        return None;
+                    }
+                    if key == receiver {
+                        let ty = ty.trim();
+                        if bound.is_some() || !identifier(ty) {
+                            return None;
+                        }
+                        bound = Some(ty);
+                    }
+                }
+                if c == ')' {
+                    return Some(bound);
+                }
+                start = i + 1;
+            }
+            '=' if args[i..].starts_with("=>") => {}
+            '>' if args[..i].ends_with('=') => {}
+            ')' | ']' | '}' | '>' => {
+                if stack.pop() != Some(c) {
+                    return None;
+                }
+            }
+            '=' | '/' | '\'' | '"' | '`' => return None,
+            _ => {}
+        }
     }
-    args.split(',')
-        .filter_map(|arg| arg.split_once(':'))
-        .find_map(|(name, ty)| {
-            (name.trim() == receiver && identifier(ty.trim())).then_some(ty.trim())
-        })
+    None
 }
 
 fn receivers(db: &Connection) -> Res<()> {
@@ -127,7 +166,19 @@ fn receivers(db: &Connection) -> Res<()> {
            WHERE t.kind IN ('class','interface')
          ) INSERT INTO edges SELECT ?1,?2,min(m.id),'calls',?3,1
            FROM owners o CROSS JOIN symbols m INDEXED BY sym_q ON m.path=o.path AND m.q=o.q||'::'||?5 AND m.kind='method'
-           WHERE (SELECT count(*) FROM owners)=1 HAVING count(*)=1",
+           WHERE (SELECT count(*) FROM owners)=1 AND NOT EXISTS (SELECT 1 FROM static_members WHERE id=m.id)
+           HAVING count(*)=1",
+    )?;
+    let mut static_call = db.prepare_cached(
+        "WITH candidates(path,name) AS (
+           SELECT ?1,?4 UNION SELECT target,name FROM bindings WHERE path=?1 AND alias=?4
+         ) INSERT INTO edges SELECT ?1,?2,min(m.id),'calls',?3,1
+           FROM candidates b CROSS JOIN symbols m INDEXED BY sym_q
+           ON m.path=b.path AND m.q=b.name||'::'||?5
+           CROSS JOIN static_members st ON st.id=m.id
+           WHERE EXISTS (SELECT 1 FROM symbols t WHERE t.path=b.path AND t.q=b.name AND t.kind='class')
+           AND NOT EXISTS (SELECT 1 FROM symbols x WHERE x.path=?1 AND x.name=?4 AND x.kind IN ('variable','constant','function'))
+           HAVING count(*)=1",
     )?;
     while let Some(row) = rows.next()? {
         let name: String = row.get(2)?;
@@ -164,10 +215,20 @@ fn receivers(db: &Connection) -> Res<()> {
             if receiver == "this" || !identifier(receiver) {
                 continue;
             }
-            let Some(ty) = parameter_type(&sig, receiver) else {
-                continue;
-            };
-            ty
+            match parameter_type(&sig, receiver) {
+                Some(Some(ty)) => ty,
+                Some(None) => {
+                    static_call.execute(params![
+                        path,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, i64>(3)?,
+                        receiver,
+                        method
+                    ])?;
+                    continue;
+                }
+                None => continue,
+            }
         };
         insert.execute(params![
             path,

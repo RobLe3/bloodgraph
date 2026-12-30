@@ -18,3 +18,5 @@ CREATE INDEX IF NOT EXISTS edge_src ON edges(src,kind);
 CREATE INDEX IF NOT EXISTS edge_dst ON edges(dst,kind);
 CREATE TABLE IF NOT EXISTS bindings(path TEXT,alias TEXT,target TEXT,name TEXT);
 CREATE INDEX IF NOT EXISTS bind_path ON bindings(path,alias);
+CREATE TABLE IF NOT EXISTS static_members(id TEXT PRIMARY KEY,path TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS static_path ON static_members(path);

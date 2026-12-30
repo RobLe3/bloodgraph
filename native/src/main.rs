@@ -15,7 +15,7 @@ use std::{
     path::{Component, Path},
 };
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
-const INDEX_VERSION: i32 = 8;
+const INDEX_VERSION: i32 = 9;
 const LIMIT: u64 = 4 * 1024 * 1024;
 fn language(p: &str) -> Option<&'static str> {
     match p.rsplit_once('.')?.1 {
@@ -167,7 +167,7 @@ fn index(db: &mut Connection, full: bool, automatic: bool) -> Res<Value> {
     Ok(report)
 }
 fn forget(db: &Connection, p: &str) -> Res<()> {
-    for table in ["edges", "refs", "symbols", "files"] {
+    for table in ["edges", "refs", "static_members", "symbols", "files"] {
         db.prepare_cached(&format!("DELETE FROM {table} WHERE path=?"))?
             .execute([p])?;
     }

@@ -75,3 +75,9 @@ Both schema-17 producer fixtures (extraction 30 and 31) passed `tests/bridge.py`
 ## Type-only imports
 
 On the frozen 300-question development set, the v8 resolver recovered six missing endpoints in Excalidraw without losing any previously exact answers. The counts are now 62/75 caller sets, 64/75 callee sets and 75/75 for both lookup and source inclusion. The resolver keeps type-only names out of value calls. Tests cover renamed imports, re-exports, compact syntax, a denied value call and deletion versus rebuild. Run `sync` after upgrading. The holdout remains unused.
+
+## Static class calls and bounded graph replies
+
+The v9 worker uses the kernel's static-method flag for direct class calls, named aliases and `this` dispatch. A class name in a type annotation no longer hides a valid class receiver. Unsupported parameter syntax can still leave calls unresolved. Blood now shows up to 100 direct callers or callees within the same 16,000-byte text budget and reports omissions. Other queries retain their existing caps.
+
+`make test` passed including a 103-caller fixture, static/instance negatives and incremental deletion. On the same development split, three additional exact answers passed without losing previous exact answers: 64/75 caller sets, 65/75 callee sets, 75/75 locations and 75/75 source inclusions. Seven endpoints were missing and 18 extra by the frozen scorer. The larger response can cost more bytes. This is not a holdout or performance claim.

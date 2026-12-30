@@ -30,7 +30,14 @@ def canonical(root):
     try:
         return {
             name: sorted(db.execute("SELECT * FROM " + name))
-            for name in ("files", "symbols", "edges", "refs", "bindings")
+            for name in (
+                "files",
+                "symbols",
+                "edges",
+                "refs",
+                "bindings",
+                "static_members",
+            )
         }
     finally:
         db.close()
@@ -259,6 +266,74 @@ function invalid() { helper() }
         after = canonical(self.root)
         cli(self.root, "index")
         self.assertEqual(after, canonical(self.root))
+
+    def test_static_class_calls(self):
+        self.put(
+            "real.ts",
+            """export class Engine {
+  static send() {}
+  close() {}
+  start(){ Engine.send() }
+  static relay(){ this.send() }
+  mismatch(){ this.send() }
+  static reverse(){ this.close() }
+}""",
+        )
+        self.put(
+            "app.ts",
+            """import {Engine as Remote} from "./real";
+function invoke(){ Remote.send() }
+function adapter(value: Remote, choices: Map<string, number>, cb: (v: number) => string): Remote { Remote.send(); return value }
+function nested(options: {v: Remote}, item: Remote){ item.close() }
+function destructured({item}: {item: Remote}) { item.close() }
+function stale(){ Remote.close() }
+function wrong(e: Remote){ e.send() }
+function shadow(Remote: unknown){ Remote.send() }
+""",
+        )
+        self.put(
+            "other.ts",
+            """import type {Engine} from "./real";
+function noRuntimeValue(){ Engine.send() }""",
+        )
+        cli(self.root, "index")
+        for key in ["Engine::start", "invoke", "adapter", "Engine::relay"]:
+            self.assertEqual(
+                [x["qualified"] for x in cli(self.root, "callees", key)],
+                ["Engine::send"],
+                key,
+            )
+        for key in [
+            "Engine::mismatch",
+            "Engine::reverse",
+            "wrong",
+            "stale",
+            "shadow",
+            "noRuntimeValue",
+            "destructured",
+        ]:
+            self.assertFalse(cli(self.root, "callees", key), key)
+        self.assertTrue(cli(self.root, "callees", "nested"))
+        self.put("real.ts", "export class Engine { send() {} }")
+        cli(self.root, "sync")
+        self.assertFalse(cli(self.root, "callees", "invoke"))
+        self.assertTrue(cli(self.root, "callees", "wrong"))
+        after = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(after, canonical(self.root))
+
+    def test_graph_fan_in(self):
+        self.put("api.ts", "export function render() {}")
+        for i in range(103):
+            self.put(
+                f"c{i}.ts",
+                f"import {{ render }} from './api'; function call{i}() {{ render() }}",
+            )
+        cli(self.root, "index")
+        display = sp.check_output([APP, "callers", "render"], cwd=self.root)
+        self.assertIn(b"3 matches omitted", display)
+        self.assertEqual(display.count(b"  function "), 100)
+        self.assertLessEqual(len(display), 16000)
 
     def test_imported_typed_fields(self):
         self.put("real.ts", "export class Store { renderDoc() {} }")

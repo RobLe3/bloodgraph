@@ -121,7 +121,7 @@ priv fn respond(mut worker: std.sys.IoChild, call: mcp.Tool.Call, compat: bool, 
             let count = std.json.decode<u64>(request(mut worker, "file_count", "")?)?
             max_files = if count < 150 { 4 } else if count < 500 { 5 } else { 8 }
         }
-        return mcp.Tool.Result.text(present(raw, q, false, max_files)?)
+        return mcp.Tool.Result.text(present(raw, q, false, op, max_files)?)
     }
     mcp.Tool.Result.error("Unknown tool.")
 }
