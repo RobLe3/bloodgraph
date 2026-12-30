@@ -47,16 +47,75 @@ fn put(
     ])?;
     Ok(())
 }
-pub fn parse(db: &Connection, path: &str, src: &str, lang: &str, staged: bool) -> Res<String> {
-    if lang == "blood" {
-        return blood(db, path, src).map(|_| String::new());
+pub struct Parsed {
+    data: Result<String, String>,
+    pub lang: &'static str,
+    pub hash: String,
+    kernel: Option<Result<(EmitOut, String), String>>,
+}
+
+impl Parsed {
+    pub fn read(path: &str) -> Self {
+        let data = source(path).map_err(|error| error.to_string());
+        let lang = detected(path, data.as_deref().unwrap_or_default()).unwrap();
+        let hash = data
+            .as_ref()
+            .map(|s| digest(s.as_bytes()))
+            .unwrap_or_default();
+        Self {
+            data,
+            lang,
+            hash,
+            kernel: None,
+        }
     }
-    // Route Flow through the TSX grammar, keeping the file's actual suffix.
-    let lang = if matches!(lang, "javascript" | "jsx") && codegraph_kernel::has_flow_pragma(src) {
-        "tsx"
-    } else {
-        lang
-    };
+
+    pub fn prepare(mut self, path: &str) -> Self {
+        if let Ok(src) = &self.data {
+            if self.lang != "blood" {
+                self.kernel = Some(extract(path, src, self.lang));
+            }
+        }
+        self
+    }
+
+    pub fn store(self, db: &Connection, path: &str, staged: bool) -> Res<String> {
+        let src = self.data?;
+        let lang = self.lang;
+        if lang == "blood" {
+            return blood(db, path, &src).map(|_| String::new());
+        }
+        let (out, mut diagnostic) = self.kernel.unwrap_or_else(|| extract(path, &src, lang))?;
+        if staged {
+            db.execute_batch(
+                "CREATE TEMP TABLE IF NOT EXISTS next_symbols AS SELECT * FROM main.symbols WHERE 0;
+                CREATE UNIQUE INDEX IF NOT EXISTS temp.next_id ON next_symbols(id);
+                DELETE FROM temp.next_symbols;",
+            )?;
+        }
+        if let Some(message) = decode(db, path, &out, staged)? {
+            diagnostic.push_str(&message);
+        }
+        if staged {
+            // Compare every persisted column; the same ID can move, change its
+            // signature or lose an export. Keep the rowid and FTS entry only
+            // for exact matches. A foreign file's conflicting ID still fails.
+            db.prepare_cached("DELETE FROM symbols WHERE path=?1 AND id IN (
+                SELECT id FROM (SELECT * FROM symbols WHERE path=?1 EXCEPT SELECT * FROM temp.next_symbols)
+            )")?.execute([path])?;
+            db.prepare_cached(
+                "INSERT INTO symbols SELECT * FROM temp.next_symbols
+                EXCEPT SELECT * FROM symbols WHERE path=?",
+            )?
+            .execute([path])?;
+        }
+        if lang == "rust" {
+            rust::supplement(db, path, &src)?;
+        }
+        Ok(diagnostic)
+    }
+}
+fn extract(path: &str, src: &str, lang: &str) -> Result<(EmitOut, String), String> {
     let mut diagnostic = String::new();
     let parse = || {
         if lang == "rust" {
@@ -101,33 +160,7 @@ pub fn parse(db: &Connection, path: &str, src: &str, lang: &str, staged: bool) -
         }
         other => other,
     }?;
-    if staged {
-        db.execute_batch(
-            "CREATE TEMP TABLE IF NOT EXISTS next_symbols AS SELECT * FROM main.symbols WHERE 0;
-            CREATE UNIQUE INDEX IF NOT EXISTS temp.next_id ON next_symbols(id);
-            DELETE FROM temp.next_symbols;",
-        )?;
-    }
-    if let Some(message) = decode(db, path, &out, staged)? {
-        diagnostic.push_str(&message);
-    }
-    if staged {
-        // Compare every persisted column; the same ID can move, change its
-        // signature or lose an export. Keep the rowid and FTS entry only
-        // for exact matches. A foreign file's conflicting ID still fails.
-        db.prepare_cached("DELETE FROM symbols WHERE path=?1 AND id IN (
-            SELECT id FROM (SELECT * FROM symbols WHERE path=?1 EXCEPT SELECT * FROM temp.next_symbols)
-        )")?.execute([path])?;
-        db.prepare_cached(
-            "INSERT INTO symbols SELECT * FROM temp.next_symbols
-            EXCEPT SELECT * FROM symbols WHERE path=?",
-        )?
-        .execute([path])?;
-    }
-    if lang == "rust" {
-        rust::supplement(db, path, src)?;
-    }
-    Ok(diagnostic)
+    Ok((out, diagnostic))
 }
 
 fn decode(db: &Connection, path: &str, out: &EmitOut, staged: bool) -> Res<Option<String>> {
@@ -205,20 +238,21 @@ fn decode(db: &Connection, path: &str, out: &EmitOut, staged: bool) -> Res<Optio
             Ok(*ids.get(k as usize).ok_or("bad id")?)
         }
     };
+    let mut edges = db.prepare_cached("INSERT INTO edges VALUES(?,?,?,?,?,0)")?;
     for r in out.edges.chunks_exact(44) {
         text(r, 20, arena)?;
         if r[9] > 3 {
             return Err("invalid edge provenance".into());
         }
-        db.prepare_cached("INSERT INTO edges VALUES(?,?,?,?,?,0)")?
-            .execute(params![
-                path,
-                ident(r, 0, 28)?,
-                ident(r, 4, 36)?,
-                EDGE_KINDS.get(r[8] as usize).ok_or("bad edge")?,
-                word(r, 12)?
-            ])?;
+        edges.execute(params![
+            path,
+            ident(r, 0, 28)?,
+            ident(r, 4, 36)?,
+            EDGE_KINDS.get(r[8] as usize).ok_or("bad edge")?,
+            word(r, 12)?
+        ])?;
     }
+    let mut refs = db.prepare_cached("INSERT INTO refs VALUES(?,?,?,?,?)")?;
     for r in out.refs.chunks_exact(40) {
         text(r, 24, arena)?;
         if r[5] & !REF_FLAG_FILE_PATH != 0
@@ -240,14 +274,13 @@ fn decode(db: &Connection, path: &str, out: &EmitOut, staged: bool) -> Res<Optio
         } else {
             *EDGE_KINDS.get(r[4] as usize).ok_or("bad ref")?
         };
-        db.prepare_cached("INSERT INTO refs VALUES(?,?,?,?,?)")?
-            .execute(params![
-                path,
-                ident(r, 0, 32)?,
-                text(r, 16, arena)?,
-                kind,
-                word(r, 8)?
-            ])?;
+        refs.execute(params![
+            path,
+            ident(r, 0, 32)?,
+            text(r, 16, arena)?,
+            kind,
+            word(r, 8)?
+        ])?;
     }
     Ok(diagnostic)
 }
@@ -491,7 +524,7 @@ mod tests {
     fn check(mut out: EmitOut, change: impl FnOnce(&mut EmitOut)) -> Res<()> {
         change(&mut out);
         let db = Connection::open_in_memory()?;
-        db.execute_batch(include_str!("schema.sql"))?;
+        db.execute_batch(SCHEMA)?;
         decode(&db, "x.ts", &out, false).map(|_| ())
     }
     #[test]
@@ -501,7 +534,7 @@ mod tests {
         let n = word(&rows.meta, 4).unwrap() + 1;
         rows.meta[4..8].copy_from_slice(&n.to_le_bytes());
         let db = Connection::open_in_memory().unwrap();
-        db.execute_batch(include_str!("schema.sql")).unwrap();
+        db.execute_batch(SCHEMA).unwrap();
         decode(&db, "x.dart", &rows, false).unwrap();
         let count: i64 = db
             .query_row("SELECT count(*) FROM symbols", [], |r| r.get(0))

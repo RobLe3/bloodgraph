@@ -122,7 +122,7 @@ pub fn import(path: &Path) -> Res<Value> {
         return Err("snapshot failed SQLite integrity check".into());
     }
     let tx = db.transaction()?;
-    tx.execute_batch(include_str!("schema.sql"))?;
+    tx.execute_batch(SCHEMA)?;
     tx.execute_batch("CREATE TABLE imported_snapshot AS SELECT revision FROM cg.bloodgraph_export;
         INSERT INTO files SELECT path,content_hash,language,'' FROM cg.files;
         INSERT INTO symbols SELECT id,file_path,kind,name,qualified_name,start_line,end_line,start_column,

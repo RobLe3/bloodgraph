@@ -595,7 +595,7 @@ const CALLS: &str = "WITH choices AS (
 #[test]
 fn import_call_lookup_uses_alias_and_path() {
     let db = Connection::open_in_memory().unwrap();
-    db.execute_batch(include_str!("schema.sql")).unwrap();
+    db.execute_batch(SCHEMA).unwrap();
     let mut plan = db.prepare(&format!("EXPLAIN QUERY PLAN {CALLS}")).unwrap();
     let rows = plan
         .query_map([], |r| r.get::<_, String>(3))

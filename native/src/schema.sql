@@ -3,13 +3,6 @@ CREATE TABLE IF NOT EXISTS symbols(id TEXT PRIMARY KEY,path TEXT,kind TEXT,name 
 CREATE INDEX IF NOT EXISTS sym_path ON symbols(path,name);
 CREATE INDEX IF NOT EXISTS sym_name ON symbols(name COLLATE NOCASE);
 CREATE INDEX IF NOT EXISTS sym_q ON symbols(q);
-CREATE VIRTUAL TABLE IF NOT EXISTS terms USING fts5(name,q,content='symbols',content_rowid='rowid');
-CREATE TRIGGER IF NOT EXISTS si AFTER INSERT ON symbols BEGIN
- INSERT INTO terms(rowid,name,q) VALUES(new.rowid,new.name,new.q);
-END;
-CREATE TRIGGER IF NOT EXISTS sd AFTER DELETE ON symbols BEGIN
- INSERT INTO terms(terms,rowid,name,q) VALUES('delete',old.rowid,old.name,old.q);
-END;
 CREATE TABLE IF NOT EXISTS refs(path TEXT,src TEXT,name TEXT,kind TEXT,line INTEGER);
 CREATE INDEX IF NOT EXISTS refs_path ON refs(path);
 CREATE TABLE IF NOT EXISTS edges(path TEXT,src TEXT,dst TEXT,kind TEXT,line INTEGER,derived INTEGER);

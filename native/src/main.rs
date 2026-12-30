@@ -21,6 +21,7 @@ use std::{
 };
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
 const INDEX_VERSION: i32 = 26;
+const SCHEMA: &str = concat!(include_str!("schema.sql"), include_str!("search.sql"));
 const LIMIT: u64 = 4 * 1024 * 1024;
 fn language(p: &str) -> Option<&'static str> {
     match p.rsplit_once('.')?.1 {
@@ -156,8 +157,62 @@ fn discover() -> Res<(Vec<String>, HashSet<String>)> {
     paths.sort();
     Ok((paths, frameworks))
 }
+// Keep the writer single-threaded and deterministic. Each parser may hold
+// only one pending file. Dropping all receivers releases senders on rollback.
+fn load(
+    paths: &[String],
+    full: bool,
+    mut visit: impl FnMut(&String, extract::Parsed) -> Res<()>,
+) -> Res<()> {
+    let count = if full && paths.len() >= 32 {
+        std::thread::available_parallelism()
+            .map_or(1, usize::from)
+            .saturating_sub(1)
+            .min(3)
+    } else {
+        0
+    };
+    if count == 0 {
+        for p in paths {
+            visit(p, extract::Parsed::read(p))?;
+        }
+        return Ok(());
+    }
+    std::thread::scope(|scope| {
+        let mut receivers = Vec::new();
+        for offset in 0..count {
+            let (send, recv) = std::sync::mpsc::sync_channel(0);
+            std::thread::Builder::new()
+                .stack_size(8 * 1024 * 1024)
+                .spawn_scoped(scope, move || {
+                    for p in paths.iter().skip(offset).step_by(count) {
+                        if send.send(extract::Parsed::read(p).prepare(p)).is_err() {
+                            break;
+                        }
+                    }
+                })?;
+            receivers.push(recv);
+        }
+        for (i, p) in paths.iter().enumerate() {
+            visit(p, receivers[i % count].recv()?)?;
+        }
+        Ok(())
+    })
+}
+
 fn index(tx: rusqlite::Transaction<'_>, full: bool, automatic: bool) -> Res<Value> {
-    tx.execute_batch(include_str!("schema.sql"))?;
+    // Defer FTS maintenance only when creating an empty database. Rebuilds,
+    // imports and updates retain their triggers and existing reader snapshots.
+    let fresh = full
+        && !tx.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_schema)", [], |r| {
+            r.get::<_, bool>(0)
+        })?;
+    if fresh {
+        tx.execute_batch("PRAGMA cache_size=-32768;")?;
+        tx.execute_batch(include_str!("schema.sql"))?;
+    } else {
+        tx.execute_batch(SCHEMA)?;
+    }
     if !tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM pragma_table_info('symbols') WHERE name='end_col')",
         [],
@@ -184,23 +239,21 @@ fn index(tx: rusqlite::Transaction<'_>, full: bool, automatic: bool) -> Res<Valu
     }
     let (paths, roots) = discover()?;
     let mut changed = HashSet::new();
-    for p in &paths {
-        let data = source(p);
-        let lang = detected(p, data.as_deref().unwrap_or_default()).unwrap();
-        let hash = data
-            .as_ref()
-            .map(|s| digest(s.as_bytes()))
-            .unwrap_or_default();
+    load(&paths, full, |p, mut parsed| {
+        let lang = parsed.lang;
+        let hash = std::mem::take(&mut parsed.hash);
         if !full && !hash.is_empty() && old.get(p) == Some(&hash) {
-            continue;
+            return Ok(());
         }
         changed.insert(p.clone());
         let reuse = !full
             && old.contains_key(p)
             && matches!(lang, "typescript" | "tsx" | "javascript" | "jsx");
-        forget(&tx, p, reuse)?;
+        if !fresh {
+            forget(&tx, p, reuse)?;
+        }
         tx.execute_batch("SAVEPOINT unit")?;
-        let error = match data.and_then(|s| extract::parse(&tx, p, &s, lang, reuse)) {
+        let error = match parsed.store(&tx, p, reuse) {
             Ok(diagnostic) => diagnostic,
             Err(e) => {
                 tx.execute_batch("ROLLBACK TO unit")?;
@@ -219,6 +272,11 @@ fn index(tx: rusqlite::Transaction<'_>, full: bool, automatic: bool) -> Res<Valu
             "INSERT INTO files VALUES(?,?,?,?)",
             params![p, hash, lang, error],
         )?;
+        Ok(())
+    })?;
+    if fresh {
+        tx.execute_batch(include_str!("search.sql"))?;
+        tx.execute_batch("INSERT INTO terms(terms) VALUES('rebuild');")?;
     }
     for p in old.keys() {
         if paths.binary_search(p).is_err() {
@@ -283,7 +341,7 @@ const EXACT: &str = "((s.name=?1 COLLATE NOCASE AND s.name=?1) OR s.id=?1 OR s.q
 #[test]
 fn exact_anchor_uses_indexes() {
     let db = Connection::open_in_memory().unwrap();
-    db.execute_batch(include_str!("schema.sql")).unwrap();
+    db.execute_batch(SCHEMA).unwrap();
     let mut stmt = db
         .prepare(&format!(
             "EXPLAIN QUERY PLAN SELECT s.id FROM symbols s WHERE {EXACT}"
