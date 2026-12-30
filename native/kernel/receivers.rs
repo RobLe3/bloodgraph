@@ -1,8 +1,30 @@
 // Compiled inside the pinned walker. Keep this table per file, never across
 // edits. A function's row alone cannot distinguish two block-scoped locals.
-pub(super) type Locals<'t> = std::collections::HashMap<&'t str, Option<(usize, &'t str)>>;
+#[derive(Clone, Copy)]
+pub(super) enum Init<'t> {
+    New(&'t str),
+    Coalesce(&'t str, &'t str),
+}
+
+pub(super) type Locals<'t> = std::collections::HashMap<&'t str, Option<(usize, Init<'t>)>>;
 
 impl<'t> Walker<'t> {
+    fn initializer(&self, value: Node<'t>) -> Option<Init<'t>> {
+        let ident = |field: &str| {
+            value
+                .child_by_field_name(field)
+                .filter(|n| n.kind() == "identifier")
+                .map(|n| self.text(n))
+        };
+        match value.kind() {
+            "new_expression" => Some(Init::New(ident("constructor")?)),
+            "binary_expression" if value.child_by_field_name("operator")?.kind() == "??" => {
+                Some(Init::Coalesce(ident("left")?, ident("right")?))
+            }
+            _ => None,
+        }
+    }
+
     fn block_locals(&self, block: Node<'t>) -> Locals<'t> {
         let mut locals = Locals::new();
         for stmt in block.named_children(&mut block.walk()) {
@@ -22,12 +44,10 @@ impl<'t> Walker<'t> {
                         }
                         let init = binding
                             .child_by_field_name("value")
-                            .filter(|value| value.kind() == "new_expression")
                             .filter(|_| stmt.child(0).is_some_and(|tok| tok.kind() == "const"))
                             .filter(|_| binding.child_by_field_name("type").is_none())
-                            .and_then(|value| value.child_by_field_name("constructor"))
-                            .filter(|ctor| ctor.kind() == "identifier")
-                            .map(|ctor| (binding.end_byte(), self.text(ctor)));
+                            .and_then(|value| self.initializer(value))
+                            .map(|init| (binding.end_byte(), init));
                         locals
                             .entry(self.text(name))
                             .and_modify(|v| *v = None)
@@ -44,7 +64,7 @@ impl<'t> Walker<'t> {
     // construction across another function, catch binding or loop boundary.
     // None = no block binding. Some(None) masks a parameter or import,
     // but does not prove which instance owns the method.
-    fn local_receiver(&mut self, recv: Node<'t>) -> Option<Option<&'t str>> {
+    fn local_receiver(&mut self, recv: Node<'t>) -> Option<Option<Init<'t>>> {
         if !self.variant.is_ts() {
             return None;
         }
@@ -66,8 +86,18 @@ impl<'t> Walker<'t> {
         }
         let locals = self.bg_locals.get(&key)?;
         let binding = *locals.get(self.text(recv))?;
-        Some(binding.and_then(|(end, class)| {
-            (end <= recv.start_byte() && !locals.contains_key(class)).then_some(class)
+        Some(binding.and_then(|(end, init)| {
+            let unshadowed = match init {
+                Init::New(class) => !locals.contains_key(class),
+                Init::Coalesce(left, right) => {
+                    !locals.contains_key(left)
+                        && !locals.contains_key(right)
+                        && block.parent().is_some_and(|p| {
+                            super::is_function_type(p.kind()) || p.kind() == "method_definition"
+                        })
+                }
+            };
+            (end <= recv.start_byte() && unshadowed).then_some(init)
         }))
     }
 }

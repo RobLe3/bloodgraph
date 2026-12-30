@@ -756,6 +756,45 @@ function typed(v: Driver) { v.flush() }
             cli(self.root, "query", "readResult")[0]["qualified"], "Parser::readResult"
         )
 
+    def test_consensus_on_fallback_calls(self):
+        self.put("print.ts", "export class Printer { print(){} }")
+        derived = "import { Printer as Parent } from './print'; export class Color extends Parent {}"
+        self.put("color.ts", derived)
+        self.put(
+            "user.ts",
+            """import type { Color as Driver } from './color'
+import { Printer } from './print'
+let user: Driver | undefined
+const system = new Printer()
+function dispatch() { const target = user ?? system; target.print() }
+function dynamic(user: any) { const target = user ?? system; target.print() }
+function reversed() { const target = system ?? user; target.print() }
+function local() { const user = source(); const target = user ?? system; target.print() }
+function changed() { let target = user ?? system; target = source(); target.print() }
+function ambiguous() { const target = other ?? system; target.print() }
+""",
+        )
+        cli(self.root, "index")
+        self.assertEqual(
+            [x["name"] for x in cli(self.root, "callers", "Printer::print")],
+            ["dispatch"],
+        )
+        self.put("color.ts", derived.replace("{}", "{ print(){} }"))
+        cli(self.root, "sync")
+        self.assertFalse(cli(self.root, "callees", "dispatch"))
+        self.put("color.ts", derived.replace(" extends Parent", ""))
+        cli(self.root, "sync")
+        self.assertFalse(cli(self.root, "callees", "dispatch"))
+        self.put("color.ts", derived)
+        cli(self.root, "sync")
+        self.assertEqual(
+            [x["qualified"] for x in cli(self.root, "callees", "dispatch")],
+            ["Printer::print"],
+        )
+        before = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(before, canonical(self.root))
+
     def test_scoped_constructions(self):
         for file in (Path(__file__).parent / "fixtures/receivers").glob("*.ts"):
             self.put(file.name, file.read_text())

@@ -264,3 +264,7 @@ After `627074b`, froze [a separate source pool and question fingerprints](benchm
 The paired run at `b12c4e1` scored 269/300 versus 260/300 on each pinned CodeGraph build, with three lost answers. After separating named default exports, tracking module-level constructions, assigning object methods their own calls and ranking implementations before mutable variables, v20 scored **292/300** versus 260/300. Callers 73/75, callees 70/75, lookup 74/75, located source 75/75. No tool errors.
 
 One lost Vite caller still blocks qualification. Check inherited method resolution on nullable fallback receivers. The first development split stayed at 283/300, the receiver fixture passed 11/11 and `make test` passed. A limit-one MCP test caught inconsistent preselection; aligning it exposed a namespace tie regression, now covered by both checks. No load or protected result is implied.
+
+## Second sample: inherited fallback
+
+After `5b90cca`, v21 recovered the last lost Vite caller in the [development pass](benchmarks/ROUND2.md#development-observations). Bloodgraph scored 293/300 versus 260/300 for each reference; all 254 expected graph endpoints were returned, with seven extras. The original development set remained 283/300. The new fallback test failed before the change and passed after it, including override, shadowing, unrelated class and rebuild controls. `make test` and the separate compiler receiver regression passed. Run both paired load orders and the edit suites before considering registration.

@@ -209,6 +209,8 @@ fn decode(db: &Connection, path: &str, out: &EmitOut) -> Res<Option<String>> {
             "direct_new"
         } else if r[4] == 203 {
             "default_declaration"
+        } else if r[4] == 204 {
+            "nullable_type"
         } else {
             *EDGE_KINDS.get(r[4] as usize).ok_or("bad ref")?
         };

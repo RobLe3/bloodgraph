@@ -201,13 +201,33 @@ if not marker.exists() or marker.read_text() != stamp:
     )
     # Local const receiver evidence uses the same constructor marker as
     # upstream's direct new C().method(), without traversing the AST twice.
+    annotation = "self.extract_variable_type_annotation(child, row);"
+    if original.count(annotation) != 1:
+        raise ValueError("unexpected variable annotation walker")
+    original = original.replace(
+        annotation,
+        annotation
+        + """
+                if self.variant.is_ts() {
+                    if let Some(ty) = child.child_by_field_name("type") {
+                        if let Some((name, null)) = self.text(ty).trim_start_matches(':').split_once('|') {
+                            if matches!(null.trim(), "undefined" | "null")
+                                && !name.trim().is_empty()
+                                && name.trim().chars().all(|c| c.is_alphanumeric() || c=='_') {
+                                self.push_ref(row, name.trim(), 204, ty);
+                            }
+                        }
+                    }
+                }""",
+    )
     simple = 'callee_name = format!("{receiver_name}.{method_name}");'
     if original.count(simple) != 1:
         raise ValueError("unexpected simple member walker")
     original = original.replace(
         simple,
         """match self.local_receiver(r) {
-                                Some(Some(class)) => callee_name = format!("new {class}().{method_name}"),
+                                Some(Some(Init::Coalesce(a,b))) => callee_name = format!("<fallback {a} {b}>.{method_name}"),
+                                Some(Some(Init::New(class))) => callee_name = format!("new {class}().{method_name}"),
                                 Some(None) => callee_name = format!("<local {receiver_name}>.{method_name}"),
                                 None => {"""
         + simple

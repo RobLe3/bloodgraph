@@ -285,6 +285,46 @@ fn receivers(db: &Connection) -> Res<()> {
                           AND x.kind IN ('variable','constant','function','class'))
          HAVING count(*)=1",
     )?;
+    // Accept a nullable service fallback only if both alternatives reach
+    // the same method declaration. An override or unresolved parent blocks it.
+    let mut fallback = db.prepare_cached(
+        "WITH
+        preferred AS MATERIALIZED (
+           SELECT r.name FROM symbols s INDEXED BY sym_q JOIN refs r ON r.src=s.id AND r.path=s.path
+            WHERE s.path=?1 AND s.q=?4 AND s.kind IN ('constant','variable') AND r.kind='nullable_type'
+        ),
+        alternatives(path,name) AS (
+           SELECT ?1,name FROM preferred UNION
+           SELECT b.target,b.name FROM preferred p JOIN temp.type_bindings b ON b.path=?1 AND b.alias=p.name
+        ),
+        child AS MATERIALIZED (
+           SELECT s.id,s.path,s.q FROM alternatives a CROSS JOIN symbols s INDEXED BY sym_q
+            ON s.path=a.path AND s.q=a.name AND s.kind='class'
+        ),
+        parent(path,name) AS (
+           SELECT c.path,r.name FROM child c JOIN refs r ON r.path=c.path AND r.src=c.id AND r.kind='extends'
+        ),
+        bases(path,name) AS (
+           SELECT path,name FROM parent UNION
+           SELECT b.target,b.name FROM parent p JOIN bindings b ON b.path=p.path AND b.alias=p.name
+        ),
+        fallback AS MATERIALIZED (
+           SELECT f.target,f.class FROM symbols s INDEXED BY sym_q JOIN temp.constructions f ON f.id=s.id
+            WHERE s.path=?1 AND s.q=?5 AND s.kind='constant'
+        )
+        INSERT INTO edges SELECT ?1,?2,min(m.id),?7,?3,1
+          FROM fallback f CROSS JOIN child c CROSS JOIN symbols m INDEXED BY sym_q
+          ON m.path=f.target AND m.q=f.class||'::'||?6 AND m.kind='method'
+          WHERE (SELECT count(*) FROM preferred)=1 AND (SELECT count(*) FROM child)=1
+            AND (SELECT count(*) FROM fallback)=1
+            AND NOT EXISTS (SELECT 1 FROM static_members WHERE id=m.id)
+            AND ((c.path=f.target AND c.q=f.class) OR (
+                (SELECT count(*) FROM parent)=1
+                AND EXISTS (SELECT 1 FROM bases WHERE path=f.target AND name=f.class)
+                AND NOT EXISTS (SELECT 1 FROM symbols x WHERE x.path=c.path AND x.q=c.q||'::'||?6)
+            ))
+          HAVING count(*)=1",
+    )?;
     let mut constant = db.prepare_cached(
         "SELECT min(c.target),min(c.class) FROM symbols s INDEXED BY sym_q
           JOIN temp.constructions c ON c.id=s.id
@@ -314,6 +354,27 @@ fn receivers(db: &Connection) -> Res<()> {
         let property: String;
         let module: String;
         let mut scope = &path;
+        if let Some((left, right)) = receiver
+            .strip_prefix("<fallback ")
+            .and_then(|v| v.strip_suffix('>'))
+            .and_then(|v| v.split_once(' '))
+        {
+            if [left, right].iter().all(|v| {
+                identifier(v)
+                    && matches!(parameter_type(&sig, v, Annotation::Parameter), Some(None))
+            }) {
+                fallback.execute(params![
+                    path,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, i64>(3)?,
+                    left,
+                    right,
+                    method,
+                    row.get::<_, String>(7)?
+                ])?;
+            }
+            continue;
+        }
         let mut instance = |target: &str, class: &str, imports: bool| -> Res<()> {
             constructed.execute(params![
                 path,

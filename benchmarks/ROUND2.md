@@ -21,3 +21,17 @@ For a new experiment, clone the four repositories under `.build/round2/repos/` u
 Run `python3 benchmarks/round2.py development --paired --node "$NODE24"` on the committed split. Add `--load` for 30 repetitions each at one and eight clients; repeat with `--reverse`. Use matching compatibility requests, located source and per-cell scoring. Require no lost exact answers, no unstable answers or tool errors, and no precision or recall regression in any comparable cell. For each project's application TypeScript tasks require upper 95% timing ratios of at most 0.8 for both p50 and p95 in both orders and loads. Report unmeasurable intervals separately, never as passes. Retain the original development comparison, freshness and rebuild checks.
 
 Do not run protected cases until a separate reviewed candidate registration binds the build, scoring code, two complete development runs and these commitments. A failed or interrupted evaluation consumes its single attempt. The original evaluation directory is not used for this experiment.
+
+## Development observations
+
+Single pass with the compatibility limits. Located source checks the path, first line and declaration text; it does not demand identical presentation. Each CodeGraph build scored the same counts.
+
+| Task | Bloodgraph, v18 index | Bloodgraph, v20 index | Bloodgraph, v21 index | CodeGraph 1.6.7 and development, each |
+|---|---:|---:|---:|---:|
+| Callers | 65/75 | 73/75 | 74/75 | 61/75 |
+| Callees | 65/75 | 70/75 | 70/75 | 60/75 |
+| First location | 71/75 | 74/75 | 74/75 | 72/75 |
+| Located source | 68/75 | 75/75 | 75/75 | 67/75 |
+| Total | 269/300 | 292/300 | 293/300 | 260/300 |
+
+The first run lost three exact answers despite a higher total. After the object-method, default import and ranking changes at `5b90cca`, one Vite caller still failed. It invoked a method on a nullable service with a fallback. The v21 worker links the call when both alternatives resolve to one declaration, not if the subclass overrides it. No exact losses remain on this development pass. The seven misses were one location and six graph answers with seven extra endpoints. These measurements do not establish warm latency, protected accuracy or general TypeScript completeness.
