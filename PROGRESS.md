@@ -87,3 +87,9 @@ The v9 worker uses the kernel's static-method flag for direct class calls, named
 Both reference servers and the separate companion listed the same eight selected tool names. For `node` and `explore`, required keys, primitive types, enum values and defaults matched. [Client-driven focus tests](docs/SNAPSHOTS.md#resume-a-task-without-moving-a-connection) passed for both builds: approval withheld, same-root source request, cross-root denial, stale refusal, resync, fresh reconnect and rollback to the original connection. The test host implements approval, not a server-side authorization service. No live sessions were moved.
 
 `make test` also covered line windows, exact file and symbol selection, duplicate basenames, hidden paths, stale source and outline reads. Five optional tools still lacked 15 inputs across files, callers, callees, impact and search at this checkpoint. This is not full MCP compatibility.
+
+## Exact-name query plan
+
+On the frozen development workload, SQLite scanned the symbol table for exact graph anchors and node reads. The name index used a different collation. The resolver now finds candidates through the existing case-insensitive index and still checks case-sensitive equality. A query-plan test and separate `scan`/`Scan` callers guard both requirements.
+
+A subsequent Bloodgraph-only run matched all 18,000 pre-change correctness records and reply byte counts, not necessarily every reply byte. On the TypeScript snapshot at one client, the median of question medians fell from 3.152 to 0.081 ms for callers, 3.182 to 0.097 ms for callees and 3.913 to 0.803 ms for source. Eight-client caller p95 fell from 10.542 to 0.236 ms. This was a before/after diagnostic, not counterbalanced performance qualification. No source-hash check was removed.

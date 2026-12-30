@@ -188,6 +188,28 @@ fn status(db: &Connection) -> Res<Value> {
     }
     Ok(result)
 }
+// The only name index has NOCASE collation. Use it to find candidates
+// and keep the binary equality check: scan and Scan are different names.
+const EXACT: &str = "((s.name=?1 COLLATE NOCASE AND s.name=?1) OR s.id=?1 OR s.q=?1)";
+
+#[test]
+fn exact_anchor_uses_indexes() {
+    let db = Connection::open_in_memory().unwrap();
+    db.execute_batch(include_str!("schema.sql")).unwrap();
+    let mut stmt = db
+        .prepare(&format!(
+            "EXPLAIN QUERY PLAN SELECT s.id FROM symbols s WHERE {EXACT}"
+        ))
+        .unwrap();
+    let steps = stmt
+        .query_map(["scan"], |r| r.get::<_, String>(3))
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    assert!(steps.iter().any(|s| s.contains("sym_name")), "{steps:?}");
+    assert!(!steps.iter().any(|s| s.starts_with("SCAN ")), "{steps:?}");
+}
+
 fn rows(db: &Connection, op: &str, q: &str) -> Res<Value> {
     rows_filtered(db, op, q, "", 0, true)
 }
@@ -211,17 +233,17 @@ fn rows_filtered(
         "implementations"|"needs"=>{
             let (a,b,kind)=if op=="needs"{("src","dst","needs")}else{("dst","src","implements")};
             format!("{projection} FROM symbols s WHERE s.id IN (
-                SELECT e.{b} FROM edges e JOIN symbols t ON e.{a}=t.id
-                WHERE e.kind='{kind}' AND (t.name=?1 OR t.q=?1 OR t.id=?1))
+                SELECT e.{b} FROM edges e JOIN symbols s ON e.{a}=s.id
+                WHERE e.kind='{kind}' AND {EXACT})
                 ORDER BY s.path,s.start,s.col,s.id LIMIT 100")
         },
         "callers"|"callees"|"impact"=>{
             let (a,b)=if op=="callees"{("src","dst")}else{("dst","src")};
             let depth=if op=="impact"{3}else{1};
-            format!("WITH RECURSIVE reach(id,d) AS (SELECT id,0 FROM symbols WHERE name=?1 OR id=?1 OR q=?1 UNION SELECT e.{b},r.d+1 FROM reach r JOIN edges e ON e.{a}=r.id AND e.kind='calls' WHERE r.d<{depth})
+            format!("WITH RECURSIVE reach(id,d) AS (SELECT s.id,0 FROM symbols s WHERE {EXACT} UNION SELECT e.{b},r.d+1 FROM reach r JOIN edges e ON e.{a}=r.id AND e.kind='calls' WHERE r.d<{depth})
               {projection} FROM symbols s JOIN (SELECT id FROM reach GROUP BY id HAVING min(d)>0) r ON r.id=s.id ORDER BY s.path,s.start,s.col,s.id LIMIT 100")
         },
-        "node"=>format!("{projection} FROM symbols s WHERE (s.id=?1 OR s.name=?1 OR s.q=?1) AND (?2='' OR s.path=?2) AND (?3=0 OR ?3 BETWEEN s.start AND s.end) ORDER BY s.path,s.start,s.col,s.id LIMIT 50"),
+        "node"=>format!("{projection} FROM symbols s WHERE {EXACT} AND (?2='' OR s.path=?2) AND (?3=0 OR ?3 BETWEEN s.start AND s.end) ORDER BY s.path,s.start,s.col,s.id LIMIT 50"),
         "query"|"explore"=>format!("{projection} FROM symbols s WHERE {filter} AND (s.name=?1 COLLATE NOCASE OR s.q=?1 OR s.rowid IN (SELECT rowid FROM terms WHERE terms MATCH ?2)) ORDER BY s.name=?1 DESC,s.q=?1 DESC,s.name=?1 COLLATE NOCASE DESC,fan_in DESC,s.path,s.start,s.col,s.id LIMIT 64"),
         _=>return Err("unknown operation".into())
     };

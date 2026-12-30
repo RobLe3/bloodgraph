@@ -322,6 +322,18 @@ function noRuntimeValue(){ Engine.send() }""",
         cli(self.root, "index")
         self.assertEqual(after, canonical(self.root))
 
+    def test_exact_name_index_keeps_case_distinct(self):
+        self.put(
+            "a.ts",
+            "function scan() {}\nfunction Scan() {}\nfunction lower() {scan()}\nfunction upper() {Scan()}",
+        )
+        cli(self.root, "index")
+        for q, expected in [("scan", "lower"), ("Scan", "upper")]:
+            self.assertEqual(
+                [x["name"] for x in cli(self.root, "callers", q)], [expected]
+            )
+            self.assertEqual([x["name"] for x in cli(self.root, "node", q)], [q])
+
     def test_graph_fan_in(self):
         self.put("api.ts", "export function render() {}")
         for i in range(103):
