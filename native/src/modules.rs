@@ -228,11 +228,25 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<()> {
       CREATE INDEX IF NOT EXISTS temp.type_path ON type_bindings(path,alias); DELETE FROM temp.type_bindings;")?;
     let mut value = db.prepare_cached("INSERT INTO bindings VALUES(?,?,?,?)")?;
     let mut annotation = db.prepare_cached("INSERT INTO temp.type_bindings VALUES(?,?,?,?)")?;
+    // Cache only completed lookups, including ambiguous results. Values
+    // and annotations have distinct export graphs. Discard both after
+    // this transaction; a later sync must re-evaluate the whole chain.
+    let mut type_cache = HashMap::new();
+    let mut value_cache = HashMap::new();
     for ((path, alias), remote, type_only) in imports {
-        for (space, insert) in [(&types, &mut annotation), (&exports, &mut value)] {
-            let candidates = space.destinations(remote.clone());
-            if candidates.len() == 1 {
-                let (dest, name) = candidates.into_iter().next().unwrap();
+        for (space, insert, cache) in [
+            (&types, &mut annotation, &mut type_cache),
+            (&exports, &mut value, &mut value_cache),
+        ] {
+            let unique = cache.entry(remote.clone()).or_insert_with(|| {
+                let candidates = space.destinations(remote.clone());
+                if candidates.len() == 1 {
+                    candidates.into_iter().next()
+                } else {
+                    None
+                }
+            });
+            if let Some((dest, name)) = unique.as_ref() {
                 insert.execute(params![path, alias, dest, name])?;
             }
             if type_only {

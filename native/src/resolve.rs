@@ -338,7 +338,13 @@ pub fn resolve(db: &Connection, paths: &[String]) -> Res<()> {
     receivers(db)?;
     owner_calls(db)?;
     // Only link calls with a single matching declaration. Never select by global popularity.
-    db.execute_batch("WITH choices AS (
+    db.execute_batch(CALLS)?;
+    Ok(())
+}
+
+// Drive the join from references. Starting from a binding scans every
+// reference in an importing file once per binding on large barrels.
+const CALLS: &str = "WITH choices AS (
       SELECT r.rowid k,r.path,r.src,s.id dst,r.line,r.kind relation FROM refs r JOIN symbols s ON s.path=r.path AND s.name=r.name
        JOIN files local ON local.path=r.path AND local.lang!='blood'
        WHERE r.kind IN ('calls','callback_calls') AND s.kind IN ('function','class','variable','constant')
@@ -350,13 +356,34 @@ pub fn resolve(db: &Connection, paths: &[String]) -> Res<()> {
              AND substr(caller.q||'::',1,length(s.q)-length(s.name)) =
                  substr(s.q,1,length(s.q)-length(s.name)))))
       UNION ALL
-      SELECT r.rowid,r.path,r.src,s.id,r.line,r.kind FROM refs r JOIN bindings b ON b.path=r.path AND b.alias=r.name
-       JOIN symbols s ON s.path=b.target AND s.name=b.name JOIN files target ON target.path=b.target
+      SELECT r.rowid,r.path,r.src,s.id,r.line,r.kind FROM refs r CROSS JOIN bindings b INDEXED BY bind_path ON b.path=r.path AND b.alias=r.name
+       CROSS JOIN symbols s INDEXED BY sym_path ON s.path=b.target AND s.name=b.name CROSS JOIN files target ON target.path=b.target
        WHERE (s.exported=1 OR (target.lang='rust' AND s.kind='function')) AND r.kind IN ('calls','callback_calls')
       UNION ALL
       SELECT r.rowid,r.path,r.src,s.id,r.line,r.kind FROM refs r JOIN files f ON f.path=r.path AND f.lang='blood'
        JOIN symbols s ON s.q=r.name
        JOIN files dest ON dest.path=s.path AND dest.lang='blood' WHERE r.kind IN ('calls','callback_calls') AND s.kind='function'
-    ) INSERT INTO edges SELECT path,src,min(dst),relation,line,1 FROM choices GROUP BY k HAVING count(DISTINCT dst)=1;")?;
-    Ok(())
+    ) INSERT INTO edges SELECT path,src,min(dst),relation,line,1 FROM choices GROUP BY k HAVING count(DISTINCT dst)=1;";
+
+#[test]
+fn import_call_lookup_uses_alias_and_path() {
+    let db = Connection::open_in_memory().unwrap();
+    db.execute_batch(include_str!("schema.sql")).unwrap();
+    let mut plan = db.prepare(&format!("EXPLAIN QUERY PLAN {CALLS}")).unwrap();
+    let rows = plan
+        .query_map([], |r| r.get::<_, String>(3))
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    assert!(
+        rows.iter()
+            .any(|r| r.contains("bind_path") && r.contains("alias=?")),
+        "{rows:?}"
+    );
+    assert!(
+        !rows
+            .iter()
+            .any(|r| r.contains("USING INDEX refs_path (path=?)")),
+        "{rows:?}"
+    );
 }
