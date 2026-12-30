@@ -172,3 +172,13 @@ Run the same eight-client test on the Microsoft snapshot against 9116dbb. The st
 Both builds passed 30/30 and all three rebuilds matched for each. Median elapsed improved 10.5–12.1%, process-tree CPU 5.3–5.9%. Each paired 95% interval favored the candidate. At ten pairs per action, p95 is the maximum. Repeated edits share state, so these intervals do not establish production tail reliability.
 
 On the final edit the dependency check fell from 164 to 8.5 ms. The candidate WAL was absent or empty after 28/30 checks. The largest observed length fell from 719,644,552 to 26,672,912 bytes. These are samples after answering, not peak usage during the write. The main database ended at 67,239,936 bytes on both. This experiment isolates accumulating cost. It does not explain the entire 3,143 ms outlier, guarantee bounded WAL growth with long-lived readers, or establish a win over CodeGraph.
+
+## 0d93795: full matrix after writer changes
+
+[All nine workloads](edits-0d93795.csv) passed 30/30 on macOS ARM64, with 9/9 matching dense rebuilds. The slowest workload remained Microsoft TypeScript dense edits at eight clients. Its median was 1,326 ms, p95 1,417 ms and maximum 1,426 ms. No incorrect or silent stale answers occurred. The WAL was empty or absent after all 30 Microsoft edits, all 30 CodeGraph edits and 28/30 Excalidraw edits. These are post-edit observations, not peak values or guarantees under continuous writes.
+
+Relative to the separate 9116dbb matrix, all dense medians fell. Linked medians rose by 1.0 ms for Microsoft with one client and 3.5 and 13.9 ms for Excalidraw with one and eight clients respectively. CodeGraph one-client p95 rose 4.2 ms despite a lower median. These were the four conditions selected for alternating-order checks.
+
+[120 alternating linked pairs](linked-0d93795.csv) against 9116dbb passed on both builds. At one client the candidate took 3.4% longer on median additions to both CodeGraph and Excalidraw. These were the only two of 24 elapsed and CPU median ratio intervals excluding equality. On [60 more pairs](linked-repeat-0d93795.csv) both builds passed again. The same two medians changed by +1.5% and −2.2% respectively and all 12 intervals included equality. These are exploratory intervals, not a simultaneous significance test.
+
+The slowest single-client Excalidraw addition took longer on the candidate in both runs (163 vs 145 ms, then 167 vs 160 ms). With ten observations per action, p95 is the maximum. Keep that tail open. A trial removing explicit checkpoints while retaining the writer failed the idle-reader regression test (123,632 bytes left instead of zero). Discarded it and reran all seven contention tests on the restored, byte-identical worker.
