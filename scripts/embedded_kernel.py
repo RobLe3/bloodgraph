@@ -1,6 +1,34 @@
 """Install host-coordinate adapters into the build copy, never into CodeGraph."""
 
+from hashlib import sha256
 from pathlib import Path
+from urllib.request import urlopen
+
+
+# Only these two coupled Rust readers move beyond the pinned kernel.
+CFML_PIN = "e01c7d756a8eed3a493ffc5c6b19b067d43e34bd"
+CFML_FILES = {
+    "cfscript.rs": "f3308e40ac350c89540e5fefdc882abe9c073a31cafc5345b0ecd425433c2361",
+    "doc/cfml.rs": "06036c6cf394938388415e83e241b710be22ccf061909317c67b0f1a53b1c68d",
+}
+
+
+def cfml_readers(kernel: Path):
+    cache = kernel.parent / f"cfml-{CFML_PIN}"
+    for name, digest in CFML_FILES.items():
+        cached = cache / name
+        if cached.exists():
+            data = cached.read_bytes()
+        else:
+            url = f"https://raw.githubusercontent.com/colbymchenry/codegraph/{CFML_PIN}/codegraph-kernel/src/{name}"
+            with urlopen(url, timeout=60) as response:
+                data = response.read()
+        if sha256(data).hexdigest() != digest:
+            raise ValueError(f"CFML reader checksum mismatch: {name}")
+        if not cached.exists():
+            cached.parent.mkdir(parents=True, exist_ok=True)
+            cached.write_bytes(data)
+        (kernel / "src" / name).write_bytes(data)
 
 
 def apply(kernel: Path, adapter: Path):
@@ -13,6 +41,7 @@ def apply(kernel: Path, adapter: Path):
             text = text.replace(before, after)
         target.write_text(text)
 
+    cfml_readers(kernel)
     (kernel / "src/doc/embedded.rs").write_bytes(adapter.read_bytes())
     edit("doc/mod.rs", ("pub mod astro;", "mod embedded;\npub mod astro;"))
     edit(

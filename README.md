@@ -1,6 +1,6 @@
 # bloodgraph
 
-Local code navigation for **TypeScript, TSX, JavaScript, JSX, Rust, Blood and experimental Ruby**. Blood runs the CLI, MCP server, result ranking, context formatting and shortest-path search. A Rust worker handles parsing, SQLite and initial call resolution. It uses [CodeGraph's native kernel](https://github.com/colbymchenry/codegraph/tree/84428f9836c126e8fff812c0e4bb592d0bc3f13f/codegraph-kernel) and [Blood's Tree-sitter grammar](https://github.com/anomalyco/blood/tree/v0.0.28/editors/tree-sitter).
+Local code navigation for **TypeScript, TSX, JavaScript, JSX, Rust, Blood and experimental Ruby**. Blood runs the CLI, MCP server, result ranking, context formatting and shortest-path search. A Rust worker handles parsing, SQLite and initial call resolution. It uses [CodeGraph's native kernel](https://github.com/colbymchenry/codegraph/tree/84428f9836c126e8fff812c0e4bb592d0bc3f13f/codegraph-kernel) with [two newer CFML readers](benchmarks/FRAMEWORKS.md#cfml-component-scope-index-v26) and [Blood's Tree-sitter grammar](https://github.com/anomalyco/blood/tree/v0.0.28/editors/tree-sitter).
 
 **Experimental.** The [first comparison](benchmarks/PILOT.md) found matching symbol records but many missing calls. Keep CodeGraph available. This is not a drop-in replacement.
 
@@ -54,7 +54,7 @@ Run `python3 scripts/progress.py` for a live GitHub issue summary. Add `--watch`
 
 ## Inspect Blood contracts
 
-Run `sync` once to rebuild indexes from before v25. Use `bloodgraph needs example.total` to list explicit service requirements and `bloodgraph implementations example.Counter.count` to find implementing layer operations. Use `bloodgraph fails example.measured` for explicitly declared failure types. `bloodgraph providers example.main` shows directly named layers in provide blocks; for a service it shows the named default. These are declarations, not observed runtime choices. The corresponding native MCP tools take a `symbol` argument. The compatibility catalog does not advertise them.
+Run `sync` once to rebuild indexes from before v26. Use `bloodgraph needs example.total` to list explicit service requirements and `bloodgraph implementations example.Counter.count` to find implementing layer operations. Use `bloodgraph fails example.measured` for explicitly declared failure types. `bloodgraph providers example.main` shows directly named layers in provide blocks; for a service it shows the named default. These are declarations, not observed runtime choices. The corresponding native MCP tools take a `symbol` argument. The compatibility catalog does not advertise them.
 
 The index distinguishes a call to a service from its possible implementations. A layer or trait implementation is not evidence that a call used it. Generic calls with explicit arguments can link to their declarations. Arbitrary receiver inference, cross-package imports and generic specialization are not established.
 

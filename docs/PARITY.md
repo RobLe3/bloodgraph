@@ -49,3 +49,9 @@ Bloodgraph does not manage CodeGraph setup. The owner-supplied export now reject
 Bloodgraph uses its own SQLite writer transaction, not CodeGraph's lock or daemon. A brief writer can finish first. A persistent conflict returns a failure rather than retrying an entire sync. The worker rechecks the index version inside the transaction so it cannot silently rewrite a newer schema committed during the wait. Unlike CodeGraph, Bloodgraph does not yet distinguish another sync from a full rebuild in the CLI.
 
 Run `python3 tests/sync_contention.py --node "$NODE24"` on the pinned setup. All three builds silently applied two edits with `--quiet` and `-q` in disposable roots. Only Bloodgraph ran the short and persistent SQLite writer, version change and connected reader controls. This does not test competing CodeGraph writers or authorize running hooks on existing installations.
+
+## Prefixed CFML tags
+
+[Upstream e01c7d75](https://github.com/colbymchenry/codegraph/commit/e01c7d756a8eed3a493ffc5c6b19b067d43e34bd) changes the two Rust readers, TypeScript extractor, tests and changelog, not the README or latest release. It masks nested delimiters for one attempted parse and validates the whole tag, closing name and expressions before accepting it. It reads call locations from the original text. Unconfirmed substitutions must not hide malformed tags.
+
+The [component control](../benchmarks/cfml_scope.py) reproduced six cases in v25 where the nested tag lost method scope. Run it with `--node "$NODE24"` in the pinned setup. Measure declaration ranges and the owner, line, name and multiplicity of calls to undeclared functions. Call columns, all damaged forms and actual invocation targets remain separate gaps. Neither reference moves to the newer commit.

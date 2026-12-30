@@ -341,3 +341,9 @@ A new embedded-source probe found incorrect UTF-16 columns for inline scripts an
 [Host probes](benchmarks/FRAMEWORKS.md#embedded-source-index-v25) rose from 12/36 to 36/36, against 16/36 on each CodeGraph pin. All 72 native source reads matched. Index v25 projects first-line columns into the host and retains Razor methods. The strict upstream tuple comparison still fails in six development and eight release extension groups; see the report for the reviewed differences. Those results are separate from the authored probes.
 
 The full tests, session suite, Rust compiler comparison and M4 replays passed. The two development samples stayed at 283/300 and 295/300. The upstream check found a new CFML change at e01c7d75. Next review prefixed tags and measure cold costs on an identical vendor manifest.
+
+## M5: matched vendor costs and component recovery
+
+[Cold replay at ecaf037](benchmarks/COLD.md): 60 indexes across two projects, identical paths and all 40 declarations on each. Median elapsed was 3.031 s versus 5.135 s on CodeGraph and 1.458 s versus 3.229 s on Excalidraw, using the faster reference per project. The first misses the 50% target. Different call graphs disqualify an overall win on either project. Next separate duplicate calls, unresolved references and distinct endpoint differences, and reduce cold time without dropping graph evidence.
+
+[CFML scope](benchmarks/FRAMEWORKS.md#cfml-component-scope-index-v26) improved from 12 to 18 of 18 checks, against 14 for release and 12 for development. The build incorporates two checksum-pinned readers from e01c7d75 in its private kernel copy. Upgrade a companion index with sync (v26). Full tests, session suite, Rust compiler, M4 replays and embedded controls passed. Development replay: 283/300 and 295/300. Online drift review found no later changes. This did not execute a third complete CodeGraph build.

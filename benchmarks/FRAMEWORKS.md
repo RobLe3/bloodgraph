@@ -38,3 +38,18 @@ Nine host forms × two placements × LF and CRLF. Each case contains two named d
 Only the first line of a part needs its opening column added. The worker now applies that offset while the parser knows the host position. It keeps C# method owners instead of attributing all references to the containing template. The resolver links unique same-owner calls in these templates and CFML components. Razor method declarations extend the pinned contract; upstream's [documented Razor support](https://github.com/colbymchenry/codegraph/blob/84428f98/README.md#supported-languages) focuses on markup links.
 
 The strict 202-file tuple comparison now exits nonzero for six extension groups against development and eight against release. Against development, the two moved start columns point at the actual Astro variable and CFML function. The eleven additional declarations are six Razor methods and five object members in ArkTS and TSX. Inspection confirmed each in source. Release also differs in CFC and CFS. Sixteen files still have diagnostics. Do not mask these differences or describe this sample as broad framework qualification.
+
+## CFML component scope, index v26
+
+[Cases](cfml_scope.py) · [Before](cfml-v25.csv) · [After](cfml-v26.csv) · [Change review](../docs/PARITY.md#prefixed-cfml-tags)
+
+Nine component forms × LF and CRLF. Each contains two methods and undeclared callees. Require both exact method ranges and the complete list of call names, owners and lines. This checks stored references, not call columns or successful dispatch. Run `python3 benchmarks/cfml_scope.py --node "$NODE24"`.
+
+| Build | Exact | Failures |
+|---|---:|---|
+| CodeGraph 1.6.7 | 14/18 | paired and damaged |
+| CodeGraph 84428f98 | 12/18 | nested, paired and quoted |
+| Bloodgraph v25 | 12/18 | nested, paired and quoted |
+| Bloodgraph v26 | 18/18 | none on this sample |
+
+Only two Rust CFML readers come from the newer commit. The build verifies their hashes before applying Bloodgraph's host-column changes. It does not copy the newer TypeScript implementation or change either reference. The 36 earlier embedded probes reproduced exactly.
