@@ -185,3 +185,9 @@ The [upstream review](docs/PARITY.md) still found release 1.6.7 and main at a31b
 The v16 resolver follows `importedInstance.field.method()` when both the exported constant and its field have direct, unambiguous constructors. It excludes static fields, calls through factory arguments and parameter shadows in the fixture. The positive test failed on v15; `make test` now passes. Run `sync` to refresh existing prototype indexes.
 
 The native development pass recovered the last missing Excalidraw caller endpoint. Original scores: 68/75 caller sets, 66/75 callee sets, 75/75 locations and 75/75 source checks (284/300). All expected graph endpoints were returned, but 18 extras remain. The separate callback diagnostic leaves five extra endpoints. These are not new paired timings or holdout results.
+
+## Edits during a strict read
+
+The strict worker now discards the answer if the workspace fails a second check in the same read transaction. The injected edit test failed before the change. `make test` passed, including three live clients with 50 equal-size, fixed-mtime replacements. The 42 concurrent requests can fail explicitly or return a generation that overlapped the request. All clients must answer before and after the writes. This is not an atomic filesystem snapshot.
+
+The TypeScript high fan-in retest passed 30/30 at eight clients, with a median of 1,637 ms, a maximum of 1,917 ms and 3/3 matching rebuilds. Repeat on the other projects and check the cost of strict reads separately from ordinary warm reads.

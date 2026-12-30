@@ -497,13 +497,49 @@ fn current(db: &Connection) -> Res<bool> {
     Ok(rows.next()?.is_none())
 }
 
+fn checked_read<T>(
+    mut current: impl FnMut() -> Res<bool>,
+    evaluate: impl FnOnce() -> Res<T>,
+) -> Res<Option<T>> {
+    if !current()? {
+        return Ok(None);
+    }
+    let value = evaluate()?;
+    // The first pass may already have visited a file by the time an
+    // editor replaces it. Check the same transaction again after the
+    // query. Never send an answer known to have lost its source version.
+    if !current()? {
+        return Err("workspace changed during read; retry".into());
+    }
+    Ok(Some(value))
+}
+
+#[test]
+fn edit_during_answer_discards_the_candidate() {
+    use std::cell::Cell;
+    let generation = Cell::new(1);
+    let check = || Ok(generation.get() == 1);
+    assert_eq!(checked_read(check, || Ok(7)).unwrap(), Some(7));
+    let answer = checked_read(check, || {
+        generation.set(2);
+        Ok(7)
+    });
+    assert!(answer.is_err());
+    assert_eq!(
+        checked_read(check, || -> Res<usize> { panic!("must not read") }).unwrap(),
+        None
+    );
+}
+
 fn fresh_read(op: &str, q: &str, verified: &mut node::Verified) -> Res<Value> {
     let (mut reader, _) = open(false, false)?;
     for attempt in 0..2 {
         let tx = reader.transaction()?;
         let observed: i64 = tx.query_row("PRAGMA data_version", [], |row| row.get(0))?;
-        if current(&tx)? {
-            return read_snapshot(&tx, op, q, "", verified);
+        if let Some(value) =
+            checked_read(|| current(&tx), || read_snapshot(&tx, op, q, "", verified))?
+        {
+            return Ok(value);
         }
         if attempt > 0 {
             return Err("workspace changed or index incomplete; retry after sync".into());
