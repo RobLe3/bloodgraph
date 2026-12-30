@@ -14,6 +14,65 @@ APP = ROOT / "dist/bloodgraph"
 
 
 class Compiler(unittest.TestCase):
+    def test_namespace_rebinding(self):
+        # The same written path first names an absolute declaration, then a
+        # namespace-relative one. Compare compiler callers on every revision.
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            shutil.copyfile(
+                ROOT / "tests/fixtures/blood/package.blood", root / "package.blood"
+            )
+            src = root / "src"
+            src.mkdir()
+            (src / "entry.blood").write_text(
+                "namespace example\npub fn main() -> u8 { other.client.run() }\n"
+                "pub fn value() -> u8 { 0 }\n"
+                "namespace other.client\npub fn run() -> u8 { example.value() }\n"
+            )
+            local = src / "local.blood"
+
+            def compare(command):
+                sp.run(["blood", "check"], cwd=root, check=True)
+                names = ["example.value", "other.client.run"]
+                if local.exists():
+                    names.append("other.client.example.value")
+                graph = json.loads(
+                    sp.check_output(
+                        [
+                            "blood",
+                            "show",
+                            "--json",
+                            "--callers",
+                            "--kind",
+                            "calls",
+                            *names,
+                        ],
+                        cwd=root,
+                    )
+                )
+                expected = sorted(
+                    (caller["name"], item["target"])
+                    for item in graph["items"]
+                    for caller in item["callers"]
+                )
+                self.assertEqual(len(expected), 2)
+                sp.run([APP, command], cwd=root, check=True, capture_output=True)
+                with closing(sqlite3.connect(root / ".bloodgraph/index.sqlite")) as db:
+                    actual = db.execute("""SELECT a.q,b.q FROM edges e
+                        JOIN symbols a ON a.id=e.src JOIN symbols b ON b.id=e.dst
+                        WHERE e.kind='calls' ORDER BY a.q,b.q""").fetchall()
+                self.assertEqual(actual, expected)
+                return actual
+
+            baseline = compare("index")
+            local.write_text(
+                "namespace other.client.example\npub fn value() -> u8 { 1 }\n"
+            )
+            self.assertNotEqual(compare("sync"), baseline)
+            local.unlink()
+            self.assertEqual(compare("sync"), baseline)
+            self.assertEqual(compare("index"), baseline)
+
     def test_declarations(self):
         fixture = ROOT / "tests/fixtures/blood"
         with TemporaryDirectory() as tmp:

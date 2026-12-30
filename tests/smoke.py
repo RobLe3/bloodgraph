@@ -140,7 +140,15 @@ class Workspace(unittest.TestCase):
         self.assertEqual(related("providers", "main"), ["example.Counter.Fixed"])
         self.assertEqual(related("providers", "total"), [])
         self.assertEqual(related("fails", "measured"), ["example.InvalidSize"])
-        self.assertEqual(related("callers", "measured"), ["example.reports zero"])
+        self.assertCountEqual(
+            related("callers", "measured"),
+            ["example.reports zero", "example.client.charge"],
+        )
+        self.assertEqual(related("needs", "client.charge"), ["example.Counter"])
+        self.assertEqual(related("fails", "client.charge"), ["example.InvalidSize"])
+        self.assertEqual(
+            related("providers", "frontend.display"), ["example.Counter.Fixed"]
+        )
         self.assertFalse(related("callees", "measured"))
         self.assertEqual(
             related("implementations", "Counter"), ["example.Counter.Fixed"]

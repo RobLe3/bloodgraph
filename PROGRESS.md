@@ -385,3 +385,9 @@ The Blood CLI can export a read-only [call snapshot](docs/PARITY.md#viewer-bound
 Index v29 found [five of five intended navigation pairs](benchmarks/FRAMEWORKS.md#nextjs-component-transitions-index-v29) with no extras on a new fixture. Each peer found four with one extra. The first implementation missed an owner after an emoji. The parser reports bytes but the index uses UTF-16 columns. Fixed and covered by regression. Run sync on an older companion index.
 
 Full tests, both live sessions, SDK, v28 migration and rollback, the two-reference navigation and sync controls and online inventory review passed. This does not qualify every router. Next check Blood calls and service contracts across namespaces against compiler output.
+
+## M5: cross-namespace Blood calls and effects
+
+Fixed a compiler-confirmed missed call and missing service, failure and layer relationships in index v30. [Blood compiler comparison](benchmarks/LANGUAGES.md#blood-namespace-lookup-index-v30): 15 declarations, 10 incoming calls and eight contract references matched. A second test verifies namespace shadowing, deletion and rebuild against compiler output. Sync older companion indexes before use.
+
+`make test`, both session peers, SDK, v29 migration and rollback, Next.js probes, quiet sync and online drift review passed. The Microsoft TypeScript timing job uses the previous isolated c21ef63 build, not v30. Next exercise project-bound MCP startup outside the project directory.

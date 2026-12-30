@@ -1,0 +1,17 @@
+namespace example.client
+
+pub fn charge(size: u64) -> u64 needs { example.Counter } fails { example.InvalidSize } {
+    example.total() + example.measured(size)?
+}
+
+namespace example.frontend
+
+pub fn display() -> u64 {
+    provide { example.Counter.Fixed } {
+        example.client.charge(5) ?? 0
+    }
+}
+
+test "cross namespace service and failure handling" {
+    assert display() == 12
+}

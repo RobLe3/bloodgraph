@@ -520,23 +520,45 @@ fn receivers(db: &Connection) -> Res<()> {
     Ok(())
 }
 
+// Prefer namespace-relative references, then absolute paths. Never
+// disambiguate by ID or fall through an ambiguous local declaration.
 // Effect requirements are contracts, not concrete runtime calls. Only link
 // operations inside a matched implementation and its declared interface.
 fn blood_contracts(db: &Connection) -> Res<()> {
     db.execute_batch(
         "
         INSERT INTO edges
-        SELECT r.path,r.src,min(s.id),r.kind,r.line,1 FROM refs r
-        JOIN symbols owner ON owner.id=r.src
-        JOIN files f ON f.path=r.path AND f.lang='blood'
-        JOIN symbols s ON s.q=r.name
-        JOIN files d ON d.path=s.path AND d.lang='blood'
-        WHERE (r.kind='needs' AND s.kind='service')
-           OR (r.kind='fails' AND s.kind IN ('struct','enum','type_alias'))
-           OR (r.kind IN ('provides','default_layer') AND s.kind='layer')
-           OR (r.kind='implements' AND ((owner.kind='impl' AND s.kind='trait')
-               OR (owner.kind='layer' AND s.kind='service')))
-        GROUP BY r.rowid HAVING count(*)=1;
+        WITH scopes AS MATERIALIZED (
+            SELECT src,name FROM refs WHERE kind='blood_scope'
+        ), requests AS (
+            SELECT r.rowid k,r.path,r.src,r.kind,r.line,r.name,
+                   CASE WHEN scope.name='' THEN r.name ELSE scope.name||'.'||r.name END local
+            FROM refs r JOIN scopes scope ON scope.src=r.src
+            WHERE r.kind IN ('calls','needs','fails','default_layer','provides','implements')
+        ), candidates AS (
+            SELECT r.k,r.path,r.src,r.kind,r.line,s.id,
+                   CASE WHEN s.q=r.local THEN 0 ELSE 1 END priority
+            FROM requests r
+            JOIN symbols owner ON owner.id=r.src
+            JOIN symbols s INDEXED BY sym_q ON s.q IN (r.local,r.name)
+            JOIN files d ON d.path=s.path AND d.lang='blood'
+            WHERE (s.q=r.local OR instr(r.name,'.')>0)
+              AND (s.exported=1 OR s.path=r.path
+                   OR (s.q=r.local AND instr(r.name,'.')=0)
+                   OR (s.kind='function' AND EXISTS (
+                      SELECT 1 FROM edges e JOIN symbols p ON p.id=e.src
+                      WHERE e.dst=s.id AND e.kind='contains' AND p.kind='service' AND p.exported=1)))
+              AND ((r.kind='calls' AND s.kind='function')
+                OR (r.kind='needs' AND s.kind='service')
+                OR (r.kind='fails' AND s.kind IN ('struct','enum','type_alias'))
+                OR (r.kind IN ('provides','default_layer') AND s.kind='layer')
+                OR (r.kind='implements' AND ((owner.kind='impl' AND s.kind='trait')
+                   OR (owner.kind='layer' AND s.kind='service'))))
+        ), ranked AS (
+            SELECT *,min(priority) OVER (PARTITION BY k) preferred FROM candidates
+        )
+        SELECT path,src,min(id),kind,line,1 FROM ranked WHERE priority=preferred
+        GROUP BY k HAVING count(*)=1;
 
         INSERT INTO edges
         SELECT m.path,m.id,min(op.id),'implements',m.start,1
@@ -599,10 +621,6 @@ const CALLS: &str = "WITH choices AS (
        CROSS JOIN symbols s INDEXED BY sym_path ON s.path=b.target AND s.name=b.name CROSS JOIN files target ON target.path=b.target
        WHERE s.kind!='namespace' AND (s.q=s.name OR target.lang NOT IN ('typescript','tsx','javascript','jsx'))
        AND (s.exported=1 OR (target.lang='rust' AND s.kind='function')) AND r.kind IN ('calls','callback_calls')
-      UNION ALL
-      SELECT r.rowid,r.path,r.src,s.id,r.line,r.kind FROM refs r JOIN files f ON f.path=r.path AND f.lang='blood'
-       JOIN symbols s ON s.q=r.name
-       JOIN files dest ON dest.path=s.path AND dest.lang='blood' WHERE r.kind IN ('calls','callback_calls') AND s.kind='function'
     ) INSERT INTO edges SELECT path,src,min(dst),relation,line,1 FROM choices GROUP BY k HAVING count(DISTINCT dst)=1;";
 
 #[test]

@@ -103,3 +103,13 @@ Each pair below is first location / located declaration prefix, out of ten **eac
 | Ruby | 10 / 10 | 10 / 10 | 0 / 0 |
 
 The [controlled MCP matrix](language-queries.csv) reproduced byte for byte. `make test` exercises Rust modules, aliases, methods and trait obligations and Blood namespaces, generics, services, effects, scoped providers and layers. The compiler tests compare static declarations and callers, not dynamic dispatch. The live Rust MIR comparison and cooperative session checks also passed. No evidence here qualifies other frameworks, embedded coordinates, unbounded graphs or M5 speed.
+
+## Blood namespace lookup, index v30
+
+The [consumer](../tests/fixtures/blood/src/consumer.blood) changes namespace mid-file, calls a sibling namespace, declares a service requirement and failure, and supplies a layer. Index v29 prefixed an already qualified reference with the caller's namespace. The compiler saw the call from `example.frontend.display` to `example.client.charge`; the graph did not.
+
+The resolver now retains the original path and the declaring namespace separately. It first tries a namespace-relative declaration, then a dotted absolute name. If the preferred scope contains competing eligible declarations, it leaves the reference unresolved. Service requirements, provided layers and failure types are not ordinary calls.
+
+Run `python3 tests/blood_compiler.py` with Blood 0.0.28. The v30 graph matched all 15 top-level declarations, 10 incoming direct calls across eight functions and eight contract references across three targets. A second compiler check added and removed a nearer declaration in another file. The same text changed targets and changed back on sync. Both edges matched in each of four states including the rebuild. The separate native fixture test executes the layer and checks the result.
+
+This is not compiler-equivalent name resolution. The index does not load a Blood package dependency graph, infer all receiver types or follow arbitrary dynamic dispatch. Duplicate packages, bundles, generics and inferred effects need broader checks.
