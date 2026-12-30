@@ -304,3 +304,7 @@ The full suite, live context, compatibility, contention, snapshot and coexistenc
 The [combined session suite](docs/SNAPSHOTS.md#m3-verification-on-815c281) passed on the unchanged 815c281 binaries against 1.6.7 and 84428f98. Each run used two independently imported projects with the same symbol at the same path and line. Consent, isolation, refreshed source, reconnect and rollback passed with both originals still available. No existing workspace, registration or installation participated.
 
 The upstream README and MCP handler distinguish listed tools from callable tools. The live test confirmed that both pins accept an unlisted node call by default. Bloodgraph requires explicit selection and one root per connection. Keep those restrictions. The online review found no new drift through e8a53e98. Next: score application and vendor queries separately in all seven M4 languages.
+
+## M4: controlled seven-language queries
+
+[Application and vendor controls](benchmarks/LANGUAGES.md#seven-language-mcp-controls-on-815c281) passed on the 815c281 binary pair: 43/43 per language and directory. Both references matched each applicable application group but not the vendor groups. These are authored graph shapes. Next check pinned third-party files both inside and outside the vendor directory before drawing conclusions about dependency coverage.

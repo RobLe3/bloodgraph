@@ -55,3 +55,19 @@ Bloodgraph passed 7/7 application and 7/7 vendor controls. Both CodeGraph builds
 Rust 1.101.0: offline Cargo metadata identified one dependency-free library. The fixture's unoptimized textual MIR contained 12 concrete call occurrences across 11 caller/target/file tuples outside tests. The previous worker missed one after a parameter was shadowed. All three builds now match those 12 calls. CodeGraph also reports the generic trait operation and two possible implementations as calls. Bloodgraph distinguishes one obligation (`needs`) and two implementation relationships. Do not equate any of these with a concrete runtime choice. The MIR reader is fixture-specific and rejects unfamiliar formats.
 
 Blood 0.0.28: the compiler's signature map supplies top-level declarations other than tests. `blood show --json --callers --kind calls` independently checks top-level function callers, including test names and locations. Previously test calls were attributed to the file. The broader compiler relation view also checks incoming references to a service, its layer and a failure type. That comparison verifies endpoints, not edge semantics. The CLI controls check the specific relationship kinds. This does not resolve arbitrary imports, generic specializations or runtime layer selection.
+
+## Seven-language MCP controls on 815c281
+
+Run `python3 benchmarks/language_queries.py --node "$NODE24"`. The [152 task rows](language-queries.csv) separate both reference builds, language, application and vendor directories. Each generated file defines 12 functions, including an isolated decoy, and 16 directed edges. The key is authored independently of the engines. Each 43-question group checks 12 first locations, 12 located declarations, 10 nonempty caller sets and nine nonempty callee sets. The checks use the compatibility profile with equal limits and count extra in-scope endpoints. Graph sets do not test exhaustiveness outside this namespace.
+
+| Language | Bloodgraph src | Bloodgraph vendor | CodeGraph src, each | CodeGraph vendor, each |
+|---|---:|---:|---:|---:|
+| TypeScript | 43/43 | 43/43 | 43/43 | 0/43 |
+| TSX | 43/43 | 43/43 | 43/43 | 0/43 |
+| JavaScript | 43/43 | 43/43 | 43/43 | 0/43 |
+| JSX | 43/43 | 43/43 | 43/43 | 0/43 |
+| Rust | 43/43 | 43/43 | 43/43 | 0/43 |
+| Blood | 43/43 | 43/43 | N/A | N/A |
+| Ruby | 43/43 | 43/43 | 43/43 | 0/43 |
+
+No tool errors. The vendor difference reflects default file selection, not better resolution at equal coverage. The same small graph shapes repeat across languages. Syntax and compiler checks run before scoring, but do not validate the edge key. These results do not establish accuracy on real libraries, complex dispatch or performance.
