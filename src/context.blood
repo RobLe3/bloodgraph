@@ -36,6 +36,7 @@ priv struct ContextRows {
     nodes: Vec<ContextNode>
     edges: Vec<ContextEdge>
     blocks: Vec<CodeBlock>
+    blockIndices: Vec<u64>
     seeds: u64
     more: bool
 }
@@ -63,6 +64,57 @@ priv struct TaskContext {
 
 priv fn format_context(raw: str, query: str, json: bool) -> str fails { std.json.Bad } {
     let rows = std.json.decode<ContextRows>(raw)?
+    if rows.blockIndices.len() != rows.blocks.len() { return "" }
+    let full = render_context(move rows, query, json)
+    if full.len() < 65536 { return full }
+
+    // Shrink only the captured snapshot. Never issue another query during
+    // formatting: a sync might otherwise mix nodes from two generations.
+    let captured = std.json.decode<ContextRows>(raw)?
+    let low: u64 = 0
+    let high = captured.nodes.len()
+    let best = ""
+    while low + 1 < high {
+        let keep = (low + high) / 2
+        let smaller = context_prefix(captured, keep)
+        let text = render_context(move smaller, query, json)
+        if text.len() < 65536 {
+            best = move text
+            low = keep
+        } else {
+            high = keep
+        }
+    }
+    best
+}
+
+priv fn context_prefix(rows: ContextRows, keep: u64) -> ContextRows {
+    let ids = Set.new<str>()
+    let nodes: Vec<ContextNode> = []
+    let edges: Vec<ContextEdge> = []
+    let blocks: Vec<CodeBlock> = []
+    let indices: Vec<u64> = []
+    for i in 0..keep {
+        let _ = ids.insert(rows.nodes[i].id.clone())
+        nodes.push(rows.nodes[i].clone())
+    }
+    for edge in rows.edges {
+        if ids.contains(edge.source) && ids.contains(edge.target) { edges.push(edge.clone()) }
+    }
+    for i in 0..rows.blocks.len() {
+        let position = rows.blockIndices[i]
+        if position < keep {
+            blocks.push(rows.blocks[i].clone())
+            indices.push(position)
+        }
+    }
+    ContextRows {
+        nodes: nodes, edges: edges, blocks: blocks, blockIndices: indices,
+        seeds: std.num.min(keep, rows.seeds), more: true
+    }
+}
+
+priv fn render_context(move rows: ContextRows, query: str, json: bool) -> str {
     let seen = Set.new<str>()
     let files: Vec<str> = []
     let seeds: Vec<ContextNode> = []
@@ -155,7 +207,7 @@ priv fn context_cli(args: Vec<str>) -> u8 needs { std.sys.Process, std.sys.Stdio
     let answer = execute("context", packet, false)?
     if !answer.ok { std.sys.Stdio.eprintln(answer.text); return 1 }
     let result = format_context(answer.text, task, format == "json") ?? return 1
-    if result.len() >= 65536 { std.sys.Stdio.eprintln("Context too large; lower --max-nodes."); return 1 }
+    if result.is_empty() || result.len() >= 65536 { std.sys.Stdio.eprintln("Context cannot fit a complete entry point."); return 1 }
     std.sys.Stdio.write_out("$result\n")?
     0
 }

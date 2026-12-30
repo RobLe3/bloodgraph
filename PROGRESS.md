@@ -207,3 +207,7 @@ The optional [focus adapter](docs/SNAPSHOTS.md#optional-python-host-adapter) now
 ## Opposite-order compatibility replays
 
 At cd61121 all 108,000 replies completed without errors. Bloodgraph gained eight exact answers and lost none relative to either reference at each load and order, counting located source separately from the raw inclusion test. The TypeScript development timing intervals cleared the 20% hurdle but do not establish the M5 margin. The first-page cap cost one exact answer relative to native defaults. The synthetic holdout-shaped scorer test used invented cases, not the withheld file.
+
+## Bounded task context
+
+A 110-caller test with long identifiers previously failed with a size error. Blood now fits the graph to the 64 KiB response budget using only the captured snapshot. It keeps whole nodes, drops edges and code blocks outside the retained set and reports omissions. `make test` passed, including JSON and Markdown with and without code. Both pinned reference context controls passed on the shared small fixture; the new stress case is Bloodgraph-only.

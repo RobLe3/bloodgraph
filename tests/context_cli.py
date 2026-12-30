@@ -119,6 +119,36 @@ def check(cmd, label):
                 "omitted" in json.loads(clipped)["summary"]
                 and len(clipped.encode()) < 65536
             )
+            # A large fan-in with valid long identifiers can exceed the wire
+            # budget through metadata alone. Keep a coherent graph prefix.
+            (work / "wide.ts").write_text(
+                "function rootMarker() {return 1}\n"
+                + "".join(
+                    f"function handler{i}_{'x' * 720}(){{rootMarker()}}\n"
+                    for i in range(110)
+                )
+            )
+            run("sync")
+            for code in ([], ["--no-code"]):
+                for fmt in ("json", "markdown"):
+                    raw = run("context", "rootMarker", "-n", "100", "-f", fmt, *code)
+                    assert len(raw.encode()) <= 65536
+                    assert "omitted" in raw and "rootMarker" in raw
+                    if fmt == "markdown":
+                        continue
+                    data = json.loads(raw)
+                    ids = {n["id"] for n in data["nodes"]}
+                    assert 1 < len(ids) < 100 and len(ids) == data["stats"]["nodeCount"]
+                    assert data["entryPoints"][0]["id"] in ids
+                    assert (
+                        data["stats"]["edgeCount"] == len(data["edges"]) == len(ids) - 1
+                    )
+                    assert all(
+                        e["source"] in ids and e["target"] in ids for e in data["edges"]
+                    )
+                    names = {n["name"] for n in data["nodes"]}
+                    assert all(b["nodeName"] in names for b in data["codeBlocks"])
+                    assert bool(data["codeBlocks"]) == (not code)
         print(label, "task context checks passed", flush=True)
 
 

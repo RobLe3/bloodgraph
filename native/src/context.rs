@@ -62,7 +62,8 @@ pub fn fetch(db: &Connection, request: &str, verified: &mut node::Verified) -> R
     )?;
     let mut nodes = Vec::new();
     let mut blocks = Vec::new();
-    for id in ids {
+    let mut block_indices = Vec::new();
+    for (index, id) in ids.into_iter().enumerate() {
         let mut rows = detail.query([&id])?;
         let r = rows.next()?.ok_or("missing context symbol")?;
         let kind: String = r.get(0)?;
@@ -94,6 +95,7 @@ pub fn fetch(db: &Connection, request: &str, verified: &mut node::Verified) -> R
             more = true;
             continue;
         }
+        block_indices.push(index);
         blocks.push(
             json!({"filePath":path,"startLine":start,"endLine":end,"language":lang,
                            "content":body,"nodeName":name,"nodeKind":kind}),
@@ -103,5 +105,7 @@ pub fn fetch(db: &Connection, request: &str, verified: &mut node::Verified) -> R
         .into_iter()
         .map(|(a, b, line, kind)| json!({"source":a,"target":b,"kind":kind,"line":line}))
         .collect();
-    Ok(json!({"nodes":nodes, "edges":edges, "blocks":blocks, "seeds":seeds,"more":more}))
+    Ok(
+        json!({"nodes":nodes, "edges":edges, "blocks":blocks, "blockIndices":block_indices,"seeds":seeds,"more":more}),
+    )
 }

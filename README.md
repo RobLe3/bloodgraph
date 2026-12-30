@@ -90,7 +90,7 @@ Run from the indexed root. `cycles` groups mutually dependent files and exits 1 
 
 Run `dist/bloodgraph context explain updateView --format json --max-nodes 8` or use Markdown (default). Add `--no-code` for structure only. The scope is the current indexed root (`--path .`); arbitrary roots are not supported. Choose 1–100 nodes, default 20.
 
-Bloodgraph searches for up to three entry points, follows one hop of calls in both directions and reports omissions. It includes up to five complete declaration spans of at most 1,500 UTF-16 units each. A requested source read fails if the file no longer matches the index. Structure-only queries use the last sync. Output over 64 KiB is refused, not cut mid-JSON. This is not CodeGraph's full ranking, metadata or graph expansion.
+Bloodgraph searches for up to three entry points, follows one hop of calls in both directions and reports omissions. It includes up to five complete declaration spans of at most 1,500 UTF-16 units each. A requested source read fails if the file no longer matches the index. Structure-only queries use the last sync. If the response would exceed 64 KiB, Bloodgraph keeps a smaller set of nodes from the same snapshot and removes dangling edges and unrelated source blocks. It reports omissions and refuses the request if even one entry point will not fit. This is not CodeGraph's full ranking, metadata or graph expansion.
 
 ### Callback attribution
 
