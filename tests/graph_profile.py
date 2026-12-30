@@ -84,6 +84,11 @@ class GraphProfile(unittest.TestCase):
             (root / "b.ts").write_text(
                 "export function send(){}\nfunction other(){send()}"
             )
+            (root / "rank.ts").write_text(
+                "let decodeText: () => void; function run(){decodeText()}\n"
+                "interface Codec { decodeText():void }\n"
+                "class Utf8 { decodeText(){} }"
+            )
             env = dict(
                 os.environ,
                 PATH="",
@@ -106,6 +111,9 @@ class GraphProfile(unittest.TestCase):
                     self.assertEqual(bool(reply.get("isError")), fail, (args, reply))
                     return reply["content"][0]["text"]
 
+                self.assertIn(
+                    "Utf8::decodeText", call("search", query="decodeText", limit=1)
+                )
                 self.assertIn(
                     "Sender::send", call("search", query="send", kind="method", limit=1)
                 )

@@ -258,3 +258,9 @@ The registered single-use run completed all 36,000 replies. The [report and per-
 ## Second M2 corpus reserved
 
 After `627074b`, froze [a separate source pool and question fingerprints](benchmarks/ROUND2.md): 1,033 files, 300 development and 100 protected questions. No engine had run against the new split at registration. The second sample does not erase the first failure. The original 100 remain retired.
+
+## Second sample: development, single client
+
+The paired run at `b12c4e1` scored 269/300 versus 260/300 on each pinned CodeGraph build, with three lost answers. After separating named default exports, tracking module-level constructions, assigning object methods their own calls and ranking implementations before mutable variables, v20 scored **292/300** versus 260/300. Callers 73/75, callees 70/75, lookup 74/75, located source 75/75. No tool errors.
+
+One lost Vite caller still blocks qualification. Check inherited method resolution on nullable fallback receivers. The first development split stayed at 283/300, the receiver fixture passed 11/11 and `make test` passed. A limit-one MCP test caught inconsistent preselection; aligning it exposed a namespace tie regression, now covered by both checks. No load or protected result is implied.

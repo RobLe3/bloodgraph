@@ -51,6 +51,7 @@ type Symbol = (String, String);
 #[derive(Default)]
 struct Exports {
     direct: HashSet<Symbol>,
+    defaults: HashMap<String, HashSet<Symbol>>,
     named: HashMap<Symbol, Vec<Symbol>>,
     stars: HashMap<String, Vec<String>>,
 }
@@ -64,6 +65,12 @@ impl Exports {
         while let Some(key) = todo.pop() {
             if !seen.insert(key.clone()) {
                 continue;
+            }
+            if key.1 == "default" {
+                if let Some(declarations) = self.defaults.get(&key.0) {
+                    found.extend(declarations.iter().cloned());
+                    continue;
+                }
             }
             if self.direct.contains(&key) {
                 found.insert(key);
@@ -140,10 +147,22 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<()> {
     for item in declarations.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))? {
         exports.direct.insert(item?);
     }
+    let mut defaults = db.prepare("SELECT path,name FROM refs WHERE kind='default_declaration'")?;
+    for item in defaults.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))? {
+        let decl: Symbol = item?;
+        if exports.direct.remove(&decl) {
+            exports
+                .defaults
+                .entry(decl.0.clone())
+                .or_default()
+                .insert(decl);
+        }
+    }
     // Type-only exports may supply receiver annotations, but they must
     // never turn into runtime calls. Keep the two namespaces separate.
     let mut types = Exports {
         direct: exports.direct.clone(),
+        defaults: exports.defaults.clone(),
         ..Default::default()
     };
     let mut imports = Vec::new();
@@ -169,6 +188,20 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<()> {
         let next = words.next();
         let type_only = next.is_some_and(|s| s == "type" || s.starts_with("type{"));
         let next = if type_only { words.next() } else { next };
+        if !reexport {
+            if let Some(alias) = next
+                .map(|v| v.trim_end_matches(','))
+                .filter(|v| super::resolve::identifier(v))
+            {
+                if next.is_some_and(|v| v.ends_with(',')) || words.clone().next() == Some("from") {
+                    imports.push((
+                        (path.clone(), alias.to_owned()),
+                        (dest.to_owned(), "default".to_owned()),
+                        type_only,
+                    ));
+                }
+            }
+        }
         if !reexport && !type_only && next == Some("*") && words.next() == Some("as") {
             if let Some(alias) = words.next().filter(|s| super::resolve::identifier(s)) {
                 if words.next() == Some("from") {

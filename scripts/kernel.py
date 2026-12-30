@@ -123,6 +123,34 @@ if not marker.exists() or marker.read_text() != stamp:
     module = scope.read_text()
     for before, after in [
         (
+            "let kind = node.kind();\n        self.maybe_capture_fn_refs(node);",
+            """let kind = node.kind();
+        // Object methods reached during a body walk own their calls. Objects
+        // handled by extract_owned_object_members never enter this branch.
+        if kind == "method_definition" && node.parent().is_some_and(|p| p.kind() == "object") {
+            if let Some(key) = node.child_by_field_name("name")
+                .filter(|key| matches!(key.kind(), "property_identifier" | "identifier")) {
+                self.extract_function(node, Some(self.text(key).to_owned()));
+                return;
+            }
+        }
+        self.maybe_capture_fn_refs(node);""",
+        ),
+        (
+            "let mut skip_children = false;",
+            """let mut skip_children = false;
+        // A named default declaration is not a named export. Preserve the
+        // declaration's local name for default imports and barrel aliases.
+        if kind == "export_statement" && node.parent().is_some_and(|p| p.kind() == "program")
+            && node.children(&mut node.walk()).any(|child| child.kind() == "default") {
+            if let Some(name) = node.child_by_field_name("declaration")
+                .filter(|d| matches!(d.kind(), "class_declaration" | "function_declaration"))
+                .and_then(|d| d.child_by_field_name("name")) {
+                self.push_ref(self.top_row(), self.text(name), 203, node);
+            }
+        }""",
+        ),
+        (
             children,
             """let saved = self.callback_owner;
         if is_function_type(kind) && node.parent().is_some_and(|p| p.kind() == "arguments") {

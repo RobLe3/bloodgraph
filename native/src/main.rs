@@ -19,7 +19,7 @@ use std::{
     path::{Component, Path},
 };
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
-const INDEX_VERSION: i32 = 18;
+const INDEX_VERSION: i32 = 20;
 const LIMIT: u64 = 4 * 1024 * 1024;
 fn language(p: &str) -> Option<&'static str> {
     match p.rsplit_once('.')?.1 {
@@ -360,7 +360,7 @@ fn rows_filtered(
               {projection},r.via FROM symbols s JOIN (SELECT id,min(via) via FROM reach GROUP BY id HAVING min(d)>0) r ON r.id=s.id ORDER BY s.path,s.start,s.col,s.id LIMIT ?3 OFFSET ?4")
         },
         "node"=>format!("{projection} FROM symbols s WHERE {EXACT} AND (?2='' OR s.path=?2) AND (?3=0 OR ?3 BETWEEN s.start AND s.end) ORDER BY s.path,s.start,s.col,s.id LIMIT 50"),
-        "query"|"explore"=>format!("{projection} FROM symbols s WHERE {filter} AND (?3='' OR s.kind=?3) AND (s.name=?1 COLLATE NOCASE OR s.q=?1 OR s.rowid IN (SELECT rowid FROM terms WHERE terms MATCH ?2)) ORDER BY s.name=?1 DESC,s.q=?1 DESC,s.name=?1 COLLATE NOCASE DESC,fan_in DESC,s.path,s.start,s.col,s.id LIMIT ?4"),
+        "query"|"explore"=>format!("{projection} FROM symbols s WHERE {filter} AND (?3='' OR s.kind=?3) AND (s.name=?1 COLLATE NOCASE OR s.q=?1 OR s.rowid IN (SELECT rowid FROM terms WHERE terms MATCH ?2)) ORDER BY (s.name=?1 OR s.q=?1) DESC,s.name=?1 COLLATE NOCASE DESC,interface_member,s.kind='variable',fan_in DESC,s.kind='property',s.q=?1 DESC,s.path,s.start,s.col,s.id LIMIT ?4"),
         _=>return Err("unknown operation".into())
     };
     let mut stmt = db.prepare_cached(&query)?;

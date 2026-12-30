@@ -285,6 +285,11 @@ fn receivers(db: &Connection) -> Res<()> {
                           AND x.kind IN ('variable','constant','function','class'))
          HAVING count(*)=1",
     )?;
+    let mut constant = db.prepare_cached(
+        "SELECT min(c.target),min(c.class) FROM symbols s INDEXED BY sym_q
+          JOIN temp.constructions c ON c.id=s.id
+          WHERE s.path=? AND s.q=? AND s.kind='constant' HAVING count(*)=1",
+    )?;
     let mut static_call = db.prepare_cached(
         "WITH candidates(path,name) AS (
            SELECT ?1,?4 UNION SELECT target,name FROM bindings WHERE path=?1 AND alias=?4
@@ -407,6 +412,15 @@ fn receivers(db: &Connection) -> Res<()> {
             match parameter_type(&sig, receiver, Annotation::Parameter) {
                 Some(Some(ty)) => ty,
                 Some(None) => {
+                    let mut holders = constant.query(params![path, receiver])?;
+                    if let Some(holder) = holders.next()? {
+                        instance(
+                            &holder.get::<_, String>(0)?,
+                            &holder.get::<_, String>(1)?,
+                            false,
+                        )?;
+                        continue;
+                    }
                     static_call.execute(params![
                         path,
                         row.get::<_, String>(1)?,

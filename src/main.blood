@@ -46,6 +46,8 @@ priv fn present(raw: str, query: str, json: bool, op: str, max_files: u64 = 20) 
         if x > y { .Less } else if x < y { .Greater }
         else if a.interface_member && !b.interface_member { .Greater }
         else if b.interface_member && !a.interface_member { .Less }
+        else if a.kind == "variable" && b.kind != "variable" { .Greater }
+        else if b.kind == "variable" && a.kind != "variable" { .Less }
         else if a.callers > b.callers { .Less }
         else if a.callers < b.callers { .Greater }
         else if a.kind == "property" && b.kind != "property" { .Greater }

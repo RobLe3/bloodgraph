@@ -207,6 +207,8 @@ fn decode(db: &Connection, path: &str, out: &EmitOut) -> Res<Option<String>> {
             "callback_calls"
         } else if r[4] == 202 {
             "direct_new"
+        } else if r[4] == 203 {
+            "default_declaration"
         } else {
             *EDGE_KINDS.get(r[4] as usize).ok_or("bad ref")?
         };

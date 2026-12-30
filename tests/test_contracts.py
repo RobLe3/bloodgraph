@@ -659,6 +659,103 @@ function parent(){ nested() }
         self.assertEqual(display.count(b"  function "), 100)
         self.assertLessEqual(len(display), 16000)
 
+    def test_inline_method_boundaries(self):
+        self.put(
+            "handlers.ts",
+            """function tick(){}
+function update(){}
+function create(){
+  return {
+    schedule() { tick() },
+    async updateLater() { update() },
+  }
+}
+class Watcher {
+  constructor(callbacks: unknown) {}
+}
+const watch = new Watcher({
+  callback() { tick() },
+  next() { update() },
+})
+""",
+        )
+        cli(self.root, "index")
+        self.assertEqual(
+            sorted(x["name"] for x in cli(self.root, "callers", "tick")),
+            ["callback", "schedule"],
+        )
+        self.assertEqual(
+            sorted(x["name"] for x in cli(self.root, "callers", "update")),
+            ["next", "updateLater"],
+        )
+        self.assertEqual(cli(self.root, "callees", "create"), [])
+        self.assertEqual(
+            [x["name"] for x in cli(self.root, "callees", "callback")], ["tick"]
+        )
+        self.assertEqual(
+            cli(self.root, "node", "updateLater")[0]["body"],
+            "async updateLater() { update() }",
+        )
+
+    def test_module_const_and_default_exports(self):
+        self.put(
+            "service.ts",
+            "export default class Service { flush() {} }\nexport function reset(){}",
+        )
+        self.put("proxy.ts", "export { default as Proxied } from './service'")
+        self.put(
+            "app.ts",
+            """import Driver, { reset } from './service'
+import { Proxied } from './proxy'
+const queue = new Driver()
+function run() { queue.flush(); reset() }
+function fresh() { new Proxied().flush() }
+function local(queue: unknown) { queue.flush() }
+function shadow() { const queue = factory(); queue.flush() }
+""",
+        )
+        self.put(
+            "wrong.ts",
+            """import { Service } from './service'
+import type Driver from './service'
+function invalid() { new Service().flush(); new Driver().flush() }
+function typed(v: Driver) { v.flush() }
+""",
+        )
+        cli(self.root, "index")
+
+        def calls(key):
+            return sorted(x["qualified"] for x in cli(self.root, "callees", key))
+
+        self.assertEqual(calls("run"), ["Service::flush", "reset"])
+        self.assertEqual(calls("fresh"), ["Service::flush"])
+        self.assertEqual(calls("typed"), ["Service::flush"])
+        for name in ["local", "shadow", "invalid"]:
+            self.assertEqual(calls(name), [])
+        self.put(
+            "service.ts",
+            "export class Service { flush() {} }\nexport function reset(){}",
+        )
+        cli(self.root, "sync")
+        self.assertEqual(calls("run"), ["reset"])
+        self.assertEqual(calls("fresh"), [])
+        self.assertEqual(calls("typed"), [])
+        self.assertEqual(calls("invalid"), ["Service::flush"])
+        before = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(before, canonical(self.root))
+
+    def test_rank_method_over_uninitialized_variable(self):
+        self.put(
+            "a.ts",
+            "let readResult: (value: string) => string; function run() { readResult('a') }",
+        )
+        self.put("b.ts", "class Parser { readResult(value: string) { return value } }")
+        cli(self.root, "index")
+        self.assertEqual(
+            cli(self.root, "query", "readResult")[0]["qualified"], "Parser::readResult"
+        )
+
     def test_scoped_constructions(self):
         for file in (Path(__file__).parent / "fixtures/receivers").glob("*.ts"):
             self.put(file.name, file.read_text())
