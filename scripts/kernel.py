@@ -90,11 +90,16 @@ pub fn retry_unicode(path: &str, text: &str, language: &str) -> Result<buffers::
     tree::set_policy_override(language,Some(tree::Policy::All));
     let out = if language == "rust" {
         extract_rust(path,text)
+    } else if language == "ruby" {
+        extract_ruby(path,text)
     } else {
         extract_as_written(path,text,language,None,Some(10000),true,false)
     };
     tree::set_policy_override(language,None);
     out
+}
+pub fn extract_ruby(path: &str, text: &str) -> Result<buffers::EmitOut,String> {
+    guarded(Some(20000),text.len(),|| ruby::extract(path,text))
 }
 pub fn extract_rust(path: &str, text: &str) -> Result<buffers::EmitOut,String> {
     guarded(Some(20000),text.len(),|| rustlang::extract(path,text))

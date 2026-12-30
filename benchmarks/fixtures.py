@@ -8,7 +8,7 @@ import subprocess as sp
 from tempfile import TemporaryDirectory
 from pilot import ROOT, PIN, invoke, facts
 
-EXTS = (".ts", ".tsx", ".js", ".jsx", ".rs")
+EXTS = (".ts", ".tsx", ".js", ".jsx", ".rs", ".rb")
 
 
 def main():

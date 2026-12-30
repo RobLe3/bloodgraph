@@ -1,5 +1,7 @@
 // SQLite and kernel adapter. Query policy and presentation belong to the Blood client.
+mod evidence;
 mod extract;
+mod modules;
 mod resolve;
 mod snapshot;
 use rusqlite::{params, Connection, OpenFlags};
@@ -11,14 +13,15 @@ use std::{
     path::{Component, Path},
 };
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
-const INDEX_VERSION: i32 = 2;
+const INDEX_VERSION: i32 = 4;
 const LIMIT: u64 = 4 * 1024 * 1024;
 fn language(p: &str) -> Option<&'static str> {
-    match p.rsplit('.').next()? {
+    match p.rsplit_once('.')?.1 {
         "ts" | "mts" | "cts" => Some("typescript"),
         "tsx" => Some("tsx"),
         "js" | "cjs" | "mjs" => Some("javascript"),
         "jsx" => Some("jsx"),
+        "rb" => Some("ruby"),
         "rs" => Some("rust"),
         "blood" if !["package.blood", "workspace.blood"].contains(&p.rsplit('/').next()?) => {
             Some("blood")
@@ -43,6 +46,13 @@ fn source(path: &str) -> Res<String> {
 fn index(db: &mut Connection, full: bool) -> Res<Value> {
     let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     tx.execute_batch(include_str!("schema.sql"))?;
+    if !tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('symbols') WHERE name='end_col')",
+        [],
+        |row| row.get::<_, bool>(0),
+    )? {
+        tx.execute_batch("ALTER TABLE symbols ADD COLUMN end_col INTEGER NOT NULL DEFAULT 0")?;
+    }
     tx.pragma_update(None, "user_version", INDEX_VERSION)?;
     let old: std::collections::HashMap<String, String> = tx
         .prepare("SELECT path,hash FROM files")?
@@ -54,6 +64,13 @@ fn index(db: &mut Connection, full: bool) -> Res<Value> {
         .git_global(false)
         .parents(false)
         .filter_entry(|e| {
+            // A linked worktree has a .git file, a nested repository a directory.
+            if e.depth() > 0
+                && e.file_type().is_some_and(|t| t.is_dir())
+                && e.path().join(".git").exists()
+            {
+                return false;
+            }
             !matches!(
                 e.file_name().to_str(),
                 Some(
@@ -142,17 +159,19 @@ fn status(db: &Connection) -> Res<Value> {
     )
 }
 fn rows(db: &Connection, op: &str, q: &str) -> Res<Value> {
-    let projection = "SELECT s.id,s.kind,s.name,s.q,s.path,s.start,s.end,s.col";
+    let projection = "SELECT s.id,s.kind,s.name,s.q,s.path,s.start,s.end,s.col,s.end_col,
+        (SELECT count(DISTINCT e.src) FROM edges e WHERE e.dst=s.id AND e.kind='calls' AND e.src<>s.id) AS fan_in,
+        count(*) OVER ()";
     let filter = "s.kind NOT IN ('file','import','export','module')";
     let query=match op{
         "callers"|"callees"|"impact"=>{
             let (a,b)=if op=="callees"{("src","dst")}else{("dst","src")};
             let depth=if op=="impact"{3}else{1};
             format!("WITH RECURSIVE reach(id,d) AS (SELECT id,0 FROM symbols WHERE name=?1 OR id=?1 OR q=?1 UNION SELECT e.{b},r.d+1 FROM reach r JOIN edges e ON e.{a}=r.id AND e.kind='calls' WHERE r.d<{depth})
-              {projection} FROM symbols s JOIN (SELECT id FROM reach GROUP BY id HAVING min(d)>0) r ON r.id=s.id ORDER BY s.path,s.start LIMIT 100")
+              {projection} FROM symbols s JOIN (SELECT id FROM reach GROUP BY id HAVING min(d)>0) r ON r.id=s.id ORDER BY s.path,s.start,s.col,s.id LIMIT 100")
         },
-        "node"=>format!("{projection} FROM symbols s WHERE s.id=?1 OR s.name=?1 OR s.q=?1 ORDER BY s.path,s.start LIMIT 50"),
-        "query"|"explore"=>format!("{projection} FROM symbols s WHERE {filter} AND (s.name=?1 COLLATE NOCASE OR s.q=?1 OR s.rowid IN (SELECT rowid FROM terms WHERE terms MATCH ?2 LIMIT 200)) ORDER BY s.name=?1 DESC,s.q=?1 DESC,s.path,s.start LIMIT 64"),
+        "node"=>format!("{projection} FROM symbols s WHERE s.id=?1 OR s.name=?1 OR s.q=?1 ORDER BY s.path,s.start,s.col,s.id LIMIT 50"),
+        "query"|"explore"=>format!("{projection} FROM symbols s WHERE {filter} AND (s.name=?1 COLLATE NOCASE OR s.q=?1 OR s.rowid IN (SELECT rowid FROM terms WHERE terms MATCH ?2)) ORDER BY s.name=?1 DESC,s.q=?1 DESC,s.name=?1 COLLATE NOCASE DESC,fan_in DESC,s.path,s.start,s.col,s.id LIMIT 64"),
         _=>return Err("unknown operation".into())
     };
     let mut stmt = db.prepare(&query)?;
@@ -187,21 +206,17 @@ fn rows(db: &Connection, op: &str, q: &str) -> Res<Value> {
                 }
                 cache.insert(path.clone(), src);
             }
-            body = cache[&path]
-                .lines()
-                .skip(start - 1)
-                .take(end - start + 1)
-                .collect::<Vec<_>>()
-                .join("\n");
-            if body.len() > 12000 {
-                body = format!(
-                    "{}\n[truncated]",
-                    body.chars().take(3000).collect::<String>()
-                )
-            }
+            body = evidence::slice(
+                &cache[&path],
+                start,
+                r.get(7)?,
+                end,
+                r.get(8)?,
+                r.get::<_, String>(1)? == "file",
+            )?;
         }
         let string = |i| r.get::<_, String>(i);
-        out.push(json!({"id":string(0)?,"kind":string(1)?,"name":string(2)?,"qualified":string(3)?,"path":path,"first":start,"last":end,"column":r.get::<_,usize>(7)?,"body":body}));
+        out.push(json!({"id":string(0)?,"kind":string(1)?,"name":string(2)?,"qualified":string(3)?,"path":path,"first":start,"last":end,"column":r.get::<_,usize>(7)?,"body":body,"callers":r.get::<_,usize>(9)?,"matched":r.get::<_,usize>(10)?}));
     }
     Ok(Value::Array(out))
 }
@@ -233,10 +248,10 @@ fn run() -> Res<Value> {
         Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?
     };
     let version: i32 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-    if !write && version == 1 {
+    if !write && (1..INDEX_VERSION).contains(&version) {
         return Err("outdated extractor; run sync".into());
     }
-    if version != INDEX_VERSION && !(write && matches!(version, 0 | 1)) {
+    if version != INDEX_VERSION && !(write && (0..INDEX_VERSION).contains(&version)) {
         return Err("unsupported index version".into());
     }
     if write {

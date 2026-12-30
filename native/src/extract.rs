@@ -29,15 +29,16 @@ fn put(
     start: usize,
     end: usize,
     col: usize,
+    end_col: usize,
     sig: &str,
     exported: bool,
 ) -> Res<()> {
     if id.is_empty() || start == 0 || end < start {
         return Err("invalid symbol".into());
     }
-    db.prepare_cached("INSERT INTO symbols VALUES(?,?,?,?,?,?,?,?,?,?)")?
+    db.prepare_cached("INSERT INTO symbols VALUES(?,?,?,?,?,?,?,?,?,?,?)")?
         .execute(params![
-            id, path, kind, name, q, start, end, col, sig, exported
+            id, path, kind, name, q, start, end, col, sig, exported, end_col
         ])?;
     Ok(())
 }
@@ -54,6 +55,8 @@ pub fn parse(db: &Connection, path: &str, src: &str, lang: &str) -> Res<String> 
     let mut diagnostic = String::new();
     let first = if lang == "rust" {
         codegraph_kernel::extract_rust(path, src)
+    } else if lang == "ruby" {
+        codegraph_kernel::extract_ruby(path, src)
     } else {
         codegraph_kernel::extract_as_written(path, src, lang, None, Some(10000), true, false)
     };
@@ -64,6 +67,11 @@ pub fn parse(db: &Connection, path: &str, src: &str, lang: &str) -> Res<String> 
         }
         other => other,
     }?;
+    decode(db, path, &out)?;
+    Ok(diagnostic)
+}
+
+fn decode(db: &Connection, path: &str, out: &EmitOut) -> Res<()> {
     let m = &out.meta;
     if m.len() != 36
         || m[0] != 3
@@ -83,7 +91,14 @@ pub fn parse(db: &Connection, path: &str, src: &str, lang: &str) -> Res<String> 
     let mut ids = Vec::new();
     for row in out.nodes.chunks_exact(96) {
         let s = |i| text(row, i, arena);
+        // Validate even optional text descriptors not persisted in the graph.
+        for offset in [44, 60, 68, 76, 84] {
+            s(offset)?;
+        }
         let id = s(36)?;
+        if s(20)?.is_empty() || row[1] > 4 {
+            return Err("invalid symbol header".into());
+        }
         put(
             db,
             path,
@@ -94,6 +109,7 @@ pub fn parse(db: &Connection, path: &str, src: &str, lang: &str) -> Res<String> 
             word(row, 4)? as usize,
             word(row, 8)? as usize,
             word(row, 12)? as usize,
+            word(row, 16)? as usize,
             s(52)?,
             row[2] & 3 == 3,
         )?;
@@ -102,12 +118,20 @@ pub fn parse(db: &Connection, path: &str, src: &str, lang: &str) -> Res<String> 
     let ident = |r: &[u8], i, j| -> Res<&str> {
         let k = word(r, i)?;
         if k == u32::MAX {
-            text(r, j, arena)
+            let id = text(r, j, arena)?;
+            if id.is_empty() {
+                return Err("missing external ID".into());
+            }
+            Ok(id)
         } else {
             Ok(*ids.get(k as usize).ok_or("bad id")?)
         }
     };
     for r in out.edges.chunks_exact(44) {
+        text(r, 20, arena)?;
+        if r[9] > 3 {
+            return Err("invalid edge provenance".into());
+        }
         db.prepare_cached("INSERT INTO edges VALUES(?,?,?,?,?,0)")?
             .execute(params![
                 path,
@@ -118,6 +142,12 @@ pub fn parse(db: &Connection, path: &str, src: &str, lang: &str) -> Res<String> 
             ])?;
     }
     for r in out.refs.chunks_exact(40) {
+        text(r, 24, arena)?;
+        if r[5] & !REF_FLAG_FILE_PATH != 0
+            || r[6] as usize >= REF_LANGUAGE_IDS.len() + REF_LANG_IDS_FROM as usize
+        {
+            return Err("invalid reference flags".into());
+        }
         let kind = if r[4] == 200 {
             "function_ref"
         } else {
@@ -132,7 +162,7 @@ pub fn parse(db: &Connection, path: &str, src: &str, lang: &str) -> Res<String> 
                 word(r, 8)?
             ])?;
     }
-    Ok(diagnostic)
+    Ok(())
 }
 
 extern "C" {
@@ -155,6 +185,7 @@ fn blood(db: &Connection, path: &str, src: &str) -> Res<()> {
         path,
         1,
         root.end_position().row + 1,
+        0,
         0,
         "",
         false,
@@ -232,6 +263,9 @@ fn blood(db: &Connection, path: &str, src: &str) -> Res<()> {
                     start.row + 1,
                     n.end_position().row + 1,
                     col,
+                    src[n.end_byte() - n.end_position().column..n.end_byte()]
+                        .encode_utf16()
+                        .count(),
                     sig,
                     sig.contains("pub "),
                 )?;
@@ -256,4 +290,49 @@ fn blood(db: &Connection, path: &str, src: &str) -> Res<()> {
         return Err("Blood syntax tree has errors".into());
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn sample() -> EmitOut {
+        codegraph_kernel::extract_as_written(
+            "x.ts",
+            "function a(){b()} function b(){}",
+            "typescript",
+            None,
+            Some(10000),
+            true,
+            false,
+        )
+        .unwrap()
+    }
+    fn check(mut out: EmitOut, change: impl FnOnce(&mut EmitOut)) -> Res<()> {
+        change(&mut out);
+        let db = Connection::open_in_memory()?;
+        db.execute_batch(include_str!("schema.sql"))?;
+        decode(&db, "x.ts", &out)
+    }
+    #[test]
+    fn valid_kernel_and_corrupt_rows() {
+        check(sample(), |_| {}).unwrap();
+        assert!(check(sample(), |x| x.meta[0] = 2).is_err());
+        assert!(check(sample(), |x| x.meta.truncate(19)).is_err());
+        assert!(check(sample(), |x| x.nodes.truncate(95)).is_err());
+        assert!(check(sample(), |x| x.edges.clear()).is_err());
+        assert!(check(sample(), |x| x.refs.clear()).is_err());
+        assert!(check(sample(), |x| x.arena.clear()).is_err());
+        assert!(check(sample(), |x| x.nodes[0] = 255).is_err());
+        assert!(check(sample(), |x| x.nodes[36..40]
+            .copy_from_slice(&u32::MAX.to_le_bytes()))
+        .is_err());
+        assert!(check(sample(), |x| x.nodes[20..24]
+            .copy_from_slice(&500000u32.to_le_bytes()))
+        .is_err());
+        assert!(check(sample(), |x| x.edges[..4]
+            .copy_from_slice(&500000u32.to_le_bytes()))
+        .is_err());
+        assert!(check(sample(), |x| x.refs[4] = 255).is_err());
+        assert!(check(sample(), |x| x.refs[6] = 255).is_err());
+    }
 }

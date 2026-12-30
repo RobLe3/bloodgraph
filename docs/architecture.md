@@ -36,8 +36,18 @@ See the [decision register](adr/README.md) for individual proposals and verifica
 
 `native/src/main.rs` discovers sources and runs an immediate transaction. It rehashes the manifest on sync, replaces changed units and recomputes derived edges. A failed parse removes that unit's previous facts and records a diagnostic. Storage errors abort the transaction. This is not yet a watcher or dependency-directed invalidation.
 
-`native/src/extract.rs` decodes the five kernel buffers or walks Blood syntax. `native/src/resolve.rs` links simple relative named imports, explicit same-file TS parameter receivers, simple Rust crate paths and calls within a Blood namespace. These are syntactic heuristics. Neither type checking, macro expansion, service dispatch nor general re-export chains are implemented.
+`native/src/extract.rs` decodes the five kernel buffers or walks Blood syntax. `native/src/resolve.rs` links simple relative named imports, explicit same-file TS parameter receivers, simple Rust crate paths and calls within a Blood namespace. These are syntactic heuristics. `native/src/modules.rs` follows relative named re-exports and star exports through cycles. It rejects ambiguous targets. It is not a type checker: package export maps, macro expansion, Ruby runtime dispatch and dynamic service wiring remain unverified.
 
 ## Session boundaries
 
 CodeGraph's [explore state](https://github.com/colbymchenry/codegraph/blob/84428f9836c126e8fff812c0e4bb592d0bc3f13f/src/mcp/explore-session-state.ts) belongs to one socket and is not persisted. A second process cannot recover it from the index. The current coexistence test keeps the original connection alive, exercises the companion, closes it and queries the original again. It does not certify handoff or data migration.
+
+## M1 contract review
+
+| Boundary | Invariant and evidence | Remaining obligation |
+|---|---|---|
+| Discovery → storage | Linked worktrees do not enter their parent manifest. Full and incremental builds produce identical sorted facts for the edit fixture (`tests/test_contracts.py`). | Compare ignore policies on large monorepos. |
+| Extraction → graph | ABI 3 descriptors, buffers and row identities are checked before commit. Rust tests inject malformed data. Derived calls remain distinct from extracted edges. | Track inference provenance beyond the derived flag. |
+| Graph → context | Rank exact matches ahead of lexical matches. Use distinct callers to break ties, never to resolve an ambiguous import. Verify content hashes and extract UTF-16 spans. | Measure candidate loss at the SQL limit; graph queries still require sync. |
+| Client → workspace | Scope each connection to one root. Coexistence is tested, shared delivery state is not. | Verify opt-in handoff and rollback before replacement. |
+| Evaluation → release | Score a pinned comparison separately from release eligibility. Require an independent reference, not just equal counts. | Do not accept proposed ADRs as verified features. |

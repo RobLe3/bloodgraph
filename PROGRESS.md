@@ -22,3 +22,9 @@
 4. Test compatibility schemas, explicit snapshot import and cooperative handoff. No client cutover or history transfer has occurred.
 
 M1 remains open. See [the milestone](https://github.com/RobLe3/bloodgraph/milestone/1).
+
+## Index and retrieval checks
+
+- Added nested-worktree isolation, kernel decoder rejection tests, cycle-safe relative re-exports, structural tie-breaking, bounded source spans and canonical sync versus clean-rebuild checks. The index format is now v4. Run `sync` on a previous prototype index.
+- `make test` passed: 2 Rust, 5 Blood (including the separate fixture), 17 CLI/integration and 5 benchmark checks. `python3 tests/coexist.py` passed with the installed reference in a temporary project.
+- `python3 benchmarks/fixtures.py` matched 522 symbol tuples in 21 files, including 77 Ruby records. Three files still report recovery diagnostics. On the original 506-file sample against the release snapshot, shared TS call pairs increased from 15,311 to 15,315. Rust stayed at 11,108. This is not a new speed comparison.

@@ -11,6 +11,8 @@ priv struct Hit {
     last: u64
     column: u64
     body: str
+    callers: u64
+    matched: u64
 }
 
 priv struct Answer {
@@ -36,7 +38,10 @@ priv fn present(raw: str, query: str, json: bool) -> str fails { std.json.Bad } 
     hits.sort_by { a, b =>
         let x = score(a.name, a.qualified, query)
         let y = score(b.name, b.qualified, query)
-        if x > y { .Less } else if x < y { .Greater } else { .Equal }
+        if x > y { .Less } else if x < y { .Greater }
+        else if a.callers > b.callers { .Less }
+        else if a.callers < b.callers { .Greater }
+        else { .Equal }
     }
     if json { return std.json.encode(hits) }
     if hits.is_empty() { return "No matches." }
@@ -44,7 +49,7 @@ priv fn present(raw: str, query: str, json: bool) -> str fails { std.json.Bad } 
     let shown: u64 = 0
     for h in hits {
         let header = "${h.path}:${h.first}:${h.column}  ${h.kind} ${h.qualified}\n"
-        if shown >= 20 || result.len() + header.len() + h.body.len() > 16000 { break }
+        if shown >= 20 || result.len() + header.len() + h.body.len() > 15936 { break }
         result.push(header)
         if !h.body.is_empty() {
             result.push(h.body)
@@ -52,7 +57,7 @@ priv fn present(raw: str, query: str, json: bool) -> str fails { std.json.Bad } 
         }
         shown += 1
     }
-    if shown < hits.len() { result.push("[${hits.len() - shown} returned matches omitted]\n") }
+    if shown < hits[0].matched { result.push("[${hits[0].matched - shown} matches omitted]\n") }
     result.trim()
 }
 

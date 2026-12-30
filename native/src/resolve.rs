@@ -53,7 +53,7 @@ fn owner_calls(db: &Connection) -> Res<()> {
         "SELECT r.path,r.src,r.name,r.line,a.q,f.lang FROM refs r
          JOIN symbols a ON a.id=r.src JOIN files f ON f.path=r.path
          WHERE r.kind='calls' AND a.kind='method'
-         AND (r.name GLOB 'this.*' OR r.name GLOB 'self.*' OR r.name GLOB 'Self::*')",
+         AND (r.name GLOB 'this.*' OR r.name GLOB 'self.*' OR r.name GLOB 'Self::*' OR f.lang='ruby')",
     )?;
     let mut rows = stmt.query([])?;
     let mut insert = db.prepare_cached(
@@ -68,6 +68,7 @@ fn owner_calls(db: &Connection) -> Res<()> {
             continue;
         };
         let method = match lang.as_str() {
+            "ruby" => Some(name.strip_prefix("self.").unwrap_or(&name)),
             "rust" => name
                 .strip_prefix("self.")
                 .or_else(|| name.strip_prefix("Self::")),
@@ -139,58 +140,7 @@ pub fn resolve(db: &Connection, paths: &[String]) -> Res<()> {
     rust_bindings(db, &all)?;
     receivers(db)?;
     owner_calls(db)?;
-    let mut imports =
-        db.prepare("SELECT path,name,sig FROM symbols WHERE kind='import' AND name LIKE '.%'")?;
-    let mut it = imports.query([])?;
-    while let Some(row) = it.next()? {
-        let (p, m, s): (String, String, String) = (row.get(0)?, row.get(1)?, row.get(2)?);
-        let mut path = Path::new(&p).parent().unwrap().to_path_buf();
-        let mut valid = true;
-        for c in Path::new(&m).components() {
-            match c {
-                Component::Normal(n) => path.push(n),
-                Component::ParentDir => {
-                    if !path.pop() {
-                        valid = false
-                    }
-                }
-                Component::CurDir => {}
-                _ => valid = false,
-            }
-        }
-        if !valid {
-            continue;
-        }
-        let base = path.to_string_lossy();
-        let Some(target) = [
-            "",
-            ".ts",
-            ".tsx",
-            ".js",
-            ".jsx",
-            "/index.ts",
-            "/index.tsx",
-            "/index.js",
-            "/index.jsx",
-        ]
-        .iter()
-        .map(|ext| format!("{base}{ext}"))
-        .find(|t| all.contains(t.as_str())) else {
-            continue;
-        };
-        if let Some((_, tail)) = s.split_once('{') {
-            for binding in tail.split('}').next().unwrap().split(',') {
-                let parts: Vec<_> = binding.split_whitespace().collect();
-                let (name, alias) = match parts.as_slice() {
-                    [a] => (*a, *a),
-                    [a, "as", b] => (*a, *b),
-                    _ => continue,
-                };
-                db.prepare_cached("INSERT INTO bindings VALUES(?,?,?,?)")?
-                    .execute(params![p, alias, target, name])?;
-            }
-        }
-    }
+    modules::bind(db, &all)?;
     // Only link calls with a single matching declaration. Never select by global popularity.
     db.execute_batch("WITH choices AS (
       SELECT r.rowid k,r.path,r.src,s.id dst,r.line FROM refs r JOIN symbols s ON s.path=r.path AND s.name=r.name

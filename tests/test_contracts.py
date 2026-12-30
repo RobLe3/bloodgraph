@@ -1,0 +1,226 @@
+"""Portable workspace, extraction and persistence checks in disposable roots."""
+
+import json
+import os
+from pathlib import Path
+import sqlite3
+import subprocess as sp
+from tempfile import TemporaryDirectory
+import unittest
+
+APP = Path(__file__).resolve().parents[1] / "dist/bloodgraph"
+
+
+def cli(root, *args):
+    out = sp.run(
+        [APP, *args, "--json"],
+        env=dict(os.environ, PATH=""),
+        cwd=root,
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    if out.returncode:
+        raise RuntimeError(out.stderr)
+    return json.loads(out.stdout)
+
+
+def canonical(root):
+    db = sqlite3.connect(root / ".bloodgraph/index.sqlite")
+    try:
+        return {
+            name: sorted(db.execute("SELECT * FROM " + name))
+            for name in ("files", "symbols", "edges", "refs", "bindings")
+        }
+    finally:
+        db.close()
+
+
+class Contract(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+
+    def put(self, path, body):
+        f = self.root / path
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(body)
+
+    def test_worktree(self):
+        def git(*args):
+            sp.run(
+                [
+                    "git",
+                    "-c",
+                    "user.name=fixture",
+                    "-c",
+                    "user.email=test@example.invalid",
+                    "-c",
+                    "commit.gpgsign=false",
+                    "-c",
+                    "core.hooksPath=/dev/null",
+                    *args,
+                ],
+                cwd=self.root,
+                check=True,
+                capture_output=True,
+            )
+
+        git("init", "-q")
+        self.put("lib.ts", "export function base() {}")
+        self.put(".gitignore", "cache/\n*.temp.ts\n")
+        git("add", ".gitignore", "lib.ts")
+        git("commit", "-qm", "fixture")
+        other = self.root / "linked"
+        git("worktree", "add", "--quiet", "--detach", str(other))
+        self.put("linked/unique.ts", "export function elsewhere() {}")
+        for path in [
+            "cache/one.ts",
+            "other/a.temp.ts",
+            ".hidden.rs",
+            "node_modules/m.js",
+            "build.txt",
+            "ts",
+        ]:
+            self.put(path, "function excluded() {}")
+        self.put("local.ts", "export function here() {}")
+        cli(self.root, "index")
+        cli(other, "index")
+        self.assertEqual(
+            {r["path"] for r in cli(self.root, "files")}, {"lib.ts", "local.ts"}
+        )
+        self.assertEqual(
+            {r["path"] for r in cli(other, "files")}, {"lib.ts", "unique.ts"}
+        )
+        self.assertEqual(cli(other, "query", "here"), [])
+        self.assertEqual(cli(self.root, "query", "elsewhere"), [])
+
+    def test_ruby(self):
+        self.put(
+            "example.rb",
+            "class Greeter\n  def hello\n    speak\n  end\n  def speak\n    1\n  end\nend\nclass Other\n  def speak\n    2\n  end\nend\n",
+        )
+        cli(self.root, "index")
+        self.assertEqual(
+            [x["qualified"] for x in cli(self.root, "callees", "Greeter::hello")],
+            ["Greeter::speak"],
+        )
+        self.assertEqual(cli(self.root, "callers", "Other::speak"), [])
+
+    def test_precise_source(self):
+        self.put(
+            "same.ts",
+            "/*😀*/ function first() { return 1 } function second() { return 2 }\r\n",
+        )
+        self.put("long.ts", "function huge() {return '" + ("λ" * 9000) + "'}")
+        cli(self.root, "index")
+        self.assertEqual(
+            cli(self.root, "node", "first")[0]["body"], "function first() { return 1 }"
+        )
+        self.assertEqual(
+            cli(self.root, "node", "second")[0]["body"],
+            "function second() { return 2 }",
+        )
+        clipped = cli(self.root, "node", "huge")[0]["body"]
+        self.assertLessEqual(len(clipped.encode()), 12000)
+        self.assertTrue(clipped.endswith("[truncated]"))
+
+    def test_rank_and_budget(self):
+        self.put("a.ts", "export function read() {}")
+        self.put("b.ts", "export function readMore() {} function other(){readMore()}")
+        self.put("z.ts", "export function read() {} function caller(){read()}")
+        self.put(
+            "many.ts", "\\n".join(f"function readItem{i}() {{}}" for i in range(90))
+        )
+        cli(self.root, "index")
+        rows = cli(self.root, "query", "read")
+        self.assertEqual(rows[0]["path"], "z.ts")
+        self.assertEqual(rows[1]["path"], "a.ts")
+        self.assertEqual(rows[0]["matched"], 93)
+        self.assertEqual(cli(self.root, "query", "readMo")[0]["name"], "readMore")
+        display = sp.check_output([APP, "explore", "read"], cwd=self.root)
+        self.assertLessEqual(len(display), 16000)
+        self.assertIn(b"73 matches omitted", display)
+
+    def test_barrel(self):
+        self.put("lib/one.ts", "export function utility(){return 1}")
+        self.put("lib/two.ts", "export function utility(){return 2}")
+        self.put("lib/index.ts", 'export {utility as render} from "./one.js";')
+        self.put(
+            "src/main.ts",
+            'import {render as draw} from "../lib"; export function test(){return draw()}',
+        )
+        cli(self.root, "index")
+
+        def target():
+            return [r["path"] for r in cli(self.root, "callees", "test")]
+
+        self.assertEqual(target(), ["lib/one.ts"])
+        self.put("lib/index.ts", 'export { utility as render } from "./two";')
+        cli(self.root, "sync")
+        self.assertEqual(target(), ["lib/two.ts"])
+        self.put("lib/index.ts", 'export {render} from "./cycle";')
+        self.put("lib/cycle.ts", 'export {render} from "./index";')
+        cli(self.root, "sync")
+        self.assertEqual(target(), [])
+        self.put("lib/index.ts", 'export * from "./one";\nexport * from "./two";')
+        self.put(
+            "src/main.ts",
+            'import {utility as draw} from "../lib"; export function test(){return draw()}',
+        )
+        cli(self.root, "sync")
+        self.assertEqual(target(), [])
+        self.put("lib/index.ts", 'export * from "./one";')
+        cli(self.root, "sync")
+        self.assertEqual(target(), ["lib/one.ts"])
+
+    def test_rebuild_equivalence(self):
+        self.put("main.ts", 'import {work} from "./api"; export function run(){work()}')
+        self.put("api.ts", "export function work(){}")
+        self.put("legacy.rs", "fn before() {}")
+        self.put("src/entry.blood", "namespace app\npub fn invoke() -> u64 { value() }")
+        self.put("src/value.blood", "namespace app\npub fn value() -> u64 { 2 }")
+        cli(self.root, "index")
+        (self.root / "legacy.rs").unlink()
+        (self.root / "src/value.blood").rename(self.root / "src/moved.blood")
+        self.put("api.ts", "export function other(){}")
+        self.put("extra.ts", "export function work(){}")
+        cli(self.root, "sync")
+        incremental = canonical(self.root)
+        self.assertEqual(cli(self.root, "callees", "run"), [])
+        self.assertEqual(
+            cli(self.root, "callees", "invoke")[0]["path"], "src/moved.blood"
+        )
+        self.assertEqual(cli(self.root, "query", "before"), [])
+        with TemporaryDirectory() as tmp:
+            fresh = Path(tmp)
+            for path, *_ in incremental["files"]:
+                (fresh / path).parent.mkdir(exist_ok=True, parents=True)
+                (fresh / path).write_bytes((self.root / path).read_bytes())
+            cli(fresh, "index")
+            self.assertEqual(canonical(fresh), incremental)
+
+    def test_multilingual_coordinates_and_edits(self):
+        self.put(
+            "src/main.rs", "mod helper;\nuse crate::helper::once;\nfn start(){once()}"
+        )
+        self.put("src/helper.rs", "/*😀*/ pub fn once() {}")
+        self.put(
+            "a.blood",
+            'namespace sample\npub fn icon() -> str { "😀" } pub fn read() -> u64 { 1 }',
+        )
+        self.put("b.blood", "namespace sample\npub fn run() -> u64 { read() }")
+        cli(self.root, "index")
+        for name, caller, column in [("once", "start", 7), ("read", "run", 30)]:
+            self.assertEqual(cli(self.root, "node", name)[0]["column"], column)
+            self.assertEqual(cli(self.root, "callers", name)[0]["name"], caller)
+        self.put("src/helper.rs", "pub fn replaced() {}")
+        self.put("a.blood", "namespace sample\npub fn replaced() -> u64 { 2 }")
+        cli(self.root, "sync")
+        self.assertEqual(cli(self.root, "callees", "start"), [])
+        self.assertEqual(cli(self.root, "callees", "run"), [])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
