@@ -109,7 +109,11 @@ impl Parsed {
             )?
             .execute([path])?;
         }
-        if lang == "rust" {
+        if lang == "arkts" {
+            routes::components(db, path, &src)?;
+        } else if lang == "dart" {
+            routes::dart_scope(db, path)?;
+        } else if lang == "rust" {
             rust::supplement(db, path, &src)?;
         } else if diagnostic.is_empty() && matches!(lang, "typescript" | "tsx") {
             namespace_alias::capture(db, path, lang, &src)?;
@@ -272,7 +276,17 @@ fn decode(
     let mut refs = db.prepare_cached("INSERT INTO refs VALUES(?,?,?,?,?)")?;
     let lines = matches!(
         language(path),
-        Some("java" | "csharp" | "scala" | "vbnet" | "solidity")
+        Some(
+            "dart"
+                | "python"
+                | "swift"
+                | "ruby"
+                | "java"
+                | "csharp"
+                | "scala"
+                | "vbnet"
+                | "solidity"
+        )
     )
     .then(|| source.lines().collect::<Vec<_>>());
     for r in out.refs.chunks_exact(40) {
@@ -311,13 +325,42 @@ fn decode(
         let owner = ident(r, 0, 32)?;
         let name = text(r, 16, arena)?;
         let line = word(r, 8)?;
+        let column = word(r, 12)? as usize;
+        let owner_site = kind == "calls"
+            && line > 0
+            && !path.ends_with(".rb")
+            && lines
+                .as_ref()
+                .and_then(|v| v.get(line as usize - 1))
+                .is_some_and(|content| routes::owner_site(content, column, name, path));
+        // An explicit self receiver cannot also be a bare call to a
+        // top-level namesake. Dart instead needs its binding checked.
+        if owner_site && (path.ends_with(".py") || path.ends_with(".swift")) {
+            refs.execute(params![path, owner, name, "owner_call", line])?;
+            continue;
+        }
+        if owner_site && path.ends_with(".dart") {
+            refs.execute(params![path, owner, name, "dart_bare", line])?;
+            continue;
+        }
         refs.execute(params![path, owner, name, kind, line])?;
-        if kind == "calls" && line > 0 {
-            if let Some(content) = lines.as_ref().and_then(|v| v.get(line as usize - 1)) {
-                if routes::owner_site(content, word(r, 12)? as usize, name, path.ends_with(".vb")) {
-                    refs.execute(params![path, owner, name, "owner_call", line])?;
-                }
-            }
+        if kind == "implements" && path.ends_with(".rb") && line > 0 {
+            let text = lines
+                .as_ref()
+                .and_then(|v| v.get(line as usize - 1))
+                .copied()
+                .unwrap_or("")
+                .trim();
+            let marker = match text.split_once(char::is_whitespace) {
+                Some(("include", v)) if v.trim() == name => "rb_include",
+                Some(("prepend", v)) if v.trim() == name => "rb_prepend",
+                Some(("extend", _)) => continue,
+                _ => "rb_unknown",
+            };
+            refs.execute(params![path, owner, name, marker, line])?;
+        }
+        if owner_site {
+            refs.execute(params![path, owner, name, "owner_call", line])?;
         }
     }
     Ok(diagnostic)

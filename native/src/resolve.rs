@@ -106,13 +106,21 @@ fn owner_calls(db: &Connection) -> Res<()> {
         let line = row.get::<_, i64>(3)?;
         let relation = row.get_ref(6)?.as_str()?;
         let member = row.get_ref(7)?.as_str()?;
+        let q = if lang == "ruby" {
+            let Some(target) = ruby::lookup(db, path, prefix, method, member)? else {
+                continue;
+            };
+            target
+        } else {
+            format!("{prefix}::{method}")
+        };
         if !parent
             && insert.execute(params![
                 path,
                 source,
                 line,
-                format!("{prefix}::{method}"),
-                js,
+                q,
+                js || lang == "ruby",
                 relation,
                 member
             ])? > 0

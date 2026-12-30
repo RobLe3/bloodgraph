@@ -11,7 +11,7 @@ pub fn link(db: &Connection) -> Res<()> {
          FROM files f CROSS JOIN refs r INDEXED BY refs_path ON r.path=f.path
          JOIN symbols a ON a.id=r.src
          CROSS JOIN symbols t INDEXED BY sym_path ON t.path=r.path AND t.name=r.name
-         WHERE f.lang IN ('java','csharp','scala','solidity','vbnet') AND r.kind='owner_call'
+         WHERE f.lang IN ('java','csharp','scala','solidity','vbnet','python','swift','dart') AND r.kind='owner_call'
            AND a.kind='method' AND t.kind='method'
            AND substr(a.q,1,length(a.q)-length(a.name))=substr(t.q,1,length(t.q)-length(t.name))
            AND substr(a.q,-length(a.name)-2)='::'||a.name
@@ -39,6 +39,36 @@ pub fn link(db: &Connection) -> Res<()> {
            AND (r.path NOT GLOB '*/*' OR substr(r.path,1,instr(r.path,'/')-1)
                IN ('sections','snippets','templates','layout','blocks'))
          GROUP BY r.rowid HAVING count(*)=1;",
+    )?;
+    // ArkUI children are instantiations, not calls to a same-named
+    // function. Only local decorated structs supply component evidence.
+    db.execute_batch(
+        "INSERT INTO edges
+         SELECT r.path,r.src,min(child.src),'instantiates',r.line,1
+         FROM files f CROSS JOIN refs r INDEXED BY refs_path ON r.path=f.path
+         JOIN symbols a ON a.id=r.src
+         JOIN refs child ON child.path=r.path AND child.kind='ark_component' AND child.name=r.name
+         WHERE f.lang='arkts' AND r.kind IN ('calls','callback_calls')
+           AND a.kind='method' AND a.name='build'
+           AND EXISTS(SELECT 1 FROM refs host WHERE host.path=r.path AND host.kind='ark_component'
+             AND host.name||'::build'=a.q)
+           AND (SELECT count(*) FROM symbols t WHERE t.path=r.path AND t.q=r.name)=1
+         GROUP BY r.rowid HAVING count(*)=1;
+
+         -- A bare parameterless routine on the right of a scalar
+         -- function-result assignment supplies a value, not a pointer.
+         INSERT INTO edges
+         SELECT r.path,r.src,min(t.id),'calls',r.line,1
+         FROM files f CROSS JOIN refs r INDEXED BY refs_path ON r.path=f.path
+         JOIN symbols a ON a.id=r.src
+         CROSS JOIN symbols t INDEXED BY sym_path ON t.path=r.path AND t.name=substr(r.name,instr(r.name,'}.')+2)
+         WHERE f.lang='pascal' AND r.kind='references' AND a.kind='function'
+           AND a.q=a.name AND t.q=t.name AND t.kind='function'
+           AND r.name='{read='||a.name||'}.'||t.name
+           AND lower(a.sig)=lower(t.sig)
+           AND lower(a.sig) IN (': integer',': boolean',': string',': double',': byte',': int64')
+           AND (SELECT count(*) FROM symbols s WHERE s.path=r.path AND s.name=t.name COLLATE NOCASE)=1
+         GROUP BY r.rowid HAVING count(*)=1;"
     )?;
     // Terraform loads one directory as a module. Do not equate equal
     // names in adjacent modules or treat tfvars assignments as definitions.
@@ -83,7 +113,7 @@ pub fn link(db: &Connection) -> Res<()> {
 // Some upstream walkers collapse super.run(), factory().run() and
 // run() to the same spelling. Check the original UTF-16 column before
 // treating a bare name as a call on the declaring owner.
-pub fn owner_site(line: &str, column: usize, name: &str, vb: bool) -> bool {
+pub fn owner_site(line: &str, column: usize, name: &str, path: &str) -> bool {
     if matches!(name, "this" | "super") || !resolve::identifier(name) {
         return false;
     }
@@ -96,7 +126,25 @@ pub fn owner_site(line: &str, column: usize, name: &str, vb: bool) -> bool {
         return false;
     };
     let (before, after) = line.split_at(at);
-    if vb && after.starts_with("()") {
+    if path.ends_with(".dart") && after.starts_with('(') {
+        // The Dart walker attaches a bare call to its argument selector.
+        return before.trim_end().strip_suffix(name).is_some_and(|p| {
+            !p.trim_end().ends_with('.')
+                && !p.ends_with(|c: char| c.is_alphanumeric() || c == '_' || c == '$')
+        });
+    }
+    if path.ends_with(".swift") || path.ends_with(".py") {
+        let Some(tail) = after
+            .strip_prefix("self.")
+            .or_else(|| before.ends_with("self.").then_some(after))
+        else {
+            return false;
+        };
+        return tail
+            .strip_prefix(name)
+            .is_some_and(|s| s.trim_start().starts_with('('));
+    }
+    if path.ends_with(".vb") && after.starts_with("()") {
         // The recovered array rank starts at the parentheses.
         return before
             .trim()
@@ -111,4 +159,101 @@ pub fn owner_site(line: &str, column: usize, name: &str, vb: bool) -> bool {
         return false;
     };
     !before.trim_end().ends_with('.') && rest.trim_start().starts_with('(')
+}
+
+// An unqualified Dart call can name a function parameter or a method
+// even when a top-level function has the same spelling. Keep this fact
+// in the file-local raw inputs so incremental resolution uses it too.
+pub fn dart_scope(db: &Connection, path: &str) -> Res<()> {
+    let mut stmt = db.prepare_cached(
+        "SELECT r.rowid,r.name,a.kind,a.sig,EXISTS(
+          SELECT 1 FROM symbols m INDEXED BY sym_q
+          WHERE m.q=substr(a.q,1,length(a.q)-length(a.name))||r.name AND a.kind='method'
+          AND m.path=a.path AND m.kind='method')
+         FROM refs r JOIN symbols a ON a.id=r.src WHERE r.path=? AND r.kind='dart_bare'",
+    )?;
+    let mut rows = stmt.query([path])?;
+    let mut updates = Vec::new();
+    while let Some(row) = rows.next()? {
+        let name = row.get_ref(1)?.as_str()?;
+        let sig = row.get_ref(3)?.as_str()?;
+        let shadow =
+            matches!(row.get_ref(2)?.as_str()?, "function" | "method") && dart_parameter(sig, name);
+        let kind = if shadow {
+            "dart_scoped"
+        } else if row.get::<_, bool>(4)? {
+            "owner_call"
+        } else {
+            "calls"
+        };
+        updates.push((row.get::<_, i64>(0)?, kind));
+    }
+    let mut update = db.prepare_cached("UPDATE refs SET kind=? WHERE rowid=?")?;
+    for (id, kind) in updates {
+        update.execute(params![kind, id])?;
+    }
+    Ok(())
+}
+
+// In "Holder h", Holder is a type, not a local. Ignore inner arguments
+// in callback types and reject unfamiliar optional/default syntax.
+fn dart_parameter(sig: &str, name: &str) -> bool {
+    let Some((_, args)) = sig.split_once('(') else {
+        return false;
+    };
+    let mut depth = 0;
+    let mut start = 0;
+    for (i, c) in args.char_indices() {
+        match c {
+            '(' | '<' => depth += 1,
+            ')' | '>' if depth > 0 => depth -= 1,
+            ',' | ')' if depth == 0 => {
+                if args[start..i].split_whitespace().next_back() == Some(name) {
+                    return true;
+                }
+                if c == ')' {
+                    break;
+                }
+                start = i + 1;
+            }
+            '=' | '[' | '{' | '"' | '\'' => return false,
+            _ => (),
+        }
+    }
+    false
+}
+
+#[test]
+fn dart_binders_are_not_types_or_nested_names() {
+    assert!(!dart_parameter("int (Holder h, Report r)", "Holder"));
+    assert!(!dart_parameter("int (int Function(int f, int x) g)", "f"));
+    assert!(dart_parameter("int (int Function(int f, int x) g)", "g"));
+}
+
+pub fn components(db: &Connection, path: &str, source: &str) -> Res<()> {
+    let lines = source.lines().collect::<Vec<_>>();
+    let mut defs = db.prepare_cached(
+        "SELECT id,name,start FROM symbols WHERE path=? AND kind='struct' AND q=name",
+    )?;
+    let mut rows = defs.query([path])?;
+    let mut add = db.prepare_cached("INSERT INTO refs VALUES(?,?,?,'ark_component',?)")?;
+    while let Some(row) = rows.next()? {
+        let start = row.get::<_, usize>(2)?;
+        if let Some(tail) = lines.get(start.saturating_sub(1)..) {
+            if tail
+                .iter()
+                .map(|l| l.trim())
+                .take_while(|l| l.starts_with('@'))
+                .any(|l| matches!(l, "@Component" | "@ComponentV2"))
+            {
+                add.execute(params![
+                    path,
+                    row.get_ref(0)?.as_str()?,
+                    row.get_ref(1)?.as_str()?,
+                    start
+                ])?;
+            }
+        }
+    }
+    Ok(())
 }

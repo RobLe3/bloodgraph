@@ -111,6 +111,139 @@ contract B is A {
         cli(self.root, "index")
         self.assertFalse(any(x == y for x, y, k in self.edges() if k == "calls"))
 
+    def test_ruby_lookup_order_and_invalidation(self):
+        text = """module One
+  def act; 1; end
+end
+module Two
+  def act; 2; end
+end
+class Root
+  def act; 3; end
+end
+class X < Root
+  include One
+  prepend Two
+  def act; 4; end
+  def run; self.act(); end
+end
+"""
+        for edit, want in [
+            (text, ["Two::act"]),
+            (text.replace("prepend Two", "include Two"), ["X::act"]),
+            (
+                text.replace("  def act; 4; end", "").replace(
+                    "prepend Two", "include Two"
+                ),
+                ["Two::act"],
+            ),
+            (text.replace("prepend Two", "prepend Unknown"), []),
+        ]:
+            self.put("a.rb", edit)
+            cli(self.root, "index" if edit == text else "sync")
+            self.assertEqual(
+                [x["qualified"] for x in cli(self.root, "callees", "X::run")], want
+            )
+        after = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(after, canonical(self.root))
+
+    def test_dart_function_parameter_and_owner(self):
+        self.put(
+            "a.dart",
+            """int f() => 1;
+int direct() => f();
+int relay(int Function() f) => f();
+class Local {
+  int f() => 2;
+  int invoke() => f();
+}
+""",
+        )
+        cli(self.root, "index")
+        self.assertEqual(
+            {(x[1], y[1]) for x, y, k in self.edges() if k == "calls"},
+            {("direct", "f"), ("Local::invoke", "Local::f")},
+        )
+        self.put("a.dart", "int f() => 1;\nint relay() => f();\n")
+        cli(self.root, "sync")
+        self.assertEqual(
+            {(x[1], y[1]) for x, y, k in self.edges() if k == "calls"}, {("relay", "f")}
+        )
+        after = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(after, canonical(self.root))
+
+    def test_self_not_top_level(self):
+        self.put(
+            "a.py",
+            """def color(): return 1
+class Blue:
+    def color(self): return 2
+    def paint(self): return self.color()
+class Red:
+    def paint(self): return color()
+""",
+        )
+        self.put(
+            "a.swift",
+            """func color() -> Int { return 1 }
+struct Blue {
+    func color() -> Int { return 2 }
+    func paint() -> Int { return self.color() }
+}
+""",
+        )
+        cli(self.root, "index")
+        for path in ["a.py", "a.swift"]:
+            self.assertEqual(
+                {
+                    y[1]
+                    for x, y, k in self.edges()
+                    if x == (path, "Blue::paint") and k == "calls"
+                },
+                {"Blue::color"},
+            )
+        self.assertIn(
+            (("a.py", "Red::paint"), ("a.py", "color"), "calls"), self.edges()
+        )
+
+    def test_ark_component_and_pascal_result(self):
+        self.put(
+            "a.ets",
+            """@Component
+struct Child {
+  build() { Text('test') }
+}
+@Component
+struct Parent {
+  build() { Column() { Child() } }
+}
+""",
+        )
+        self.put(
+            "a.pas",
+            """program Example;
+function Answer: Integer;
+begin
+  Answer := 42;
+end;
+function ReadIt: Integer;
+begin
+  ReadIt := Answer;
+end;
+begin end.
+""",
+        )
+        cli(self.root, "index")
+        data = canonical(self.root)
+        names = {r[0]: r[4] for r in data["symbols"]}
+        self.assertIn(
+            ("Parent::build", "Child", "instantiates"),
+            [(names[x], names[y], k) for _, x, y, k, _, _ in data["edges"]],
+        )
+        self.assertIn((("a.pas", "ReadIt"), ("a.pas", "Answer"), "calls"), self.edges())
+
     def test_erlang_arity(self):
         self.put(
             "api.erl", "-module(api).\nrun() -> pick(1).\npick() -> 0.\npick(X) -> X.\n"

@@ -32,3 +32,7 @@ Before closing each milestone, run the [CodeGraph drift and parity review](docs/
 On the frozen [method and bound-function control](benchmarks/RECEIVERS.md), require at least 2,925/3,066 Microsoft TS, 5,002/5,040 CodeGraph TS, 3,105/3,116 Excalidraw TS, 1,091/1,121 Excalidraw TSX and 187/188 Commander JS exact. Preserve previous correct answers, audit extra edges and verify new unseen samples. These floors supplement the competitive gates; they never replace them.
 
 Prioritize a macOS ARM64 side-by-side pilot. Verify freshness, coexistence, recovery and rollback before any proposed cutover. Then complete cross-platform validation. No installation switch, client change, release or tag without explicit owner approval.
+
+## Language depth evidence
+
+Use the [README-driven language audit](benchmarks/DEPTH.md) alongside the seven M4 controls. Treat discovery, declaration recovery, directed links, framework behavior, edits and performance as separate questions. Document each difference against both pins. A single correct example or two empty graphs cannot establish language parity. Recheck repaired cases on new independent projects before release qualification.

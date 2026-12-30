@@ -474,3 +474,9 @@ Full tests, reference sessions, seven-language and library probes, embedded, CFM
 [Index v37](benchmarks/DEPTH.md) found 211/211 inputs but still differed in 31 languages. The new basic controls improved from 27/35 to 35/35 against 33/35 for each peer. The harder dispatch sample scored **3/18 vs 15/18**. Do not switch. Prioritize false targets, Dart scope, Pascal implicit calls, ArkTS components and receiver typing.
 
 Full tests and reference sessions passed, as did the SDK, migration and rollback checks, language, library, Rust, Next.js, embedded, CFML and contention probes. Development stayed at 284/300 and 294/300. The five compiler-selected groups retained their v36 scores. Fresh CodeGraph and Microsoft replays confirmed v36 against both pins. Upstream review found no new drift beyond 87016908. M5 and M6 stay open.
+
+## M5: dispatch follow-up
+
+Index v38 improved the [nine-language dispatch set](benchmarks/DEPTH.md#receiver-follow-up-v38) from 3/18 to **12/18** vs 15/18 on both references. No selected losses. The six remaining cases are Rust (3), Java (2) and Go (1). The simple controls stayed 35/35. Differences remain in 31/35 upstream language rows. Verified 16 pinned source texts in a fresh cache and again offline. No new runtime requirement.
+
+Full tests including 55 benchmark tests, both session references, SDK, migration and rollback, language and library controls, Rust, Next.js, CFML, embedded, contention and upstream checks passed. The two development sets stayed 284/300 and 294/300. The TypeScript and JavaScript controls were unchanged. No protected replay. The cold regression, 387 missing answers to the method floors, broader language qualification and M6 remain open. Keep CodeGraph as the default.

@@ -12,6 +12,8 @@ python3 benchmarks/dispatch_sites.py --node "$NODE24" --diagnose
 
 All inputs live in disposable copies. No downloaded project is run. Read the CSV values: successful execution means the audit ran, not that parity passed.
 
+[Latest dispatch and graph results (v38)](#receiver-follow-up-v38)
+
 ## Three different questions
 
 1. **Do the graphs agree?** [v36](depth-v36.csv) → [v37](depth-v37.csv). The [README at the development pin](https://github.com/colbymchenry/codegraph/blob/84428f9836c126e8fff812c0e4bb592d0bc3f13f/README.md#supported-languages) determines the rows. The [runner](language_depth.py) uses 202 pinned upstream files plus nine supplements for missing extensions and a plain C header. There are 60 distinct documented extensions and 62 route groups, counting C, C++ and Objective-C headers separately. The C++ header is content-detected. An unknown header or undocumented selection rule needs review. Compare each pin separately. Declarations include identity, kind, name, qualified name, path and start/end lines and start column. Edges are distinct directed IDs and kind, grouped by source. Fold callback calls into calls. Repeated sites and edge metadata are not compared. A changed declaration ID can change every incident edge.
@@ -39,3 +41,31 @@ v37 adds 19 shared call pairs and two shared non-call relationships without remo
 - **Ruby**: [prepend before class, include before parent](https://github.com/ruby/ruby/blob/7b4ea5bb73df1524444f2f61ab5d32e30e94b6f2/doc/syntax/calling_methods.rdoc#L348-L369). Local Ruby 2.6.10 confirmed the four owners. **Rust**: [receiver adjustment and in-scope trait candidates](https://github.com/rust-lang/rust/blob/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/compiler/rustc_hir_typeck/src/method/probe.rs#L580-L600). Rust 1.101 MIR distinguished inherent, boxed and explicit trait calls. Keep generic obligations separate. Blood is additional to the 35: the [v0.0.28 resolver](https://github.com/anomalyco/blood/blob/c3b7430d145ebedb7248e0b92a86780d14c8c211/compiler/resolve/call.blood#L669-L692) defers ambiguous member meaning to type checking. Keep [compiler controls](LANGUAGES.md) separate.
 - **Terraform** (41 other dev-only links): enforce [directory scope](https://developer.hashicorp.com/terraform/language/files). Child input/output wiring and ancestor tfvars remain separate work. **Erlang**: preserve [arity](https://www.erlang.org/doc/system/ref_man_functions.html) when extending local lookup to imports. **Liquid**: literal root snippet references do not establish dynamic theme resolution.
 - For each remaining language, qualify cross-file navigation, name collisions, malformed input, incremental edits, vendor paths and framework behavior separately on new projects. Measure precision, recall and costs only on equivalent source coverage. Preserve disagreements until independently adjudicated.
+
+## Receiver follow-up, v38
+
+[Dispatch](dispatch-v38.csv) · [Graph comparison](depth-v38.csv) · [Scope and edit tests](../tests/test_routes.py)
+
+| Target group | v37 | v38 | Each peer |
+|---|---:|---:|---:|
+| Ruby | 1/4 | 4/4 | 2/4 |
+| Dart | 1/3 | 3/3 | 3/3 |
+| Pascal | 1/2 | 2/2 | 2/2 |
+| Python | 0/1 | 1/1 | 1/1 |
+| Swift | 0/1 | 1/1 | 1/1 |
+| ArkTS | 0/1 | 1/1 | 1/1 |
+| Rust | 0/3 | 0/3 | 2/3 |
+| Go | 0/1 | 0/1 | 1/1 |
+| Java | 0/2 | 0/2 | 2/2 |
+
+The development score rose to **12/18 vs 15/18**. No previously exact probe regressed. The 35 simple results were byte-identical to [v37](links-v37.csv). The 211-file comparison gained four shared call pairs and one shared instantiation. The release still has 335 unshared call pairs, the development build 334; Bloodgraph has 58 vs each. There are also 751 other relationships unique to each peer comparison. These differences need adjudication, not automatic copying.
+
+- Ruby searches single-file prepends, the owner, includes and the superclass in order. Unsupported mixins block inference. Reopened classes, dynamic dispatch and refinements are not qualified.
+- A [Dart invocation](https://github.com/dart-lang/sdk/blob/2f5a888a5e6a7316074416822a9584d54e3f5ab5/pkg/analyzer/lib/src/dart/resolver/method_invocation_resolver.dart#L749-L792) can resolve to a callback rather than a top-level function. The pinned extractor places an argument selector at the parenthesis. Check scope at that position. An intermediate implementation misread a type and an initializer as parameter names and lost two valid sites. Both are restored.
+- Explicit self calls in Python and Swift no longer also resolve to top-level namesakes. The Pascal rule handles a result assignment between matching scalar functions. ArkTS requires a local decorated child and a decorated owner building it. Neither rule attempts general inter-file inference.
+
+Next compare Go's [receiver search by embedding depth](https://github.com/golang/go/blob/6e676ab2b809d46623acb5988248d95d1eb7939c/src/go/types/lookup.go#L145-L196), Java's [applicability and specificity rules](https://github.com/openjdk/jdk/blob/890adb6410dab4606a4f26a942aed02fb2f55387/src/jdk.compiler/share/classes/com/sun/tools/javac/comp/Resolve.java#L1564-L1654) and Rust's ordered receiver adjustments. Use same-name distractors and both unambiguous and ambiguous cases. Add new unseen projects before treating any result as qualification.
+
+### Reproduce the source review
+
+`python3 benchmarks/language_sources.py --fetch` downloads 16 pinned compiler, runtime and specification files into the ignored build directory and verifies their [SHA-256 digests](language-sources.tsv). Omit `--fetch` to check the cache offline. These are selected primary texts, not a compiler installation. The public source pins are study versions, not a claim that every tool on the host was built at those revisions. The installed product does not load them.
