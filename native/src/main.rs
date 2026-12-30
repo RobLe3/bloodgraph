@@ -3,6 +3,7 @@ mod bridge;
 mod evidence;
 mod extract;
 mod modules;
+mod node;
 mod resolve;
 mod rust;
 mod snapshot;
@@ -188,6 +189,16 @@ fn status(db: &Connection) -> Res<Value> {
     Ok(result)
 }
 fn rows(db: &Connection, op: &str, q: &str) -> Res<Value> {
+    rows_filtered(db, op, q, "", 0, true)
+}
+fn rows_filtered(
+    db: &Connection,
+    op: &str,
+    q: &str,
+    path_filter: &str,
+    line: u32,
+    code: bool,
+) -> Res<Value> {
     let projection = "SELECT s.id,s.kind,s.name,s.q,s.path,s.start,s.end,s.col,s.end_col,
         (SELECT count(DISTINCT e.src) FROM edges e WHERE e.dst=s.id AND e.kind='calls' AND e.src<>s.id) AS fan_in,
         count(*) OVER (),
@@ -210,13 +221,16 @@ fn rows(db: &Connection, op: &str, q: &str) -> Res<Value> {
             format!("WITH RECURSIVE reach(id,d) AS (SELECT id,0 FROM symbols WHERE name=?1 OR id=?1 OR q=?1 UNION SELECT e.{b},r.d+1 FROM reach r JOIN edges e ON e.{a}=r.id AND e.kind='calls' WHERE r.d<{depth})
               {projection} FROM symbols s JOIN (SELECT id FROM reach GROUP BY id HAVING min(d)>0) r ON r.id=s.id ORDER BY s.path,s.start,s.col,s.id LIMIT 100")
         },
-        "node"=>format!("{projection} FROM symbols s WHERE s.id=?1 OR s.name=?1 OR s.q=?1 ORDER BY s.path,s.start,s.col,s.id LIMIT 50"),
+        "node"=>format!("{projection} FROM symbols s WHERE (s.id=?1 OR s.name=?1 OR s.q=?1) AND (?2='' OR s.path=?2) AND (?3=0 OR ?3 BETWEEN s.start AND s.end) ORDER BY s.path,s.start,s.col,s.id LIMIT 50"),
         "query"|"explore"=>format!("{projection} FROM symbols s WHERE {filter} AND (s.name=?1 COLLATE NOCASE OR s.q=?1 OR s.rowid IN (SELECT rowid FROM terms WHERE terms MATCH ?2)) ORDER BY s.name=?1 DESC,s.q=?1 DESC,s.name=?1 COLLATE NOCASE DESC,fan_in DESC,s.path,s.start,s.col,s.id LIMIT 64"),
         _=>return Err("unknown operation".into())
     };
     let mut stmt = db.prepare_cached(&query)?;
     stmt.raw_bind_parameter(1, q)?;
-    if stmt.parameter_count() == 2 {
+    if op == "node" {
+        stmt.raw_bind_parameter(2, path_filter)?;
+        stmt.raw_bind_parameter(3, line)?;
+    } else if stmt.parameter_count() == 2 {
         let tokens: Vec<_> = q
             .split(|c: char| !c.is_alphanumeric() && c != '_')
             .filter(|s| !s.is_empty())
@@ -237,15 +251,9 @@ fn rows(db: &Connection, op: &str, q: &str) -> Res<Value> {
         let end: usize = r.get(6)?;
         let mut body = String::new();
         let mut body_column: usize = r.get(7)?;
-        if op == "explore" || op == "node" {
+        if op == "explore" || (op == "node" && code) {
             if !cache.contains_key(&path) {
-                let hash: String =
-                    db.query_row("SELECT hash FROM files WHERE path=?", [&path], |r| r.get(0))?;
-                let src = source(&path)?;
-                if digest(src.as_bytes()) != hash {
-                    return Err("stale source: run sync".into());
-                }
-                cache.insert(path.clone(), src);
+                cache.insert(path.clone(), node::verified(db, &path)?);
             }
             let include_export = matches!(
                 language(&path),
@@ -314,6 +322,7 @@ fn read(conn: &mut Connection, op: &str, q: &str, target: &str) -> Res<Value> {
 
 fn read_snapshot(db: &Connection, op: &str, q: &str, target: &str) -> Res<Value> {
     match op {
+        "compat_node" => node::select(db, q),
         "status" => status(db),
         "path" => snapshot::snapshot(db, q, target),
         "files" => {
@@ -386,6 +395,7 @@ fn session(fresh: bool) -> Res<()> {
                 "status"
                     | "files"
                     | "query"
+                    | "compat_node"
                     | "node"
                     | "explore"
                     | "callers"
@@ -394,7 +404,7 @@ fn session(fresh: bool) -> Res<()> {
                     | "file_count"
                     | "implementations"
                     | "needs"
-            ) || q.len() > 4096
+            ) || q.len() > if op == "compat_node" { 16384 } else { 4096 }
             {
                 return Err("unsupported session request".into());
             }

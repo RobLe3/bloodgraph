@@ -81,3 +81,9 @@ On the frozen 300-question development set, the v8 resolver recovered six missin
 The v9 worker uses the kernel's static-method flag for direct class calls, named aliases and `this` dispatch. A class name in a type annotation no longer hides a valid class receiver. Unsupported parameter syntax can still leave calls unresolved. Blood now shows up to 100 direct callers or callees within the same 16,000-byte text budget and reports omissions. Other queries retain their existing caps.
 
 `make test` passed including a 103-caller fixture, static/instance negatives and incremental deletion. On the same development split, three additional exact answers passed without losing previous exact answers: 64/75 caller sets, 65/75 callee sets, 75/75 locations and 75/75 source inclusions. Seven endpoints were missing and 18 extra by the frozen scorer. The larger response can cost more bytes. This is not a holdout or performance claim.
+
+## Cooperative client tests
+
+Both reference servers and the separate companion listed the same eight selected tool names. For `node` and `explore`, required keys, primitive types, enum values and defaults matched. [Client-driven focus tests](docs/SNAPSHOTS.md#resume-a-task-without-moving-a-connection) passed for both builds: approval withheld, same-root source request, cross-root denial, stale refusal, resync, fresh reconnect and rollback to the original connection. The test host implements approval, not a server-side authorization service. No live sessions were moved.
+
+`make test` also covered line windows, exact file and symbol selection, duplicate basenames, hidden paths, stale source and outline reads. Five optional tools still lacked 15 inputs across files, callers, callees, impact and search at this checkpoint. This is not full MCP compatibility.

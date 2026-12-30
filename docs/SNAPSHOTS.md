@@ -24,3 +24,11 @@ The new graph preserves symbol IDs, source ranges and graph connections, not eve
 ## Reproduce
 
 Run `python3 tests/bridge.py --node /path/to/node24` with the [reference builds](../benchmarks/LOOKUPS.md). The test creates temporary projects with an active WAL writer. It checks a committed WAL-only marker, stale and cross-root refusal, graph queries, refusal to overwrite existing storage, rollback after an injected failure and a subsequent clean rebuild. It compares original database, WAL and exported file bytes over import. It does not claim that readers never change SQLite shared-memory bookkeeping or that arbitrary future producers are compatible.
+
+## Resume a task without moving a connection
+
+A cooperating client can keep the existing CodeGraph connection open and explicitly request the same declaration from a new companion. Start the companion with `CODEGRAPH_MCP_TOOLS=explore,node bloodgraph serve --mcp --compat codegraph` in a separately indexed root. The host chooses the existing task's project path, relative file, symbol and line. After approval, send a new `codegraph_node` request with those fields and `includeCode: true`. Without it, symbol mode returns locations only. Re-request evidence after reconnect or context loss. Stop on stale data, ambiguity or a moved declaration. Do not retry against a different root. Closing the companion leaves the original connection in the host's hands.
+
+For file mode omit the symbol. Select an indexed relative path or unique basename. Use one-based `offset` and `limit` (up to 2,000 lines) or `symbolsOnly` for an outline. Text has a byte cap and can be truncated. Importer hints come from resolved bindings, not all possible dependents. Unlike CodeGraph, this mode does not promise identical formatting, trails or support for arbitrary unindexed files.
+
+Run `python3 tests/continuity.py --node /path/to/node24` with the [reference builds](../benchmarks/LOOKUPS.md). The example host uses only a synthetic task in disposable roots. It does not configure a client, transfer a conversation, or test real editor reconnection.

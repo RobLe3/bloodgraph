@@ -41,6 +41,10 @@ priv fn catalog(compat: bool) -> mcp.Catalog needs { std.sys.Env } fails { mcp.E
             let keys: Vec<str> = [key.clone()]
             required = std.json.encode(keys)
         }
+        if compat && op == "node" {
+            fields.push(r#","file":{"type":"string"},"line":{"type":"number"},"includeCode":{"type":"boolean","default":false},"symbolsOnly":{"type":"boolean","default":false},"offset":{"type":"number"},"limit":{"type":"number"}"#)
+            required = "[]"
+        }
         if op == "explore" {
             fields.push(r#","maxFiles":{"type":"number","minimum":1,"maximum":20}"#)
         }
@@ -51,7 +55,7 @@ priv fn catalog(compat: bool) -> mcp.Catalog needs { std.sys.Env } fails { mcp.E
         schema.push(r#","additionalProperties":false}"#)
         let description = match op {
             "query" => "Find declarations by symbol name."
-            "node" => "Read source for an exact name, qualified name or ID."
+            "node" => if compat { "Read symbol metadata or request includeCode. Use file alone for numbered source or symbolsOnly for an outline." } else { "Read source for an exact name, qualified name or ID." }
             "explore" => "Find declarations and read matching source."
             "impact" => "Find callers up to three hops away."
             "callers" => "Find direct callers."
@@ -95,6 +99,7 @@ priv fn respond(mut worker: std.sys.IoChild, call: mcp.Tool.Call, compat: bool, 
         if project != "." && project != root {
             return mcp.Tool.Result.error("This session is bound to another workspace.")
         }
+        if compat && op == "node" { return compat_node(mut worker, input, args)? }
         let key = argument(op)
         let q = if key.is_empty() { "" } else { input.str_or(key, "")? }
         let expected: u64 = if args.contains("projectPath") { 1 } else { 0 }

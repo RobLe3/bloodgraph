@@ -1,0 +1,71 @@
+namespace bloodgraph
+
+@derive(std.Json)
+priv struct FilePage {
+    path: str
+    data: Vec<str>
+    importers: Vec<str>
+    truncated: bool
+}
+
+priv fn file_page(raw: str) -> str fails { std.json.Bad } {
+    let page = std.json.decode<FilePage>(raw)?
+    let result = page.path.clone()
+    result.push("\n")
+    for item in page.data {
+        result.push(item)
+        result.push("\n")
+    }
+    if page.truncated { result.push("[more content omitted]\n") }
+    result.push("Resolved imports from:")
+    let count: u64 = 0
+    for file in page.importers {
+        if count == 10 || result.len() + file.len() > 15920 {
+            result.push(" [more omitted]")
+            break
+        }
+        result.push(" ")
+        result.push(file)
+        count += 1
+    }
+    if page.importers.is_empty() { result.push(" none recorded") }
+    result
+}
+
+priv fn compat_node(mut worker: std.sys.IoChild, input: std.json.Cursor, args: Map<str, std.json.Value>) -> mcp.Tool.Result
+    fails { std.sys.IoError, std.json.Bad } {
+    let symbol = input.str_or("symbol", "")?
+    let file = input.str_or("file", "")?
+    let code = input.bool_or("includeCode", false)?
+    let outline = input.bool_or("symbolsOnly", false)?
+    let offset = input.u64_or("offset", 1)?
+    let limit = input.u64_or("limit", 2000)?
+    let line = input.u64_or("line", 0)?
+    let count: u64 = 0
+    for key in ["projectPath", "file", "symbol", "includeCode", "symbolsOnly", "offset", "limit", "line"] {
+        if args.contains(key) { count += 1 }
+    }
+    if count != args.len() || (symbol.trim().is_empty() && file.trim().is_empty()) ||
+        symbol.len() > 4096 || file.len() > 4096 || (args.contains("symbol") && symbol.trim().is_empty()) ||
+        (args.contains("file") && file.trim().is_empty()) {
+        return mcp.Tool.Result.error("Expected an indexed file or symbol.")
+    }
+    if (args.contains("line") && (symbol.is_empty() || line == 0)) ||
+        (!symbol.is_empty() && (args.contains("limit") || args.contains("offset") || outline)) ||
+        offset == 0 || limit == 0 || limit > 2000 || line > 4294967295 || offset > 4294967295 {
+        return mcp.Tool.Result.error("Invalid file or symbol range.")
+    }
+    let payload = "["
+    payload.push(std.json.encode(symbol))
+    payload.push(",")
+    payload.push(std.json.encode(file))
+    payload.push(",$line,$code,$offset,$limit,$outline]")
+    if payload.len() > 12000 { return mcp.Tool.Result.error("Request too large.") }
+    let raw = request(mut worker, "compat_node", payload)?
+    if raw.is_empty() { return mcp.Tool.Result.error("Worker unavailable.") }
+    if raw.starts_with(r#"{"error":"#) {
+        return mcp.Tool.Result.error(std.json.Cursor.new(raw).field("error")?.as_str()?)
+    }
+    if symbol.is_empty() { return mcp.Tool.Result.text(file_page(raw)?) }
+    mcp.Tool.Result.text(present(raw, symbol, false, "node")?)
+}
