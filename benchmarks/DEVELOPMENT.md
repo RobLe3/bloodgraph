@@ -60,3 +60,19 @@ On the TypeScript snapshot all eight task/load combinations had upper paired 95%
 ## Repeat at 625d89a
 
 All 54,000 replies completed without tool errors. At each load Bloodgraph returned 68/75 exact caller sets, 66/75 callee sets, 75/75 first locations and 75/75 source answers. Located source was 75/75 versus 74/75 per reference. TypeScript callers were 27/30 versus 25/30 and callees 25/30 versus 24/30. The highest TypeScript upper ratio bounds were 0.663 for median and 0.597 for p95. These are native defaults on unchanged files, not a comparison of equal page sizes, output details or active-write costs. Do not extrapolate to the protected sample.
+
+## Matched compatibility replay at cd61121
+
+Both orders completed all 54,000 replies without tool errors. The [180 scored cells](matched.csv) separate the two orders, loads, projects, languages, vendor status, tasks and engines. In all four order/load combinations Bloodgraph gained eight exact answers and lost none compared with either reference. No question changed pass/fail across its 30 repetitions. The source row below uses the independent location and content check, not raw inclusion.
+
+| Task | Bloodgraph | Release | Development |
+|---|---:|---:|---:|
+| Callers | 67/75 | 64/75 | 64/75 |
+| Callees | 66/75 | 63/75 | 63/75 |
+| First location | 75/75 | 74/75 | 74/75 |
+| Located source | 75/75 | 74/75 | 74/75 |
+| Total | 283/300 | 275/300 | 275/300 |
+
+The first-location gain came from application TypeScript and the located-source gain from vendor JavaScript. Compared with native defaults the 20-neighbor cap lost three expected callers on one Excalidraw question. Each pass missed three graph items and returned 18 extras versus 11 misses and 37 extras per reference. These counts apply only inside the eligible partition, not to all graph edges.
+
+On the TypeScript repository the largest upper paired ratio bounds for median/p95 were 0.627/0.542 forward and 0.701/0.622 reverse. Both orders clear the development 20% timing hurdle; neither demonstrates the competitive 50% target across cells. This measures fixed-tree warm requests on a shared host. Diagnostic builds overlapped part of reference indexing, which was not timed here. Matched arguments do not guarantee equivalent evidence, automatic freshness or equal index coverage. The protected sample remains unused.

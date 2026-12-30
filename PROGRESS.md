@@ -5,7 +5,7 @@
 ## Current evidence and next work
 
 - **M1 reproduced** at [37f1e1b](benchmarks/REPLAY.md) in a separate public checkout: 90 fresh indexes, all 21,600 ordered result lists and error flags matched the first run, all 90 explicit-sync controls passed. GitHub and local inventory checks found no new drift beyond [the reviewed CFML changes](docs/PARITY.md). This does not qualify subsequent binaries.
-- **M2 in progress.** The paired replay at 625d89a returned 284/300 exact native answers per load. Compare the compatibility profile at matched request limits in both engine orders. Keep the 100 withheld questions closed. Address remaining declaration differences, verify active-write handling and rerun the paired tests before freezing a candidate and evaluator.
+- **M2 in progress.** The paired replay at 625d89a returned 284/300 exact native answers per load. At cd61121, [matched compatibility requests](benchmarks/DEVELOPMENT.md#matched-compatibility-replay-at-cd61121) scored 283/300 versus 275/300 for both references in both orders at each load. Keep the 100 withheld questions closed. Address remaining declaration differences, verify active-write handling and rerun the paired tests before freezing a candidate and evaluator.
 - **M3–M6 open.** Detached import and coexistence do not establish session transfer. Keep CodeGraph installed. No cutover, release or change to client registrations.
 
 ## First working slice
@@ -203,3 +203,7 @@ The [native replay at 625d89a](benchmarks/DEVELOPMENT.md#repeat-at-625d89a) comp
 ## Host-controlled task focus
 
 The optional [focus adapter](docs/SNAPSHOTS.md#optional-python-host-adapter) now handles explicit approval and two-stage rereads outside the test harness. It has no client discovery, persistent history or automatic rerouting. Both pinned CodeGraph connections remained usable in separate temporary-root tests. Three host tests covered denials, exact focus, ambiguity, changed replies, repeated reads, edits and reconnect. Real editor integration and release verification remain open.
+
+## Opposite-order compatibility replays
+
+At cd61121 all 108,000 replies completed without errors. Bloodgraph gained eight exact answers and lost none relative to either reference at each load and order, counting located source separately from the raw inclusion test. The TypeScript development timing intervals cleared the 20% hurdle but do not establish the M5 margin. The first-page cap cost one exact answer relative to native defaults. The synthetic holdout-shaped scorer test used invented cases, not the withheld file.
