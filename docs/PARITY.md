@@ -79,3 +79,17 @@ This is a source review, not a run of that revision. Bloodgraph does not manage 
 Run `python3 tests/cli_help.py --node "$NODE24"` in the reference setup. The two pins and Bloodgraph accepted seven forms: global `-h`, `sync --help`, `help sync`, `index -h`, `serve --mcp --help`, `query --help` and `context --help`. Each command identified the expected program or topic and left the temporary project empty. This does not imply matching flags, descriptions or command behavior.
 
 A separate Bloodgraph-only check copies the CLI without its worker, removes PATH entries and requests help for every advertised command. Unknown topics and extra arguments to `help` return exit code 2. Help dispatch happens before opening an index, starting a server or generating a client entry. This does not close the nine missing CodeGraph commands.
+
+## Calls between definitions with the same name
+
+Run `python3 benchmarks/call_neighbors.py --node "$NODE24"` in the reference setup. Each engine indexes a new temporary TypeScript project. The probe checks neighbor locations, counting duplicate rows and excluding headings. It fails on **any** difference. It does not check grouping, explanatory text or general dynamic dispatch.
+
+| Build | Scoped and aggregate calls | Recursive calls |
+|---|---:|---:|
+| Both pins, each | 6/6 | 2/2 |
+| a8d5528 | 4/6 | 0/2 |
+| v44 distinct endpoints | 6/6 | 0/2 |
+
+The index contained the call from `save()` to `Writer.save()`. The query removed every endpoint whose name matched the search, even if the caller and target had different IDs. Filtering by file hid the bug. Keep distinct endpoints. Within direct and callback tiers, page external neighbors before links among the selected definitions. File and line scope apply to the starting declarations, not the endpoints.
+
+[Development replays](../benchmarks/SEMANTIC.md#preserving-development-answers) exposed two failed designs. Returning every self-edge as a neighbor reduced 284/300 to 278/300 and 294/300 to 285/300. The compiler deliberately excludes a declaration calling itself. The pins show these calls. Excluding only self-edges recovered all but one previously exact answer: a delegation in Excalidraw displaced another caller from the first page. Paging external neighbors first restored both samples without deleting the delegation. Recursion still needs separate evidence that does not consume an external result slot.

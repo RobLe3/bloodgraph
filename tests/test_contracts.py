@@ -56,6 +56,27 @@ class Contract(unittest.TestCase):
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(body)
 
+    def test_same_name_and_recursive_call_neighbors(self):
+        self.put(
+            "driver.ts",
+            "import {Writer} from './impl';\n"
+            "export function save(){ Writer.save() }\n"
+            "function recurse(){ recurse(); recurse() }\n"
+            "function probe(){save()}\n",
+        )
+        self.put("impl.ts", "export class Writer { static save(){} }\n")
+        cli(self.root, "index")
+
+        def names(op, symbol):
+            return [hit["qualified"] for hit in cli(self.root, op, symbol)]
+
+        self.assertEqual(names("callees", "save"), ["Writer::save"])
+        self.assertEqual(names("callers", "save"), ["save", "probe"])
+        self.assertEqual(names("callees", "probe"), ["save"])
+        for op in ("callers", "callees"):
+            self.assertEqual(names(op, "recurse"), [])
+        self.assertEqual(names("impact", "recurse"), [])
+
     def test_namespace_edges_follow_stable_file_order(self):
         self.put("lib.ts", "export function run() {}")
         # A hash iteration can preserve every answer while changing the

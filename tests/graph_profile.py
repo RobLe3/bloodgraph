@@ -92,6 +92,12 @@ class GraphProfile(unittest.TestCase):
             (root / "b.ts").write_text(
                 "export function send(){}\nfunction other(){send()}"
             )
+            (root / "driver.ts").write_text(
+                "import {Writer} from './impl';\n"
+                "export function save(){ Writer.save() }\n"
+                "function probe(){save()}\n"
+            )
+            (root / "impl.ts").write_text("export class Writer { static save(){} }\n")
             (root / "rank.ts").write_text(
                 "let decodeText: () => void; function run(){decodeText()}\n"
                 "interface Codec { decodeText():void }\n"
@@ -131,6 +137,28 @@ class GraphProfile(unittest.TestCase):
                     ),
                     1,
                 )
+                targets = call("callees", symbol="save")
+                self.assertIn("method Writer::save", targets)
+                self.assertEqual(
+                    targets, call("callees", symbol="save", file="driver.ts")
+                )
+                self.assertEqual(
+                    call("callees", symbol="save", file="impl.ts"), "No matches."
+                )
+                self.assertIn(
+                    "function save", call("callers", symbol="save", file="impl.ts")
+                )
+                callers = call("callers", symbol="save")
+                self.assertIn("function save", callers)
+                self.assertIn("function probe", callers)
+                # A call between two seeds must be retrievable, but it
+                # should not displace a distinct caller from a full page.
+                first = call("callers", symbol="save", limit=1)
+                last = call("callers", symbol="save", offset=1, limit=1)
+                self.assertIn("function probe", first)
+                self.assertNotIn("function save", first)
+                self.assertIn("function save", last)
+                self.assertNotIn("function probe", last)
                 a = call("callers", symbol="send", file="a.ts", limit=1)
                 b = call("callers", symbol="send", file="a.ts", limit=1, offset=1)
                 self.assertIn("function a", a)

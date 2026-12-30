@@ -125,3 +125,15 @@ The worst TypeScript case left only 61 ms. Do not treat this host-specific maxim
 Run `python3 benchmarks/receivers.py --node "$NODE24"` after preparing the reference builds. This uses a separate, authored TypeScript program. The compiler must type-check it before the test compares directed call sets by file, declaration line and name. The examples deliberately reuse a method name across two modules, three classes, and a static and instance method. They cover re-exports, parameter properties, optional access, injected constructors, field initialization and block shadowing.
 
 The v17 index found 3/11 edges with no extras. The v18 worker found all 11 with no extras. Both CodeGraph builds found 6/11 and added one wrong edge (static to instance). These are regression controls, not evidence that the retired questions now pass. Factory returns, mutable local flow, arbitrary nested scopes and dynamic dispatch still need independent testing. The normal contract suite also rejects nine unsupported or invalid calls and checks an edited re-export against a rebuilt index.
+
+## Preserving development answers
+
+Compare single-pass runs on the same development sample and profile:
+
+```sh
+python3 benchmarks/development_delta.py benchmarks/results/previous.jsonl benchmarks/results/candidate.jsonl
+```
+
+Run separately for the original and second development samples. The checker verifies the development commitment and question inventory. It rejects duplicate or missing replies and compares Bloodgraph by project, task and name. A gain cannot cancel a lost exact answer, lost source location, new endpoint miss or new extra endpoint, including in the direct-only reading. A new endpoint error on an already imperfect answer fails too. It does not compare timing, judge unseen endpoints, confirm build provenance or independently validate compiler labels.
+
+The [compiler](semantic.cjs) excludes calls from a declaration to itself. Do not equate that external-neighbor metric with complete [call parity](../docs/PARITY.md#calls-between-definitions-with-the-same-name). Keep both checks, including failures.

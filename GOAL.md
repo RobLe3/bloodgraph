@@ -33,6 +33,8 @@ On the frozen [method and bound-function control](benchmarks/RECEIVERS.md), requ
 
 Run [both receiver checks](benchmarks/RECEIVERS.md#typed-locals-and-captured-parameters-v43) against the preceding verified pair. Use `call_delta.py --preservation` for exact site identity, then inspect the full delta without that flag. A net gain does not offset a lost answer. Investigate removals and ambiguous additions outside the selected controls as well.
 
+Compare both single-pass [development replays](benchmarks/SEMANTIC.md#preserving-development-answers) by question identity. Check scoped and unscoped neighbors and recursion separately. A total can conceal a lost answer.
+
 Prioritize a macOS ARM64 side-by-side pilot. Verify freshness, coexistence, recovery and rollback before any proposed cutover. Then complete cross-platform validation. No installation switch, client change, release or tag without explicit owner approval.
 
 On the [live edit matrix](benchmarks/EDITS.md), require 30/30 correct edits within two seconds **in every workload**, continued use of all clients and nine matching rebuilds. Preserve failed runs. Compare elapsed time and CPU with alternating build order for contested paths. A faster explicit sync cannot stand in for freshness on a live connection.
