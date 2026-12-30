@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from freeze import select
-from semantic import assess, relations, source
+from semantic import assess, located_source, relations, source
 
 
 class Semantic(unittest.TestCase):
@@ -65,3 +65,26 @@ class Semantic(unittest.TestCase):
             isError=True, content=[dict(type="text", text="a.ts:1:0  function run")]
         )
         self.assertFalse(assess(case, reply, None, True, {"run": "a.ts"})["exact"])
+
+    def test_numbered_source_matches_only_at_location(self):
+        case = dict(file="lib.ts", line=10, col=2)
+        needle = "fn() {\n    return 'λ'\n  }"
+        listing = "**Location:** lib.ts:10\n\n\x60\x60\x60typescript\n10\t  fn() {\n11\t    return 'λ'\n12\t  }\n\x60\x60\x60"
+        self.assertTrue(located_source(case, listing, needle, False))
+        for corrupted in (
+            listing.replace("11", "13"),
+            listing.replace("lib.ts", "bad.ts"),
+            listing.replace("    return", "   return"),
+            listing.replace("λ", "x"),
+        ):
+            self.assertFalse(located_source(case, corrupted, needle, False))
+        self.assertTrue(
+            located_source(
+                case, "lib.ts:10:2  method Book::fn\n" + needle, needle, True
+            )
+        )
+        self.assertFalse(
+            located_source(
+                case, "lib.ts:11:2  method Book::fn\n" + needle, needle, True
+            )
+        )

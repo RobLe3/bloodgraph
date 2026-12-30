@@ -40,6 +40,46 @@ def source(case, root):
     return raw
 
 
+def located_source(case, text, needle, bg):
+    """Check verbatim inclusion at the expected file and line, ignoring display labels."""
+    file = re.escape(case["file"])
+    start = case["line"]
+    if bg:
+        header = rf"^{file}:{start}:\d+  [^\n]+\n"
+        return any(
+            text.startswith(needle, m.end()) for m in re.finditer(header, text, re.M)
+        )
+    # CodeGraph prints full lines, including any indentation before the
+    # declaration. Require the exact line label sequence, not arbitrary
+    # whitespace normalization or a fuzzy match on the declaration name.
+    header = rf"^\*\*Location:\*\* {file}:{start}\n"
+    expected = needle.split("\n")
+    for section in re.split(r"(?=^\*\*Location:\*\* )", text, flags=re.M):
+        if not re.match(header, section):
+            continue
+        opening = re.search(r"^\x60{3}[^\n]*\n", section, re.M)
+        if not opening:
+            continue
+        lines = section[opening.end() :].split("\n")
+        if len(lines) < len(expected):
+            continue
+        body = []
+        for i, line in enumerate(lines[: len(expected)]):
+            label = f"{start + i}\t"
+            if not line.startswith(label):
+                break
+            body.append(line[len(label) :])
+        else:
+            first = body[0].encode("utf-16-le")
+            try:
+                body[0] = first[2 * case["col"] :].decode("utf-16-le")
+            except UnicodeDecodeError:
+                continue
+            if "\n".join(body).startswith(needle):
+                return True
+    return False
+
+
 def assess(case, reply, root, bg, scope):
     error = bool(reply.get("isError"))
     text = "\n".join(x["text"] for x in reply["content"] if x["type"] == "text")
@@ -49,6 +89,7 @@ def assess(case, reply, root, bg, scope):
         needle = source(case, root)
         actual = {True} if needle in text else set()
         expected = {True}
+        extra["located_source"] = not error and located_source(case, text, needle, bg)
         extra["normalized"] = not error and needle.replace(
             "\r\n", "\n"
         ) in text.replace("\r\n", "\n")
