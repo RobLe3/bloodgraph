@@ -37,7 +37,17 @@ pub fn select(db: &Connection, request: &str) -> Res<Value> {
         resolve_file(db, &file)?
     };
     if !symbol.is_empty() {
-        return rows_filtered(db, "node", &symbol, &path, line, code);
+        return rows_filtered(
+            db,
+            "node",
+            &symbol,
+            Selection {
+                path: &path,
+                line,
+                code,
+                ..Default::default()
+            },
+        );
     }
     if offset == 0 || !(1..=2000).contains(&limit) {
         return Err("invalid range".into());
@@ -95,4 +105,40 @@ pub fn verified(db: &Connection, path: &str) -> Res<String> {
         return Err("stale source: run sync".into());
     }
     Ok(text)
+}
+
+pub fn graph(db: &Connection, request: &str) -> Res<Value> {
+    let (op, query, file, kind, limit, offset, depth): (
+        String,
+        String,
+        String,
+        String,
+        u32,
+        u32,
+        u32,
+    ) = serde_json::from_str(request)?;
+    if !matches!(op.as_str(), "query" | "callers" | "callees" | "impact")
+        || !(1..=100).contains(&limit)
+        || !(1..=5).contains(&depth)
+    {
+        return Err("unsupported graph request".into());
+    }
+    let path = if file.is_empty() {
+        String::new()
+    } else {
+        resolve_file(db, &file)?
+    };
+    rows_filtered(
+        db,
+        &op,
+        &query,
+        Selection {
+            path: &path,
+            kind: &kind,
+            depth,
+            limit,
+            offset,
+            ..Default::default()
+        },
+    )
 }

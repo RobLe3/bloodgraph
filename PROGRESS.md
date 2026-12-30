@@ -93,3 +93,7 @@ Both reference servers and the separate companion listed the same eight selected
 On the frozen development workload, SQLite scanned the symbol table for exact graph anchors and node reads. The name index used a different collation. The resolver now finds candidates through the existing case-insensitive index and still checks case-sensitive equality. A query-plan test and separate `scan`/`Scan` callers guard both requirements.
 
 A subsequent Bloodgraph-only run matched all 18,000 pre-change correctness records and reply byte counts, not necessarily every reply byte. On the TypeScript snapshot at one client, the median of question medians fell from 3.152 to 0.081 ms for callers, 3.182 to 0.097 ms for callees and 3.913 to 0.803 ms for source. Eight-client caller p95 fell from 10.542 to 0.236 ms. This was a before/after diagnostic, not counterbalanced performance qualification. No source-hash check was removed.
+
+## Optional graph and search inputs
+
+Compatibility mode now honors file-qualified callers, callees and impact, graph pagination, impact depth, search kind and result limits. `make test` exercises two same-name roots, a second page, a depth change and invalid options. Both reference discovery runs now flag only the five file-listing options as missing. Discovery cannot prove equivalent output. Compatibility mode defaults to 20 direct neighbors, separate from the 100-result native graph cap.

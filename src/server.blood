@@ -41,6 +41,15 @@ priv fn catalog(compat: bool) -> mcp.Catalog needs { std.sys.Env } fails { mcp.E
             let keys: Vec<str> = [key.clone()]
             required = std.json.encode(keys)
         }
+        if compat && op == "query" {
+            fields.push(r#","kind":{"type":"string","enum":["function","method","class","interface","type","variable","route","component"]},"limit":{"type":"number","default":10}"#)
+        }
+        if compat && (op == "callers" || op == "callees") {
+            fields.push(r#","file":{"type":"string"},"limit":{"type":"number","default":20},"offset":{"type":"number","default":0}"#)
+        }
+        if compat && op == "impact" {
+            fields.push(r#","file":{"type":"string"},"depth":{"type":"number","default":2}"#)
+        }
         if compat && op == "node" {
             fields.push(r#","file":{"type":"string"},"line":{"type":"number"},"includeCode":{"type":"boolean","default":false},"symbolsOnly":{"type":"boolean","default":false},"offset":{"type":"number"},"limit":{"type":"number"}"#)
             required = "[]"
@@ -112,10 +121,13 @@ priv fn respond(mut worker: std.sys.IoChild, call: mcp.Tool.Call, compat: bool, 
             }
             expected += 1
         }
-        if args.len() != expected { return mcp.Tool.Result.error("Unsupported arguments.") }
         if search_op(op) && (q.trim().is_empty() || q.len() > 4096) {
             return mcp.Tool.Result.error("Expected a query (1-4096 bytes).")
         }
+        if compat && (op == "callers" || op == "callees" || op == "impact" || op == "query") {
+            return compat_graph(mut worker, input, args, op, q)?
+        }
+        if args.len() != expected { return mcp.Tool.Result.error("Unsupported arguments.") }
         let raw = request(mut worker, op, q)?
         if raw.is_empty() { return mcp.Tool.Result.error("Worker unavailable.") }
         if raw.starts_with(r#"{"error":"#) {

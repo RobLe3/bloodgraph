@@ -69,3 +69,42 @@ priv fn compat_node(mut worker: std.sys.IoChild, input: std.json.Cursor, args: M
     if symbol.is_empty() { return mcp.Tool.Result.text(file_page(raw)?) }
     mcp.Tool.Result.text(present(raw, symbol, false, "node")?)
 }
+
+priv fn compat_graph(mut worker: std.sys.IoChild, input: std.json.Cursor, args: Map<str, std.json.Value>, op: str, query: str)
+    -> mcp.Tool.Result fails { std.sys.IoError, std.json.Bad } {
+    let kind = input.str_or("kind", "")?
+    let file = input.str_or("file", "")?
+    let depth = input.u64_or("depth", 2)?
+    let offset = input.u64_or("offset", 0)?
+    let limit = input.u64_or("limit", if op == "query" { 10 } else { 20 })?
+    let keys: Vec<str> = match op {
+        "query" => ["query", "kind", "limit", "projectPath"]
+        "impact" => ["symbol", "file", "depth", "projectPath"]
+        _ => ["symbol", "file", "limit", "offset", "projectPath"]
+    }
+    let count: u64 = 0
+    for key in keys {
+        if args.contains(key) { count += 1 }
+    }
+    let valid = match kind {
+        "function" | "method" | "class" | "interface" | "type" | "variable" | "route" | "component" => true
+        _ => !args.contains("kind")
+    }
+    if !valid || count != args.len() || file.len() > 4096 || (args.contains("file") && file.trim().is_empty()) ||
+        depth < 1 || depth > 5 || offset > 4294967295 || limit < 1 || limit > 100 {
+        return mcp.Tool.Result.error("Expected supported options, limit 1–100, offset >= 0 and depth 1–5.")
+    }
+    let payload = "["
+    for field in [op.clone(), query.clone(), file.clone(), kind.clone()] {
+        payload.push(std.json.encode(field))
+        payload.push(",")
+    }
+    payload.push("$limit,$offset,$depth]")
+    if payload.len() > 12000 { return mcp.Tool.Result.error("Request too large.") }
+    let raw = request(mut worker, "compat_graph", payload)?
+    if raw.is_empty() { return mcp.Tool.Result.error("Worker unavailable.") }
+    if raw.starts_with(r#"{"error":"#) {
+        return mcp.Tool.Result.error(std.json.Cursor.new(raw).field("error")?.as_str()?)
+    }
+    mcp.Tool.Result.text(present(raw, query, false, "page")?)
+}

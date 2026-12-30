@@ -52,7 +52,7 @@ priv fn present(raw: str, query: str, json: bool, op: str, max_files: u64 = 20) 
     if json { return std.json.encode(hits) }
     if hits.is_empty() { return "No matches." }
     let result = ""
-    let graph = op == "callers" || op == "callees"
+    let graph = op == "callers" || op == "callees" || op == "page"
     let limit: u64 = if graph { 100 } else { 20 }
     let file_limit: u64 = if graph { 100 } else { max_files }
     let shown: u64 = 0

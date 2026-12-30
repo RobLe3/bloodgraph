@@ -210,17 +210,40 @@ fn exact_anchor_uses_indexes() {
     assert!(!steps.iter().any(|s| s.starts_with("SCAN ")), "{steps:?}");
 }
 
-fn rows(db: &Connection, op: &str, q: &str) -> Res<Value> {
-    rows_filtered(db, op, q, "", 0, true)
-}
-fn rows_filtered(
-    db: &Connection,
-    op: &str,
-    q: &str,
-    path_filter: &str,
+struct Selection<'a> {
+    path: &'a str,
     line: u32,
     code: bool,
-) -> Res<Value> {
+    kind: &'a str,
+    depth: u32,
+    limit: u32,
+    offset: u32,
+}
+impl Default for Selection<'_> {
+    fn default() -> Self {
+        Self {
+            path: "",
+            line: 0,
+            code: true,
+            kind: "",
+            depth: 3,
+            limit: 100,
+            offset: 0,
+        }
+    }
+}
+fn rows(db: &Connection, op: &str, q: &str) -> Res<Value> {
+    let opts = Selection {
+        limit: if matches!(op, "query" | "explore") {
+            64
+        } else {
+            100
+        },
+        ..Default::default()
+    };
+    rows_filtered(db, op, q, opts)
+}
+fn rows_filtered(db: &Connection, op: &str, q: &str, opts: Selection<'_>) -> Res<Value> {
     let projection = "SELECT s.id,s.kind,s.name,s.q,s.path,s.start,s.end,s.col,s.end_col,
         (SELECT count(DISTINCT e.src) FROM edges e WHERE e.dst=s.id AND e.kind='calls' AND e.src<>s.id) AS fan_in,
         count(*) OVER (),
@@ -239,20 +262,26 @@ fn rows_filtered(
         },
         "callers"|"callees"|"impact"=>{
             let (a,b)=if op=="callees"{("src","dst")}else{("dst","src")};
-            let depth=if op=="impact"{3}else{1};
-            format!("WITH RECURSIVE reach(id,d) AS (SELECT s.id,0 FROM symbols s WHERE {EXACT} UNION SELECT e.{b},r.d+1 FROM reach r JOIN edges e ON e.{a}=r.id AND e.kind='calls' WHERE r.d<{depth})
-              {projection} FROM symbols s JOIN (SELECT id FROM reach GROUP BY id HAVING min(d)>0) r ON r.id=s.id ORDER BY s.path,s.start,s.col,s.id LIMIT 100")
+            let depth=if op=="impact"{opts.depth}else{1};
+            format!("WITH RECURSIVE reach(id,d) AS (SELECT s.id,0 FROM symbols s WHERE {EXACT} AND (?2='' OR s.path=?2) UNION SELECT e.{b},r.d+1 FROM reach r JOIN edges e ON e.{a}=r.id AND e.kind='calls' WHERE r.d<{depth})
+              {projection} FROM symbols s JOIN (SELECT id FROM reach GROUP BY id HAVING min(d)>0) r ON r.id=s.id ORDER BY s.path,s.start,s.col,s.id LIMIT ?3 OFFSET ?4")
         },
         "node"=>format!("{projection} FROM symbols s WHERE {EXACT} AND (?2='' OR s.path=?2) AND (?3=0 OR ?3 BETWEEN s.start AND s.end) ORDER BY s.path,s.start,s.col,s.id LIMIT 50"),
-        "query"|"explore"=>format!("{projection} FROM symbols s WHERE {filter} AND (s.name=?1 COLLATE NOCASE OR s.q=?1 OR s.rowid IN (SELECT rowid FROM terms WHERE terms MATCH ?2)) ORDER BY s.name=?1 DESC,s.q=?1 DESC,s.name=?1 COLLATE NOCASE DESC,fan_in DESC,s.path,s.start,s.col,s.id LIMIT 64"),
+        "query"|"explore"=>format!("{projection} FROM symbols s WHERE {filter} AND (?3='' OR s.kind=?3) AND (s.name=?1 COLLATE NOCASE OR s.q=?1 OR s.rowid IN (SELECT rowid FROM terms WHERE terms MATCH ?2)) ORDER BY s.name=?1 DESC,s.q=?1 DESC,s.name=?1 COLLATE NOCASE DESC,fan_in DESC,s.path,s.start,s.col,s.id LIMIT ?4"),
         _=>return Err("unknown operation".into())
     };
     let mut stmt = db.prepare_cached(&query)?;
     stmt.raw_bind_parameter(1, q)?;
     if op == "node" {
-        stmt.raw_bind_parameter(2, path_filter)?;
-        stmt.raw_bind_parameter(3, line)?;
-    } else if stmt.parameter_count() == 2 {
+        stmt.raw_bind_parameter(2, opts.path)?;
+        stmt.raw_bind_parameter(3, opts.line)?;
+    } else if matches!(op, "callers" | "callees" | "impact") {
+        stmt.raw_bind_parameter(2, opts.path)?;
+        stmt.raw_bind_parameter(3, opts.limit)?;
+        stmt.raw_bind_parameter(4, opts.offset)?;
+    } else if matches!(op, "query" | "explore") {
+        stmt.raw_bind_parameter(3, opts.kind)?;
+        stmt.raw_bind_parameter(4, opts.limit)?;
         let tokens: Vec<_> = q
             .split(|c: char| !c.is_alphanumeric() && c != '_')
             .filter(|s| !s.is_empty())
@@ -273,7 +302,7 @@ fn rows_filtered(
         let end: usize = r.get(6)?;
         let mut body = String::new();
         let mut body_column: usize = r.get(7)?;
-        if op == "explore" || (op == "node" && code) {
+        if op == "explore" || (op == "node" && opts.code) {
             if !cache.contains_key(&path) {
                 cache.insert(path.clone(), node::verified(db, &path)?);
             }
@@ -345,6 +374,7 @@ fn read(conn: &mut Connection, op: &str, q: &str, target: &str) -> Res<Value> {
 fn read_snapshot(db: &Connection, op: &str, q: &str, target: &str) -> Res<Value> {
     match op {
         "compat_node" => node::select(db, q),
+        "compat_graph" => node::graph(db, q),
         "status" => status(db),
         "path" => snapshot::snapshot(db, q, target),
         "files" => {
@@ -417,6 +447,7 @@ fn session(fresh: bool) -> Res<()> {
                 "status"
                     | "files"
                     | "query"
+                    | "compat_graph"
                     | "compat_node"
                     | "node"
                     | "explore"
@@ -426,7 +457,12 @@ fn session(fresh: bool) -> Res<()> {
                     | "file_count"
                     | "implementations"
                     | "needs"
-            ) || q.len() > if op == "compat_node" { 16384 } else { 4096 }
+            ) || q.len()
+                > if op.starts_with("compat_") {
+                    16384
+                } else {
+                    4096
+                }
             {
                 return Err("unsupported session request".into());
             }
