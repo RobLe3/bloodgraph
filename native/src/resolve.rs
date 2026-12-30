@@ -103,7 +103,13 @@ fn owner_calls(db: &Connection) -> Res<()> {
 // collapse a nested access to this.method, or guess from a global name.
 // Some(None) means the parameter list is understood and doesn't bind
 // receiver. None means unknown: never fall back to a class on that path.
-fn parameter_type<'a>(sig: &'a str, receiver: &str) -> Option<Option<&'a str>> {
+enum Annotation {
+    Parameter,
+    Property,
+    Constructor,
+}
+
+fn parameter_type<'a>(sig: &'a str, receiver: &str, usage: Annotation) -> Option<Option<&'a str>> {
     let args = sig.strip_prefix('(')?;
     let mut stack = Vec::new();
     let mut start = 0;
@@ -119,12 +125,29 @@ fn parameter_type<'a>(sig: &'a str, receiver: &str) -> Option<Option<&'a str>> {
                 let param = args[start..i].trim();
                 if !param.is_empty() {
                     let (key, ty) = param.split_once(':').unwrap_or((param, ""));
-                    let key = key.trim().trim_end_matches('?');
+                    let mut parts = key.split_whitespace();
+                    let key = parts.next_back()?.trim_end_matches('?');
+                    let mut property = false;
+                    for modifier in parts {
+                        if !matches!(
+                            modifier,
+                            "private" | "public" | "protected" | "readonly" | "override"
+                        ) {
+                            return None;
+                        }
+                        property = true;
+                    }
                     if !identifier(key) {
                         return None;
                     }
                     if key == receiver {
-                        let ty = ty.trim();
+                        if matches!(usage, Annotation::Property) && !property {
+                            return None;
+                        }
+                        let ty = match usage {
+                            Annotation::Constructor => ty.trim().strip_prefix("typeof ")?.trim(),
+                            _ => ty.trim(),
+                        };
                         if bound.is_some() || !identifier(ty) {
                             return None;
                         }
@@ -193,13 +216,33 @@ fn constructors(db: &Connection) -> Res<()> {
 fn receivers(db: &Connection) -> Res<()> {
     constructors(db)?;
     let mut stmt = db.prepare(
-        "SELECT r.path,r.src,r.name,r.line,a.sig,a.q,a.kind,r.kind FROM refs r
-         JOIN files f ON f.path=r.path JOIN symbols a ON a.id=r.src
+        "SELECT r.path,r.src,r.name,r.line,a.sig,a.q,a.kind,r.kind,st.id IS NOT NULL FROM refs r
+         JOIN files f ON f.path=r.path JOIN symbols a ON a.id=r.src LEFT JOIN static_members st ON st.id=a.id
          WHERE f.lang IN ('typescript','tsx') AND r.kind IN ('calls','callback_calls') AND r.name LIKE '%.%'",
     )?;
     let mut rows = stmt.query([])?;
     let mut field = db.prepare_cached(
-        "SELECT min(sig) FROM symbols WHERE path=? AND q=? AND kind='property' HAVING count(*)=1",
+        "SELECT min(s.sig),min(c.class),min(c.target) FROM symbols s
+          LEFT JOIN temp.constructions c ON c.id=s.id
+          WHERE s.path=? AND s.q=? AND s.kind='property' HAVING count(*)=1",
+    )?;
+    let mut ctor = db.prepare_cached(
+        "SELECT min(sig) FROM symbols WHERE path=? AND q=? AND kind='method' HAVING count(*)=1",
+    )?;
+    // Constructors require a value, not just a type-only alias. An already
+    // resolved field uses its defining module and never rebinds the name.
+    let mut constructed = db.prepare_cached(
+        "WITH candidates(path,name) AS (
+           SELECT ?4,?5 UNION SELECT target,name FROM bindings WHERE ?8 AND path=?4 AND alias=?5
+         ), owners AS MATERIALIZED (
+           SELECT s.path,s.q FROM candidates b CROSS JOIN symbols s INDEXED BY sym_q
+            ON s.path=b.path AND s.q=b.name AND s.kind='class'
+         ) INSERT INTO edges SELECT ?1,?2,min(m.id),?7,?3,1
+           FROM owners o CROSS JOIN symbols m INDEXED BY sym_q
+            ON m.path=o.path AND m.q=o.q||'::'||?6 AND m.kind='method'
+           WHERE (SELECT count(*) FROM owners)=1
+             AND NOT EXISTS (SELECT 1 FROM static_members WHERE id=m.id)
+           HAVING count(*)=1",
     )?;
     // A structural field is declared in the host's module. Its type
     // must resolve in that module too, not the caller's import scope.
@@ -266,8 +309,34 @@ fn receivers(db: &Connection) -> Res<()> {
         let property: String;
         let module: String;
         let mut scope = &path;
-        let ty = if let Some(key) = receiver.strip_prefix("this.") {
-            if !identifier(key) || row.get::<_, String>(6)? != "method" {
+        let mut instance = |target: &str, class: &str, imports: bool| -> Res<()> {
+            constructed.execute(params![
+                path,
+                row.get::<_, String>(1)?,
+                row.get::<_, i64>(3)?,
+                target,
+                class,
+                method,
+                row.get::<_, String>(7)?,
+                imports
+            ])?;
+            Ok(())
+        };
+        let ty = if let Some(class) = receiver
+            .strip_prefix("new ")
+            .and_then(|v| v.strip_suffix("()"))
+            .filter(|v| identifier(v))
+        {
+            match parameter_type(&sig, class, Annotation::Constructor) {
+                Some(None) => {
+                    instance(&path, class, true)?;
+                    continue;
+                }
+                Some(Some(injected)) => injected,
+                None => continue,
+            }
+        } else if let Some(key) = receiver.strip_prefix("this.") {
+            if !identifier(key) || row.get::<_, String>(6)? != "method" || row.get::<_, bool>(8)? {
                 continue;
             }
             let q: String = row.get(5)?;
@@ -275,22 +344,33 @@ fn receivers(db: &Connection) -> Res<()> {
                 continue;
             };
             let mut props = field.query(params![path, format!("{owner}::{key}")])?;
-            let Some(hit) = props.next()? else {
-                continue;
-            };
-            property = hit.get(0)?;
-            let Some((ty, field_name)) = property.split_once(' ') else {
-                continue;
-            };
-            if !identifier(ty) || field_name != key {
-                continue;
+            if let Some(hit) = props.next()? {
+                if let Some(class) = hit.get::<_, Option<String>>(1)? {
+                    instance(&hit.get::<_, String>(2)?, &class, false)?;
+                    continue;
+                }
+                property = hit.get(0)?;
+                let Some((ty, field_name)) = property.split_once(' ') else {
+                    continue;
+                };
+                if !identifier(ty) || field_name != key {
+                    continue;
+                }
+                ty
+            } else {
+                let mut methods = ctor.query(params![path, format!("{owner}::constructor")])?;
+                let Some(hit) = methods.next()? else { continue };
+                property = hit.get(0)?;
+                let Some(Some(ty)) = parameter_type(&property, key, Annotation::Property) else {
+                    continue;
+                };
+                ty
             }
-            ty
         } else if let Some((base, key)) = receiver.split_once('.') {
             if !identifier(base) || !identifier(key) {
                 continue;
             }
-            let Some(Some(host)) = parameter_type(&sig, base) else {
+            let Some(Some(host)) = parameter_type(&sig, base, Annotation::Parameter) else {
                 if !sig
                     .split(|c: char| !c.is_alphanumeric() && c != '_' && c != '$')
                     .any(|word| word == base)
@@ -324,7 +404,7 @@ fn receivers(db: &Connection) -> Res<()> {
             if receiver == "this" || !identifier(receiver) {
                 continue;
             }
-            match parameter_type(&sig, receiver) {
+            match parameter_type(&sig, receiver, Annotation::Parameter) {
                 Some(Some(ty)) => ty,
                 Some(None) => {
                     static_call.execute(params![

@@ -659,6 +659,66 @@ function parent(){ nested() }
         self.assertEqual(display.count(b"  function "), 100)
         self.assertLessEqual(len(display), 16000)
 
+    def test_scoped_constructions(self):
+        for file in (Path(__file__).parent / "fixtures/receivers").glob("*.ts"):
+            self.put(file.name, file.read_text())
+        self.put(
+            "negative.ts",
+            """import {Color as Ink, Brush} from './api';
+import type {Paint as NoValue} from './paint';
+class Service {
+    constructor(item: Brush) {}
+    private tip = new Brush();
+    ordinary() { this.item.apply() }
+    static wrongSide() { this.tip.apply() }
+}
+function missingValue() { new NoValue().apply() }
+function factory() { const item = wrap(new Ink()); item.apply() }
+function dynamic(Ink: any) { new Ink().apply() }
+function localCtor() { const Ink = dynamicFactory(); new Ink().apply() }
+function localShadow(item: Brush) { { const item = dynamicFactory(); item.apply(); } }
+function changed() { let item = new Ink(); item = new Brush(); item.apply() }
+function escaped() { { const item = new Brush() } item.apply() }
+""",
+        )
+        cli(self.root, "index")
+        for key in [
+            "Service::ordinary",
+            "Service::wrongSide",
+            "missingValue",
+            "factory",
+            "dynamic",
+            "localCtor",
+            "localShadow",
+            "changed",
+            "escaped",
+        ]:
+            with self.subTest(key=key):
+                self.assertEqual(cli(self.root, "callees", key), [])
+
+        def calls(key):
+            return sorted(
+                (s["path"], s["first"]) for s in cli(self.root, "callees", key)
+            )
+
+        first = ("paint.ts", 2)
+        second = ("paint.ts", 6)
+        for key in ["paintNow", "paintLocal", "Poster::plotTip", "paintOptional"]:
+            self.assertEqual(calls(key), [first])
+        self.assertEqual(calls("paintStatic"), [("paint.ts", 3)])
+        self.assertEqual(calls("paintBlocks"), [first, second])
+        self.assertEqual(calls("paintShadow"), [("entry.ts", 5), second])
+        for key in ["paintInjected", "Poster::plotBrush"]:
+            self.assertEqual(calls(key), [second])
+        self.put("api.ts", "export { Brush as Color } from './paint';")
+        cli(self.root, "sync")
+        self.assertEqual(calls("paintLocal"), [second])
+        self.assertEqual(calls("Poster::plotBrush"), [])
+        self.assertEqual(calls("Poster::plotTip"), [first])
+        before = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(before, canonical(self.root))
+
     def test_typed_parameter_chains(self):
         self.put("impl.ts", "export class Store { renderDoc() {} }")
         self.put(

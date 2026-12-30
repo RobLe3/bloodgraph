@@ -119,3 +119,9 @@ The eight-client high fan-in test repeated with the second content check and lan
 | Excalidraw | 30/30 | 774 / 1,061 |
 
 The worst TypeScript case left only 61 ms. Do not treat this host-specific maximum as a general guarantee or an improvement over the previous worst case.
+
+## Receiver regression controls
+
+Run `python3 benchmarks/receivers.py --node "$NODE24"` after preparing the reference builds. This uses a separate, authored TypeScript program. The compiler must type-check it before the test compares directed call sets by file, declaration line and name. The examples deliberately reuse a method name across two modules, three classes, and a static and instance method. They cover re-exports, parameter properties, optional access, injected constructors, field initialization and block shadowing.
+
+The v17 index found 3/11 edges with no extras. The v18 worker found all 11 with no extras. Both CodeGraph builds found 6/11 and added one wrong edge (static to instance). These are regression controls, not evidence that the retired questions now pass. Factory returns, mutable local flow, arbitrary nested scopes and dynamic dispatch still need independent testing. The normal contract suite also rejects nine unsupported or invalid calls and checks an edited re-export against a rebuilt index.

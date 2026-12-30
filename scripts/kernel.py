@@ -88,7 +88,8 @@ if not (src / ".git").exists():
         )
 out = root / ".build" / "codegraph-kernel"
 marker = out / ".bloodgraph-pin"
-stamp = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+receivers = root / "native/kernel/receivers.rs"
+stamp = hashlib.sha256(Path(__file__).read_bytes() + receivers.read_bytes()).hexdigest()
 if not marker.exists() or marker.read_text() != stamp:
     marker.unlink(missing_ok=True)
     proc = sp.Popen(
@@ -132,8 +133,14 @@ if not marker.exists() or marker.read_text() != stamp:
             + """
         self.callback_owner = saved;""",
         ),
-        ("stack: Vec<Scope>,", "stack: Vec<Scope>, callback_owner: Option<u32>,"),
-        ("stack: Vec::new(),", "stack: Vec::new(), callback_owner: None,"),
+        (
+            "stack: Vec<Scope>,",
+            "stack: Vec<Scope>, callback_owner: Option<u32>, bg_locals: std::collections::HashMap<usize, extractors::Locals<'t>>,",
+        ),
+        (
+            "stack: Vec::new(),",
+            "stack: Vec::new(), callback_owner: None, bg_locals: Default::default(),",
+        ),
         (
             'self.push_ref(self.top_row(), name, edge_kind_index("calls").unwrap(), node);',
             """let owner = self.top_row();
@@ -164,6 +171,32 @@ if not marker.exists() or marker.read_text() != stamp:
                 self.push_ref(from, &class_name, 202, node);
             }""",
     )
+    # Local const receiver evidence uses the same constructor marker as
+    # upstream's direct new C().method(), without traversing the AST twice.
+    simple = 'callee_name = format!("{receiver_name}.{method_name}");'
+    if original.count(simple) != 1:
+        raise ValueError("unexpected simple member walker")
+    original = original.replace(
+        simple,
+        """match self.local_receiver(r) {
+                                Some(Some(class)) => callee_name = format!("new {class}().{method_name}"),
+                                Some(None) => callee_name = format!("<local {receiver_name}>.{method_name}"),
+                                None => {"""
+        + simple
+        + "}}",
+    )
+    direct = 'format!("new {ctor}().{method_name}")'
+    if original.count(direct) != 1:
+        raise ValueError("unexpected direct constructor walker")
+    original = original.replace(
+        direct,
+        """if r.child_by_field_name("constructor").is_some_and(|c| self.local_receiver(c).is_some()) {
+                                format!("<local {ctor}>.{method_name}")
+                            } else {"""
+        + direct
+        + "}",
+    )
+    original += "\n" + receivers.read_text()
     walker.write_text(
         original.replace(
             branch,

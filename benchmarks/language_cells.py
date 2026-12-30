@@ -1,7 +1,7 @@
 """Small application/vendor controls for declarations and directed calls, not speed."""
 
 from argparse import ArgumentParser
-from contextlib import closing
+from contextlib import closing, contextmanager
 import csv
 import json
 import os
@@ -143,7 +143,8 @@ def score(db, native, group, ext, item):
     )
 
 
-def compare(label, cmd, tree, base, cases):
+@contextmanager
+def indexed(label, cmd, tree, base):
     native = label == "bloodgraph"
     home = base / "home"
     home.mkdir(parents=True)
@@ -172,6 +173,11 @@ def compare(label, cmd, tree, base, cases):
     file = work / (".bloodgraph/index.sqlite" if native else ".codegraph/codegraph.db")
     with closing(sqlite3.connect(file.as_uri() + "?mode=rw", uri=True)) as db:
         db.execute("PRAGMA query_only=ON")
+        yield db, native
+
+
+def compare(label, cmd, tree, base, cases):
+    with indexed(label, cmd, tree, base) as (db, native):
         for (group, ext), item in cases.items():
             row = dict(engine=label, group=group, language=ext)
             if not native and ext == "blood":
