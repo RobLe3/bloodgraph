@@ -34,6 +34,10 @@ Every row needs executable evidence. A failed comparison is still a result; an u
 | BG-024 | Rust intelligence | Test crate imports, coordinates, call graphs and incremental edits |
 | BG-025 | Blood intelligence | Self-index, check namespace boundaries and compare with compiler fixtures |
 
+## Production priorities
+
+Follow [the issue queue](https://github.com/RobLe3/bloodgraph/issues/26#issuecomment-8248048725). Resolve [#27](https://github.com/RobLe3/bloodgraph/issues/27) under actual overlapping builds and [#29](https://github.com/RobLe3/bloodgraph/issues/29) by endpoint identity before proposing [#28](https://github.com/RobLe3/bloodgraph/issues/28). The [public CLI trial](docs/DAILY.md) is not a switch. Issues #30–#37 track the remaining production requirements.
+
 ## After M1
 
 - M2: improve TypeScript recall, dynamic resolution and warm performance on a 400-question corpus with a 100-question holdout.

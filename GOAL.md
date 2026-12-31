@@ -10,6 +10,10 @@ Use Blood for the application core and documented native adapters where justifie
 
 During active work, post inline progress bars every 15 minutes. Separate verified milestones from development accuracy and individual workload completion. Record the revision, checks and regressions in PROGRESS.md and #26. Recheck upstream documentation, source and behavior regularly. A timer or a completed benchmark does not close a gate.
 
+## Production issue tracking
+
+Use the [queue under #26](https://github.com/RobLe3/bloodgraph/issues/26#issuecomment-8248048725). For each new blocker, search existing reports, update a matching issue or open a separate [production gap](.github/ISSUE_TEMPLATE/production-gap.md). Link its evidence here through #26. Keep unresolved regressions open even after another trial passes. The [public sample and proposed pilot](docs/DAILY.md) have different authorization and acceptance criteria.
+
 ## Keep documentation current
 
 Update the [README](README.md) and affected CLI, SDK, compatibility, migration and troubleshooting guides in the same checkpoint as a behavior change. Show the commands a user can run, the expected result, prerequisites, known limits and any index upgrade or rollback steps. Check examples in disposable workspaces and verify local links. Keep historical results tied to their tested revisions. Link new evidence in [PROGRESS.md](PROGRESS.md) and issue #26 rather than presenting earlier runs as candidate results.

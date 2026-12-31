@@ -53,6 +53,10 @@ Check `bloodgraph status` and `bloodgraph files` in the indexed root. Correct th
 
 For a simple Delphi `.dpk` containing `package Bundle; contains ExampleUnit; end.`, use `bloodgraph node Bundle` to see the module and its source. General search omits modules. This [experimental reader](docs/adr/060.md) does not follow package dependencies or support directives, comments or explicit unit paths.
 
+### Try the pinned public sample
+
+With the M1 inputs prepared, run `python3 -B benchmarks/try_codegraph.py callers isSourceFile` from this checkout. The [isolated CLI trial](docs/DAILY.md) uses a temporary copy and home. It does not follow edits. Keep CodeGraph primary: the latest [eight-reader stress test](benchmarks/EDITS.md#controlled-load-with-shared-declarations) missed four deadlines despite faster isolated edits. See the [production blockers](https://github.com/RobLe3/bloodgraph/issues/26#issuecomment-8248048725).
+
 ## Use alongside CodeGraph
 
 For clients that launch elsewhere, `bloodgraph agent-config codex` prints a [project-bound entry](docs/SUPPORT.md#project-bound-mcp-launch) for review. Also accepts `vscode`, `cursor` or `claude`. It does not configure a client. The generated `serve --mcp --path ABSOLUTE_ROOT` requires an existing companion index and uses native tool names.

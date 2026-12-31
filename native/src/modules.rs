@@ -1,6 +1,7 @@
 // Named imports and re-exports. No filesystem probing outside the indexed manifest.
 use crate::*;
 use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 
 pub(crate) fn target<'a>(files: &HashSet<&'a str>, parent: &str, module: &str) -> Option<&'a str> {
     let mut path = Path::new(parent).parent()?.to_path_buf();
@@ -50,9 +51,11 @@ type Symbol = (String, String);
 
 #[derive(Clone, Default)]
 struct PublicNames {
-    direct: HashSet<String>,
+    // Direct declarations are frozen before the type/value split.
+    direct: Arc<HashSet<String>>,
     named: HashMap<String, Vec<Symbol>>,
     stars: Vec<String>,
+    index: Option<Box<StarIndex>>,
     defaults: HashSet<Symbol>,
 }
 
@@ -61,7 +64,89 @@ struct Exports {
     files: HashMap<String, PublicNames>,
 }
 
+#[derive(Clone, Default)]
+struct StarIndex {
+    recursive: Vec<usize>,
+    leaves: Vec<(u64, usize)>,
+}
+
+// This key only narrows the search. Even on a collision, unique() still
+// checks the original name before following or accepting any declaration.
+fn member_key(member: &str) -> u64 {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut hasher = DefaultHasher::new();
+    member.hash(&mut hasher);
+    hasher.finish()
+}
+
+impl StarIndex {
+    fn candidates(&self, member: &str) -> &[(u64, usize)] {
+        let key = member_key(member);
+        let start = self.leaves.partition_point(|&(h, _)| h < key);
+        let rest = &self.leaves[start..];
+        &rest[..rest.partition_point(|&(h, _)| h == key)]
+    }
+}
+
+impl PublicNames {
+    fn declare(&mut self, name: String) {
+        Arc::make_mut(&mut self.direct).insert(name);
+    }
+
+    fn star_sources(&self, member: &str) -> impl Iterator<Item = &String> {
+        let (all, recursive, leaves) = match &self.index {
+            None => (self.stars.as_slice(), &[][..], &[][..]),
+            Some(index) => (
+                &[][..],
+                index.recursive.as_slice(),
+                index.candidates(member),
+            ),
+        };
+        all.iter()
+            .chain(recursive.iter().map(|&i| &self.stars[i]))
+            .chain(leaves.iter().map(|&(_, i)| &self.stars[i]))
+    }
+}
+
 impl Exports {
+    // Freeze each graph only after named aliases and star edges are complete.
+    // Prune leaves that cannot supply a name; never prune recursive branches.
+    // Cap duplicated keys across overlapping barrels at the original graph size.
+    fn index_stars(&mut self) {
+        let mut budget: usize = self
+            .files
+            .values()
+            .map(|n| n.direct.len() + n.named.len())
+            .sum();
+        let mut barrels: Vec<_> = self
+            .files
+            .iter()
+            .filter(|(_, n)| n.stars.len() >= 8)
+            .map(|(path, n)| (std::cmp::Reverse(n.stars.len()), path.clone()))
+            .collect();
+        barrels.sort_unstable();
+        for (_, path) in barrels {
+            let mut index = StarIndex::default();
+            for (i, source) in self.files[&path].stars.iter().enumerate() {
+                let Some(child) = self.files.get(source) else {
+                    continue;
+                };
+                let cost = child.direct.len() + child.named.len();
+                if !child.stars.is_empty() || cost > budget {
+                    index.recursive.push(i);
+                    continue;
+                }
+                budget -= cost;
+                for name in child.direct.iter().chain(child.named.keys()) {
+                    index.leaves.push((member_key(name), i));
+                }
+            }
+            index.leaves.sort_unstable();
+            index.leaves.dedup();
+            self.files.get_mut(&path).unwrap().index = Some(Box::new(index));
+        }
+    }
+
     fn reexport(&mut self, (path, name): Symbol, remote: Symbol) {
         self.files
             .entry(path)
@@ -100,7 +185,7 @@ impl Exports {
                     if let Some(next) = names.named.get(member) {
                         todo.extend(next.iter().map(|(p, n)| (p.as_str(), n.as_str())));
                     } else if member != "default" {
-                        todo.extend(names.stars.iter().map(|p| (p.as_str(), member)));
+                        todo.extend(names.star_sources(member).map(|p| (p.as_str(), member)));
                     }
                     continue;
                 }
@@ -325,7 +410,7 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<QualifiedTypes> {
     )?;
     for item in declarations.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))? {
         let (path, name): Symbol = item?;
-        exports.files.entry(path).or_default().direct.insert(name);
+        exports.files.entry(path).or_default().declare(name);
     }
     let mut defaults = db.prepare(
         "SELECT path,name,kind='default_identifier' FROM refs WHERE kind IN ('default_declaration','default_identifier')",
@@ -340,7 +425,7 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<QualifiedTypes> {
         let known = if separate {
             names.direct.contains(&decl.1)
         } else {
-            names.direct.remove(&decl.1)
+            Arc::make_mut(&mut names.direct).remove(&decl.1)
         };
         if known {
             names.defaults.insert(decl);
@@ -545,6 +630,8 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<QualifiedTypes> {
     let public = db.prepare_cached(
         "SELECT path,q FROM symbols WHERE kind='namespace' AND exported=1 GROUP BY path,q HAVING count(*)=1"
     )?.query_map([],|r|Ok((r.get(0)?,r.get(1)?)))?.collect::<Result<HashSet<Symbol>,_>>()?;
+    types.index_stars();
+    exports.index_stars();
     let mut type_cache = HashMap::new();
     let mut value_cache = HashMap::new();
     for ((path, alias), remote, type_only) in imports {
@@ -587,6 +674,7 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<QualifiedTypes> {
             }
         }
     }
+    drop((type_cache, value_cache));
     namespace_calls(db, &exports, spaces, &public)?;
     Ok(QualifiedTypes {
         roots: type_spaces,
@@ -683,4 +771,79 @@ pub fn file_graph(db: &Connection) -> Res<Value> {
         }
     }
     Ok(json!({"labels":labels,"links":links}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wide_barrel_skips_unrelated_leaves_without_losing_aliases_or_cycles() {
+        let mut graph = Exports::default();
+        for n in 0..64 {
+            let path = format!("leaf{n}");
+            graph
+                .files
+                .entry("root".into())
+                .or_default()
+                .stars
+                .push(path.clone());
+            let leaf = graph.files.entry(path).or_default();
+            leaf.declare(format!("key{n}"));
+            leaf.declare("ambiguous".into());
+            leaf.declare("default".into());
+        }
+        graph.files.get_mut("leaf0").unwrap().stars = vec!["root".into(), "nested".into()];
+        graph
+            .files
+            .entry("nested".into())
+            .or_default()
+            .declare("deep".into());
+        for source in ["leaf1", "leaf2"] {
+            graph.reexport(
+                (source.into(), "same".into()),
+                ("leaf5".into(), "key5".into()),
+            );
+        }
+        graph.reexport(
+            ("root".into(), "key8".into()),
+            ("leaf5".into(), "key5".into()),
+        );
+        let mut indexed = graph.clone();
+        indexed.index_stars();
+        let roots = &indexed.files["root"];
+        assert_eq!(roots.star_sources("key6").count(), 2);
+        assert_eq!(roots.star_sources("absent").count(), 1);
+        // Force a candidate-key collision: leaf3 does not export key6.
+        let index = indexed
+            .files
+            .get_mut("root")
+            .unwrap()
+            .index
+            .as_mut()
+            .unwrap();
+        index.leaves.push((member_key("key6"), 3));
+        index.leaves.sort_unstable();
+        for key in [
+            "same",
+            "key8",
+            "key6",
+            "deep",
+            "absent",
+            "default",
+            "ambiguous",
+            "*",
+        ] {
+            assert_eq!(
+                graph.unique("root", key),
+                indexed.unique("root", key),
+                "{key}"
+            );
+        }
+        assert_eq!(
+            indexed.unique("root", "same"),
+            Some(("leaf5".into(), "key5".into()))
+        );
+        assert_eq!(indexed.unique("root", "ambiguous"), None);
+    }
 }

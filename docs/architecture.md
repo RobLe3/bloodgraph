@@ -54,6 +54,8 @@ See the [decision register](adr/README.md) for individual proposals and verifica
 
 `native/src/extract.rs` decodes the five kernel buffers or walks Blood syntax. `native/src/resolve.rs` links simple relative named imports, explicit TS parameter and field types including named imports, simple Rust crate paths and calls within a Blood namespace. `native/src/rust.rs` recovers scoped aliases, concrete typed receivers and trait relations. Blood service requirements and implementations are separate from call edges. These are syntactic heuristics. `native/src/modules.rs` follows relative named re-exports and star exports through cycles. It rejects ambiguous targets. It is not a type checker: package export maps, macro expansion, Ruby runtime dispatch and dynamic service wiring remain unverified.
 
+[ADR 073](adr/073.md) keeps the wide re-export index local to module resolution. Type and runtime lookups share frozen direct declarations but have separate visibility and aliases. The worker discards the indexes after resolution. No hashed search key crosses into Blood or the stored graph.
+
 ## Session boundaries
 
 CodeGraph's [explore state](https://github.com/colbymchenry/codegraph/blob/84428f9836c126e8fff812c0e4bb592d0bc3f13f/src/mcp/explore-session-state.ts) belongs to one socket and is not persisted. A second process cannot recover it from the index. The current coexistence test keeps the original connection alive, exercises the companion, closes it and queries the original again. It does not certify handoff or data migration.

@@ -343,3 +343,53 @@ CodeGraph linked eight-reader median rose 226 → 255 ms, with a 298 ms addition
 [All nine cells](edits-871692b.csv) passed for v55, with all eight clients retained where requested, 270/270 timely and correct answers and 9/9 rebuild comparisons. Maximum 1,378.638 ms on Microsoft TS. This was not the simultaneous compilation and indexing stress test.
 
 Compared with the unpaired v52 series, dense median latency rose on all three projects: CodeGraph 671 → 723 ms, Microsoft TS 1,141 → 1,206 ms and Excalidraw 594 → 648 ms. All single-client linked medians rose too. Eight-client linked medians rose on Microsoft TS and Excalidraw but fell on CodeGraph. The slowest single-client Excalidraw edit rose from 147 to 208 ms. Repeat with alternating order before assigning causes. No deadline or correctness criteria changed.
+
+## Controlled load on 0f6d063
+
+[Microsoft TypeScript, eight readers](stress-v56.csv): **29/30** under simultaneous release compilation and CodeGraph indexing. Cycle 8 addition failed at 2,405.118 ms. All eight readers took between 2,279 and 2,386 ms. The live phase consumed 2,386.428 ms, the write 2.696 ms and the dependency check 15.993 ms. All answers were correct, all clients stayed connected, and all three rebuilds matched. The p95 of 1,879.126 ms hides the failure.
+
+All 30 edits overlapped at least one full build and one index job. Six, including the miss, overlapped two of each. That correlates with the v50 misses, but five edits in the same overlap class met the deadline. Reader timing alone cannot separate time waiting for the writer from CPU scheduling, SQLite waits or allocation costs. Keep this failure separate from the passing v55 standard matrix.
+
+Reproduce with `python3 benchmarks/stress.py --node "$NODE24" --bin-dir dist` on the checked-out build. SHA-256: Bloodgraph `36f81a7644a59d842046812538c30d5bd0f995fcc3e8ca06ae6382d20f2d1001`, worker `1e266e398d1a15a2cee2639f1b697d4f635977974936dd182d502d487072a461`, release load launcher `e888db479d999529005bfeea18b9a631f720b528624c6fa7ae735001f956392d`.
+
+## Wide re-export search on v56
+
+An instrumented Microsoft TypeScript explicit sync took 1,055 ms, including 774 ms resolving the graph. Binding took 232 ms, of which 133 ms covered the import lookup and insert loop. One file with 213 importers exercises many repeated `export *` paths. Time in that loop is not a measurement of star search alone.
+
+We ran ten alternating explicit-sync pairs **per variant** against the 0f6d063 worker above. Each trial changed one file. [All seven graph tables](equivalence-v56-shared.csv) matched row for row for all three variants on 1,444 inputs. The edit comparisons also checked the resulting graphs. All kept 66,977,792 median index bytes. Compare within each pair, not absolute times across trials.
+
+| Search variant | Wall median, ms | CPU median, ms | Sampled RSS change (95% interval) |
+|---|---:|---:|---:|
+| [Copied names](sync-v56-owned.csv) | 988 → 904 | 978 → 893 | +3.06% (+1.49 to +6.91%) |
+| [Sorted keys](sync-v56-compact.csv) | 1,068 → 968 | 1,052 → 959 | +1.90% (+0.24 to +3.65%) |
+| [Sorted keys and shared declarations](sync-v56-shared.csv) | 1,049 → 954 | 1,040 → 946 | −1.57% (−5.69 to +2.20%) |
+
+Reject the first two for higher sampled RSS. The last version saves about 9% each in elapsed time and CPU. Its RSS interval includes equality. It shares immutable declaration sets and drops completed import caches before namespace resolution. No memory saving is established. See [ADR 073](../docs/adr/073.md).
+
+[Eight-reader paired results](live-v56-shared.csv) and [phases](phases-v56-shared.csv) compare the final worker against 0f6d063, without background compilation. Both passed 30/30. The p95 is the largest of ten observations per action, not a sustained tail estimate.
+
+| Action | Median ms | p95 ms | Median CPU ms |
+|---|---:|---:|---:|
+| Add | 1,234 → 1,146 | 1,293 → 1,183 | 2,377 → 2,247 |
+| Rename | 1,242 → 1,151 | 1,271 → 1,199 | 2,401 → 2,359 |
+| Remove | 1,248 → 1,148 | 1,322 → 1,194 | 2,416 → 2,315 |
+
+All three elapsed intervals exclude equality (median reductions 7.1–8.0%). Only the addition CPU interval excludes equality. This is a Bloodgraph comparison, not a CodeGraph performance pass. All three builds used the same Blood executable as 0f6d063. Worker SHA-256 values in table order:
+
+- `6f6e98695cf4ea4fc3348c496fc5439ea967da398992824a90078dc4a5b85c10` (discarded)
+- `333ff4a0f265df73ebb45cb8bea1726f42407d3e798921a661896bbe2366dc72` (discarded)
+- `8eddc2e8e20380d9a1b28c8d09ba98f1ece87b7a7656eb67398dc5a9faa51e29` (selected)
+
+With the pinned sources and two separate executable pairs:
+
+```sh
+python3 benchmarks/graph_equivalence.py --previous "$OLD_PAIR" --candidate dist
+python3 benchmarks/sync_cost.py --previous "$OLD_PAIR" --candidate dist --project typescript
+python3 benchmarks/fresh_cost.py --previous "$OLD_PAIR" --candidate dist --project typescript --clients 8 --phases .build/new-phases.csv
+```
+
+## Controlled load with shared declarations
+
+**[26/30 timely](stress-v56-shared.csv), not qualified.** The selected worker completed all 30 edits correctly, retained every client and passed 3/3 rebuilds. The same compiler and indexing workload as 0f6d063 overlapped every edit. Seven edits spanned two builds and two indexes, versus six at 0f6d063. The p95 rose from 1,879 to 2,440 ms, with a 2,444 ms maximum. These trials were not paired.
+
+Cycle 1 addition took 2,264 ms under two builds and one index. Cycle 7 removal took 2,033 ms. Cycle 8 addition and rename took 2,444 and 2,439 ms. The latter three overlapped two builds and two indexes. Live reads accounted for at least 99% of each miss. The first miss rules out requiring two simultaneous indexes for failure. None of the four writes took even 1 ms. The shared writer and reader scheduling still need direct traces under this load. Keep [#27](https://github.com/RobLe3/bloodgraph/issues/27) open. Do not use the isolated speedup to cancel the regression.

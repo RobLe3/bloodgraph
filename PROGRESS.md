@@ -11,6 +11,20 @@
 - **M4 verified for the seven specified languages** at [319ffc2](benchmarks/LANGUAGES.md#m4-checks-on-index-v22).
 - **M5–M6 open.** Keep CodeGraph installed. No cutover, release or change to client registrations.
 
+### Public CLI trial and wide re-exports, index v56
+
+[Production issues #27–#37](https://github.com/RobLe3/bloodgraph/issues/26#issuecomment-8248048725) now track exit criteria separately. The [authorized public trial](docs/DAILY.md) ran five CLI operations on temporary copies of the 362-file CodeGraph sample. Definition, source, five callers and three local callees checked against source. Impact was a smoke check, not a scored graph. No daily-use authorization or installation switch.
+
+[Alternating trials](benchmarks/EDITS.md#wide-re-export-search-on-v56) against 0f6d063: median explicit sync and CPU fell 9%, eight-reader dense edit medians fell 7–8%. All seven tables matched across 1,444 inputs. Rejected two variants with higher sampled RSS. No CodeGraph performance credit.
+
+**[Controlled load](benchmarks/stress-v56-shared.csv) failed: 26/30**, worst 2,443.871 ms with simultaneous compilation and indexing. Four missed deadlines, all answers correct, all readers connected and 3/3 rebuilds equal. [#27](https://github.com/RobLe3/bloodgraph/issues/27) remains a blocker. Do not extrapolate the v55 standard matrix to this worker.
+
+[Default callback exposure](https://github.com/RobLe3/bloodgraph/issues/38) needs separate review. Both development replays retained all 284/300 and 294/300 exact identities. Core, SDK, sessions, compiler, framework, migration, rollback and same-format exchange with 0f6d063 passed. Basic 35/35, advanced 18/18 and Ruby 18/18 held. No change in the depth CSV. The online inventory reported no unreviewed drift.
+
+### Eight-reader contention, index v56
+
+**0f6d063 failed [Controlled load](benchmarks/stress-v56.csv): 29/30.** A Microsoft TypeScript addition took 2,405 ms. All eight clients remained connected, all answers were correct and 3/3 rebuilds matched. [Six edits overlapped two builds and two indexes](benchmarks/EDITS.md#controlled-load-on-0f6d063), including the miss. Do not start a pilot.
+
 ### Rust same-file resolution, index v56
 
 [Rust discrepancies](benchmarks/DEPTH.md#rust-site-review-v56) fell from **37 to 19 per pin**. Fourteen references, six constructions and two calls now match. Four additional graph differences preserve specialized contract links and the owner of a static initializer. Reviewed 17 of the remaining 19 Rust pairs per pin, including three unsupported constructs. Strict review still fails at **986 release / 976 development unresolved** across all languages. The two unresolved Rust cases involve malformed code. The 16 diagnostics and 31 differing language groups remain.
