@@ -57,6 +57,30 @@ class Contract(unittest.TestCase):
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(body)
 
+    def test_sparse_index_can_be_added_without_rewriting_semantic_facts(self):
+        self.put("a.ts", "export class A { work() {} }")
+        self.put("b.ts", """import { A } from './a'
+export class B extends A {
+  run() { const call = () => this.work(); call(); super.work() }
+}
+""")
+        cli(self.root, "index")
+        initial = canonical(self.root)
+        self.assertTrue(any(r[3] == "lexical_arrow" for r in initial["refs"]))
+        with closing(sqlite3.connect(self.root / ".bloodgraph/index.sqlite")) as db:
+            db.execute("DROP INDEX refs_aux")
+            self.assertEqual(cli(self.root, "sync")["changed"], 0)
+            self.assertEqual(canonical(self.root), initial)
+            self.assertEqual(db.execute(
+                "SELECT COUNT(*) FROM sqlite_schema WHERE name='refs_aux'"
+            ).fetchone(), (1,))
+        self.put("b.ts", "export function plain() {}")
+        cli(self.root, "sync")
+        after = canonical(self.root)
+        self.assertFalse(any(r[3] == "lexical_arrow" for r in after["refs"]))
+        cli(self.root, "index")
+        self.assertEqual(canonical(self.root), after)
+
     def test_dense_graph_refresh_is_atomic_with_ancestry_and_factory_results(self):
         def source(target):
             self.put("service.ts", f"""export class Base {{ act() {{}} }}

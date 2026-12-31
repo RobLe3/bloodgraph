@@ -55,15 +55,18 @@ pub(super) fn identifier(s: &str) -> bool {
 
 // Keep the owner's prefix intact. A nested receiver (self.child.send) is
 // not the same thing as a call on self, even if both types have a send.
-fn owner_calls(db: &Connection) -> Res<()> {
+fn owner_calls(db: &Connection, staged_js: bool) -> Res<()> {
+    // A JS-only refresh cannot emit implicit Ruby or template receivers.
+    // Filter on the reference before SQLite looks up its owner and file.
     let mut stmt = db.prepare(
         "SELECT r.path,r.src,r.name,r.line,a.q,f.lang,r.kind,a.id FROM refs r
          LEFT JOIN temp.arrow_owner ar ON ar.src=r.src
          JOIN symbols a ON a.id=coalesce(ar.method,r.src) JOIN files f ON f.path=r.path
          WHERE r.kind IN ('calls','callback_calls') AND a.kind='method'
+         AND (NOT ?1 OR r.name GLOB 'super.*' OR r.name GLOB 'this.*')
          AND (r.name GLOB 'super.*' OR r.name GLOB 'this.*' OR r.name GLOB 'self.*' OR r.name GLOB 'Self::*' OR f.lang IN ('ruby','cfml','cfscript','razor'))",
     )?;
-    let mut rows = stmt.query([])?;
+    let mut rows = stmt.query([staged_js])?;
     let mut insert = db.prepare_cached(
         "INSERT INTO edges SELECT ?1,?2,min(id),?6,?3,1 FROM symbols
          WHERE path=?1 AND q=?4 AND kind='method' AND
@@ -1634,7 +1637,7 @@ fn derive(db: &Connection, paths: &[String], staged: bool) -> Res<()> {
     let types = modules::bind(db, &all, staged.then_some(paths))?;
     ancestry::prepare(db)?;
     receivers(db, types)?;
-    owner_calls(db)?;
+    owner_calls(db, staged)?;
     routes::link(db)?;
     if present("javascript")? || present("jsx")? {
         jsdoc::link(db, &all)?;

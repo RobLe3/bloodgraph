@@ -14,6 +14,7 @@ These findings concern macOS ARM64 and the pinned language kit on Node 24.20.0. 
 | Investigation MIX-REFRESH · #35 | At 2180164 a non-JS file selected ordinary resolution on 18/18 substitutions. Cost regression unconfirmed. | [Refresh control](../benchmarks/SDK.md#investigation-mixed-language-refresh): test reversed order with identical components, then check real dependencies. | No guard change without repeatable cost, full graph equivalence and safe dependency handling. Not a confirmed defect. |
 | P0 SDK-PREOPEN · #34 | ea296c2 accepted a relocated database before any handle existed. | [Format 59](../benchmarks/SDK.md#format-59-reader-ownership) persists local workspace identity. | Require foreign-root rejection plus successful restore and independent root lookup. Passed locally, platform coverage open. |
 | P0 SDK-SCHEMA · #34 | ea296c2 opened a valid-version database missing its edges. | Validate traversal fields before exposing the session. | [SDK controls](../tests/sdk_ownership.cjs) reject sync and async opens and recover on restoration. More malformed inputs and platform checks needed. |
+| P1 SPARSE-COST · #35 | Format 59 on macOS ARM64, after 252d26a: expected lower CPU without storage growth. | [Page accounting](../benchmarks/EDITS.md#sparse-facts-and-receiver-filtering) attributes 36–132 KiB to the partial index. Compare temporary projections and compact keys, including cold cost. | Keep sync gains, verify exact rows and meet the 30% storage reduction against both eligible pins. Open. |
 
 ## Existing issues and next verification
 

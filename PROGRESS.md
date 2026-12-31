@@ -11,6 +11,10 @@
 - **M4 verified for the seven specified languages** at [319ffc2](benchmarks/LANGUAGES.md#m4-checks-on-index-v22).
 - **M5–M6 open.** Keep CodeGraph installed. No cutover, release or change to client registrations.
 
+### Sparse reference index, format 59
+
+[Two further isolated sync checks](benchmarks/EDITS.md#sparse-facts-and-receiver-filtering) cut median CPU by 11.6% and 3.0% in separate comparisons. The new index costs 36–132 KiB on fresh snapshots. On the original staggered schedule #27 still fails: 28/30 timely, 30/30 correct, eight readers retained, 3/3 rebuilds. Both misses spanned two builds and two indexing jobs. No credit for a loaded win.
+
 ### Lexical refresh and maximum load, format 59
 
 [Ten Microsoft sync pairs](benchmarks/EDITS.md#lexical-invalidation-on-format-59) reduced elapsed time and CPU by 17% against 6dbb2c4 with unchanged graphs. The new [maximum-load check](benchmarks/EDITS.md#maximum-load-on-format-59) failed: 18/30 timely and only 29/30 spanned by both builds and both indexers. All 30 correct, eight readers retained, 3/3 rebuilds equal. This is heavier than the original staggered run, not a like-for-like regression estimate. Keep #27 open.
