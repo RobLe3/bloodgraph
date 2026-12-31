@@ -11,6 +11,10 @@
 - **M4 verified for the seven specified languages** at [319ffc2](benchmarks/LANGUAGES.md#m4-checks-on-index-v22).
 - **M5–M6 open.** Keep CodeGraph installed. No cutover, release or change to client registrations.
 
+### Source-only #29 comparison
+
+[Workspace evidence](benchmarks/WORKSPACES.md) separates raw rows from endpoint differences. For 1,540 named-import positives supported by extra pinned metadata, the source-only candidate found none and each peer found 1,523. Do not alter the original manifest or infer package ownership by name.
+
 ### SDK scan, 5debc6a
 
 [All 7 selected cells passed](benchmarks/SDK.md#matched-scan-at-5debc6a), up from 5. All 96 candidate SDK queries succeeded. Four comparable medians beat both peers but missed 2×. TS + Rust lost p95 and p99 with eight clients. The 740.5 ms first TS index remains unexplained. No release credit.

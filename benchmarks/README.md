@@ -16,6 +16,8 @@ Start with [PROGRESS.md](../PROGRESS.md) for the applicable build. Use [receiver
 
 Use the [executable competitive matrix](SDK.md#matched-scan-at-5debc6a) to inspect existing evidence before deciding what to rerun.
 
+[Workspace calls](WORKSPACES.md) compares normalized endpoints and checks selected package-root imports with pinned compiler metadata.
+
 ## Language coverage
 
 Report TS, TSX, JS, JSX and Rust separately. Add a Rust module and method corpus with Cargo metadata. For Blood, run self-indexing and a compiler-checked fixture suite covering namespaces, calls, services and edits. Record unsupported reference languages as not applicable rather than awarding points. The [first pilot](PILOT.md) covers TS and Rust only and cannot satisfy these gates.
