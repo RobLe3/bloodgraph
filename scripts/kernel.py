@@ -402,6 +402,15 @@ if not marker.exists() or marker.read_text() != stamp:
         chain_marker,
         "callee_name = receiver.and_then(|r| self.annotated_chain(r, &method_name)).unwrap_or(chain);",
     )
+    bare = "let func = raw.map(|f| self.peel_await_callee(f));"
+    if original.count(bare) != 1:
+        raise ValueError("unexpected call callee normalization")
+    original = original.replace(bare, bare + """
+        if let Some(id) = func.filter(|f| self.default_parameter_call(*f)) {
+            let name = self.text(id).to_owned();
+            self.push_ref(self.top_row(), &name, 214, id);
+            return;
+        }""")
     original += "\n" + receivers.read_text()
     walker.write_text(
         original.replace(

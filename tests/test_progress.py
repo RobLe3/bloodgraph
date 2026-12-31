@@ -14,6 +14,7 @@ from progress import (  # noqa: E402
     development,
     gates,
     method_progress,
+    preservation_progress,
     depth_progress,
     edit_progress,
     recorded_edits,
@@ -116,6 +117,20 @@ class Monitor(unittest.TestCase):
         reports = recorded_edits(root)
         self.assertIn("M5 edit workloads", reports[1])
         self.assertTrue(any(line.startswith("Stress workloads") for line in reports))
+
+    def test_site_loss_cannot_hide_behind_a_balanced_total(self):
+        with (root / "benchmarks/preservation-v57.csv").open(newline="") as stream:
+            rows = list(csv.DictReader(stream))
+        self.assertTrue(preservation_progress(rows)[0].endswith("8/8"))
+        swap = [dict(r) for r in rows]
+        swap[2].update(lost="1", gained="1")
+        self.assertTrue(preservation_progress(swap)[0].endswith("7/8"))
+        extra = [dict(r) for r in rows]
+        extra[-1]["added_extras"] = "1"
+        self.assertTrue(preservation_progress(extra)[0].endswith("7/8"))
+        for bad in (rows[1:], rows + [rows[0]], [dict(rows[0], candidate="1"), *rows[1:]]):
+            with self.assertRaises(ValueError):
+                preservation_progress(bad)
 
     def test_no_pooling_or_partial_method_reports(self):
         with (root / "benchmarks/members-v40.csv").open(newline="") as stream:

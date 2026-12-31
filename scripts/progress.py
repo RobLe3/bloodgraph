@@ -248,6 +248,53 @@ def method_progress(rows):
     return [bar("M5 method floors", passed), *details]
 
 
+def preservation_progress(rows):
+    """The delta audit compares site identities. Gains cannot cancel losses."""
+    # Do not silently adopt a smaller control set or lower pre-change score.
+    baseline = {
+        ("codegraph", "owned", ".ts"): (6581, 6581),
+        ("typescript", "owned", ".ts"): (26402, 26402),
+        ("excalidraw", "owned", ".ts"): (376, 376),
+        ("codegraph", "members", ".js"): (188, 188),
+        ("codegraph", "members", ".ts"): (5040, 5007),
+        ("typescript", "members", ".ts"): (3066, 2929),
+        ("excalidraw", "members", ".ts"): (3116, 3105),
+        ("excalidraw", "members", ".tsx"): (1121, 1121),
+    }
+    cells, details = [], []
+    for row in rows:
+        key = (row["project"], row["control"], row["caller_extension"])
+        if key not in baseline:
+            raise ValueError("unexpected or repeated site group")
+        size, floor = baseline.pop(key)
+        before, after, gained, lost, extras, removed = (
+            int(row[k])
+            for k in (
+                "previous",
+                "candidate",
+                "gained",
+                "lost",
+                "added_extras",
+                "removed_extras",
+            )
+        )
+        if (
+            int(row["sites"]) != size
+            or not floor <= before <= size
+            or not 0 <= lost <= before
+            or not 0 <= gained <= size - before
+            or before + gained - lost != after
+            or min(extras, removed) < 0
+        ):
+            raise ValueError("inconsistent site delta")
+        cells.append(lost == extras == 0)
+        if not cells[-1]:
+            details.append(f"  {' '.join(key)}: lost {lost}, new extras {extras}")
+    if baseline:
+        raise ValueError("missing site group")
+    return [bar("Groups without loss", cells), *details]
+
+
 def edit_progress(rows, label="M5 edit workloads"):
     """Report each cell separately. Never let a pooled score hide a missed edit."""
     required = {
@@ -449,6 +496,18 @@ def display(rows, milestones, queue):
         print(*lines, sep="\n")
     except (OSError, KeyError, ValueError, TypeError, csv.Error) as error:
         print(f"M5 method comparison unavailable: {error}")
+    try:
+        version, report = max(
+            (int(m[1]), p)
+            for p in summary.parent.glob("preservation-v*.csv")
+            if (m := re.fullmatch(r"preservation-v(\d+)\.csv", p.name))
+        )
+        with report.open(newline="") as stream:
+            lines = preservation_progress(csv.DictReader(stream))
+        print(f"Recorded site identity comparison (v{version} vs previous pair):")
+        print(*lines, sep="\n")
+    except (OSError, KeyError, ValueError, TypeError, csv.Error) as error:
+        print(f"Site preservation unavailable: {error}")
     try:
         version, report = max(
             (int(m[1]), p)

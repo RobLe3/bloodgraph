@@ -11,9 +11,19 @@
 - **M4 verified for the seven specified languages** at [319ffc2](benchmarks/LANGUAGES.md#m4-checks-on-index-v22).
 - **M5–M6 open.** Keep CodeGraph installed. No cutover, release or change to client registrations.
 
+### Defaulted callback parameters, index v57
+
+[Direct call checks](benchmarks/RECEIVERS.md#defaulted-callbacks-v57) improved from **8/16 to 16/16** across TS, TSX, JS and JSX. Both CodeGraph pins scored 16/16. All eight conditional uses remain indexed without inventing a fixed target. Four JS/TS syncs matched clean rebuilds, including removing and restoring a parameter. [#39](https://github.com/RobLe3/bloodgraph/issues/39) covers this bug; [#38](https://github.com/RobLe3/bloodgraph/issues/38) still requires conditional argument-flow evidence.
+
+[All eight development groups](benchmarks/preservation-v57.csv) retained every previously correct site with no competing targets added. The wider comparison removed one Microsoft TypeScript call. The compiler confirmed the parameter, not the unrelated imported declaration. Development replays retained 284/300 and 294/300 by identity. Basic 35/35, advanced 18/18, Ruby 18/18 and depth results held. Core, SDK, isolated sessions, framework, migration from v56 and rollback checks passed. Same-format distribution case skipped pending a distinct v57 pair. [Upstream Shopify review](docs/PARITY.md#shopify-status-drift) opened [#40](https://github.com/RobLe3/bloodgraph/issues/40); neither pin moved.
+
+[Recorded edit matrix](benchmarks/edits-v57-replay.csv): **270/270** correct and timely, 30/30 separately, all clients retained and 9/9 rebuilds matched. Worst 1,255.640 ms. [Linked Excalidraw](benchmarks/EDITS.md#standard-replay-on-v57) with eight readers rose 19.38 ms at the median relative to the unpaired v55 series. Other smaller increases also need [paired investigation under #41](https://github.com/RobLe3/bloodgraph/issues/41).
+
+**[Controlled load](benchmarks/stress-v57.csv) failed: 25/30 timely**, worst 2,484.075 ms. All five misses spanned two builds and two indexes. All eight clients survived, all answers were correct and 3/3 rebuilds matched. [#27](https://github.com/RobLe3/bloodgraph/issues/27) still blocks daily use.
+
 ### Production queue and writer profiling
 
-The [release tracker](https://github.com/RobLe3/bloodgraph/issues/26) has three P0 and nine P1 sub-issues. Run `python3 scripts/progress.py` for current numbers and outstanding IDs. Only completed closures count. Issue progress is not milestone verification. All five [public CLI examples](docs/DAILY.md) passed their automated replay against the restored pair. The impact assertion checks only the watcher.
+The [release tracker](https://github.com/RobLe3/bloodgraph/issues/26) had three P0 and nine P1 sub-issues at b4d4249, before #39 and #40. Run `python3 scripts/progress.py` for current numbers and outstanding IDs. Only completed closures count. Issue progress is not milestone verification. All five [public CLI examples](docs/DAILY.md) passed their automated replay against the restored pair. The impact assertion checks only the watcher.
 
 A [separate instrumented build](benchmarks/EDITS.md#shared-writer-trace-on-6b0e9c1) missed one deadline, with 1,725 ms spent in the writer and 263 ms verifying the result. Longest peer wait: 1,724 ms, overlapping the writer. This trace does not replace the 26/30 result. [Three rejected stream implementations](benchmarks/EDITS.md#rejected-lexical-streams) sped up explicit sync but raised sampled RSS. Two regressions persisted with 10 ms sampling. Keep the 100 ms comparison protocol.
 
@@ -37,7 +47,7 @@ A [separate instrumented build](benchmarks/EDITS.md#shared-writer-trace-on-6b0e9
 
 Rust compiler, core, SDK, session, framework, migration and rollback checks passed. Same-format distribution case still needs a distinct v56 worker. All seven graph tables matched v55 on the three M1 snapshots; the 284/300 and 294/300 development replays kept every exact identity. Basic 35/35, advanced 18/18 and Ruby 18/18 held. These controls do not establish parity on production Rust crates.
 
-[Recorded edit matrix](benchmarks/edits-871692b.csv) for **v55**, not v56: 270/270 timely and correct, 30/30 per workload, 9/9 rebuild comparisons, worst 1,378.638 ms. [Dense medians rose](benchmarks/EDITS.md#standard-replay-on-871692b) in all three projects compared with the separate v52 series. Investigate with alternating trials. Heavy-load qualification remains open.
+[Earlier edit matrix](benchmarks/edits-871692b.csv) for **v55**, not v56: 270/270 timely and correct, 30/30 per workload, 9/9 rebuild comparisons, worst 1,378.638 ms. [Dense medians rose](benchmarks/EDITS.md#standard-replay-on-871692b) in all three projects compared with the separate v52 series. Investigate with alternating trials. Heavy-load qualification remains open.
 
 ### Nested query recovery, index v55
 

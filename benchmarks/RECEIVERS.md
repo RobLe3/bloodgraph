@@ -390,3 +390,22 @@ echo '[["packages/excalidraw/components/App.clipboard.ts",[153]]]' |
   "$NODE24" benchmarks/import_sites.cjs "$PWD/.build/oracle/node_modules/typescript/lib/typescript.js" \
     "$PWD/.build/m1-src" excalidraw call-bindings
 ```
+
+## Defaulted callbacks v57
+
+[Before](default-callbacks-v56.csv) · [After](default-callbacks-v57.csv) · [Compiler control identities](preservation-v57.csv) · [Unrestricted delta](call-delta-v57.csv)
+
+A function parameter named `slot` hid a same-named module declaration, even inside a captured arrow. Bloodgraph v56 incorrectly reported both as callers of the module function. Across TS, TSX, JS and JSX, direct-edge controls improved from **8/16 to 16/16**. Both CodeGraph pins scored **16/16**. Per suffix, two calls must not select fixed targets; two other calls must reach their actual global and nested declarations. The eight conditional uses remain indexed as references, not direct calls. Node ran only the authored program, checking omitted arguments, explicit `undefined`, overrides and the two positive cases. This does not measure callback-flow recall.
+
+The compiler development controls preserved every previously correct site and all 33,359 named functions without adding competing targets. The full graph comparison removed exactly one edge outside those controls. The primary signature diagnostic did not name the destination. TypeScript 5.9.3 instead identifies the [parameter on line 10053](https://github.com/microsoft/TypeScript/blob/050880ce59e30b356b686bd3144efe24f875ebc8/src/compiler/utilities.ts#L10053-L10058) as the symbol read on line 10056. Its default is a composed predicate, not the previously reported `path.ts:115` declaration. That establishes binding identity, not a runtime target. No calls were added.
+
+```sh
+python3 benchmarks/default_callbacks.py --node "$NODE24" --strict
+python3 tests/test_contracts.py Contract.test_default_callback_parameter_hides_unrelated_global_and_import
+python3 tests/call_targets.py --node "$NODE24"
+echo '[["src/compiler/utilities.ts",[10056]]]' |
+  "$NODE24" benchmarks/import_sites.cjs "$PWD/.build/oracle/node_modules/typescript/lib/typescript.js" \
+    "$PWD/.build/m1-src" typescript call-parameters
+```
+
+The contract test also checks renamed imports. Removing then restoring the parameter in both JS and TS gave four matching seven-table sync/rebuild comparisons. [Conditional dependency work](https://github.com/RobLe3/bloodgraph/issues/38) remains open. See [ADR 075](../docs/adr/075.md).

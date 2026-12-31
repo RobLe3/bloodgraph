@@ -45,7 +45,7 @@ bg=/absolute/path/to/dist/bloodgraph
 
 Run `sync` explicitly. Use `sync --quiet` or `sync -q` for silent operation and check the exit status. Graph queries reflect the last committed index. `node` and `explore` verify content hashes before returning source. The scanner skips hidden and ignored files, nested Git roots, build directories and symlinks. Index linked worktrees separately. Files over 4 MiB are reported as incomplete. Positions use one-based lines and zero-based UTF-16 columns. Source results use exclusive end positions.
 
-This checkout writes a Bloodgraph index (format 56). To try it without migrating, index a separate copy of the source. Otherwise, keep the old binary pair and a consistent SQLite backup of the companion index before running `sync`. An upgrade rebuilds facts in a transaction. Older binaries cannot read the upgraded index. Roll back by restoring the matching pair and backup, not by opening a CodeGraph database. See the [migration rehearsal](docs/SUPPORT.md#local-relocation-rehearsal).
+This checkout writes a Bloodgraph index (format 57). To try it without migrating, index a separate copy of the source. Otherwise, keep the old binary pair and a consistent SQLite backup of the companion index before running `sync`. An upgrade rebuilds facts in a transaction. Older binaries cannot read the upgraded index. Roll back by restoring the matching pair and backup, not by opening a CodeGraph database. See the [migration rehearsal](docs/SUPPORT.md#local-relocation-rehearsal).
 
 ### If the index is incomplete
 
@@ -55,7 +55,7 @@ For a simple Delphi `.dpk` containing `package Bundle; contains ExampleUnit; end
 
 ### Try the pinned public sample
 
-With the M1 inputs prepared, run `python3 -B benchmarks/try_codegraph.py callers isSourceFile` from this checkout. The [isolated CLI trial](docs/DAILY.md) uses a temporary copy and home. It does not follow edits. Keep CodeGraph primary: the latest [eight-reader stress test](benchmarks/EDITS.md#controlled-load-with-shared-declarations) missed four deadlines despite faster isolated edits. See the [production blockers](https://github.com/RobLe3/bloodgraph/issues/26#issuecomment-8248048725).
+With the M1 inputs prepared, run `python3 -B benchmarks/try_codegraph.py callers isSourceFile` from this checkout. The [isolated CLI trial](docs/DAILY.md) uses a temporary copy and home. It does not follow edits. Keep CodeGraph primary: the [eight-reader stress test](benchmarks/EDITS.md#controlled-load-on-v57) missed five deadlines despite [270/270 timely standard edits](benchmarks/EDITS.md#standard-replay-on-v57). See the [production blockers](https://github.com/RobLe3/bloodgraph/issues/26#issuecomment-8248048725).
 
 ## Use alongside CodeGraph
 
@@ -64,6 +64,8 @@ For clients that launch elsewhere, `bloodgraph agent-config codex` prints a [pro
 Start `bloodgraph serve --mcp` in the indexed root for fourteen read-only `bloodgraph_*` tools. Use `--compat codegraph` on a **separate connection** for CodeGraph names and the 2024-11-05 tools handshake. Only `codegraph_explore` is listed by default. Select more with `CODEGRAPH_MCP_TOOLS=explore,search,callers`. Use the basic query/symbol arguments, this root’s `projectPath` and an optional integer `maxFiles` (1–20) on explore. By default each session owns a read-only worker. Run `sync` after edits; restart the server if you replace its index file. Do not register duplicate tool names on the same client.
 
 Native `bloodgraph_callers` and `bloodgraph_callees` accept `{"symbol":"run","file":"worker.ts","line":17,"directOnly":true,"limit":20,"offset":0}`. The optional one-based declaration start line requires a file. Without these filters, same-name declarations are combined. `directOnly` excludes relationships marked as callback-only **before** paging. A mixed direct and callback relationship still counts. Unmarked edges may be inferred, not proven dispatch. The native page defaults to 100 neighbors, compatibility to 20.
+
+A bare call through a [defaulted callback parameter](benchmarks/RECEIVERS.md#defaulted-callbacks-v57) is not evidence that the default ran. Such calls can be missing from direct callers and impact results. The [Shopify status review](docs/PARITY.md#shopify-status-drift) also found that theme JSON can be skipped without a diagnostic.
 
 CLI and MCP caller and callee lists keep direct calls before callback-only links. Within each group, external neighbors come before links among the selected definitions. Calls inferred from [inline object parameters](docs/adr/069.md) rank after otherwise equal neighbors. Use the MCP offset to continue a full page.
 
@@ -79,7 +81,7 @@ Leave existing sessions on CodeGraph. Bloodgraph neither reads their private his
 
 ## Follow the milestone
 
-Run `python3 scripts/progress.py` for a live GitHub issue summary. Add `--watch` to print inline terminal bars every 15 minutes until Ctrl+C. The monitor lists outstanding P0 and P1 sub-issues of [#26](https://github.com/RobLe3/bloodgraph/issues/26). Only issues closed as completed count. The six milestone checkboxes and the original M1 backlog remain separate. Development scores, method targets, graph comparisons and edit workloads come from recorded evidence. The monitor separates the nine-cell edit matrix, earlier development stress matrix and [individual controlled load trials](benchmarks/EDITS.md#controlled-load-on-81b3830). A passing trial does not cancel a missed deadline on another build. Graph bars count languages with identical declaration and relationship sets on the fixtures, not full language support. Refreshing the monitor does not rerun benchmarks. These figures do not measure engineering hours or CodeGraph parity. See the [M1 replay](benchmarks/REPLAY.md). The command does not start development work or install a background service.
+Run `python3 scripts/progress.py` for a live GitHub issue summary. Add `--watch` to print inline terminal bars every 15 minutes until Ctrl+C. The monitor lists outstanding P0 and P1 sub-issues of [#26](https://github.com/RobLe3/bloodgraph/issues/26). Only issues closed as completed count. The six milestone checkboxes and the original M1 backlog remain separate. Site preservation counts groups with no lost exact identifiers or new competing targets, independently of total scores. Development scores, method targets, graph comparisons and edit workloads come from recorded evidence. The monitor separates the nine-cell edit matrix, earlier development stress matrix and [individual controlled load trials](benchmarks/EDITS.md#controlled-load-on-81b3830). A passing trial does not cancel a missed deadline on another build. Graph bars count languages with identical declaration and relationship sets on the fixtures, not full language support. Refreshing the monitor does not rerun benchmarks. These figures do not measure engineering hours or CodeGraph parity. See the [M1 replay](benchmarks/REPLAY.md). The command does not start development work or install a background service.
 
 ## Inspect Blood contracts
 

@@ -35,7 +35,7 @@ const program = ts.createProgram([...files.keys()], options, {
 });
 const checker = program.getTypeChecker();
 const mode = process.argv[5] ?? "imports";
-if (mode === "call-targets" || mode === "call-implementations" || mode === "call-fields" || mode === "call-bindings") {
+if (mode === "call-targets" || mode === "call-implementations" || mode === "call-fields" || mode === "call-bindings" || mode === "call-parameters") {
   // Inspect the property symbol independently. A field can hold a wrapped
   // function or implement a contract without owning the selected signature.
   function fieldOrigin(expr) {
@@ -92,6 +92,14 @@ if (mode === "call-targets" || mode === "call-implementations" || mode === "call
               ts.isVariableDeclaration(decl.parent) &&
               decl.parent.initializer === decl && ts.isIdentifier(decl.parent.name)) {
             decl = decl.parent;
+          }
+          // A parameter may inherit the initializer's signature. Only its
+          // lexical declaration tells us which variable the callee reads.
+          if (mode === "call-parameters") {
+            const bindings = ts.isIdentifier(node.expression)
+              ? checker.getSymbolAtLocation(node.expression)?.declarations : undefined;
+            decl = bindings?.length === 1 && ts.isParameter(bindings[0]) &&
+              ts.isIdentifier(bindings[0].name) ? bindings[0] : undefined;
           }
           const dest = decl?.getSourceFile();
           const target = dest && decl.name?.text ? [

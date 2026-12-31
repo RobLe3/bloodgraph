@@ -56,6 +56,8 @@ See the [decision register](adr/README.md) for individual proposals and verifica
 
 [ADR 073](adr/073.md) keeps the wide re-export index local to module resolution. Type and runtime lookups share frozen direct declarations but have separate visibility and aliases. The worker discards the indexes after resolution. No hashed search key crosses into Blood or the stored graph.
 
+[ADR 075](adr/075.md) distinguishes a defaulted parameter use from a direct call at extraction. Its reference survives sync without inventing a fixed target for traversal.
+
 ## Session boundaries
 
 CodeGraph's [explore state](https://github.com/colbymchenry/codegraph/blob/84428f9836c126e8fff812c0e4bb592d0bc3f13f/src/mcp/explore-session-state.ts) belongs to one socket and is not persisted. A second process cannot recover it from the index. The current coexistence test keeps the original connection alive, exercises the companion, closes it and queries the original again. It does not certify handoff or data migration.

@@ -2106,6 +2106,49 @@ export function start(doc:Page) {doc.print();visit()}
             cli(self.root, "index")
             self.assertEqual(before, canonical(self.root))
 
+    def test_default_callback_parameter_hides_unrelated_global_and_import(self):
+        for suffix in ("ts", "js"):
+            source = """export function collect(){return 0}
+export function fallback(){return 1}
+export function invoke(collect=fallback){return collect()}
+export function forward(collect=fallback){return [1].map(()=>collect())}
+export function genuine(){return collect()}
+export function nested(collect=fallback){function inner(){function collect(){return 2} return collect()} return inner()}
+"""
+            self.put("demo." + suffix, source)
+            self.put(
+                "use." + suffix,
+                """import {collect as choice,fallback} from './demo'
+export const local = (choice=fallback)=>choice()
+export function imported(){return choice()}
+""",
+            )
+            cli(self.root, "index")
+            for name in ("invoke", "forward", "local"):
+                self.assertEqual(cli(self.root, "callees", name), [], (suffix, name))
+            for name in ("genuine", "imported", "inner"):
+                self.assertEqual(
+                    [x["name"] for x in cli(self.root, "callees", name)], ["collect"]
+                )
+            self.put(
+                "demo." + suffix, source.replace("invoke(collect=fallback)", "invoke()")
+            )
+            cli(self.root, "sync")
+            self.assertEqual(
+                [x["name"] for x in cli(self.root, "callees", "invoke")], ["collect"]
+            )
+            graph = canonical(self.root)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root))
+            self.put("demo." + suffix, source)
+            cli(self.root, "sync")
+            self.assertEqual(cli(self.root, "callees", "invoke"), [])
+            graph = canonical(self.root)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root))
+            (self.root / ("demo." + suffix)).unlink()
+            (self.root / ("use." + suffix)).unlink()
+
     def test_callbacks_keep_lexical_owner_but_not_direct_call_status(self):
         self.put("remote.ts", "export function remote() {}")
         self.put(

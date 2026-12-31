@@ -44,6 +44,32 @@ def compiler_calls(base, files, caller, lines, mode="call-targets"):
 
 
 class CallTargets(unittest.TestCase):
+    def test_default_parameter_symbol_is_not_the_selected_runtime_target(self):
+        files = {
+            "sample.ts": """function check() {return 1}
+function fallback() {return 2}
+function invoke(check = fallback) {
+  return check()
+}
+function capture(check: () => number = fallback) {
+  return () => check()
+}
+function genuine() {return check()}
+"""
+        }
+        with TemporaryDirectory() as tmp:
+            bindings = compiler_calls(
+                Path(tmp), files, "sample.ts", [4, 7, 9], "call-parameters"
+            )
+        self.assertEqual(
+            bindings,
+            [
+                ["sample.ts", 4, ["sample.ts", "check", 3]],
+                ["sample.ts", 7, ["sample.ts", "check", 6]],
+                ["sample.ts", 9, None],
+            ],
+        )
+
     def test_inheritance_and_nested_bindings(self):
         files = {
             "lib.ts": """export class Channel {

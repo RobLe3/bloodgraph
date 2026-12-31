@@ -430,3 +430,23 @@ To remove two temporary SQLite sorts, we tried streaming candidates by reference
 The reread series overlapped the tail of background builds and is not a controlled comparison. In the other two, higher sampled memory persisted at ten times the polling frequency. The 95% RSS ratio intervals excluded equality. Reject all three for this checkpoint. The mechanism behind the higher peak remains unconfirmed. Keep the 100 ms protocol unchanged. To investigate sampling sensitivity only, append `--sample-ms 10` to both sides of the paired `sync_cost.py` run. Never pool sampling rates.
 
 [Changing only the local join order](sync-v56-join.csv) kept the original lexical window and looked up the symbol before the file language. It produced no clear gain: median wall +0.86%, CPU +0.79% and sampled RSS −1.28%, all intervals spanning equality. No persistent size difference. The local resolver and both executables were restored to 6b0e9c1.
+
+## Standard replay on v57
+
+[All nine cells](edits-v57-replay.csv) met their individual deadlines, 270/270 correct, all clients alive and 9/9 rebuild comparisons equal. The maximum was 1,255.640 ms. Pair SHA-256: Blood `36f81a7644a59d842046812538c30d5bd0f995fcc3e8ca06ae6382d20f2d1001`, worker `1ed9cccc295d12c8c8571ed4aab48734002f1b3b22c6a49506e2ff7683f86144`.
+
+Compared with [the v55 series](edits-871692b.csv), all three dense medians and maxima fell. These were separate runs, not an attribution test for the callback change. Linked reads had the following increases:
+
+- Excalidraw with eight readers: median +19.38 ms, p95 +21.60 ms, maximum +34.67 ms (cycle 8 addition, 361.011 ms). With one reader only the median rose, by 0.26 ms.
+- CodeGraph: p95 +0.77/+3.32 ms and maximum +11.24/+1.94 ms with one/eight readers. The slowest requests were renames in cycles 0 and 1. Both medians fell.
+- Microsoft TS with one reader: median +1.41 ms, p95 +1.98 ms, maximum +1.10 ms (cycle 1 rename). Eight-reader measurements fell.
+
+Repeat [the linked comparisons](https://github.com/RobLe3/bloodgraph/issues/41) in alternating order. No performance gate credit from unrelated runs or a passing standard matrix.
+
+## Controlled load on v57
+
+[Microsoft dense, eight readers](stress-v57.csv) on the same pair as the standard matrix: **25/30 timely**, 30/30 correct, 3/3 rebuilds, no dropped client. Median 1,647.485 ms, p95 2,283.058 ms, maximum 2,484.075 ms. The release load launcher matched the [0f6d063 run](#controlled-load-on-0f6d063).
+
+All 30 edits overlapped compilation and indexing. Five of seven edits that spanned two builds and two indexes missed: cycle 7 removal, all three cycle 8 actions and cycle 9 rename. The remaining 23 edits spanned either one of each or two builds and one index. All met the deadline. The slowest request spent 2,468.696 ms in live reads, 0.447 ms writing and 14.932 ms checking dependencies.
+
+The previous uninstrumented v56 trial had the same counts per overlap class but four misses instead of five. Durations and scheduling within each class were not controlled. This is a regression to investigate, not proof the parameter change caused it. [#27](https://github.com/RobLe3/bloodgraph/issues/27) remains open. Do not mix these observations with the instrumented run, standard matrix or linked tests.

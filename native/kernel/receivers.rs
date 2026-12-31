@@ -89,6 +89,81 @@ impl<'t> Walker<'t> {
         Some(format!("<host {ty}>.{}.{method}", self.text(field)))
     }
 
+    // A parameter initializer does not make the default an unconditional
+    // target. A bare call through that slot is not a call to a same-named
+    // module function either. Retain the site until argument flow is known.
+    fn default_parameter_call(&mut self, callee: Node<'t>) -> bool {
+        if callee.kind() != "identifier" {
+            return false;
+        }
+        let name = self.text(callee);
+        let mut current = callee;
+        while let Some(owner) = current.parent() {
+            current = owner;
+            if !super::is_function_type(owner.kind()) && owner.kind() != "method_definition" {
+                continue;
+            }
+            if owner
+                .child_by_field_name("parameter")
+                .is_some_and(|p| self.text(p) == name)
+            {
+                return false;
+            }
+            if let Some(params) = owner.child_by_field_name("parameters") {
+                if params.has_error() {
+                    return false;
+                }
+                if self.text(params).contains(name) {
+                    for p in params.named_children(&mut params.walk()) {
+                        let (key, value) = match p.kind() {
+                            "required_parameter" | "optional_parameter" => (
+                                p.child_by_field_name("pattern"),
+                                p.child_by_field_name("value"),
+                            ),
+                            "assignment_pattern" => (
+                                p.child_by_field_name("left"),
+                                p.child_by_field_name("right"),
+                            ),
+                            "identifier" => (Some(p), None),
+                            _ => continue,
+                        };
+                        if !key.is_some_and(|n| n.kind() == "identifier" && self.text(n) == name) {
+                            continue;
+                        }
+                        if value.is_none() {
+                            return false;
+                        }
+                        // A closer block can introduce its own callable.
+                        let mut scope = callee;
+                        while let Some(block) = scope.parent() {
+                            if block == owner {
+                                return true;
+                            }
+                            if block.kind() == "statement_block" {
+                                if !self.bg_locals.contains_key(&block.id()) {
+                                    let locals = self.block_locals(block);
+                                    self.bg_locals.insert(block.id(), locals);
+                                }
+                                if self.bg_locals[&block.id()].contains_key(name) {
+                                    return false;
+                                }
+                            }
+                            scope = block;
+                        }
+                        return false;
+                    }
+                }
+            }
+            if owner
+                .child_by_field_name("name")
+                .is_some_and(|n| self.text(n) == name)
+            {
+                return false;
+            }
+        }
+        false
+    }
+
     // A display signature does not establish that the declaration is
     // async. Only a nongeneric top-level function supplies this witness.
     fn flag_async_result(&mut self, node: Node<'t>, row: u32) {
