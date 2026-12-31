@@ -749,6 +749,57 @@ function outside(x: Cache<string, string | null>[]) { x.fetch() }
         for caller in ("competing", "outside"):
             self.assertFalse(cli(self.root, "callees", caller), caller)
 
+    def test_destructured_factory_result_uses_property_declaration_module(self):
+        self.put("remote.ts", "export class Stream { write(){} }")
+        self.put("shapes.ts", """import type {Stream as Channel} from './remote'
+export interface Product { readonly output: Channel; other: string }
+export interface Choice { output: Channel | Date }
+export interface Param<Channel> { output: Channel }
+""")
+        self.put("use.ts", """import type {Product as Box, Choice, Param} from './shapes'
+class Channel { write(){} }
+class App<Message = string> {
+  open(): Box { throw 0 }
+  select(): Choice { throw 0 }
+  generic(): Param<Channel> { throw 0 }
+  shadowed<Box>(): Box {throw 0}
+  run(){
+    const { other, output } = this.open()
+    output.write()
+    const { output: sink } = this.open()
+    sink.write()
+    const { output: maybe = fallback } = this.open()
+    maybe.write()
+    const { output: unknown } = this.select()
+    unknown.write()
+    const { output: param } = this.generic()
+    param.write()
+    { const sink = something; sink.write() }
+    let { output: mutable } = this.open()
+    mutable = fallback
+    mutable.write()
+    const { output: masked } = this.shadowed()
+    masked.write()
+    function nested(){ sink.write() }
+    function blocked(sink: any){ sink.write() }
+  }
+}
+""")
+        cli(self.root, "index")
+        def calls():
+            graph = canonical(self.root)
+            targets = {s[0]: s[1] for s in graph["symbols"] if s[3] == "write"}
+            return sorted((line, targets[dst]) for path, _, dst, relation, line, _ in graph["edges"]
+                          if path == "use.ts" and relation == "calls" and dst in targets)
+        self.assertEqual(calls(), [(10, "remote.ts"), (12, "remote.ts"), (25, "remote.ts")])
+        p = self.root / "shapes.ts"
+        p.write_text(p.read_text().replace("readonly output: Channel", "readonly output: Date"))
+        cli(self.root, "sync")
+        self.assertFalse(calls())
+        changed = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(changed, canonical(self.root))
+
     def test_guarded_reassignment_needs_all_paths_to_agree(self):
         self.put("service.ts", """export class Worker { act() {} }
 export class Other { act() {} }

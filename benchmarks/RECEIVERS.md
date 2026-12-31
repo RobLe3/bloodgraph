@@ -342,3 +342,17 @@ The guarded fallback control failed on 1d5945f. A new [compiler fixture](../test
 CodeGraph TS gained 12 exact sites, reaching 5,007/5,040. There were 13 new graph calls on that repository: 12 matched single-call lines and one matched a target among multiple expressions. No other repository changed. There were no lost identities or added competing targets. Named functions stayed at 33,359/33,359. Do not count the additional ambiguous line as an exact gain. The [v50 stress failure](EDITS.md#scope-aware-typescript-worker-v50) remains a separate release blocker.
 
 [Both CodeGraph builds](members-v51.csv) returned 4,963 correct CodeGraph TS results with 77 missed sites apiece. Bloodgraph missed 33, a 57% reduction on this one control. The Microsoft and Excalidraw TS gaps to their floors are still 12 and 22. Neither TSX nor vendor JavaScript regressed.
+
+## Destructured results v52
+
+[Binding and ownership rules](../docs/adr/068.md). The new [compiler fixture](../tests/call_targets.py) checks the selected factory method and both direct and captured calls on a renamed result property. The consumer, named return interface and concrete field type are in three separate modules.
+
+[Site identities](preservation-v52.csv) · [Changed calls](call-delta-v52.csv) · [Remaining misses](receiver-types-v52.csv)
+
+Microsoft TS gained 14 exact sites over 81b3830 (2,913 → 2,927/3,066). Relaxing the blanket generic-owner exclusion only for disjoint parameter names recovered ten. Keeping a destructured value tied to the enclosing initializer across function boundaries recovered four more. No selected identity was lost and no competing destination was added. Of the 55 additional graph calls, 15 were unique compiler matches on their lines. Forty matched one of several calls on a line; those are not unique confirmations. No removals or changes on either other repository.
+
+The first version could mask a previously declared local just because its name reappeared as the key in an unrelated rename. A broader correction then exposed an extra interface method in the Vite development replay (294 → 293 exact): the checker can identify a static contract without proving an implementation. Limit the correction to flat aliases and leave nested patterns conservative. No protected data or answer key changed.
+
+Repeat the remaining-miss diagnostic with `python3 benchmarks/member_gaps.py --node "$NODE24" --by-declaration`. Excalidraw TS still has 33 nonexact sites, including six binding elements, five import specifiers and seven typed parameters. These are syntax groups, not seven verified inference fixes. At least 22 additional exact sites are required.
+
+[Both CodeGraph builds](members-v52.csv) missed 282 exact answers on Microsoft TS. Bloodgraph missed 139, a 50.7% error reduction on this control. The other four groups matched their v51 figures. Both development replays retained all previously exact questions (284/300 and 294/300), including the Vite case. These are development results, not independent release qualification.

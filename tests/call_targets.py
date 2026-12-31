@@ -194,6 +194,36 @@ function run(ex: Example, service: Service, unknown: any){
                 ["app.ts", 11, None, None, None],
             ])
 
+    def test_destructured_factory_resolves_both_type_aliases(self):
+        files = {
+            "api.ts": "export class Stream { write(){} }",
+            "types.ts": """import type {Stream as Channel} from './api'
+export interface Product { readonly output: Channel }
+""",
+            "use.ts": """import type {Product as Box} from './types'
+class Host<Message> {
+  open(): Box { throw 0 }
+  run(){
+    const { output: sink } = this.open()
+    sink.write()
+    function nested(){ sink.write() }
+  }
+}
+""",
+        }
+        with TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            answers = compiler_calls(base, files, "use.ts", [5, 6, 7])
+            expected = sorted((n, *target) for _, n, target in answers)
+            self.assertEqual(expected, [(5, "use.ts", "open", 3), (6, "api.ts", "write", 1), (7, "api.ts", "write", 1)])
+            work = base / "probe"
+            cli(work, "index")
+            with closing(sqlite3.connect(work / ".bloodgraph/index.sqlite")) as db:
+                rows = db.execute("""SELECT e.line,s.path,s.name,s.start FROM edges e
+                    JOIN symbols s ON s.id=e.dst WHERE e.path='use.ts' AND e.line IN (5,6,7)
+                    AND e.kind IN ('calls','callback_calls')""")
+                self.assertEqual(sorted(rows), expected)
+
     def test_guarded_field_and_factory_share_a_result_declaration(self):
         files = {
             "dep.ts": "export class Stream { write(){} }",

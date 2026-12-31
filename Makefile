@@ -9,7 +9,10 @@ worker:
 	python3 scripts/kernel.py
 	python3 scripts/grammar.py
 	cd native && CFLAGS=-fsigned-char cargo build --locked --release
-	cp native/target/release/bloodgraph-worker dist/
+	@set -e; tmp=$$(mktemp dist/.worker.XXXXXXXX); \
+	trap 'rm -f "$$tmp"' EXIT; \
+	cp -p native/target/release/bloodgraph-worker "$$tmp"; \
+	mv -f "$$tmp" dist/bloodgraph-worker
 test: all
 	cd native && CFLAGS=-fsigned-char cargo test --release --locked
 	rustc --edition 2021 --test tests/fixtures/rust/src/lib.rs -o .build/rs-contract

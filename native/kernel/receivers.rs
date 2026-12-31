@@ -7,6 +7,8 @@ pub(super) enum Init<'t> {
     Declared(&'t str),
     ThisField(&'t str),
     Guarded(usize, &'t str, &'t str),
+    FactoryField(usize, &'t str, &'t str),
+    CapturedField(usize, &'t str, &'t str, u32),
     CapturedFactory(usize, &'t str, u32),
     Awaited(usize, &'t str),
     Factory(usize, &'t str),
@@ -33,7 +35,11 @@ impl<'t> Walker<'t> {
             let Some(name) = field.child_by_field_name("name") else {
                 continue;
             };
-            if field.kind() == "public_field_definition" && name.kind() == "property_identifier" {
+            if matches!(
+                field.kind(),
+                "public_field_definition" | "property_signature"
+            ) && name.kind() == "property_identifier"
+            {
                 self.instance_field(row, name, field);
             } else if field.kind() == "method_definition" && self.text(name) == "constructor" {
                 let Some(params) = field.child_by_field_name("parameters") else {
@@ -148,9 +154,19 @@ impl<'t> Walker<'t> {
         }
         let mut scope = Some(node);
         while let Some(n) = scope {
-            if n.child_by_field_name("type_parameters").is_some() {
-                self.push_ref(row, ty, 210, ret);
-                return;
+            if let Some(params) = n.child_by_field_name("type_parameters") {
+                // An unrelated class parameter cannot mask a named
+                // return type. Unknown syntax must still block inference.
+                if params.has_error()
+                    || params.named_children(&mut params.walk()).any(|p| {
+                        p.kind() != "comment"
+                            && p.child_by_field_name("name")
+                                .is_none_or(|key| self.text(key) == ty)
+                    })
+                {
+                    self.push_ref(row, ty, 210, ret);
+                    return;
+                }
             }
             scope = n.parent();
         }
@@ -464,6 +480,69 @@ impl<'t> Walker<'t> {
         false
     }
 
+    // Keep the property name and the new local name distinct. Require
+    // the whole object pattern to be flat, without defaults or rest.
+    fn factory_pattern(
+        &self,
+        binding: Node<'t>,
+        pattern: Node<'t>,
+    ) -> Option<Vec<(&'t str, Init<'t>)>> {
+        if pattern.kind() != "object_pattern"
+            || binding.has_error()
+            || binding.child_by_field_name("type").is_some()
+            || pattern.named_child_count() > 64
+        {
+            return None;
+        }
+        let Init::Factory(line, call) = self.initializer(binding.child_by_field_name("value")?)?
+        else {
+            return None;
+        };
+        let method = call.strip_prefix("this.")?;
+        if method.contains('.') {
+            return None;
+        }
+        let mut parent = binding;
+        while parent.kind() != "method_definition" {
+            if parent != binding && super::is_function_type(parent.kind()) {
+                return None;
+            }
+            parent = parent.parent()?;
+        }
+        let class = parent.parent()?;
+        if class.kind() != "class_body"
+            || class.named_child_count() > 2048
+            || self.is_static(parent).unwrap_or(false)
+            || class.named_children(&mut class.walk()).any(|n| {
+                n.kind() == "method_signature"
+                    && n.child_by_field_name("name")
+                        .is_some_and(|k| self.text(k) == method)
+            })
+        {
+            return None;
+        }
+        let mut fields = Vec::new();
+        for field in pattern.named_children(&mut pattern.walk()) {
+            let (key, name) = match field.kind() {
+                "shorthand_property_identifier_pattern" => (field, field),
+                "pair_pattern" => {
+                    let key = field.child_by_field_name("key")?;
+                    let name = field.child_by_field_name("value")?;
+                    if key.kind() != "property_identifier" || name.kind() != "identifier" {
+                        return None;
+                    }
+                    (key, name)
+                }
+                _ => return None,
+            };
+            fields.push((
+                self.text(name),
+                Init::FactoryField(line, call, self.text(key)),
+            ));
+        }
+        Some(fields)
+    }
+
     fn block_locals(&mut self, block: Node<'t>) -> Locals<'t> {
         let mut locals = Locals::new();
         let mut mutable_budget = 4;
@@ -480,13 +559,46 @@ impl<'t> Walker<'t> {
                             continue;
                         };
                         if name.kind() != "identifier" {
-                            for key in self
-                                .text(name)
-                                .split(|c: char| !c.is_alphanumeric() && !matches!(c, '_' | '$'))
-                            {
-                                if !key.is_empty() {
-                                    locals.insert(key, None);
+                            if stmt.child(0).is_some_and(|tok| tok.kind() == "const") {
+                                if let Some(fields) = self.factory_pattern(binding, name) {
+                                    for (key, init) in fields {
+                                        locals
+                                            .entry(key)
+                                            .and_modify(|v| *v = None)
+                                            .or_insert(Some((binding.end_byte(), init)));
+                                    }
+                                    continue;
                                 }
+                            }
+                            // In { output: sink }, only sink is bound. An
+                            // unrelated pattern must not mask a prior output.
+                            let mut mask = |part| {
+                                for key in self.text(part).split(|c: char| {
+                                    !c.is_alphanumeric() && !matches!(c, '_' | '$')
+                                }) {
+                                    if !key.is_empty() {
+                                        locals.insert(key, None);
+                                    }
+                                }
+                            };
+                            if name.kind() == "object_pattern" && !name.has_error() {
+                                for item in name.named_children(&mut name.walk()) {
+                                    if let Some(value) =
+                                        item.child_by_field_name("value").filter(|v| {
+                                            item.kind() == "pair_pattern"
+                                                && matches!(
+                                                    v.kind(),
+                                                    "identifier" | "assignment_pattern"
+                                                )
+                                        })
+                                    {
+                                        mask(value);
+                                    } else {
+                                        mask(item);
+                                    }
+                                }
+                            } else {
+                                mask(name);
                             }
                             continue;
                         }
@@ -657,6 +769,20 @@ impl<'t> Walker<'t> {
             // A nested named function has a separate row. Keep its call
             // site, but use the outer row to verify the initializer. Neither
             // the method name nor an equal line in a sibling proves ownership.
+            if let Some((end, Init::FactoryField(line, name, key))) = *binding {
+                if captured {
+                    let owner = p.parent()?;
+                    if owner.kind() != "method_definition" || end > recv.start_byte() {
+                        return Some(None);
+                    }
+                    let origin = self
+                        .stack
+                        .iter()
+                        .rev()
+                        .find(|scope| self.owns_signature(scope.row, owner))?;
+                    return Some(Some(Init::CapturedField(line, name, key, origin.row)));
+                }
+            }
             if let Some((end, Init::Factory(line, name))) = *binding {
                 if captured {
                     let owner = p.parent()?;
@@ -689,11 +815,14 @@ impl<'t> Walker<'t> {
             return Some(binding.and_then(|(end, init)| {
                 let unshadowed = match init {
                     Init::Declared(_) => true,
+                    Init::FactoryField(..) => !captured,
                     Init::Guarded(..) | Init::ThisField(_) => p.parent().is_some_and(|owner| {
                         owner.kind() == "method_definition" && self.stored_signature(owner)
                     }),
                     Init::New(class) => !locals.contains_key(class),
-                    Init::CapturedNew(_) | Init::CapturedFactory(..) => false, // Never stored in the block cache.
+                    Init::CapturedNew(_) | Init::CapturedFactory(..) | Init::CapturedField(..) => {
+                        false
+                    } // Never stored in the block cache.
                     Init::Awaited(_, name)
                     | Init::Factory(_, name)
                     | Init::FactoryStep(_, name, _) => {

@@ -1091,6 +1091,24 @@ fn factory_calls(db: &Connection) -> Res<()> {
             AND NOT EXISTS (SELECT 1 FROM static_members WHERE id IN (caller.id,factory.id))
             AND f.src=host.id AND f.field=?3 HAVING count(*)=1",
     )?;
+    // A flat object pattern selects a field in the result interface's
+    // module. The local name is not necessarily the property spelling.
+    let mut picked_field = db.prepare_cached(
+        "WITH candidates(path,name) AS (
+           SELECT ?1,?2 UNION SELECT target,name FROM temp.type_bindings WHERE path=?1 AND alias=?2
+         ), owners AS MATERIALIZED (
+           SELECT t.id,t.path,t.kind FROM candidates b CROSS JOIN symbols t INDEXED BY sym_q
+           ON t.path=b.path AND t.q=b.name AND t.kind IN ('interface','class','type_alias')
+         ) SELECT min(o.path),min(f.ty) FROM owners o CROSS JOIN temp.instance_fields f
+           ON f.src=o.id AND f.field=?3 WHERE o.kind='interface' AND (SELECT count(*) FROM owners)=1
+           AND EXISTS (SELECT 1 FROM symbols caller CROSS JOIN symbols factory
+             WHERE caller.id=?4 AND factory.id=?5 AND caller.path=?1
+               AND caller.kind='method' AND factory.kind='method'
+               AND substr(caller.q,1,length(caller.q)-length(caller.name))=
+                   substr(factory.q,1,length(factory.q)-length(factory.name))
+               AND NOT EXISTS (SELECT 1 FROM static_members WHERE id IN (caller.id,factory.id)))
+           HAVING count(*)=1",
+    )?;
     let mut intermediate = HashSet::new();
     // Stage results so an edge emitted here cannot become its own proof
     // or change another initializer's ambiguity in traversal order.
@@ -1119,6 +1137,8 @@ fn factory_calls(db: &Connection) -> Res<()> {
             }
             None => (source, name),
         };
+        let picked = name.strip_prefix("pick ").and_then(|v| v.split_once(' '));
+        let name = picked.map_or(name, |(_, call)| call);
         let guarded = name
             .strip_prefix("guarded ")
             .and_then(|v| v.split_once(' '));
@@ -1189,11 +1209,28 @@ fn factory_calls(db: &Connection) -> Res<()> {
                 continue;
             }
         }
-        let mut targets = member.query(params![
-            hit.get_ref(0)?.as_str()?,
-            ty,
-            step.unwrap_or(method)
-        ])?;
+        let mut module = hit.get_ref(0)?.as_str()?;
+        let mut ty = ty;
+        let field;
+        if let Some((key, _)) = picked {
+            use rusqlite::OptionalExtension;
+            let Some(found) = picked_field
+                .query_row(
+                    params![module, ty, key, origin, hit.get_ref(1)?.as_str()?],
+                    |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+                )
+                .optional()?
+            else {
+                continue;
+            };
+            field = found;
+            let Some(owner) = nominal_owner(&field.1).filter(|v| identifier(v)) else {
+                continue;
+            };
+            module = &field.0;
+            ty = owner;
+        }
+        let mut targets = member.query(params![module, ty, step.unwrap_or(method)])?;
         let Some(target) = targets.next()? else {
             continue;
         };

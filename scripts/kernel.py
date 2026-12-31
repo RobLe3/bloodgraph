@@ -365,6 +365,8 @@ if not marker.exists() or marker.read_text() != stamp:
                                 Some(Some(Init::Coalesce(a,b))) => callee_name = format!("<fallback {a} {b}>.{method_name}"),
                                 Some(Some(Init::CapturedFactory(line,name,origin))) => callee_name = format!("<factory {line} capture {} {name}>.{method_name}", self.node_ids[origin as usize]),
                                 Some(Some(Init::Guarded(line,name,key))) => callee_name = format!("<factory {line} guarded {key} {name}>.{method_name}"),
+                                Some(Some(Init::FactoryField(line,name,key))) => callee_name = format!("<factory {line} pick {key} {name}>.{method_name}"),
+                                Some(Some(Init::CapturedField(line,name,key,origin))) => callee_name = format!("<factory {line} capture {} pick {key} {name}>.{method_name}",self.node_ids[origin as usize]),
                                 Some(Some(Init::Awaited(line,name))) => callee_name = format!("<factory {line} await {name}>.{method_name}"),
                                 Some(Some(Init::Factory(line,name))) => callee_name = format!("<factory {line} {name}>.{method_name}"),
                                 Some(Some(Init::FactoryStep(line,name,step))) => callee_name = format!("<factory {line} {name}().{step}>.{method_name}"),
@@ -391,6 +393,10 @@ if not marker.exists() or marker.read_text() != stamp:
     if original.count(class_marker) != 1 or original.count(chain_marker) != 1:
         raise ValueError("unexpected class or member chain walker")
     original = original.replace(class_marker, "self.flag_instance_fields(node, row);\n        " + class_marker)
+    interface_marker = class_marker.replace('"class"', '"interface"')
+    if original.count(interface_marker) != 1:
+        raise ValueError("unexpected interface walker")
+    original = original.replace(interface_marker, "self.flag_instance_fields(node, row);\n        " + interface_marker)
     original = original.replace(
         chain_marker,
         "callee_name = receiver.and_then(|r| self.annotated_chain(r, &method_name)).unwrap_or(chain);",

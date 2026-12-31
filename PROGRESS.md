@@ -11,6 +11,14 @@
 - **M4 verified for the seven specified languages** at [319ffc2](benchmarks/LANGUAGES.md#m4-checks-on-index-v22).
 - **M5–M6 open.** Keep CodeGraph installed. No cutover, release or change to client registrations.
 
+### Destructured results, index v52
+
+[Microsoft TS](benchmarks/RECEIVERS.md#destructured-results-v52) now passes at **2,927/3,066**, up 14 without losing an exact site. CodeGraph TS remains 5,007/5,040, TSX 1,120/1,121, vendor JS 188/188 and named functions 33,359/33,359. Four groups meet the minimum. Excalidraw TS needs **22 more** (3,083 → 3,105). Audit the [remaining declarations](benchmarks/receiver-types-v52.csv) and do not credit ambiguous additions as exact answers.
+
+The initial flat-pattern change exposed an extra interface target on Vite. After limiting how renamed keys affect shadowing, the two development replays kept their 284/300 and 294/300 by identity. Basic 35/35, advanced 18/18 and Ruby 18/18 controls remained unchanged; 31 language groups still differ, with 16 diagnostics. [Build troubleshooting](docs/SUPPORT.md#worker-exits-immediately-after-a-local-rebuild) records a macOS worker replacement failure and recovery.
+
+Core, disposable sessions, SDK, compiler probes, framework tests, v51 migration and rollback passed. Same-format distribution case skipped pending a distinct v52 build. A repeat worker build replaced the executable with a different inode and identical bytes. Both the CLI and worker indexed empty disposable roots. Do not apply earlier release rehearsals or timing results to v52.
+
 ### Live-reader costs, index v51
 
 [Rejected the grouped SQL variant](benchmarks/EDITS.md#nearest-scope-comparison-v51). It matched the previous graphs and saved 0.8–2.6% on explicit sync, but sampled RSS rose in both trials and improvements did not extend to every live operation. Added a lexical ambiguity test. The monitor now reports [controlled load](benchmarks/EDITS.md#controlled-load-on-81b3830) separately for each run, including failed deadlines.
