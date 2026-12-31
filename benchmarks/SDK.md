@@ -102,3 +102,9 @@ All 6/6 selected engine cells passed the kit checks, including 64/64 Bloodgraph 
 | ts~ts | 8 | p99 | 540.1 | 459.0 | 489.4 | 229.5 | RED |
 
 **Four median wins, zero at target.** The two eight-client tail losses moved from TS/Rust to pure TS. In the mixed case the candidate p95 actually rose from 426.1 to 475.6 µs; both peers slowed more. This is not a demonstrated fix. With 16 requests the tail estimates are sensitive to individual delays. Keep the P1 open. Separate transport and scheduler cost from adapter time using matched requests before changing the consistency boundary. Local identity probes did not justify replacing canonical checks with a different platform API. Do not equate this narrow scan with performance on real projects.
+
+## Format 59 reader ownership
+
+Two P0 failures reproduced on ea296c2 in macOS ARM64 disposable copies before the [format transition](../docs/adr/079.md). Run `"$NODE24" tests/sdk_ownership.cjs` after rebuilding. Moving a closed database between unrelated roots preserved its file identity. Opening the new root succeeded instead of refusing foreign facts. Separately, renaming the edge table left a valid-looking version and a functioning symbol lookup but broke traversal.
+
+The new adapter rejected both fixtures on synchronous open, asynchronous open and initialization detection. Native status and sync also rejected the mismatched owner. The restored original and a separately indexed second project returned their respective symbols. Lifecycle, ranking, 492/492 fresh open cycles and 984/984 live answers passed on the first format-59 pair. This validates the tested projection on macOS, not every malformed schema or OS. Do not use the digest as a trust certificate.

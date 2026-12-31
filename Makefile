@@ -76,6 +76,7 @@ test-sdk:
 	"$(NODE24)" .build/oracle/node_modules/typescript/bin/tsc --noEmit --strict --module node16 --target es2022 --types node --typeRoots .build/oracle/node_modules/@types tests/sdk_types.ts
 	python3 tests/call_targets.py --node "$(NODE24)"
 	"$(NODE24)" tests/sdk_lifecycle.cjs
+	"$(NODE24)" tests/sdk_ownership.cjs
 	"$(NODE24)" tests/sdk_ranking.cjs
 	"$(NODE24)" benchmarks/sdk-open.cjs > .build/sdk-open.jsonl
 	"$(NODE24)" benchmarks/sdk-open.cjs . --live > .build/sdk-live.jsonl

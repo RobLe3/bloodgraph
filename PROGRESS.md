@@ -11,6 +11,10 @@
 - **M4 verified for the seven specified languages** at [319ffc2](benchmarks/LANGUAGES.md#m4-checks-on-index-v22).
 - **M5–M6 open.** Keep CodeGraph installed. No cutover, release or change to client registrations.
 
+### Reader provenance and lexical origins, format 59
+
+[Two new SDK controls](benchmarks/SDK.md#format-59-reader-ownership) reproduced on ea296c2 and passed after the change. Migration, rollback and relocation passed on temporary projects. [Transition audit](benchmarks/format59.py) over 1,444 input files found only the planned lexical origin change (76,224 rows). Same-format graph checks remain strict. Old SDK timings do not qualify this version.
+
 ### Matched workspace inputs, ea296c2
 
 [All three engines](benchmarks/WORKSPACES.md#matched-metadata-and-target-audit) found 1,540/1,540 named-import positives. TS 5.9.3 supports all 246 in-project destination rows on the 109 multi-target lines. Across the wider delta, 454/4,521 added rows remain unconfirmed. Keep #29 open.

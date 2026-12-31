@@ -129,6 +129,7 @@ pub fn import(path: &Path) -> Res<Value> {
           coalesce(signature,''),coalesce(is_exported,0),end_column FROM cg.nodes;
         INSERT INTO edges SELECT a.file_path,e.source,e.target,e.kind,coalesce(e.line,a.start_line),0
           FROM cg.edges e JOIN cg.nodes a ON e.source=a.id;")?;
+    record_project(&tx)?;
     tx.pragma_update(None, "user_version", INDEX_VERSION)?;
     tx.commit()?;
     db.execute_batch("DETACH DATABASE cg;")?;

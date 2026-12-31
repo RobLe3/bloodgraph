@@ -2,6 +2,7 @@
 
 // Optional embedding adapter. The Blood CLI and MCP server do not load Node.
 const fs = require("node:fs");
+const { createHash } = require("node:crypto");
 const path = require("node:path");
 const { execFile, execFileSync } = require("node:child_process");
 const exec = require("node:util").promisify(execFile);
@@ -9,7 +10,7 @@ const { DatabaseSync } = require("node:sqlite");
 
 const executable = path.resolve(__dirname, "../../dist",
   process.platform === "win32" ? "bloodgraph.exe" : "bloodgraph");
-const format = 58;
+const format = 59;
 const fields = `s.id,s.kind,s.name,s.q AS qualifiedName,s.path AS filePath,
   f.lang AS language,s.start AS startLine,s.end AS endLine,s.col AS startColumn,
   s.end_col AS endColumn,s.sig AS signature,s.exported AS isExported`;
@@ -52,12 +53,16 @@ function readerIdentity(root) {
   }
   const initial = check();
   const same = (a, b) => a.dev === b.dev && a.ino === b.ino;
+  const key = process.platform === "win32" ? "path:" + root.replaceAll("\\", "/")
+    : "unix:" + initial.workspace.dev + ":" + initial.workspace.ino;
+  const owner = createHash("sha256").update(key).digest("hex");
   return () => {
     const current = check();
     if (!same(initial.workspace, current.workspace)) throw Error("workspace replaced; reopen");
     if (!same(initial.folder, current.folder) || !same(initial.index, current.index)) {
       throw Error("index replaced; reopen");
     }
+    return owner;
   };
 }
 
@@ -115,7 +120,11 @@ class Bloodgraph {
       // Readers opening a checkpointed WAL can race to recover its shared index.
       // Bound SQLite's busy handler; never open a live index as immutable.
       this.#db.exec("PRAGMA busy_timeout=100; PRAGMA query_only=ON; PRAGMA trusted_schema=OFF");
-      this.#read(() => this.#lookup(""));
+      this.#read(() => {
+        this.#lookup("");
+        // Prepare the traversal contract before exposing an open reader.
+        this.#stmt("SELECT path,src,dst,kind,line,derived FROM edges LIMIT 0").get();
+      });
     } catch (error) {
       this.close();
       throw error;
@@ -138,11 +147,14 @@ class Bloodgraph {
 
   #read(fn) {
     if (!this.#db) throw Error("graph is closed");
-    this.#checkIdentity();
+    const owner = this.#checkIdentity();
     this.#db.exec("BEGIN");
     try {
       if (this.#stmt("PRAGMA user_version").get().user_version !== format) {
         throw Error("unsupported index version; check the build and run sync");
+      }
+      if (this.#stmt("SELECT owner FROM project_identity WHERE slot=1").get()?.owner !== owner) {
+        throw Error("workspace mismatch; restore the original index or use a clean copy");
       }
       return fn();
     } finally {

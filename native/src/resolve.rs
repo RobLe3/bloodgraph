@@ -1526,7 +1526,7 @@ pub fn refresh(db: &Connection, paths: &[String], full: bool) -> Res<()> {
     // If any non-resolver call could contribute, use the ordinary path.
     if full || paths.len() <= 32 || db.query_row(
         "SELECT EXISTS(SELECT 1 FROM files WHERE lang NOT IN ('typescript','tsx','javascript','jsx'))
-          OR EXISTS(SELECT 1 FROM edges WHERE derived NOT IN (1,3) AND kind IN ('calls','callback_calls'))",
+          OR EXISTS(SELECT 1 FROM edges WHERE derived NOT IN (1,3,4) AND kind IN ('calls','callback_calls'))",
         [], |r|r.get::<_,bool>(0))? {
         return resolve(db, paths);
     }
@@ -1544,12 +1544,12 @@ fn publish(db: &Connection, paths: &[String]) -> Res<()> {
     // EXCEPT alone would discard multiplicities. Compare ordered tuples
     // one at a time; stop on the first difference, including an extra row.
     let mut old = db.prepare(
-        "SELECT src,dst,kind,line,derived FROM main.edges WHERE path=? AND derived IN (1,3) ORDER BY 1,2,3,4,5",
+        "SELECT src,dst,kind,line,derived FROM main.edges WHERE path=? AND derived IN (1,3,4) ORDER BY 1,2,3,4,5",
     )?;
     let mut new = db.prepare(
         "SELECT src,dst,kind,line,derived FROM temp.edges WHERE path=? ORDER BY 1,2,3,4,5",
     )?;
-    let mut erase = db.prepare("DELETE FROM main.edges WHERE path=? AND derived IN (1,3)")?;
+    let mut erase = db.prepare("DELETE FROM main.edges WHERE path=? AND derived IN (1,3,4)")?;
     let mut insert = db.prepare("INSERT INTO main.edges SELECT * FROM temp.edges WHERE path=?")?;
     for path in paths {
         if !same_edges(old.query([path])?, new.query([path])?)? {
@@ -1577,7 +1577,7 @@ fn same_edges(mut old: rusqlite::Rows<'_>, mut new: rusqlite::Rows<'_>) -> Res<b
 }
 
 pub fn resolve(db: &Connection, paths: &[String]) -> Res<()> {
-    db.execute_batch("DELETE FROM edges WHERE derived IN (1,3);")?;
+    db.execute_batch("DELETE FROM edges WHERE derived IN (1,3,4);")?;
     derive(db, paths, false)
 }
 
@@ -1624,6 +1624,8 @@ fn derive(db: &Connection, paths: &[String], staged: bool) -> Res<()> {
 
 // Drive the join from references. Starting from a binding scans every
 // reference in an importing file once per binding on large barrels.
+// Format 59 assigns the lexical pass its own provenance (4). Receiver
+// priority (3) and callback kind retain their previous public meanings.
 const CALLS: &str = "WITH choices AS (
       SELECT r.rowid k,r.path,r.src,s.id dst,r.line,r.kind relation,
        CASE WHEN local.lang IN ('typescript','tsx','javascript','jsx') THEN length(s.q)-length(s.name) ELSE 0 END depth
@@ -1647,7 +1649,7 @@ const CALLS: &str = "WITH choices AS (
        -- Eligible owner paths are prefixes of the same caller path.
        -- The longest prefix wins, but equal-depth conflicts remain unresolved.
        SELECT *,max(depth) OVER (PARTITION BY k) nearest FROM choices
-    ) INSERT INTO edges SELECT path,src,min(dst),relation,line,1 FROM lexical WHERE depth=nearest
+    ) INSERT INTO edges SELECT path,src,min(dst),relation,line,4 FROM lexical WHERE depth=nearest
       GROUP BY k HAVING count(DISTINCT dst)=1;";
 
 #[test]
@@ -1791,7 +1793,7 @@ fn dense_updates_keep_unchanged_paths_and_replace_duplicate_calls() -> Res<()> {
         tx.query_row("SELECT derived FROM edges WHERE path='unit1.ts'", [], |r| {
             r.get::<_, usize>(0)
         })?,
-        1
+        4
     );
     tx.execute("UPDATE refs SET line=4 WHERE path='unit1.ts'", [])?;
     refresh(&tx, &paths, false)?;

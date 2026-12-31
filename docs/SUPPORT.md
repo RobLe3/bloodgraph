@@ -22,6 +22,8 @@ Do not register an editor, redirect a client or replace a working installation a
 
 ## Local relocation rehearsal
 
+Format 59 binds a database to its workspace. Binary relocation is different from moving the database to another root. Retain the old pair and consistent SQLite backup in the original root. A format-58 database lacks ownership metadata. Upgrade only via an explicit rebuild there or create a separate source-only copy for tests. A wrong-owner error means stop and restore, not force a new binding. [ADR 079](adr/079.md) describes the non-Unix limitation.
+
 Run `python3 tests/distribution.py --current dist --previous /path/to/older/pair` on trusted local builds with successive index formats. Without an older build, migration is skipped. Both pairs are copied into temporary directories and verified against their inputs. The test moves the new pair, runs it with a restricted PATH, removes the worker to check failure, then removes only the owned executable. It checks an unrelated neighbor, mock CodeGraph marker, synthetic source, home file and retained companion index.
 
 The migration case tests refusal before sync, upgrade, rejection by the older worker, SQLite backup restoration and an old-worker source read. These checks passed locally for 6b2b3a0 (index 26) to 2bf32cf (27). Only the synthetic companion database is restored. This is not an operating-system installer test, artifact authentication, a production rollback plan or an assertion about published files.

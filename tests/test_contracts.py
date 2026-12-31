@@ -83,7 +83,7 @@ export class Worker{i} extends Base {{
         source("B")
         with closing(sqlite3.connect(self.root / ".bloodgraph/index.sqlite")) as db:
             db.execute("""CREATE TRIGGER stop_publish BEFORE INSERT ON edges
-                WHEN new.path='worker39.ts' AND new.derived=1
+                WHEN new.path='worker39.ts' AND new.derived IN (1,4)
                 BEGIN SELECT RAISE(ABORT,'stop late publication'); END""")
             with self.assertRaises(RuntimeError):
                 cli(self.root, "sync")
@@ -2044,7 +2044,7 @@ function invalid(){api.read()}""",
         cli(self.root, "index")
         with sqlite3.connect(self.root / ".bloodgraph/index.sqlite") as db:
             db.execute(
-                "CREATE TRIGGER forbid_churn BEFORE DELETE ON edges WHEN old.derived=1 BEGIN SELECT RAISE(ABORT,'unrelated edge rewritten'); END"
+                "CREATE TRIGGER forbid_churn BEFORE DELETE ON edges WHEN old.derived IN (1,4) BEGIN SELECT RAISE(ABORT,'unrelated edge rewritten'); END"
             )
         self.put("solo.ts", "export function local() {return 1}")
         cli(self.root, "sync")
@@ -2071,7 +2071,7 @@ function invalid(){api.read()}""",
         for destination in ("impl.ts", "impl.js", None):
             with sqlite3.connect(self.root / ".bloodgraph/index.sqlite") as db:
                 db.execute(
-                    "CREATE TRIGGER keep_other BEFORE DELETE ON edges WHEN old.derived=1 AND old.path='other.ts' BEGIN SELECT RAISE(ABORT,'unrelated edge rewritten'); END"
+                    "CREATE TRIGGER keep_other BEFORE DELETE ON edges WHEN old.derived IN (1,4) AND old.path='other.ts' BEGIN SELECT RAISE(ABORT,'unrelated edge rewritten'); END"
                 )
             if destination == "impl.ts":
                 self.put(

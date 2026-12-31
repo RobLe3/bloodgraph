@@ -8,3 +8,4 @@ CREATE TABLE IF NOT EXISTS next_roots(root TEXT PRIMARY KEY);
 CREATE INDEX IF NOT EXISTS sym_q ON symbols(q);
 CREATE INDEX IF NOT EXISTS refs_path ON refs(path);
 CREATE TABLE IF NOT EXISTS workspace_entries(owner TEXT,name TEXT,target TEXT,PRIMARY KEY(owner,name)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS project_identity(slot INTEGER PRIMARY KEY CHECK(slot=1),owner TEXT NOT NULL);

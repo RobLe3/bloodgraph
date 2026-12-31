@@ -78,3 +78,4 @@
 - [076 Keep single-candidate search in the SDK read transaction](076.md)
 - [077 Bind explicit pnpm source exports in the native graph](077.md)
 - [078 Publish changed value bindings by importer](078.md)
+- [079 Record workspace ownership and lexical provenance](079.md)

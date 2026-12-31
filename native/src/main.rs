@@ -28,7 +28,7 @@ use std::{
     path::{Component, Path},
 };
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
-const INDEX_VERSION: i32 = 58;
+const INDEX_VERSION: i32 = 59;
 const SCHEMA: &str = concat!(
     include_str!("schema.sql"),
     include_str!("indexes.sql"),
@@ -251,6 +251,9 @@ fn index(tx: rusqlite::Transaction<'_>, full: bool, automatic: bool) -> Res<Valu
         |row| row.get::<_, bool>(0),
     )? {
         tx.execute_batch("ALTER TABLE symbols ADD COLUMN end_col INTEGER NOT NULL DEFAULT 0")?;
+    }
+    if tx.pragma_query_value(None, "user_version", |r| r.get::<_, i32>(0))? != INDEX_VERSION {
+        record_project(&tx)?;
     }
     tx.pragma_update(None, "user_version", INDEX_VERSION)?;
     let old: std::collections::HashMap<String, String> = tx
@@ -574,6 +577,41 @@ fn rows_filtered(
     }
     Ok(Value::Array(out))
 }
+// Keep a local provenance check, not an absolute path or a global registry.
+// A moved database is not a trusted import. Roots can be renamed on Unix.
+fn project_identity() -> Res<String> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let root = fs::metadata(".")?;
+        Ok(digest(format!("unix:{}:{}", root.dev(), root.ino()).as_bytes()))
+    }
+    #[cfg(not(unix))]
+    {
+        let root = std::env::current_dir()?;
+        let path = root.to_str().ok_or("non-UTF8 workspace")?;
+        Ok(digest(format!("path:{}", path.replace('\\', "/")).as_bytes()))
+    }
+}
+
+fn record_project(db: &Connection) -> Res<()> {
+    db.execute(
+        "INSERT INTO project_identity(slot,owner) VALUES(1,?) ON CONFLICT(slot) DO NOTHING",
+        [project_identity()?],
+    )?;
+    check_project(db)
+}
+
+fn check_project(db: &Connection) -> Res<()> {
+    let owner: String = db
+        .prepare_cached("SELECT owner FROM project_identity WHERE slot=1")?
+        .query_row([], |r| r.get(0))?;
+    if owner != project_identity()? {
+        return Err("workspace mismatch; restore the original index or use a clean copy".into());
+    }
+    Ok(())
+}
+
 fn open(write: bool, create: bool) -> Res<(Connection, i32)> {
     let dir = Path::new(".bloodgraph");
     if create && !dir.exists() {
@@ -613,6 +651,9 @@ fn schema_version(db: &Connection, write: bool) -> Res<i32> {
     }
     if version != INDEX_VERSION && !(write && (0..INDEX_VERSION).contains(&version)) {
         return Err("unsupported index version".into());
+    }
+    if version == INDEX_VERSION {
+        check_project(db)?;
     }
     Ok(version)
 }
