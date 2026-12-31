@@ -41,7 +41,7 @@ Compare both single-pass [development replays](benchmarks/SEMANTIC.md#preserving
 
 Prioritize a macOS ARM64 side-by-side pilot. Verify freshness, coexistence, recovery and rollback before any proposed cutover. Then complete cross-platform validation. No installation switch, client change, release or tag without explicit owner approval.
 
-On the [live edit matrix](benchmarks/EDITS.md), require 30/30 correct edits in strictly less than two seconds **in every workload**, continued use of all clients and nine matching rebuilds. Repeat the [concurrent-load control](benchmarks/EDITS.md#dense-publication-and-controlled-load) separately. Require a live build and index process throughout every timed edit. Preserve failed runs. Compare elapsed time and CPU with alternating build order for contested paths. A faster explicit sync cannot stand in for freshness on a live connection.
+On the [live edit matrix](benchmarks/EDITS.md), require 30/30 correct edits in strictly less than two seconds **in every workload**, continued use of all clients and nine matching rebuilds. Repeat the [concurrent-load control](benchmarks/EDITS.md#dense-publication-and-controlled-load) separately. Require a live build and index process throughout every timed edit. Preserve failed runs. Keep single-cell load replays separate from full matrices in the progress monitor. Compare elapsed time and CPU with alternating build order for contested paths. A faster explicit sync cannot stand in for freshness on a live connection.
 
 ## Language depth evidence
 

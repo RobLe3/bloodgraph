@@ -11,11 +11,17 @@
 - **M4 verified for the seven specified languages** at [319ffc2](benchmarks/LANGUAGES.md#m4-checks-on-index-v22).
 - **M5–M6 open.** Keep CodeGraph installed. No cutover, release or change to client registrations.
 
+### Live-reader costs, index v51
+
+[Rejected the grouped SQL variant](benchmarks/EDITS.md#nearest-scope-comparison-v51). It matched the previous graphs and saved 0.8–2.6% on explicit sync, but sampled RSS rose in both trials and improvements did not extend to every live operation. Added a lexical ambiguity test. The monitor now reports [controlled load](benchmarks/EDITS.md#controlled-load-on-81b3830) separately for each run, including failed deadlines.
+
 ### Guarded factory fallback, index v51
 
 [Guarded reassignment](benchmarks/RECEIVERS.md#guarded-reassignment-v51): CodeGraph TS **5,007/5,040**, up 12 exact sites from v50 and five above the floor. No previously exact answer was lost. Three of five method groups meet the minimum. The remaining deficits are Microsoft TS 12 and Excalidraw TS 22. Surplus answers on CodeGraph do not count toward another project.
 
-Core, compiler probes, sessions, SDK, framework checks, both development replays by identity (284/300 and 294/300), migration from v50 and rollback passed. Same-format distribution case skipped pending a distinct compatible build. Basic 35/35, advanced 18/18 and Ruby 18/18 results and the language depth matrix matched v50. Reviewed upstream uninstall reporting through [c6012067](docs/PARITY.md); no benchmark pin changed. Timings below are earlier binaries. **Do not cut over.**
+Core, compiler probes, sessions, SDK, framework checks, both development replays by identity (284/300 and 294/300), migration from v50 and rollback passed. The [two-export v51 replay](docs/repro-81b3830.json) then passed the same-format case and all three other lifecycle checks. Both binaries matched between local clean builds; neither contained the three tested directory prefixes. Basic 35/35, advanced 18/18 and Ruby 18/18 results and the language depth matrix matched v50. Reviewed upstream uninstall reporting through [c6012067](docs/PARITY.md); no benchmark pin changed. The full edit matrix below is still v50. **Do not cut over.**
+
+[Controlled load](benchmarks/stress-v51.csv) at 81b3830 passed 30/30 on Microsoft dense edits, max 1,863 ms. All eight readers survived and all three rebuilds matched. Five edits overlapped two builds and two indexes, versus seven in the v50 failure. This is not a paired improvement or a fix for contention.
 
 ### TypeScript lexical ownership, index v50
 
@@ -25,7 +31,7 @@ Core, disposable sessions, SDK, framework checks, both development replays by id
 
 [Recorded edit matrix](benchmarks/edits-v50-replay.csv): 270/270 timely, 30/30 in every cell, 9/9 matching rebuilds. Maximum 1,213 ms. [Tail latency investigation](benchmarks/EDITS.md#scope-aware-typescript-worker-v50) remains open.
 
-**v50 failed the additional [concurrent-load control](benchmarks/stress-v50.csv): 27/30.** Maximum 2,419 ms. All clients survived, all answers were correct and all three rebuilds matched. All three deadline misses overlapped two builds and two indexes. Profile the common live check. The ordinary matrix is not a substitute. Keep the pilot blocked.
+**v50 failed the additional [Controlled load](benchmarks/stress-v50.csv): 27/30.** Maximum 2,419 ms. All clients survived, all answers were correct and all three rebuilds matched. All three deadline misses overlapped two builds and two indexes. Profile the common live check. The ordinary matrix is not a substitute. Keep the pilot blocked.
 
 ### Ruby method recovery, index v49
 

@@ -1,0 +1,116 @@
+{
+  "revision": "81b38300f4831ebf1d70914db316337a06180605",
+  "first": {
+    "bloodgraph": {
+      "bytes": 1231975,
+      "sha256": "36f81a7644a59d842046812538c30d5bd0f995fcc3e8ca06ae6382d20f2d1001",
+      "paths": {
+        "home": 0,
+        "checkout": 0,
+        "cargo": 0
+      }
+    },
+    "bloodgraph-worker": {
+      "bytes": 92303888,
+      "sha256": "d4530083b7ad1bf55df15aa0914c51a9ed915a0397ca31bd4019b8dc7a3fc891",
+      "paths": {
+        "home": 0,
+        "checkout": 0,
+        "cargo": 0
+      }
+    }
+  },
+  "second": {
+    "bloodgraph": {
+      "bytes": 1231975,
+      "sha256": "36f81a7644a59d842046812538c30d5bd0f995fcc3e8ca06ae6382d20f2d1001",
+      "paths": {
+        "home": 0,
+        "checkout": 0,
+        "cargo": 0
+      }
+    },
+    "bloodgraph-worker": {
+      "bytes": 92303888,
+      "sha256": "d4530083b7ad1bf55df15aa0914c51a9ed915a0397ca31bd4019b8dc7a3fc891",
+      "paths": {
+        "home": 0,
+        "checkout": 0,
+        "cargo": 0
+      }
+    }
+  },
+  "checks": {
+    "bloodgraph": {
+      "identical": true,
+      "known_paths_absent": true
+    },
+    "bloodgraph-worker": {
+      "identical": true,
+      "known_paths_absent": true
+    }
+  },
+  "replay": {
+    "lifecycle_tests": 4,
+    "graph_tables": [
+      {
+        "project": "codegraph",
+        "files": "362",
+        "symbols": "19564",
+        "edges": "48816",
+        "refs": "96923",
+        "bindings": "2737",
+        "static_members": "21",
+        "next_roots": "0",
+        "diagnostics": "0"
+      },
+      {
+        "project": "typescript",
+        "files": "321",
+        "symbols": "29424",
+        "edges": "88261",
+        "refs": "152502",
+        "bindings": "16097",
+        "static_members": "37",
+        "next_roots": "0",
+        "diagnostics": "0"
+      },
+      {
+        "project": "excalidraw",
+        "files": "550",
+        "symbols": "13668",
+        "edges": "22652",
+        "refs": "52473",
+        "bindings": "2452",
+        "static_members": "180",
+        "next_roots": "0",
+        "diagnostics": "0"
+      },
+      {
+        "project": "matrix",
+        "files": "211",
+        "symbols": "4812",
+        "edges": "5260",
+        "refs": "6570",
+        "bindings": "0",
+        "static_members": "55",
+        "next_roots": "0",
+        "diagnostics": "16"
+      }
+    ],
+    "digests": {
+      "remapped": {
+        "bloodgraph": "36f81a7644a59d842046812538c30d5bd0f995fcc3e8ca06ae6382d20f2d1001",
+        "bloodgraph-worker": "d4530083b7ad1bf55df15aa0914c51a9ed915a0397ca31bd4019b8dc7a3fc891"
+      },
+      "ordinary": {
+        "bloodgraph": "36f81a7644a59d842046812538c30d5bd0f995fcc3e8ca06ae6382d20f2d1001",
+        "bloodgraph-worker": "585f80528561ec209d506f91757e42e778aa55e1d75ea0e016eea86d362d8a4f"
+      },
+      "previous": {
+        "bloodgraph": "36f81a7644a59d842046812538c30d5bd0f995fcc3e8ca06ae6382d20f2d1001",
+        "bloodgraph-worker": "778c01315e6a79a97cca5ea8869e5165232ad10ca509c86ddb4430d2721097b7"
+      }
+    }
+  }
+}

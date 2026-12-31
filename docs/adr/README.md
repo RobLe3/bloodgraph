@@ -66,3 +66,4 @@
 - [064 Recover Ruby method bodies lost to a quoted append](064.md)
 - [065 Keep the declaration, initializer and call site separate](065.md)
 - [066 Require both receiver paths to reach the same declaration](066.md)
+- [067 Retain the lexical window after testing grouped levels](067.md)

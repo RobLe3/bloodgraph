@@ -1526,6 +1526,35 @@ fn lexical_ties_and_repeated_bindings_are_not_the_same() {
 }
 
 #[test]
+fn ambiguous_nearest_scope_hides_unique_global_and_duplicate_sites_survive() -> Res<()> {
+    let db = Connection::open_in_memory()?;
+    db.execute_batch(SCHEMA)?;
+    db.execute_batch(
+        "INSERT INTO files VALUES('a.ts','','typescript','');
+         INSERT INTO symbols(id,path,kind,name,q,exported,end_col) VALUES
+           ('caller','a.ts','function','use','outer::inner::use',0,1),
+           ('global','a.ts','function','run','run',0,1),
+           ('first','a.ts','function','run','outer::inner::run',0,1),
+           ('second','a.ts','function','run','outer::inner::run',0,1),
+           ('a','a.ts','function','read','outer::read',0,1),
+           ('b','a.ts','function','read','outer::read',0,1),
+           ('c','a.ts','function','read','outer::inner::read',0,1);
+         INSERT INTO refs VALUES
+           ('a.ts','caller','run','calls',2),
+           ('a.ts','caller','read','callback_calls',3),
+           ('a.ts','caller','read','callback_calls',3);",
+    )?;
+    db.execute_batch(CALLS)?;
+    let count: (i64, i64) = db.query_row(
+        "SELECT count(*),sum(dst='c' AND kind='callback_calls' AND line=3) FROM edges",
+        [],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    assert_eq!(count, (2, 2));
+    Ok(())
+}
+
+#[test]
 fn dense_updates_keep_unchanged_paths_and_replace_duplicate_calls() -> Res<()> {
     let mut db = Connection::open_in_memory()?;
     let tx = db.transaction()?;

@@ -5,6 +5,7 @@ import csv
 from pathlib import Path
 from datetime import datetime
 import json
+import math
 import re
 import subprocess
 import time
@@ -298,6 +299,41 @@ def depth_progress(rows):
     return result
 
 
+def load_progress(rows):
+    """Report one eight-reader stress cell, never pool it with the matrix."""
+    expected = [
+        (str(i), action) for i in range(10) for action in ("add", "rename", "remove")
+    ]
+    rows = list(rows)
+    if [(r["cycle"], r["action"]) for r in rows] != expected:
+        raise ValueError("incomplete or reordered load trial")
+    timings = []
+    for row in rows:
+        if (
+            row["overlap"] != "True"
+            or min(int(row["indexes"]), int(row["builds"])) < 1
+            or row["correct"] != "True"
+            or row["alive"] != "True"
+            or row["rebuild"] != ("True" if row["cycle"] == "0" else "")
+        ):
+            raise ValueError("invalid load coverage or correctness")
+        wall = float(row["wall_ms"])
+        phases = [float(row[k]) for k in ("write_ms", "live_ms", "dependency_ms")]
+        if (
+            not all(math.isfinite(v) and v > 0 for v in phases)
+            or not math.isclose(sum(phases), wall, abs_tol=1e-6)
+            or not 0 < float(row["reader_min_ms"]) <= float(row["reader_max_ms"]) <= phases[1]
+        ):
+            raise ValueError("inconsistent reader timings")
+        if not math.isfinite(wall) or wall <= 0 or row["passed"] != str(wall < 2000):
+            raise ValueError("inconsistent deadline evidence")
+        timings.append(wall)
+    return [
+        bar("Controlled load", [t < 2000 for t in timings]),
+        f"  Microsoft TS dense ×8 only, max {max(timings):.3f} ms, rebuilds 3/3",
+    ]
+
+
 def recorded_edits(root):
     doc = (root / "PROGRESS.md").read_text()
     matches = re.findall(
@@ -325,6 +361,15 @@ def recorded_edits(root):
         if stress[0] == revision:
             raise ValueError("stress and baseline must be separate reports")
         lines.extend(matrix("Concurrent development", stress[0], "Stress workloads"))
+    trials = re.findall(
+        r"\[Controlled load\]\(benchmarks/stress-([a-z0-9-]+)\.csv\)", doc
+    )
+    if len(set(trials)) != doc.count("[Controlled load]"):
+        raise ValueError("invalid or duplicate controlled load report")
+    for revision in trials:
+        with (root / f"benchmarks/stress-{revision}.csv").open(newline="") as stream:
+            lines.append(f"Build and index overlap ({revision}, not live qualification):")
+            lines.extend(load_progress(csv.DictReader(stream)))
     return lines
 
 

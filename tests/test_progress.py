@@ -36,6 +36,35 @@ class Monitor(unittest.TestCase):
             with self.assertRaises(ValueError):
                 depth_progress(bad)
 
+    def test_controlled_load_does_not_replace_the_full_matrix(self):
+        from progress import load_progress
+
+        def load(version):
+            with (root / f"benchmarks/stress-{version}.csv").open(newline="") as stream:
+                return list(csv.DictReader(stream))
+
+        rows = load("v51")
+        self.assertTrue(load_progress(rows)[0].endswith("30/30"))
+        self.assertTrue(load_progress(load("v50"))[0].endswith("27/30"))
+        for bad in (
+            rows[1:],
+            [rows[1], *rows[1:]],
+            [dict(rows[0], wall_ms="nan"), *rows[1:]],
+            [dict(rows[0], live_ms="0"), *rows[1:]],
+            [dict(rows[0], reader_min_ms="inf"), *rows[1:]],
+            [dict(rows[0], reader_max_ms="2001"), *rows[1:]],
+            [dict(rows[0], wall_ms="2000"), *rows[1:]],
+            [dict(rows[0], passed="False"), *rows[1:]],
+            [dict(rows[0], overlap="False"), *rows[1:]],
+            [dict(rows[0], indexes="0"), *rows[1:]],
+            [dict(rows[0], rebuild=""), *rows[1:]],
+            [dict(rows[0], alive="False"), *rows[1:]],
+            [dict(rows[0], correct="False"), *rows[1:]],
+        ):
+            with self.assertRaises(ValueError):
+                load_progress(bad)
+        self.assertTrue(any("Controlled load" in line for line in recorded_edits(root)))
+
     def test_edit_summary_fails_closed(self):
         with (root / "benchmarks/edits-9116dbb.csv").open(newline="") as stream:
             rows = list(csv.DictReader(stream))

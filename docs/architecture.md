@@ -26,6 +26,8 @@ A workspace owns source units, not sessions. A source unit binds facts to one re
 
 For a TypeScript call, the native walker records lexical evidence while the syntax tree is available. The resolver consults type and value exports separately. A [captured construction](adr/061.md) binds in the scope that created it; a [factory chain](adr/062.md) changes modules at the declaration of each result. For [captured factories and typed fields](adr/065.md), the initializer, field declaration and call site can each have a different owner. A [guarded reassignment](adr/066.md) requires agreement between both possible receiver types. Resolution stages new edges so they cannot prove themselves. Blood ranks and presents the resulting neighbors. An edge is not a trace of a running program.
 
+The [lexical query](adr/067.md) retains the deepest eligible scope even when that scope is ambiguous. A cheaper grouping experiment did not show a consistent live-client benefit.
+
 For dense JS/TS updates the [SQLite adapter](adr/063.md) still resolves all dependencies. It compares old and new relationship rows per file, including repeated calls, before writing changed groups in the same transaction. The query service never reads the staging table.
 
 The [Ruby parser adapter](adr/064.md) owns bounded recovery before extraction. It can reparse a temporary copy, but locations and text refer to the unmodified source. Ruby’s Ripper parser belongs only to development evaluation.

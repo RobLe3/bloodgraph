@@ -304,3 +304,30 @@ Linked medians fell except on eight-reader Microsoft (+1.8 ms). The largest incr
 On each miss the edit took under one millisecond, dependent queries under 19 ms, and the live check over two seconds. This points to work shared by readers or system contention, not just a slow dependent query. It does not isolate a cause. The earlier staged stress success had only four edits overlapping two index jobs. Do not attribute this entire difference to scope resolution. Profile the common writer under load and repeat before proposing any pilot.
 
 Worker SHA-256 `778c01315e6a79a97cca5ea8869e5165232ad10ca509c86ddb4430d2721097b7`; client unchanged from the staged v48 stress trial.
+
+## Controlled load on 81b3830
+
+[Thirty edits](stress-v51.csv) met the strict deadline. The median was 1,479 ms, p95 1,791 ms and maximum 1,863 ms (last removal). Eight readers stayed connected, all answers were correct and all three rebuilds matched. Every edit overlapped a build and an index. Five overlapped two builds and two indexes, versus seven in the v50 failure. The [guarded factory change](RECEIVERS.md#guarded-reassignment-v51) was not a contention fix. This passing sample does not rule out the observed failure.
+
+Worker SHA-256 `585f80528561ec209d506f91757e42e778aa55e1d75ea0e016eea86d362d8a4f`. Same client and launcher as the v50 stress run. The progress monitor checks timing components, overlap, rebuild positions and client outcomes before reporting this one cell separately from either nine-cell matrix.
+
+## Nearest scope comparison v51
+
+[Decision: rejected](../docs/adr/067.md) · [Initial graphs](equivalence-v51-levels.csv) · [Explicit sync](sync-v51-levels.csv) · [Reverse order](sync-v51-levels-reversed.csv) · [Live readers](v51-levels-dense.csv) · [Phases](v51-levels-phases.csv)
+
+Compare 81b3830 to a disposable build replacing only the final part of `CALLS` in `native/src/resolve.rs`. Replace the text from `), lexical AS (` through the final SQL semicolon with:
+
+```sql
+), levels AS (
+    SELECT k,path,src,relation,line,depth,
+           CASE WHEN min(dst)=max(dst) THEN min(dst) END dst
+    FROM choices GROUP BY k,depth
+), nearest AS (
+    SELECT path,src,dst,relation,line,max(depth) FROM levels GROUP BY k
+) INSERT INTO edges SELECT path,src,dst,relation,line,1 FROM nearest
+  WHERE dst IS NOT NULL;
+```
+
+Build both pairs separately. Use the paired writer commands above with the unmodified pair as `--previous`. Repeat explicit sync with the paths exchanged. Seven tables matched on 1,444 input paths, and after each of 20 paired explicit syncs. On Microsoft TS, the grouped query reduced median explicit elapsed time 2.6% in the first ten pairs and 0.8% with the build labels reversed. CPU fell 2.1% and 1.2% respectively, but the first interval included equality. Sampled median RSS rose 0.7% and 1.8%, with both intervals spanning equality. No persistent size change.
+
+Both versions passed all 30 eight-reader edits without background compilation. Median rename time fell 18 ms, removals fell 8 ms and additions rose 1 ms. Only the rename elapsed interval excluded equality. Median rename CPU rose 8 ms. Addition and removal CPU maxima rose 28 and 69 ms. The high addition sample occurred on the first pair and the live check took 1,168 of 1,177 ms. With only ten pairs per action and no clear CPU difference, do not claim a concurrency fix. This experiment did not change the distributed source query or index version.
