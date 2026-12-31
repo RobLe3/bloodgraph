@@ -8,7 +8,7 @@ See the [language audit](benchmarks/DEPTH.md), [TypeScript call checks](benchmar
 
 The [short language benchmark](benchmarks/LANGUAGE-KIT.md) checks why an unrelated file can change TypeScript refresh behavior and compares search by interface. It does not establish a general speed advantage.
 
-[Selected SDK comparisons](benchmarks/SDK.md#matched-scan-at-5debc6a) beat the references at the median but missed the 2× goal. The eight-client Rust-mix tail was slower.
+[Selected SDK comparisons](benchmarks/SDK.md#identity-guard-scan-at-c05671c) beat both references at the median but missed the 2× goal. With eight clients, pure TypeScript was slower at p95 and p99. The earlier scan found tail losses on mixed TypeScript and Rust.
 
 ## Build and test
 
@@ -65,7 +65,7 @@ For a simple Delphi `.dpk` containing `package Bundle; contains ExampleUnit; end
 
 ### Try the pinned public sample
 
-With the M1 inputs prepared, run `python3 -B benchmarks/try_codegraph.py callers isSourceFile` from this checkout. The [isolated CLI trial](docs/DAILY.md) uses a temporary copy and home. It does not follow edits. Keep CodeGraph primary: the [eight-reader stress test](benchmarks/EDITS.md#controlled-load-on-v57) missed five deadlines despite [270/270 timely standard edits](benchmarks/EDITS.md#standard-replay-on-v57). See the [production blockers](https://github.com/RobLe3/bloodgraph/issues/26#issuecomment-8248048725).
+With the M1 inputs prepared, run `python3 -B benchmarks/try_codegraph.py callers isSourceFile` from this checkout. The [isolated CLI trial](docs/DAILY.md) uses a temporary copy and home. It does not follow edits. Keep CodeGraph primary: the [format-58 stress test](benchmarks/EDITS.md#controlled-load-on-v58) missed two of 30 deadlines with eight readers. The [270/270 timely standard edits](benchmarks/EDITS.md#standard-replay-on-v57) were measured on format 57. See the [production blockers](https://github.com/RobLe3/bloodgraph/issues/26#issuecomment-8248048725).
 
 ## Use alongside CodeGraph
 
@@ -91,7 +91,7 @@ Leave existing sessions on CodeGraph. Bloodgraph neither reads their private his
 
 ## Follow the milestone
 
-Run `python3 scripts/progress.py` for a live GitHub issue summary. Add `--watch` to print inline terminal bars every 15 minutes until Ctrl+C. The [paired edit report](benchmarks/EDITS.md#linked-edit-order-check-on-v57) compares two Bloodgraph builds, not CodeGraph. The monitor lists outstanding P0 and P1 sub-issues of [#26](https://github.com/RobLe3/bloodgraph/issues/26). Only issues closed as completed count. The six milestone checkboxes and the original M1 backlog remain separate. Site preservation counts groups with no lost exact identifiers or new competing targets, independently of total scores. Development scores, method targets, graph comparisons and edit workloads come from recorded evidence. The monitor separates the nine-cell edit matrix, earlier development stress matrix and [individual controlled load trials](benchmarks/EDITS.md#controlled-load-on-81b3830). A passing trial does not cancel a missed deadline on another build. Graph bars count languages with identical declaration and relationship sets on the fixtures, not full language support. Refreshing the monitor does not rerun benchmarks. These figures do not measure engineering hours or CodeGraph parity. See the [M1 replay](benchmarks/REPLAY.md). The command does not start development work or install a background service.
+Run `python3 scripts/progress.py` for a live GitHub issue summary. Add `--watch` to print inline terminal bars every 15 minutes until Ctrl+C. The [paired edit report](benchmarks/EDITS.md#linked-edit-order-check-on-v57) compares two Bloodgraph builds, not CodeGraph. The monitor lists outstanding P0 and P1 sub-issues of [#26](https://github.com/RobLe3/bloodgraph/issues/26). Only issues closed as completed count. The six milestone checkboxes and the original M1 backlog remain separate. Site preservation counts groups with no lost exact identifiers or new competing targets, independently of total scores. Development scores, method targets, graph comparisons and edit workloads come from recorded evidence. The monitor separates the nine-cell edit matrix, earlier development stress matrix and [individual controlled load trials](benchmarks/EDITS.md#controlled-load-on-v58). Each trial breaks out the number of builds and indexing jobs spanning the edit. For example, `2×2: 5/7` means that five of seven edits met their deadline with two builds and two indexing jobs running. A passing trial does not cancel a missed deadline on another build. Graph bars count languages with identical declaration and relationship sets on the fixtures, not full language support. Refreshing the monitor does not rerun benchmarks. These figures do not measure engineering hours or CodeGraph parity. See the [M1 replay](benchmarks/REPLAY.md). The command does not start development work or install a background service.
 
 ## Inspect Blood contracts
 

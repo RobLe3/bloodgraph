@@ -387,10 +387,12 @@ def load_progress(rows):
     if [(r["cycle"], r["action"]) for r in rows] != expected:
         raise ValueError("incomplete or reordered load trial")
     timings = []
+    groups = {}
     for row in rows:
         if (
             row["overlap"] != "True"
-            or min(int(row["indexes"]), int(row["builds"])) < 1
+            or row["indexes"] not in ("1", "2")
+            or row["builds"] not in ("1", "2")
             or row["correct"] != "True"
             or row["alive"] != "True"
             or row["rebuild"] != ("True" if row["cycle"] == "0" else "")
@@ -407,9 +409,16 @@ def load_progress(rows):
         if not math.isfinite(wall) or wall <= 0 or row["passed"] != str(wall < 2000):
             raise ValueError("inconsistent deadline evidence")
         timings.append(wall)
+        key = (row["builds"], row["indexes"])
+        groups.setdefault(key, []).append(wall < 2000)
+    overlap = ", ".join(
+        f"{builds}×{indexes}: {sum(ok)}/{len(ok)}"
+        for (builds, indexes), ok in sorted(groups.items())
+    )
     return [
         bar("Controlled load", [t < 2000 for t in timings]),
         f"  Microsoft TS dense ×8 only, max {max(timings):.3f} ms, rebuilds 3/3",
+        "  Timely by builds × index jobs: " + overlap,
     ]
 
 

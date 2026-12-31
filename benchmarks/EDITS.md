@@ -536,3 +536,9 @@ Neither elapsed interval excluded equality. The CPU interval excluded equality o
 Both misses spanned two builds and two index jobs. Cycle 7 removal spent 2,129.186 ms waiting for live answers, 13.087 ms checking dependencies. Cycle 8 rename spent 2,318.159 and 16.528 ms respectively. The fastest reader on the rename needed 2,179.307 ms. Retry policy alone cannot explain this: profile time inside shared resolution and post-commit verification under the same overlap. No paired speed claim. The earlier 270/270 standard result belongs to v57.
 
 SHA-256: Blood `36f81a7644a59d842046812538c30d5bd0f995fcc3e8ca06ae6382d20f2d1001`, worker `47c723035538e7194f050fc8f89ab3a76c6c4363252bbd5cda21a116e1c8f422`, release load launcher `e888db479d999529005bfeea18b9a631f720b528624c6fa7ae735001f956392d`.
+
+### Keeping failed stress runs
+
+The v58 CSV above records the fastest and slowest of eight readers per edit. It does not contain individual reader samples. Subsequent [stress runs](stress.py) also write a new ignored `.build/stress-*.jsonl` file. The runner prints its location to stderr and flushes each edit outside the timer. The log retains all client delays and the load slots present before and after the edit. Slot numbers are local to the job type and run, not operating system process IDs. Only the same job spanning both boundaries counts.
+
+If a run stops early, keep the partial log. Without a final `audited` record with `accepted: true`, it cannot pass. The CSV and exit status still require identical binaries, every client, correct answers, rebuild checks, continuous overlap and 30/30 timely edits. The [progress monitor](../scripts/progress.py) shows each overlap group separately. Do not mix samples from different trials to fill gaps.

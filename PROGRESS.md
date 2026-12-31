@@ -13,7 +13,7 @@
 
 ### Loaded Microsoft TypeScript, format 58
 
-**[Controlled load](benchmarks/stress-v58.csv) failed: 28/30 timely.** All 30 answers were correct, eight readers survived and 3/3 rebuilds matched. A removal and rename took 2,142.809 and 2,334.948 ms, both with [two builds and two indexers](benchmarks/EDITS.md#controlled-load-on-v58). Do not attribute the improvement over 25/30 to the writer change without paired evidence. Keep #27 open. No real-work pilot.
+**[Controlled load](benchmarks/stress-v58.csv) failed: 28/30 timely.** All 30 answers were correct, eight readers survived and 3/3 rebuilds matched. A removal and rename took 2,142.809 and 2,334.948 ms, both with [two builds and two indexers](benchmarks/EDITS.md#controlled-load-on-v58). Do not attribute the improvement over 25/30 to the writer change without paired evidence. Keep #27 open. No real-work pilot. The monitor now separates concurrency levels. Future [stress logs](benchmarks/EDITS.md#keeping-failed-stress-runs) retain each reader delay, not just extrema.
 
 ### Incremental binding publication, format 58
 

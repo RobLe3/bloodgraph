@@ -78,6 +78,9 @@ class Monitor(unittest.TestCase):
         rows = load("v51")
         self.assertTrue(load_progress(rows)[0].endswith("30/30"))
         self.assertTrue(load_progress(load("v50"))[0].endswith("27/30"))
+        latest = load_progress(load("v58"))
+        self.assertTrue(latest[0].endswith("28/30"))
+        self.assertIn("2×2: 5/7", latest[2])
         for bad in (
             rows[1:],
             [rows[1], *rows[1:]],
@@ -89,6 +92,7 @@ class Monitor(unittest.TestCase):
             [dict(rows[0], passed="False"), *rows[1:]],
             [dict(rows[0], overlap="False"), *rows[1:]],
             [dict(rows[0], indexes="0"), *rows[1:]],
+            [dict(rows[0], builds="3"), *rows[1:]],
             [dict(rows[0], rebuild=""), *rows[1:]],
             [dict(rows[0], alive="False"), *rows[1:]],
             [dict(rows[0], correct="False"), *rows[1:]],
