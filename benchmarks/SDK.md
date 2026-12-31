@@ -28,3 +28,11 @@ On the clean TS/Rust scan the original adapter spent 6.27 ms per median search v
 ## Investigation: mixed-language refresh
 
 The 2180164 trace changed branches on 18/18 non-JS-family substitutions. Neither an exactness failure nor a repeatable slowdown was established. Keep the existing guard. Before changing it, reproduce a cost increase in reversed order, demonstrate the affected work on real inputs and compare full rebuilds including duplicate edges. See [the ring control](LANGUAGE-KIT.md#what-one-unrelated-file-changes).
+
+### Phase probes and implementation
+
+Run `"$NODE24" benchmarks/sdk-profile.cjs > .build/sdk-profile.jsonl`. This creates 1,000 temporary declarations. Twenty warmed measurements per probe reverse the probe order every round. The boundaries overlap; do not subtract them to infer pure ranking or IPC costs. On d77ccf0, median microseconds were 1,763 for a CLI version process, 3,050 for a direct worker query, 4,834 for CLI ranking including worker and transport, 8.8 for a prepared ID, 6.5 for a format snapshot, 54 for checked node hydration, 3.0/3.7 for JSON decoding/encoding and 5,302 for SDK search.
+
+The first single-result shortcut scanned the symbol table (272 µs). The indexed row-ID union instead used the name, qualified name and FTS indexes. Streaming the union permits early exit on a second distinct symbol. The [chosen design](../docs/adr/076.md) measured **74 µs** for a unique query and **118 µs** for a repeated broad prefix (previously 5,609 µs). The latter reuses a ranked order. This excludes the first ambiguous lookup and is not a comparison with CodeGraph.
+
+`"$NODE24" tests/sdk_ranking.cjs` failed the original implementation's no-spawn check (20 launches). It now checks actual CLI identities and scores, truncation, duplicate names, punctuation, Unicode, case, prefix matches, caller mutation and cache invalidation after edits. The lifecycle test also replaces the database with a populated rank cache. The latest one-file run passed all 492 opens and searches.

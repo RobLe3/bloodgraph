@@ -71,3 +71,5 @@ CodeGraph's [explore state](https://github.com/colbymchenry/codegraph/blob/84428
 | Graph → context | Rank exact matches ahead of lexical matches. Use distinct callers to break ties, never to resolve an ambiguous import. Verify content hashes and extract UTF-16 spans. | Measure candidate loss at the SQL limit; graph queries still require sync. |
 | Client → workspace | Scope each connection to one root. Each approved handoff re-reads evidence. No shared delivery state. | [Two-project handoff and rollback](SNAPSHOTS.md#m3-verification-on-815c281) tested. Verify actual editor hosts separately. |
 | Evaluation → release | Score a pinned comparison separately from release eligibility. Require an independent reference, not just equal counts. | Do not accept proposed ADRs as verified features. |
+
+The [optional SDK search boundary](adr/076.md) lets a session retrieve a single candidate from its own snapshot. Blood owns every ordering decision. Sessions may retain bounded ordered identities for one committed generation, never mutable response objects or source.

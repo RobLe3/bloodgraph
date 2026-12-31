@@ -11,6 +11,10 @@
 - **M4 verified for the seven specified languages** at [319ffc2](benchmarks/LANGUAGES.md#m4-checks-on-index-v22).
 - **M5–M6 open.** Keep CodeGraph installed. No cutover, release or change to client registrations.
 
+### SDK ranking, format 57
+
+A [single-result phase probe](benchmarks/SDK.md#phase-probes-and-implementation) dropped from 5,302 to 74 µs. Ambiguous first searches still use Blood; repeat searches reuse only a generation-bound order. Do not extrapolate to other workloads.
+
 ### SDK reliability, format 57
 
 [Local reader tests](benchmarks/SDK.md) reproduced 24 open failures in 492 attempts. A bounded SQLite busy handler passed 1,476/1,476 opens and known-hit searches in three repeats. WAL visibility, format rejection, replacement and recovery passed. This is development evidence, not SDK qualification or a change to #26.

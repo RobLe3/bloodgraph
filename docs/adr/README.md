@@ -75,3 +75,4 @@
 - [073 Narrow wide star searches without deciding the target](073.md)
 - [074 Retain the lexical window after tracing writer contention](074.md)
 - [075 Keep defaulted callback uses separate from direct calls](075.md)
+- [076 Keep single-candidate search in the SDK read transaction](076.md)

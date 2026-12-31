@@ -65,6 +65,9 @@ class Bloodgraph {
   #root;
   #identity;
   #statements = new Map();
+  #ranked = new Map();
+  #generation;
+  #terms;
 
   static openSync(projectRoot, opts = {}) {
     options(opts, ["readOnly"]);
@@ -104,6 +107,7 @@ class Bloodgraph {
   }
 
   close() {
+    this.#ranked.clear();
     this.#statements.clear();
     this.#db?.close();
     this.#db = undefined;
@@ -145,37 +149,80 @@ class Bloodgraph {
   getNodesByKind(kind) { return this.#select("s.kind=?", kind); }
   getNodesInFile(file) { return this.#select("s.path=?", file); }
 
+  #version() {
+    return this.#stmt("PRAGMA data_version").get().data_version;
+  }
+
   #cli(args, project, asynchronous = false) {
     // No shell and no PATH or current-project lookup for the executable.
     // Reject a concurrent commit rather than joining two index generations.
-    const version = () => this.#stmt("PRAGMA data_version").get().data_version;
-    const start = this.#read(version);
+    const start = this.#read(() => this.#version());
     const opts = {
       cwd: this.#root, encoding: "utf8", timeout: 30000, maxBuffer: 32 * 1024 * 1024,
       stdio: ["ignore", "pipe", "pipe"],
     };
     const finish = output => this.#read(() => {
-      if (version() !== start) throw Error("index changed; retry");
-      return project(output);
+      if (this.#version() !== start) throw Error("index changed; retry");
+      return project(output, start);
     });
     // Upstream source and context APIs are asynchronous; ranking is synchronous.
     if (asynchronous) return exec(executable, args, opts).then(({stdout}) => finish(stdout));
     return finish(execFileSync(executable, args, opts));
   }
 
+  #hydrate(hits, limit) {
+    return hits.slice(0, limit).map(({ id, path, first }, rank) => {
+      const item = this.#lookup(id);
+      if (!item || item.filePath !== path || item.startLine !== first) {
+        throw Error("index changed; retry");
+      }
+      return { node: item, score: hits.length - rank };
+    });
+  }
+
+  #generationRanks(version) {
+    if (version !== this.#generation) {
+      this.#ranked.clear();
+      this.#generation = version;
+    }
+    return this.#ranked;
+  }
+
   searchNodes(query, opts = {}) {
     options(opts, ["limit"]);
+    if (typeof query !== "string") throw TypeError("expected a search string");
     const limit = integer(opts.limit ?? 20, 64);
-    return this.#cli(["query", query, "--json"], output => {
-      const hits = JSON.parse(output);
-      return hits.slice(0, limit).map((hit, rank) => {
-        const item = this.#lookup(hit.id);
-        if (!item || item.filePath !== hit.path || item.startLine !== hit.first) {
-          throw Error("index changed; retry");
-        }
-        // Public scores are relative. Preserve Blood's order, not a fictitious BM25.
-        return { node: item, score: hits.length - rank };
-      });
+    const local = this.#read(() => {
+      const previous = this.#generationRanks(this.#version()).get(query);
+      if (previous) return this.#hydrate(previous, limit);
+
+      // Match the native query candidate union, not just an exact name.
+      // Only a single ASCII token has this unambiguous FTS translation.
+      if (!/^[a-zA-Z0-9_]{1,4096}$/.test(query)) return;
+      this.#terms ??= !!this.#stmt("SELECT 1 FROM sqlite_schema WHERE name='terms'").get();
+      if (!this.#terms) return;
+      // Drive indexed row lookups from the stream. Stop at the second
+      // distinct symbol even if a broad prefix has thousands of FTS hits.
+      const candidates = this.#stmt(`WITH candidates(r) AS (
+          SELECT rowid FROM symbols WHERE name=? COLLATE NOCASE
+          UNION ALL SELECT rowid FROM symbols WHERE q=?
+          UNION ALL SELECT rowid FROM terms WHERE terms MATCH ?)
+        SELECT DISTINCT s.id,s.path,s.start AS first
+        FROM candidates c CROSS JOIN symbols s ON s.rowid=c.r
+        WHERE s.kind NOT IN ('file','import','export','module') LIMIT 2`).all(query, query, `"${query}"*`);
+      if (candidates.length < 2) return this.#hydrate(candidates, limit);
+    });
+    if (local) return local;
+
+    // Blood owns ordering. Only keep immutable identities from a validated
+    // generation; never share returned Node objects, source or context.
+    return this.#cli(["query", query, "--json"], (output, version) => {
+      const hits = JSON.parse(output).map(({ id, path, first }) => ({ id, path, first }));
+      const result = this.#hydrate(hits, limit);
+      const ranks = this.#generationRanks(version);
+      if (ranks.size >= 64) ranks.delete(ranks.keys().next().value);
+      ranks.set(query, hits);
+      return result;
     });
   }
 
