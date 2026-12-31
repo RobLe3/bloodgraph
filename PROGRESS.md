@@ -11,6 +11,10 @@
 - **M4 verified for the seven specified languages** at [319ffc2](benchmarks/LANGUAGES.md#m4-checks-on-index-v22).
 - **M5–M6 open.** Keep CodeGraph installed. No cutover, release or change to client registrations.
 
+### Lexical refresh and maximum load, format 59
+
+[Ten Microsoft sync pairs](benchmarks/EDITS.md#lexical-invalidation-on-format-59) reduced elapsed time and CPU by 17% against 6dbb2c4 with unchanged graphs. The new [maximum-load check](benchmarks/EDITS.md#maximum-load-on-format-59) failed: 18/30 timely and only 29/30 spanned by both builds and both indexers. All 30 correct, eight readers retained, 3/3 rebuilds equal. This is heavier than the original staggered run, not a like-for-like regression estimate. Keep #27 open.
+
 ### Reader provenance and lexical origins, format 59
 
 [Two new SDK controls](benchmarks/SDK.md#format-59-reader-ownership) reproduced on ea296c2 and passed after the change. Migration, rollback and relocation passed on temporary projects. [Transition audit](benchmarks/format59.py) over 1,444 input files found only the planned lexical origin change (76,224 rows). Same-format graph checks remain strict. Old SDK timings do not qualify this version.

@@ -20,9 +20,9 @@ from edit_score import audit
 from m1 import ROOT, references
 
 
-def coverage(before, after):
-    """Require the same child of each kind to span the whole timed edit."""
-    return all(before[k] & after[k] for k in ("cargo", "index"))
+def coverage(before, after, required=1):
+    """Require the same children of each kind to span the whole timed edit."""
+    return all(len(before[k] & after[k]) >= required for k in ("cargo", "index"))
 
 
 def record(stream, event, interval=None):
@@ -38,6 +38,7 @@ def record(stream, event, interval=None):
 
 
 def replay(args):
+    required = 2 if args.maximum_load else 1
     release = references(args)["release"]
     before = identity(args.bin_dir)
     launcher = sha256(Path(release[0]).read_bytes()).hexdigest()
@@ -96,7 +97,10 @@ def replay(args):
                 # not invalidate a run. Never start work inside the timer.
                 for kind, seconds in (("cargo", 20), ("index", 55)):
                     n = len(live()[kind])
-                    if not n or (n == 1 and monotonic() - last[kind] >= seconds):
+                    if args.maximum_load:
+                        for _ in range(required - n):
+                            start(kind)
+                    elif not n or (n == 1 and monotonic() - last[kind] >= seconds):
                         start(kind)
                 intervals.append([live()])
             else:
@@ -104,9 +108,10 @@ def replay(args):
 
         stream = stack.enter_context(closing(measurements(args, boundary=boundary)))
         rows = [next(stream)]
-        record(raw, dict(rows[0], launcher=launcher))
-        start("index")
-        start("cargo")
+        record(raw, dict(rows[0], launcher=launcher, required_per_kind=required))
+        for _ in range(required):
+            start("index")
+            start("cargo")
         sleep(2)
         for event in stream:
             rows.append(event)
@@ -116,7 +121,7 @@ def replay(args):
                     event["cycle"],
                     event["action"],
                     round(event["wall_ms"]),
-                    coverage(*intervals[-1]),
+                    coverage(*intervals[-1], required=required),
                     file=sys.stderr,
                     flush=True,
                 )
@@ -156,7 +161,7 @@ def replay(args):
                 reader_max_ms=max(edit["client_ms"]),
                 builds=len(first["cargo"] & last_seen["cargo"]),
                 indexes=len(first["index"] & last_seen["index"]),
-                overlap=coverage(first, last_seen),
+                overlap=coverage(first, last_seen, required),
             )
             results.append(result)
         writer = csv.DictWriter(
@@ -187,5 +192,9 @@ if __name__ == "__main__":
     parser.add_argument("--oracle", type=Path, default=ROOT / ".build/oracle")
     parser.add_argument("--release-dist", type=Path)
     parser.add_argument("--node", default="node")
+    parser.add_argument(
+        "--maximum-load", action="store_true",
+        help="require two builds and two indexes spanning every timed edit",
+    )
     parser.set_defaults(project="typescript", clients=8, cycles=10)
     replay(parser.parse_args())

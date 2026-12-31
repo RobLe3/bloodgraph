@@ -425,6 +425,10 @@ fn publish_bindings(
     }
     if !same || rows.next()?.is_some() {
         drop(rows);
+        // Any value-binding change can create or remove a lexical candidate,
+        // even when a re-exporting file rather than the importer was edited.
+        db.prepare_cached("INSERT OR IGNORE INTO temp.lexical_dirty VALUES(?)")?
+            .execute([path])?;
         db.prepare_cached("DELETE FROM bindings WHERE path=?")?
             .execute([path])?;
         let mut insert = db.prepare_cached("INSERT INTO bindings VALUES(?,?,?,?)")?;

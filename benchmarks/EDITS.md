@@ -542,3 +542,22 @@ SHA-256: Blood `36f81a7644a59d842046812538c30d5bd0f995fcc3e8ca06ae6382d20f2d1001
 The v58 CSV above records the fastest and slowest of eight readers per edit. It does not contain individual reader samples. Subsequent [stress runs](stress.py) also write a new ignored `.build/stress-*.jsonl` file. The runner prints its location to stderr and flushes each edit outside the timer. The log retains all client delays and the load slots present before and after the edit. Slot numbers are local to the job type and run, not operating system process IDs. Only the same job spanning both boundaries counts.
 
 If a run stops early, keep the partial log. Without a final `audited` record with `accepted: true`, it cannot pass. The CSV and exit status still require identical binaries, every client, correct answers, rebuild checks, continuous overlap and 30/30 timely edits. The [progress monitor](../scripts/progress.py) shows each overlap group separately. Do not mix samples from different trials to fill gaps.
+
+## Lexical invalidation on format 59
+
+A temporary instrumented v58 worker on macOS ARM64 logged monotonic wall and writer-thread CPU time around each phase, outside the stored graph. One writer and seven peers handled each of 30 edits. [Phase medians and the missed removal](phases-v58.csv) are milliseconds, not additive percentiles. The locked interval includes resolution and commit; peer verification overlaps writer verification. The two read intervals cover the files before and after the changed path. They are not independent consistency passes.
+
+At cycle 8 removal, 2,198.102 ms elapsed. Writer acquisition took 0.19 ms. The writer spent 1,847 ms in the update, including 595 ms in lexical resolution (344 ms CPU), then 290 ms rechecking and answering. All answers and rebuilds matched. One of five edits with double overlap missed. Wall minus CPU includes waiting and scheduling; it does not identify a scheduler defect. This was diagnosis, not a qualifying run.
+
+[ADR 080](../docs/adr/080.md) limits lexical recomputation to affected importers. Ten alternating pairs changed the same high-fan-in Microsoft file (213 importers) against 6dbb2c4. Every pair required equal stored graphs and the new marker.
+
+- [First attempt](sync-v59-scan.csv): 909 → 883 ms median. The paired interval included no effect. Three dirty files still produced a symbol-first scan. A query-plan regression test reproduced it.
+- [Reference-first lookup](sync-v59-lexical.csv): 952 → 790 ms elapsed, 941 → 781 ms CPU, both about 17% lower. Paired elapsed ratio interval 0.819–0.833. Sampled resident memory rose 2.0% at 100 ms polling (interval 0.990–1.055); no memory win. Both databases measured 67,022,848 bytes. This is explicit sync versus Bloodgraph, not live latency or a CodeGraph comparison.
+
+Reproduce with `python3 -B benchmarks/sync_cost.py --previous PREVIOUS/dist --candidate CANDIDATE/dist --project typescript --raw NEW.jsonl`. Blood SHA-256 as in v58. Worker hashes: previous `0a80fcd1755ed35e993ea6ccc2f68293f40774a188c63e58af3c3786cfe0136b`, first attempt `e01d8e789b42d718dc3fa22fbbfb24a4c8eb503c43aba29ffe0cdfa6997f8b70`, reference-first `e1eb3e8a2472340c9e19fe27764f002a9f1f62687c4ef93cb837e06d7b284b5f`.
+
+## Maximum load on format 59
+
+[Maximum-load run](stress-v59-maximum.csv), reference-first worker above. On the prepared host add `--maximum-load` to the [stress runner](stress.py) command. Start two clean offline Cargo builds (six jobs each) and two isolated CodeGraph indexing jobs before edits, not on the staggered 20/55-second schedule. Replace finished children only between edits. Require two of each kind with unchanged process identities across **every** edit. This is a separate, stricter workload, not a paired comparison with v58. The old staggered reproduction remains required.
+
+**Failed both deadline and coverage checks.** All 30 edits were correct. All eight readers continued and all three rebuilds matched. Only 18/30 were timely: six additions, six renames and six removals. Median 1,874 ms, p95 2,592 ms, maximum 2,740 ms. One build ended during cycle 7 addition. Of the 29 properly covered edits, 17 met the deadline. The incomplete overlap cannot count as a pass. These measurements do not establish that the lexical change caused a loaded regression: there was no matched maximum-load run on the prior build.

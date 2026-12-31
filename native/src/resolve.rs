@@ -1520,7 +1520,12 @@ fn blood_contracts(db: &Connection) -> Res<()> {
 
 // Do not prune dependencies in a dense component. Resolve every file,
 // but avoid rewriting all three edge indexes for unchanged callers.
-pub fn refresh(db: &Connection, paths: &[String], full: bool) -> Res<()> {
+pub fn refresh(
+    db: &Connection,
+    paths: &[String],
+    full: bool,
+    changed: &HashSet<String>,
+) -> Res<()> {
     // In this subset the only edge inputs are containment (explicitly
     // main.edges in ancestry) and current calls (factory inference).
     // If any non-resolver call could contribute, use the ordinary path.
@@ -1533,10 +1538,33 @@ pub fn refresh(db: &Connection, paths: &[String], full: bool) -> Res<()> {
     // Connection-local shadow. The caller owns a single write transaction;
     // a failure rolls back both the staging schema and published rows.
     db.execute_batch("CREATE TEMP TABLE edges AS SELECT * FROM main.edges WHERE 0;")?;
+    lexical_inputs(db, changed)?;
     derive(db, paths, true)?;
     db.execute_batch("CREATE INDEX temp.staged_path ON edges(path);")?;
     publish(db, paths)?;
-    db.execute_batch("DROP TABLE temp.edges;")?;
+    db.execute_batch("DROP TABLE temp.edges; DROP TABLE temp.lexical_dirty;")?;
+    Ok(())
+}
+
+// A lexical call depends on local declarations and on the exported
+// candidates of its bound name. An edit can change the latter (including
+// ambiguity) without changing the binding. Check the old bindings before
+// modules::bind marks importers with added, removed or retargeted bindings.
+fn lexical_inputs(db: &Connection, changed: &HashSet<String>) -> Res<()> {
+    db.execute_batch("CREATE TEMP TABLE lexical_dirty(path TEXT PRIMARY KEY) WITHOUT ROWID;")?;
+    let mut add = db.prepare("INSERT INTO temp.lexical_dirty VALUES(?)")?;
+    for path in changed {
+        add.execute([path])?;
+    }
+    db.execute_batch(
+        "CREATE TEMP TABLE affected_alias(path TEXT,alias TEXT,PRIMARY KEY(path,alias)) WITHOUT ROWID;
+         INSERT OR IGNORE INTO temp.affected_alias
+           SELECT path,alias FROM bindings WHERE target IN temp.lexical_dirty;
+         INSERT OR IGNORE INTO temp.lexical_dirty
+           SELECT r.path FROM refs r CROSS JOIN temp.affected_alias b
+           ON b.path=r.path AND b.alias=r.name WHERE r.kind IN ('calls','callback_calls');
+         DROP TABLE temp.affected_alias;",
+    )?;
     Ok(())
 }
 
@@ -1612,7 +1640,16 @@ fn derive(db: &Connection, paths: &[String], staged: bool) -> Res<()> {
         jsdoc::link(db, &all)?;
     }
     // Only link calls with a single matching declaration. Never select by global popularity.
-    db.execute_batch(CALLS)?;
+    if staged {
+        // Factory inference below needs both retained and recomputed rows.
+        db.execute_batch(
+            "INSERT INTO temp.edges SELECT * FROM main.edges
+             WHERE derived=4 AND path NOT IN temp.lexical_dirty;",
+        )?;
+        db.execute_batch(DIRTY_CALLS)?;
+    } else {
+        db.execute_batch(CALLS)?;
+    }
     if present("typescript")? || present("tsx")? {
         if staged {
             db.execute_batch("CREATE INDEX temp.staged_src ON edges(src,line)")?;
@@ -1626,10 +1663,14 @@ fn derive(db: &Connection, paths: &[String], staged: bool) -> Res<()> {
 // reference in an importing file once per binding on large barrels.
 // Format 59 assigns the lexical pass its own provenance (4). Receiver
 // priority (3) and callback kind retain their previous public meanings.
-const CALLS: &str = "WITH choices AS (
+// Keep original rowids: duplicate references on the same line are
+// independent calls, not competing candidates.
+macro_rules! lexical_sql {
+    ($input:literal) => {
+        concat!("WITH lexical_refs AS NOT MATERIALIZED (", $input, "), choices AS (
       SELECT r.rowid k,r.path,r.src,s.id dst,r.line,r.kind relation,
        CASE WHEN local.lang IN ('typescript','tsx','javascript','jsx') THEN length(s.q)-length(s.name) ELSE 0 END depth
-       FROM refs r JOIN symbols s ON s.path=r.path AND s.name=r.name
+       FROM lexical_refs r CROSS JOIN symbols s INDEXED BY sym_path ON s.path=r.path AND s.name=r.name
        JOIN files local ON local.path=r.path AND local.lang!='blood'
        WHERE r.kind IN ('calls','callback_calls') AND s.kind IN ('function','class','variable','constant')
        AND s.id NOT IN (SELECT src FROM refs WHERE kind='member_value' AND src IS NOT NULL)
@@ -1641,7 +1682,7 @@ const CALLS: &str = "WITH choices AS (
              AND substr(caller.q||'::',1,length(s.q)-length(s.name)) =
                  substr(s.q,1,length(s.q)-length(s.name)))))
       UNION ALL
-      SELECT r.rowid,r.path,r.src,s.id,r.line,r.kind,0 FROM refs r CROSS JOIN bindings b INDEXED BY bind_path ON b.path=r.path AND b.alias=r.name
+      SELECT r.rowid,r.path,r.src,s.id,r.line,r.kind,0 FROM lexical_refs r CROSS JOIN bindings b INDEXED BY bind_path ON b.path=r.path AND b.alias=r.name
        CROSS JOIN symbols s INDEXED BY sym_path ON s.path=b.target AND s.name=b.name CROSS JOIN files target ON target.path=b.target
        WHERE s.kind!='namespace' AND (s.q=s.name OR target.lang NOT IN ('typescript','tsx','javascript','jsx'))
        AND (s.exported=1 OR (target.lang='rust' AND s.kind='function')) AND r.kind IN ('calls','callback_calls')
@@ -1650,7 +1691,14 @@ const CALLS: &str = "WITH choices AS (
        -- The longest prefix wins, but equal-depth conflicts remain unresolved.
        SELECT *,max(depth) OVER (PARTITION BY k) nearest FROM choices
     ) INSERT INTO edges SELECT path,src,min(dst),relation,line,4 FROM lexical WHERE depth=nearest
-      GROUP BY k HAVING count(DISTINCT dst)=1;";
+      GROUP BY k HAVING count(DISTINCT dst)=1;")
+
+    };
+}
+const CALLS: &str = lexical_sql!("SELECT rowid,* FROM refs");
+const DIRTY_CALLS: &str = lexical_sql!(
+    "SELECT r.rowid,r.* FROM temp.lexical_dirty d CROSS JOIN refs r INDEXED BY refs_path ON r.path=d.path"
+);
 
 #[test]
 fn import_call_lookup_uses_alias_and_path() {
@@ -1672,6 +1720,22 @@ fn import_call_lookup_uses_alias_and_path() {
             .iter()
             .any(|r| r.contains("USING INDEX refs_path (path=?)")),
         "{rows:?}"
+    );
+    lexical_inputs(&db, &HashSet::new()).unwrap();
+    let mut dirty = db
+        .prepare(&format!("EXPLAIN QUERY PLAN {DIRTY_CALLS}"))
+        .unwrap();
+    let plan = dirty
+        .query_map([], |r| r.get::<_, String>(3))
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    assert_eq!(
+        plan.iter()
+            .filter(|r| r.contains("sym_path (path=? AND name=?)"))
+            .count(),
+        2,
+        "{plan:?}"
     );
 }
 
@@ -1749,6 +1813,31 @@ fn ambiguous_nearest_scope_hides_unique_global_and_duplicate_sites_survive() -> 
 }
 
 #[test]
+fn lexical_inputs_follow_calls_and_callbacks_not_unused_aliases() -> Res<()> {
+    let db = Connection::open_in_memory()?;
+    db.execute_batch(SCHEMA)?;
+    db.execute_batch(
+        "INSERT INTO bindings VALUES
+            ('caller.ts','a','lib.ts','work'),
+            ('handler.ts','b','lib.ts','work'),
+            ('unused.ts','c','lib.ts','work'),
+            ('other.ts','a','other-lib.ts','work');
+         INSERT INTO refs VALUES
+            ('caller.ts','1','a','calls',1),
+            ('handler.ts','2','b','callback_calls',1),
+            ('unused.ts','3','a','calls',1),
+            ('other.ts','4','a','calls',1);",
+    )?;
+    lexical_inputs(&db, &HashSet::from(["lib.ts".to_owned()]))?;
+    let dirty = db
+        .prepare("SELECT path FROM temp.lexical_dirty ORDER BY path")?
+        .query_map([], |r| r.get::<_, String>(0))?
+        .collect::<Result<Vec<_>, _>>()?;
+    assert_eq!(dirty, ["caller.ts", "handler.ts", "lib.ts"]);
+    Ok(())
+}
+
+#[test]
 fn dense_updates_keep_unchanged_paths_and_replace_duplicate_calls() -> Res<()> {
     let mut db = Connection::open_in_memory()?;
     let tx = db.transaction()?;
@@ -1782,13 +1871,14 @@ fn dense_updates_keep_unchanged_paths_and_replace_duplicate_calls() -> Res<()> {
             |r| r.get::<_, usize>(0),
         )
     };
+    let changed = HashSet::from(["unit1.ts".to_owned()]);
     assert_eq!(count()?, 2);
-    refresh(&tx, &paths, false)?;
+    refresh(&tx, &paths, false, &changed)?;
     assert_eq!(count()?, 1);
     // Same endpoints, line and kind; only the receiver evidence changed.
     // Keep this on the staged path: the trigger rejects a full rewrite.
     tx.execute("UPDATE edges SET derived=3 WHERE path='unit1.ts'", [])?;
-    refresh(&tx, &paths, false)?;
+    refresh(&tx, &paths, false, &changed)?;
     assert_eq!(
         tx.query_row("SELECT derived FROM edges WHERE path='unit1.ts'", [], |r| {
             r.get::<_, usize>(0)
@@ -1796,7 +1886,7 @@ fn dense_updates_keep_unchanged_paths_and_replace_duplicate_calls() -> Res<()> {
         4
     );
     tx.execute("UPDATE refs SET line=4 WHERE path='unit1.ts'", [])?;
-    refresh(&tx, &paths, false)?;
+    refresh(&tx, &paths, false, &changed)?;
     assert_eq!(
         tx.query_row("SELECT line FROM edges WHERE path='unit1.ts'", [], |r| {
             r.get::<_, usize>(0)
@@ -1804,7 +1894,7 @@ fn dense_updates_keep_unchanged_paths_and_replace_duplicate_calls() -> Res<()> {
         4
     );
     tx.execute("DELETE FROM refs WHERE path='unit1.ts'", [])?;
-    refresh(&tx, &paths, false)?;
+    refresh(&tx, &paths, false, &changed)?;
     assert_eq!(count()?, 0);
     assert_eq!(
         tx.query_row("SELECT count(*) FROM edges", [], |r| r.get::<_, usize>(0))?,

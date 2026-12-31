@@ -79,3 +79,4 @@
 - [077 Bind explicit pnpm source exports in the native graph](077.md)
 - [078 Publish changed value bindings by importer](078.md)
 - [079 Record workspace ownership and lexical provenance](079.md)
+- [080 Reuse lexical calls only when their inputs are unchanged](080.md)

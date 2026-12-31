@@ -16,6 +16,15 @@ class Overlap(unittest.TestCase):
         ):
             self.assertFalse(coverage(before, after))
 
+    def test_maximum_load_rejects_replaced_or_missing_second_child(self):
+        before = {"cargo": {0, 1}, "index": {0, 1}}
+        self.assertTrue(coverage(before, before, 2))
+        for kind in before:
+            for live in ({1}, {1, 2}):
+                after = dict(before, **{kind: live})
+                self.assertTrue(coverage(before, after))
+                self.assertFalse(coverage(before, after, 2))
+
     def test_partial_run_preserves_reader_delays_and_distinct_loads(self):
         raw = io.StringIO()
         edit = dict(event="edit", client_ms=list(range(1, 9)), passed=False)

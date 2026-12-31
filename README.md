@@ -67,7 +67,7 @@ For a simple Delphi `.dpk` containing `package Bundle; contains ExampleUnit; end
 
 ### Try the pinned public sample
 
-With the M1 inputs prepared, run `python3 -B benchmarks/try_codegraph.py callers isSourceFile` from this checkout. The [isolated CLI trial](docs/DAILY.md) uses a temporary copy and home. It does not follow edits. Keep CodeGraph primary: the [format-58 stress test](benchmarks/EDITS.md#controlled-load-on-v58) missed two of 30 deadlines with eight readers. The [270/270 timely standard edits](benchmarks/EDITS.md#standard-replay-on-v57) were measured on format 57. See the [production blockers](https://github.com/RobLe3/bloodgraph/issues/26#issuecomment-8248048725).
+With the M1 inputs prepared, run `python3 -B benchmarks/try_codegraph.py callers isSourceFile` from this checkout. The [isolated CLI trial](docs/DAILY.md) uses a temporary copy and home. It does not follow edits. Keep CodeGraph primary: the [format-59 maximum-load run](benchmarks/EDITS.md#maximum-load-on-format-59) missed 12 of 30 deadlines with eight readers. The [270/270 timely standard edits](benchmarks/EDITS.md#standard-replay-on-v57) were measured on format 57. See the [production blockers](https://github.com/RobLe3/bloodgraph/issues/26#issuecomment-8248048725).
 
 ## Use alongside CodeGraph
 

@@ -132,6 +132,32 @@ export class Worker{i} extends Base {{
             cli(self.root, "index")
             self.assertEqual(actual, canonical(self.root))
 
+    def test_dense_unchanged_binding_tracks_candidate_identity_and_ambiguity(self):
+        declaration = "export function work(){}"
+        self.put("service.ts", declaration)
+        self.put("bridge.ts", "export {work as serve} from './service'")
+        for i in range(40):
+            self.put(f"c{i}.ts", f"import {{serve as doIt}} from './bridge'; "
+                     f"export function run{i}(){{doIt();doIt()}}")
+        cli(self.root, "index")
+        initial = canonical(self.root)
+        self.assertEqual(len(initial["bindings"]), 40)
+        for text, expected in (
+            ("export const work = Math.abs", 80),
+            (declaration + "\n" + declaration, 0),
+            (declaration, 80),
+        ):
+            self.put("service.ts", text)
+            cli(self.root, "sync")
+            actual = canonical(self.root)
+            self.assertEqual(actual["bindings"], initial["bindings"])
+            calls = [e for e in actual["edges"] if e[5] == 4]
+            self.assertEqual(len(calls), expected)
+            if text.startswith("export const"):
+                self.assertNotEqual(calls, [e for e in initial["edges"] if e[5] == 4])
+            cli(self.root, "index")
+            self.assertEqual(actual, canonical(self.root))
+
     def test_dense_namespace_pick_and_direct_value_share_importer(self):
         for i in range(40):
             self.put(f"c{i}.ts", f"import {{use}} from './lib'; export function c{i}(){{use()}}")
