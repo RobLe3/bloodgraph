@@ -110,6 +110,51 @@ REFERENCES = {}
 
 
 class RustCompiler(unittest.TestCase):
+    def test_local_values_are_not_runtime_calls(self):
+        src = """#![allow(dead_code)]
+struct Task { cost: u32 }
+struct Plan { job: Task }
+fn notify() {}
+fn save(f: fn()) -> fn() { f }
+fn prepare(input: &Task) -> Plan {
+    let _callback = save(notify);
+    Plan { job: Task { cost: input.cost } }
+}
+fn masked(notify: fn()) -> fn() { save(notify) }
+"""
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            work = root / "probe"
+            work.mkdir()
+            (work / "lib.rs").write_text(src)
+            out = root / "probe.mir"
+            sp.run(
+                ["rustc", "--edition=2021", "--crate-type=lib", "--emit=mir",
+                 "lib.rs", "-o", out],
+                cwd=work, check=True, timeout=30,
+            )
+            mir = out.read_text().split("fn prepare(", 1)[1]
+            body, masked = mir.split("fn masked(", 1)
+            self.assertRegex(body, r"^_1: &Task\) -> Plan")
+            self.assertIn(" = Task { cost:", body)
+            self.assertIn(" = Plan { job:", body)
+            self.assertRegex(body, r" = notify as fn\(\)")
+            self.assertNotIn(" = notify() ->", body)
+            self.assertNotIn(" = notify as fn()", masked)
+            sp.run([APP, "index"], cwd=work, check=True, capture_output=True)
+            with closing(sqlite3.connect(
+                (work / ".bloodgraph/index.sqlite").as_uri() + "?mode=ro&immutable=1", uri=True
+            )) as db:
+                rows = db.execute("""SELECT a.name,e.kind,b.name,e.line
+                    FROM edges e JOIN symbols a ON a.id=e.src JOIN symbols b ON b.id=e.dst
+                    WHERE a.name IN ('prepare','masked') AND b.name IN ('notify','Task','Plan')
+                    AND e.kind IN ('references','calls','instantiates')""").fetchall()
+            self.assertCountEqual(rows, [
+                ("prepare","references","Task",6), ("prepare","references","Plan",6),
+                ("prepare","references","notify",7), ("prepare","instantiates","Plan",8),
+                ("prepare","instantiates","Task",8),
+            ])
+
     def test_module_and_method_calls(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()

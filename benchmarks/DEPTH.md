@@ -12,7 +12,7 @@ python3 benchmarks/dispatch_sites.py --node "$NODE24" --diagnose
 
 All inputs live in disposable copies. No downloaded project is run. Read the CSV values: successful execution means the audit ran, not that parity passed.
 
-[Current diagnostics and review (v48)](#delphi-packages-and-relationship-review-v48) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
+[Current diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
 
 ## Three different questions
 
@@ -204,3 +204,25 @@ python3 tests/test_ruby_appends.py
 All three original readers retained a spaced shift and both true heredocs. They lost methods around unspaced single and double quotes, two appends, a tab, Unicode interpolation and a mixed append plus real heredoc. The new upstream reader alone stayed at 6/18. A first local retry recovered 16/18 but also tried to rewrite the real command in both mixed examples. Leaving a first mention alone fixed those two failures. The separate sync test alternates forms and compares seven tables after rebuilding. A malformed input checks that a same-named local in another method cannot expose a fake method inside literal text.
 
 This is evidence for syntactic ownership, not actual runtime dispatch or independent release qualification. It does not cover every Ruby binding, embedded program or malformed heredoc. These extra files do not change the frozen language inventory.
+
+## Rust site review v56
+
+[Matrix](depth-v56.csv) · [Endpoint decisions](depth-reviews.csv) · [Decision](../docs/adr/072.md)
+
+On the same 211 inputs only Rust changed. Against each reference the four Rust files gained **two shared calls** (15 → 17) and **20 shared non-call, non-containment pairs** (15 → 35). No shared declaration or containment count changed. Remaining Rust differences fell from 37 to 19 per pin. That is a comparison of endpoint sets, not evidence that every additional edge is correct.
+
+The [Rust compiler check](../tests/rust_compiler.py) now distinguishes a function passed by value from a call to it. It checks parameter and return types, two aggregate constructions and a parameter hiding a function. Rustc compiles only the dependency-free control, not the damaged upstream samples. Reproduce with `python3 tests/rust_compiler.py --node "$NODE24"` and the [worklist commands](#delphi-packages-and-relationship-review-v48). The review tool now defaults to the v56 matrix.
+
+For each pin:
+
+- Six method-to-contract links correspond to six links in the other direction. The pin uses call edges to navigate to implementations. None of the three trait signatures has a body. These twelve differences do not describe twelve runtime calls. The implementation and contract endpoints remain distinct.
+- Two differences locate the same reference to `handler` at file scope or at its static initializer `CB`. Bloodgraph uses the latter.
+- Three unsupported sites remain release work: a value passed inside a local expression macro, a route macro token and an incomplete struct literal.
+- Two sites still lack decisive evidence in `broken-shapes.rs`: the receiver in `s.inner.store().put(...)` has no verified type and the unclosed call before `Mode::C { x }` obscures a possible match arm. Do not infer either target from spelling alone.
+
+| Pin | Raw pairs | CodeGraph defect | Semantic difference | Unsupported | Unresolved |
+|---|---:|---:|---:|---:|---:|
+| Release | 1,019 | 15 | 14 | 4 | 986 |
+| Development | 1,009 | 15 | 14 | 4 | 976 |
+
+Strict review still fails. No Bloodgraph defect has yet been classified in the remaining ledger. That is not evidence that none exists. The 16 diagnostics and 31 differing language groups remain. The 35 basic, 18 advanced and 18 Ruby controls matched the preceding results.

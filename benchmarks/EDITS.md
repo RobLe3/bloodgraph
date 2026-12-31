@@ -337,3 +337,9 @@ Both versions passed all 30 eight-reader edits without background compilation. M
 [Serial matrix](edits-v52-replay.csv): 270/270 correct and timely, 30/30 separately and all nine rebuilds equal. The Microsoft dense maximum rose 123 ms over the unpaired v50 trial, to 1,336 ms (cycle 3 removal). The Excalidraw dense maximum rose 192 ms to 805 ms (cycle 9 rename). The live checks accounted for 1,327 and 795 ms respectively. The three dense medians differed by less than 1 ms from v50. These tail observations do not establish either a stable regression or a fix.
 
 CodeGraph linked eight-reader median rose 226 → 255 ms, with a 298 ms addition maximum. CodeGraph and Microsoft single-reader p95s rose by 11 and 19 ms, and Excalidraw eight-reader p95 by 8 ms. The latter three medians fell. Compare the affected workloads in alternating order before assigning a cause. No build/index stress trial ran on this pair.
+
+## Standard replay on 871692b
+
+[All nine cells](edits-871692b.csv) passed for v55, with all eight clients retained where requested, 270/270 timely and correct answers and 9/9 rebuild comparisons. Maximum 1,378.638 ms on Microsoft TS. This was not the simultaneous compilation and indexing stress test.
+
+Compared with the unpaired v52 series, dense median latency rose on all three projects: CodeGraph 671 → 723 ms, Microsoft TS 1,141 → 1,206 ms and Excalidraw 594 → 648 ms. All single-client linked medians rose too. Eight-client linked medians rose on Microsoft TS and Excalidraw but fell on CodeGraph. The slowest single-client Excalidraw edit rose from 147 to 208 ms. Repeat with alternating order before assigning causes. No deadline or correctness criteria changed.

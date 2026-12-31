@@ -283,8 +283,15 @@ fn canonical_import(path: &str, full: String) -> Option<String> {
     Some(result)
 }
 
-pub fn supplement(db: &Connection, path: &str, src: &str) -> Res<()> {
-    if !src.contains("use ")
+// These are coordinates in the kernel's UTF-16 convention, not byte
+// offsets. Keep them only until the same-file syntax tree is available.
+pub type Site<'a> = (&'a str, &'a str, &'a str, u32, usize);
+
+mod locals;
+
+pub fn supplement(db: &Connection, path: &str, src: &str, sites: &[Site<'_>]) -> Res<()> {
+    if sites.is_empty()
+        && !src.contains("use ")
         && !src.contains('.')
         && !src.contains("impl ")
         && !src.contains("struct")
@@ -295,6 +302,7 @@ pub fn supplement(db: &Connection, path: &str, src: &str) -> Res<()> {
     parser.set_language(&tree_sitter_rust::LANGUAGE.into())?;
     let tree = parser.parse(src, None).ok_or("Rust parser stopped")?;
     let root = tree.root_node();
+    locals::capture(db, path, src, root, sites)?;
     let text = |n: Node| &src[n.byte_range()];
     let mut insert = db.prepare_cached("INSERT INTO refs VALUES(?,?,?,?,?)")?;
     let mut lookup = db.prepare_cached(
@@ -382,6 +390,22 @@ pub fn supplement(db: &Connection, path: &str, src: &str) -> Res<()> {
                 ) else {
                     continue;
                 };
+                // A reference or specialization identifies the trait
+                // declaration but cannot justify concrete UFCS dispatch.
+                let restricted = ty.kind() != "type_identifier";
+                let mut ty = ty;
+                if restricted {
+                    if contract.is_none() {
+                        continue;
+                    }
+                    for layer in ["reference_type", "generic_type"] {
+                        if ty.kind() == layer {
+                            if let Some(base) = ty.child_by_field_name("type") {
+                                ty = base
+                            }
+                        }
+                    }
+                }
                 if ty.kind() != "type_identifier"
                     || contract.is_some_and(|c| c.kind() != "type_identifier")
                 {
@@ -403,7 +427,11 @@ pub fn supplement(db: &Connection, path: &str, src: &str) -> Res<()> {
                                 path,
                                 id.get::<_, String>(0)?,
                                 format!("{}::{}", text(contract), text(name)),
-                                "rust_override",
+                                if restricted {
+                                    "rust_contract"
+                                } else {
+                                    "rust_override"
+                                },
                                 start
                             ])?;
                         } else if n.child_by_field_name("type_parameters").is_none()
@@ -434,7 +462,7 @@ pub fn relations(db: &Connection) -> Res<()> {
     let mut refs = db.prepare(
         "SELECT r.path,r.src,r.name,r.kind,r.line FROM refs r
         JOIN files f ON f.path=r.path AND f.lang='rust'
-        WHERE r.kind IN ('rust_receiver','rust_unit_call','rust_bound','rust_override','implements','rust_box','rust_ufcs')",
+        WHERE r.kind IN ('rust_receiver','rust_unit_call','rust_bound','rust_override','rust_contract','implements','rust_box','rust_ufcs')",
     )?;
     let mut rows = refs.query([])?;
     let mut candidates=db.prepare_cached("

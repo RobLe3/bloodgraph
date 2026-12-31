@@ -418,6 +418,116 @@ fn same_name<T:Read>(x:&T){let x=other; x.read()}
             self.assertEqual(actual, ["Read::read"] if key == "single" else [], key)
             self.assertFalse(cli(self.root, "callees", key))
 
+    def test_rust_local_type_sites_separate_construction_value_and_call(self):
+        self.put("matrix.rs", """struct Part { v: u32 }
+struct Boxed { part: Part }
+fn handler() {}
+fn use_fn(f: fn()) { f() }
+fn read(input: &Boxed) -> Option<Part> {
+    let _a = Boxed { part: Part { v: 3 } };
+    use_fn(handler);
+    Some(Part { v: input.part.v })
+}
+fn shadow(handler: fn()) { use_fn(handler) }
+fn local() { let handler = || {}; use_fn(handler) }
+fn qualified() { use_fn(other::handler); let _ = other::Part { v: 5 }; }
+fn generic<Part>(item: Part) {}
+fn nested() { mod m { fn test(b: super::Part){} } }
+""")
+        cli(self.root, "index")
+        data = canonical(self.root)
+        def selected(data):
+            names = {r[0]:r[4] for r in data["symbols"]}
+            return sorted((names[s], k, names[d], n) for _,s,d,k,n,_ in data["edges"]
+                          if k in ("references","instantiates","calls") and names.get(d) in ("Boxed","Part","handler"))
+        self.assertEqual(selected(data), sorted([
+            ("read", "references", "Boxed", 5),
+            ("read", "references", "Part", 5),
+            ("read", "instantiates", "Boxed", 6),
+            ("read", "instantiates", "Part", 6),
+            ("read", "references", "handler", 7),
+            ("read", "instantiates", "Part", 8),
+        ]))
+        self.put("matrix.rs", "struct Part {v: u32}\nfn read() { let p = other::Part { v: 2 }; }")
+        cli(self.root, "sync")
+        changed = canonical(self.root)
+        self.assertEqual(selected(changed), [])
+        cli(self.root, "index")
+        self.assertEqual(changed, canonical(self.root))
+
+    def test_rust_local_constructor_paths_ignore_patterns_and_shadows(self):
+        self.put("types.rs", """struct Ticket { value: u8 }
+enum State { Open, Waiting { value: u8 } }
+fn show(state: State) {
+    if let State::Waiting { value } = state {}
+    let _ = State::Open;
+    let _ = "🚀"; let _ = Ticket { value: 0 };
+}
+fn mask() { struct Ticket { value: u8 } let _ = Ticket { value: 4 }; }
+fn via_import() { use other::Ticket; let _ = Ticket { value: 2 }; }
+mod hidden { fn run() { let _ = Ticket { value: 3 }; } }
+""")
+        cli(self.root, "index")
+        data = canonical(self.root)
+        names = {r[0]: r[4] for r in data["symbols"]}
+        hits = [(names[s],k,names[d],n) for _,s,d,k,n,_ in data["edges"]
+                if k in ("references","instantiates") and names.get(d) in ("Ticket","State","State::Waiting")]
+        self.assertIn(("show","references","State",3),hits)
+        self.assertIn(("show","instantiates","Ticket",6),hits)
+        self.assertFalse([x for x in hits if x[0] != "show" or x[1] == "instantiates" and x[2] != "Ticket"])
+
+    def test_rust_chain_requires_inherent_factory_returning_self(self):
+        self.put("open.rs", """struct Device;
+impl Device {
+  fn build() -> Self { Device }
+  fn poll(&self) {}
+}
+struct Other;
+impl Other {
+  fn build() -> Device { Device }
+  fn poll(&self) {}
+}
+fn good() { Device::build().poll(); }
+fn wrong() { Other::build().poll(); }
+fn opaque<Device>() { Device::build().poll(); }
+fn foreign() { api::Device::build().poll(); }
+fn shadow() { use other::Device; Device::build().poll(); }
+""")
+        cli(self.root, "index")
+        self.assertEqual(sorted(r["qualified"] for r in cli(self.root,"callees","good")), ["Device::build","Device::poll"])
+        for name in ("wrong", "opaque", "foreign", "shadow"):
+            self.assertFalse([r for r in cli(self.root, "callees", name) if r["name"] == "poll"])
+        self.put("open.rs", """struct Device;
+impl Device { fn build()->Other { Other } fn poll(&self){} }
+struct Other;
+fn good() { Device::build().poll(); }
+""")
+        cli(self.root, "sync")
+        self.assertFalse([r for r in cli(self.root, "callees", "good") if r["name"] == "poll"])
+        updated = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(updated,canonical(self.root))
+
+    def test_rust_specialized_trait_links_do_not_claim_dispatch(self):
+        self.put("service.rs", """trait Emit { fn send(&self); }
+struct Out<T>(T);
+impl Emit for Out<u16> { fn send(&self){} }
+struct Wrap<T>(T);
+impl<T> Emit for &mut Wrap<T> { fn send(&self){} }
+fn notify(){}
+static EVENT: fn() = notify;
+""")
+        cli(self.root,"index")
+        data = canonical(self.root)
+        names = {r[0]:r[4] for r in data["symbols"]}
+        connections = {(names.get(s),k,names.get(d)) for _,s,d,k,_,_ in data["edges"]
+                         if k != "contains"}
+        self.assertIn(("Out::send","implements","Emit::send"), connections)
+        self.assertIn(("Wrap::send","implements","Emit::send"), connections)
+        self.assertIn(("EVENT","references","notify"), connections)
+        self.assertFalse([x for x in connections if x[1] == "calls"])
+        self.assertFalse([x for x in connections if x[2] == "notify" and x[0] != "EVENT"])
+
     def test_rust_contracts(self):
         for f in (APP.parents[1] / "tests/fixtures/rust/src").glob("*.rs"):
             self.put("src/" + f.name, f.read_text())

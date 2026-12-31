@@ -87,7 +87,7 @@ def main():
         "--strict", action="store_true", help="fail if any difference is unresolved"
     )
     parser.add_argument(
-        "--matrix", type=Path, default=Path(__file__).with_name("depth-v48.csv")
+        "--matrix", type=Path, default=Path(__file__).with_name("depth-v56.csv")
     )
     args = parser.parse_args()
     with args.differences.open() as data, args.reviews.open() as notes:

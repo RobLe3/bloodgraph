@@ -71,3 +71,4 @@
 - [069 Keep inline type evidence and imported values distinct](069.md)
 - [070 Resolve receiver paths one declaration at a time](070.md)
 - [071 Preserve nested CFML query operands in the syntax reader](071.md)
+- [072 Bind Rust sites before discarding their coordinates](072.md)

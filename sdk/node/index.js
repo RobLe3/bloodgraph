@@ -9,7 +9,7 @@ const { DatabaseSync } = require("node:sqlite");
 
 const executable = path.resolve(__dirname, "../../dist",
   process.platform === "win32" ? "bloodgraph.exe" : "bloodgraph");
-const format = 55;
+const format = 56;
 const fields = `s.id,s.kind,s.name,s.q AS qualifiedName,s.path AS filePath,
   f.lang AS language,s.start AS startLine,s.end AS endLine,s.col AS startColumn,
   s.end_col AS endColumn,s.sig AS signature,s.exported AS isExported`;

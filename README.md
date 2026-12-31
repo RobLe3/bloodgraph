@@ -45,7 +45,7 @@ bg=/absolute/path/to/dist/bloodgraph
 
 Run `sync` explicitly. Use `sync --quiet` or `sync -q` for silent operation and check the exit status. Graph queries reflect the last committed index. `node` and `explore` verify content hashes before returning source. The scanner skips hidden and ignored files, nested Git roots, build directories and symlinks. Index linked worktrees separately. Files over 4 MiB are reported as incomplete. Positions use one-based lines and zero-based UTF-16 columns. Source results use exclusive end positions.
 
-This checkout writes a Bloodgraph index (format 55). To try it without migrating, index a separate copy of the source. Otherwise, keep the old binary pair and a consistent SQLite backup of the companion index before running `sync`. An upgrade rebuilds facts in a transaction. Older binaries cannot read the upgraded index. Roll back by restoring the matching pair and backup, not by opening a CodeGraph database. See the [migration rehearsal](docs/SUPPORT.md#local-relocation-rehearsal).
+This checkout writes a Bloodgraph index (format 56). To try it without migrating, index a separate copy of the source. Otherwise, keep the old binary pair and a consistent SQLite backup of the companion index before running `sync`. An upgrade rebuilds facts in a transaction. Older binaries cannot read the upgraded index. Roll back by restoring the matching pair and backup, not by opening a CodeGraph database. See the [migration rehearsal](docs/SUPPORT.md#local-relocation-rehearsal).
 
 ### If the index is incomplete
 
@@ -89,7 +89,7 @@ Run `bloodgraph handlers 'GET /api/reports/:id'` or `bloodgraph navigates Home`.
 
 ## Inspect Rust implementations
 
-Use `bloodgraph implementations Paint` for implementing types and `bloodgraph implementations Paint::paint` for corresponding methods. The prototype handles ordinary `src/` modules, simple grouped and renamed imports, and direct calls on concrete parameter types. For a simple `let x = Ink;`, it follows a uniquely identified unit struct after the binding. For a method used through a single inline trait bound, try `bloodgraph needs render`. The bound does not determine the concrete callee. Nested bindings, complex bounds and ambiguous receivers can remain unresolved. It does not evaluate Cargo features, expand macros or implement the Rust type checker.
+Use `bloodgraph implementations Paint` for implementing types and `bloodgraph implementations Paint::paint` for corresponding methods. The prototype handles ordinary `src/` modules, simple grouped and renamed imports, and direct calls on concrete parameter types. For a simple `let x = Ink;`, it follows a uniquely identified unit struct after the binding. For a method used through a single inline trait bound, try `bloodgraph needs render`. The bound does not determine the concrete callee. [Same-file Rust checks](benchmarks/DEPTH.md#rust-site-review-v56) also cover directly named struct literals, functions passed as values and one immediate method after a zero-argument factory returning `Self`. A trait implementation link is not a call. Nested bindings, complex bounds and ambiguous receivers can remain unresolved. It does not evaluate Cargo features, expand macros or implement the Rust type checker.
 
 [CodeGraph replacement checklist](docs/PARITY.md) · [Upstream inventory](docs/codegraph-inventory.json)
 

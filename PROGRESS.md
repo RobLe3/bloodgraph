@@ -11,6 +11,14 @@
 - **M4 verified for the seven specified languages** at [319ffc2](benchmarks/LANGUAGES.md#m4-checks-on-index-v22).
 - **M5–M6 open.** Keep CodeGraph installed. No cutover, release or change to client registrations.
 
+### Rust same-file resolution, index v56
+
+[Rust discrepancies](benchmarks/DEPTH.md#rust-site-review-v56) fell from **37 to 19 per pin**. Fourteen references, six constructions and two calls now match. Four additional graph differences preserve specialized contract links and the owner of a static initializer. Reviewed 17 of the remaining 19 Rust pairs per pin, including three unsupported constructs. Strict review still fails at **986 release / 976 development unresolved** across all languages. The two unresolved Rust cases involve malformed code. The 16 diagnostics and 31 differing language groups remain.
+
+Rust compiler, core, SDK, session, framework, migration and rollback checks passed. Same-format distribution case still needs a distinct v56 worker. All seven graph tables matched v55 on the three M1 snapshots; the 284/300 and 294/300 development replays kept every exact identity. Basic 35/35, advanced 18/18 and Ruby 18/18 held. These controls do not establish parity on production Rust crates.
+
+[Recorded edit matrix](benchmarks/edits-871692b.csv) for **v55**, not v56: 270/270 timely and correct, 30/30 per workload, 9/9 rebuild comparisons, worst 1,378.638 ms. [Dense medians rose](benchmarks/EDITS.md#standard-replay-on-871692b) in all three projects compared with the separate v52 series. Investigate with alternating trials. Heavy-load qualification remains open.
+
 ### Nested query recovery, index v55
 
 [CFML nested SQL](benchmarks/FRAMEWORKS.md#nested-cfml-sql-expressions-v55) improved from **4/20 to 20/20** on new extraction controls. The release pin scored 0/20 and development 4/20. Updated the separately hashed reader, not the comparison builds. Ordered calls, Unicode columns, query damage and repair, four sync/rebuild comparisons and existing component probes passed. No claim about runtime dispatch.
@@ -41,7 +49,7 @@ The initial flat-pattern change exposed an extra interface target on Vite. After
 
 Core, disposable sessions, SDK, compiler probes, framework tests, v51 migration and rollback passed. Same-format distribution case skipped pending a distinct v52 build. A repeat worker build replaced the executable with a different inode and identical bytes. Both the CLI and worker indexed empty disposable roots. Do not apply earlier release rehearsals or timing results to v52.
 
-[Recorded edit matrix](benchmarks/edits-v52-replay.csv) at cbd6514: all 270 edits timely and correct, 30/30 in every cell, 9/9 rebuild matches. Maximum 1,336 ms on Microsoft TS. [Tail latency and linked updates](benchmarks/EDITS.md#standard-replay-on-cbd6514) need paired follow-up.
+[Previous edit matrix](benchmarks/edits-v52-replay.csv) at cbd6514: all 270 edits timely and correct, 30/30 in every cell, 9/9 rebuild matches. Maximum 1,336 ms on Microsoft TS. [Tail latency and linked updates](benchmarks/EDITS.md#standard-replay-on-cbd6514) need paired follow-up.
 
 ### Live-reader costs, index v51
 

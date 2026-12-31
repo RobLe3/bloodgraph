@@ -141,8 +141,6 @@ impl Parsed {
             routes::components(db, path, &src)?;
         } else if lang == "dart" {
             routes::dart_scope(db, path)?;
-        } else if lang == "rust" {
-            rust::supplement(db, path, &src)?;
         } else if diagnostic.is_empty() && matches!(lang, "typescript" | "tsx") {
             namespace_alias::capture(db, path, lang, &src)?;
         } else if diagnostic.is_empty() && matches!(lang, "javascript" | "jsx") {
@@ -330,6 +328,8 @@ fn decode(
     )
     .then(|| source.lines().collect::<Vec<_>>());
     let mut type_sites = Vec::new();
+    let mut rust_sites = Vec::new();
+    let rust_file = language(path) == Some("rust");
     let typed = language(path)
         .filter(|lang| matches!(*lang, "go" | "java" | "dart") && diagnostic.is_none());
     for r in out.refs.chunks_exact(40) {
@@ -375,6 +375,12 @@ fn decode(
         let name = text(r, 16, arena)?;
         let line = word(r, 8)?;
         let column = word(r, 12)? as usize;
+        if rust_file
+            && (matches!(kind, "references" | "instantiates" | "function_ref")
+                || (kind == "calls" && name.contains("::") && name.contains("().")))
+        {
+            rust_sites.push((owner, name, kind, line, column));
+        }
         if matches!(typed, Some("go" | "dart")) && kind == "references" {
             type_sites.push((owner, name, line, column));
         }
@@ -414,6 +420,14 @@ fn decode(
         if owner_site {
             refs.execute(params![path, owner, name, "owner_call", line])?;
         }
+    }
+    if rust_file {
+        // Only JS/TS stages symbols. Local lookup must happen after
+        // all of this Rust file's symbols and kernel rows are present.
+        if staged {
+            return Err("unexpected staged Rust file".into());
+        }
+        rust::supplement(db, path, source, &rust_sites)?;
     }
     if let Some(lang) = typed {
         dispatch::capture(db, path, lang, source, &type_sites)?;
