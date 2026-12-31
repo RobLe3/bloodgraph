@@ -57,6 +57,97 @@ class Contract(unittest.TestCase):
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(body)
 
+    @unittest.skipUnless(os.name == "posix" and os.geteuid() != 0, "requires POSIX denial")
+    def test_denied_source_preserves_committed_graph_until_recovery(self):
+        self.put("a.ts", "export function stable(){}")
+        # Exercise sequential sync and parallel full extraction.
+        for i in range(32):
+            self.put(f"f{i}.ts", f"export const n{i} = {i}")
+        self.put("nested/b.ts", "export function retained(){}")
+        cli(self.root, "index")
+        initial = canonical(self.root)
+        self.put("a.ts", "export function changed(){}")
+        target = self.root / "nested/b.ts"
+        for path, mode in [(target, 0), (target.parent, 0o111)]:
+            old_mode = path.stat().st_mode & 0o777
+            try:
+                path.chmod(mode)
+                with self.assertRaises(PermissionError):
+                    if path == target:
+                        path.read_bytes()
+                    else:
+                        list(path.iterdir())
+                with self.assertRaises(RuntimeError):
+                    cli(self.root, "status", "--changes")
+                for action in ("sync", "index"):
+                    with self.assertRaises(RuntimeError, msg=(path.name, action)):
+                        cli(self.root, action)
+                    self.assertEqual(canonical(self.root), initial)
+            finally:
+                path.chmod(old_mode)
+        self.assertEqual(cli(self.root, "sync")["changed"], 1)
+        recovered = canonical(self.root)
+        self.assertEqual({s[3] for s in recovered["symbols"] if s[2] == "function"},
+                         {"changed", "retained"})
+        target.unlink()
+        self.assertEqual(cli(self.root, "sync")["changed"], 1)
+        self.assertNotIn("nested/b.ts", {row[0] for row in canonical(self.root)["files"]})
+
+    def test_status_changes_reads_content_without_publishing(self):
+        self.put("a.ts", "export function before(){}")
+        self.put("b.ts", "export function removed(){}")
+        cli(self.root, "index")
+        initial = canonical(self.root)
+        def pending():
+            return cli(self.root, "status", "--changes")["pendingChanges"]
+
+        empty = dict(added=0, modified=0, removed=0)
+        self.assertEqual(pending(), empty)
+        meta = (self.root / "a.ts").stat()
+        self.put("a.ts", "export function edited(){}")
+        os.utime(self.root / "a.ts", ns=(meta.st_atime_ns, meta.st_mtime_ns))
+        self.put("new.ts", "export function added(){}")
+        (self.root / "b.ts").unlink()
+        self.assertEqual(pending(), dict(added=1, modified=1, removed=1))
+        self.assertNotIn("pendingChanges", cli(self.root, "status"))
+        self.assertEqual(canonical(self.root), initial)
+        cli(self.root, "sync")
+        self.assertEqual(pending(), empty)
+        with self.assertRaises(RuntimeError):
+            cli(self.root, "status", "--changes", "--changes")
+
+    def test_sync_unstaged_deletions_obeys_disk_without_changing_git_index(self):
+        def git(*args):
+            return sp.check_output(
+                ["git", "-c", "core.hooksPath=" + os.devnull, *args], cwd=self.root,
+                env=dict(HOME=str(self.root), PATH=os.environ["PATH"],
+                         GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull),
+                timeout=10,
+            )
+
+        git("init", "--quiet")
+        self.put("a.ts", "export function gone(){}")
+        self.put("folder/b.ts", "export function removed(){}")
+        self.put("c.ts", "export function survivor(){}")
+        git("add", "a.ts", "folder/b.ts", "c.ts")
+        staged = git("ls-files", "-s")
+        self.assertEqual(cli(self.root, "index")["files"], 3)
+        (self.root / "a.ts").unlink()
+        (self.root / "folder/b.ts").unlink()
+        (self.root / "folder").rmdir()
+        self.put("folder", "no longer a directory")
+        # Ordinary status is an index summary, not an upstream full scan.
+        self.assertEqual(cli(self.root, "status")["files"], 3)
+        self.assertEqual(cli(self.root, "status", "--changes")["pendingChanges"],
+                         dict(added=0, modified=0, removed=2))
+        self.assertEqual(cli(self.root, "sync")["changed"], 2)
+        self.assertEqual({row[0] for row in canonical(self.root)["files"]}, {"c.ts"})
+        self.assertEqual(cli(self.root, "sync")["changed"], 0)
+        self.put("a.ts", "export function gone(){}")
+        self.assertEqual(cli(self.root, "sync")["changed"], 1)
+        self.assertEqual({row[0] for row in canonical(self.root)["files"]}, {"a.ts", "c.ts"})
+        self.assertEqual(git("ls-files", "-s"), staged)
+
     def test_sparse_index_can_be_added_without_rewriting_semantic_facts(self):
         self.put("a.ts", "export class A { work() {} }")
         self.put("b.ts", """import { A } from './a'

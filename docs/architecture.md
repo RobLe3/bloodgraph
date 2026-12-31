@@ -66,6 +66,8 @@ See the [decision register](adr/README.md) for individual proposals and verifica
 
 [ADR 081](adr/081.md) trades a small increase in index size for fewer scans. [ADR 082](adr/082.md) keeps nested receiver paths in syntax facts. The resolver, not the extractor, owns cross-module field traversal and rejects ambiguous owners.
 
+[ADR 083](adr/083.md) separates operating-system read failures from incomplete syntax. Blood selects the explicit change scan. The workspace adapter compares the source manifest and metadata with a single read transaction.
+
 ## Session boundaries
 
 CodeGraph's [explore state](https://github.com/colbymchenry/codegraph/blob/84428f9836c126e8fff812c0e4bb592d0bc3f13f/src/mcp/explore-session-state.ts) belongs to one socket and is not persisted. A second process cannot recover it from the index. The current coexistence test keeps the original connection alive, exercises the companion, closes it and queries the original again. It does not certify handoff or data migration.

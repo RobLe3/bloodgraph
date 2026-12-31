@@ -229,6 +229,8 @@ Strict review still fails. No Bloodgraph defect has yet been classified in the r
 
 ## Format 60 regression controls
 
+The format-60 depth matrix was byte-identical to [v56](depth-v56.csv). The strict ledger still failed with 986 unresolved release rows and 976 development rows, 31 differing language groups and 16 candidate diagnostics. The earlier 1,021/1,011 counts predate the Rust review.
+
 The [basic fixture](links-v60.csv) scored 35/35 against 33/35 on each reference. [Advanced dispatch](dispatch-v60.csv) scored 18/18 against 15/18. The [Ruby append fixture](ruby-appends-v60.csv) scored 18/18 against 6/18. These are narrow correctness checks. They do not adjudicate the existing graph ledger, certify language depth or count Blood among the 35 README routes.
 
 Use the pinned CodeGraph source, isolated launcher and development distribution described above. Run `language_links.py`, `dispatch_sites.py` and `ruby_appends.py --strict` from this directory, each with `--node "$NODE24" --oracle "$DEV" --bin-dir "$BIN"`. The [edit report](EDITS.md#standard-replay-on-format-60) identifies the worker. Compare the exact column for each engine; a successful process exit alone is insufficient.

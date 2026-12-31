@@ -42,12 +42,15 @@ Run the executable from the project root. To reuse the example above, change int
 bg=/absolute/path/to/dist/bloodgraph
 "$bg" index                      # rebuild the local SQLite graph
 "$bg" status                     # inspect counts and incomplete files
+"$bg" status --changes --json    # compare the index with files on disk
 "$bg" files                      # first 1,000 paths with diagnostics
 "$bg" query render --json        # names and locations
 "$bg" node render                # exact name, qualified name or ID
 "$bg" callers render             # also callees, impact (three hops)
 "$bg" sync                       # after edits, moves or deletions
 ```
+
+Plain `status` reads the last committed counts. Use [`status --changes`](docs/PARITY.md#pending-changes-and-access-failures) for a read-only scan. Check `pendingChanges` (added, modified and removed) and `resolutionChanged` (effective workspace mappings or framework roots). If access fails, restore access and retry. A failed sync leaves the previous graph in place; do not treat it as current.
 
 Run `sync` explicitly. Use `sync --quiet` or `sync -q` for silent operation and check the exit status. Graph queries reflect the last committed index. `node` and `explore` verify content hashes before returning source. The scanner skips hidden and ignored files, nested Git roots, build directories and symlinks. Index linked worktrees separately. Files over 4 MiB are reported as incomplete. Positions use one-based lines and zero-based UTF-16 columns. Source results use exclusive end positions.
 

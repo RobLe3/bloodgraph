@@ -82,3 +82,4 @@
 - [080 Reuse lexical calls only when their inputs are unchanged](080.md)
 - [081 Index sparse facts and prefilter explicit owners](081.md)
 - [082 Keep nested instance calls out of lexical resolution](082.md)
+- [083 Never publish a source access failure as a deletion](083.md)

@@ -21,6 +21,7 @@ class Readme(unittest.TestCase):
         commands = [
             "index",
             "status",
+            "status --changes --json",
             "files",
             "query render --json",
             "node render",
@@ -45,7 +46,9 @@ class Readme(unittest.TestCase):
                 )
                 for command in commands
             ]
-            index, status, files, query, node, callers, sync = results
+            index, status, scan, files, query, node, callers, sync = results
+            self.assertEqual(json.loads(scan)["pendingChanges"], dict(added=0, modified=0, removed=0))
+            self.assertFalse(json.loads(scan)["resolutionChanged"])
             self.assertEqual(json.loads(index)["files"], 1)
             self.assertEqual(json.loads(status)["incomplete"], 0)
             self.assertEqual([row["path"] for row in json.loads(files)], ["demo.ts"])

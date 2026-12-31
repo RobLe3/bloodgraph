@@ -55,19 +55,31 @@ pub struct Parsed {
 }
 
 impl Parsed {
-    pub fn read(path: &str) -> Self {
-        let data = source(path).map_err(|error| error.to_string());
+    pub fn read(path: &str) -> Result<Self, String> {
+        // A failed OS read is not evidence that declarations disappeared.
+        // Abort the transaction, including any earlier successful files.
+        // Keep invalid text and size-limit diagnostics on the ordinary path.
+        let data = match source(path) {
+            Err(error)
+                if error
+                    .downcast_ref::<std::io::Error>()
+                    .is_some_and(|e| e.kind() != std::io::ErrorKind::InvalidData) =>
+            {
+                return Err(format!("cannot read source {path:?}: {error}"));
+            }
+            result => result.map_err(|error| error.to_string()),
+        };
         let lang = detected(path, data.as_deref().unwrap_or_default()).unwrap();
         let hash = data
             .as_ref()
             .map(|s| digest(s.as_bytes()))
             .unwrap_or_default();
-        Self {
+        Ok(Self {
             data,
             lang,
             hash,
             kernel: None,
-        }
+        })
     }
 
     pub fn prepare(mut self, path: &str) -> Self {

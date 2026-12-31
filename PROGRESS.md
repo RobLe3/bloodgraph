@@ -11,6 +11,10 @@
 - **M4 verified for the seven specified languages** at [319ffc2](benchmarks/LANGUAGES.md#m4-checks-on-index-v22).
 - **M5–M6 open.** Keep CodeGraph installed. No cutover, release or change to client registrations.
 
+### Source access and pending changes, format 60
+
+On macOS ARM64, an unreadable source previously lost both symbols during explicit sync. [ADR 083](docs/adr/083.md) now requires rollback on access failures. The full local test suite passed, including 492/492 SDK opens and 984/984 live answers. [Pending file counts](benchmarks/status-v60.csv) matched both pins on an isolated Git fixture. Reviewed upstream through [05955c37](docs/PARITY.md) without moving pins. Strict status and Shopify restoration remain open. The [depth review](benchmarks/DEPTH.md) still has 986/976 unresolved differences against release/development. None of these checks qualifies a release artifact.
+
 ### Linked edit recheck, 4bbd5b5
 
 [Both starting orders](benchmarks/EDITS.md#linked-eight-reader-follow-up-on-4bbd5b5) passed 120/120 per build against v55. Microsoft addition medians improved in both orders. Excalidraw deletion tails changed direction. #41 remains open. Two interrupted, overlapping timings were excluded before the clean series. The [checkout lock](benchmarks/EDITS.md#timing-isolation-incident) now rejects competing edit runners.

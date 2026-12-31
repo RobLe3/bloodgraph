@@ -69,6 +69,19 @@ class WorkspaceImports(unittest.TestCase):
         cli(self.root, "index")
         self.assertEqual(graph, canonical(self.root))
 
+    def test_status_changes_detects_metadata_only_retargeting(self):
+        cli(self.root, "index")
+        initial = canonical(self.root)
+        self.assertFalse(cli(self.root, "status", "--changes")["resolutionChanged"])
+        self.package("./src/alt.ts")
+        report = cli(self.root, "status", "--changes")
+        self.assertEqual(report["pendingChanges"], dict(added=0, modified=0, removed=0))
+        self.assertTrue(report["resolutionChanged"])
+        self.assertEqual(initial, canonical(self.root))
+        cli(self.root, "sync")
+        self.assertFalse(cli(self.root, "status", "--changes")["resolutionChanged"])
+        self.check("alt.ts")
+
     def test_explicit_and_replaced(self):
         cli(self.root, "index")
         self.check("helpers.ts")

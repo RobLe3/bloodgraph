@@ -206,7 +206,7 @@ fn load(
     };
     if count == 0 {
         for p in paths {
-            visit(p, extract::Parsed::read(p))?;
+            visit(p, extract::Parsed::read(p)?)?;
         }
         return Ok(());
     }
@@ -218,7 +218,8 @@ fn load(
                 .stack_size(8 * 1024 * 1024)
                 .spawn_scoped(scope, move || {
                     for p in paths.iter().skip(offset).step_by(count) {
-                        if send.send(extract::Parsed::read(p).prepare(p)).is_err() {
+                        let parsed = extract::Parsed::read(p).map(|file| file.prepare(p));
+                        if send.send(parsed).is_err() {
                             break;
                         }
                     }
@@ -226,7 +227,7 @@ fn load(
             receivers.push(recv);
         }
         for (i, p) in paths.iter().enumerate() {
-            visit(p, receivers[i % count].recv()?)?;
+            visit(p, receivers[i % count].recv()??)?;
         }
         Ok(())
     })
@@ -385,6 +386,36 @@ fn status(db: &Connection) -> Res<Value> {
     }
     Ok(result)
 }
+// Explicit CLI scan only. Use the same eligibility, metadata and byte
+// checks as sync, never infer deletions from an unreadable directory.
+fn pending_status(db: &Connection) -> Res<Value> {
+    use rusqlite::OptionalExtension;
+    let mut report = status(db)?;
+    let (paths, roots, entries) = discover()?;
+    let root = std::env::current_dir()?;
+    let mut buf = String::new();
+    let mut added = 0usize;
+    let mut modified = 0usize;
+    let mut lookup = db.prepare("SELECT hash FROM files WHERE path=?")?;
+    for path in &paths {
+        read_source(&root, path, &mut buf)
+            .map_err(|e| format!("cannot verify source {path:?}: {e}"))?;
+        let old: Option<String> = lookup.query_row([path], |row| row.get(0)).optional()?;
+        match old {
+            None => added += 1,
+            Some(hash) if hash != digest(buf.as_bytes()) => modified += 1,
+            _ => {}
+        }
+    }
+    let previous: usize = db.query_row("SELECT count(*) FROM files", [], |r| r.get(0))?;
+    report["pendingChanges"] = json!({
+        "added": added, "modified": modified, "removed": previous - (paths.len() - added)
+    });
+    report["resolutionChanged"] =
+        json!(workspace::stored(db)? != entries || next::stored(db)? != roots);
+    Ok(report)
+}
+
 // The only name index has NOCASE collation. Use it to find candidates
 // and keep the binary equality check: scan and Scan are different names.
 const EXACT: &str = "((s.name=?1 COLLATE NOCASE AND s.name=?1) OR s.id=?1 OR s.q=?1)";
@@ -584,13 +615,17 @@ fn project_identity() -> Res<String> {
     {
         use std::os::unix::fs::MetadataExt;
         let root = fs::metadata(".")?;
-        Ok(digest(format!("unix:{}:{}", root.dev(), root.ino()).as_bytes()))
+        Ok(digest(
+            format!("unix:{}:{}", root.dev(), root.ino()).as_bytes(),
+        ))
     }
     #[cfg(not(unix))]
     {
         let root = std::env::current_dir()?;
         let path = root.to_str().ok_or("non-UTF8 workspace")?;
-        Ok(digest(format!("path:{}", path.replace('\\', "/")).as_bytes()))
+        Ok(digest(
+            format!("path:{}", path.replace('\\', "/")).as_bytes(),
+        ))
     }
 }
 
@@ -685,6 +720,7 @@ fn read_snapshot(
         "compat_graph" => node::graph(db, q),
         "compat_files" => listing::select(db, q),
         "status" => status(db),
+        "status_changes" => pending_status(db),
         "path" => snapshot::snapshot(db, q, target),
         "file_graph" => modules::file_graph(db),
         "files" => {

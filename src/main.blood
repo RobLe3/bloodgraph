@@ -117,7 +117,7 @@ priv fn execute(op: str, q: str, json: bool, target: str = "") -> Answer needs {
     Answer { ok: false, text: out.stderr.trim() }
 }
 
-priv const USAGE: str = "bloodgraph version\nbloodgraph ui|web SYMBOL --html [--include-code] [--max-nodes N]\nbloodgraph context TASK... [--format markdown|json] [--max-nodes N] [--no-code] [--path .]\nbloodgraph agent-config codex|vscode|cursor|claude\nbloodgraph serve --mcp [--compat codegraph] [--fresh] [--path ABSOLUTE_ROOT]\nbloodgraph import-codegraph SNAPSHOT [--json]\nbloodgraph cycles [.] [--json]\nbloodgraph affected FILE... [--stdin] [--depth N] [--quiet|--json]\nbloodgraph path FROM TO [--json]\nbloodgraph index|status|files [--json]\nbloodgraph sync [--quiet|-q|--json]\nbloodgraph query|node|explore|impact|callers|callees|needs|providers|fails|implementations|handlers|navigates QUERY [--json]\n"
+priv const USAGE: str = "bloodgraph version\nbloodgraph ui|web SYMBOL --html [--include-code] [--max-nodes N]\nbloodgraph context TASK... [--format markdown|json] [--max-nodes N] [--no-code] [--path .]\nbloodgraph agent-config codex|vscode|cursor|claude\nbloodgraph serve --mcp [--compat codegraph] [--fresh] [--path ABSOLUTE_ROOT]\nbloodgraph import-codegraph SNAPSHOT [--json]\nbloodgraph cycles [.] [--json]\nbloodgraph affected FILE... [--stdin] [--depth N] [--quiet|--json]\nbloodgraph path FROM TO [--json]\nbloodgraph index|files [--json]\nbloodgraph status [--changes] [--json]\nbloodgraph sync [--quiet|-q|--json]\nbloodgraph query|node|explore|impact|callers|callees|needs|providers|fails|implementations|handlers|navigates QUERY [--json]\n"
 
 // Resolve help before a command can open an index, read stdin or launch a worker.
 priv fn command_help(op: str) -> str {
@@ -133,7 +133,7 @@ priv fn command_help(op: str) -> str {
         "path" => "Find a route between two indexed symbols."
         "index" => "Build a Bloodgraph index for the current project."
         "sync" => "Refresh changed files. Quiet mode suppresses output, not the exit status."
-        "status" => "Show the state of the local Bloodgraph index."
+        "status" => "Show the committed index. Add --changes to scan sources without syncing."
         "files" => "List indexed files and parser diagnostics."
         "callers" => "Find callers of the selected symbol."
         "callees" => "Find calls made by the selected symbol."
@@ -188,14 +188,18 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Process, std.sys
     let meta = op == "index" || op == "sync" || op == "status" || op == "files"
     let count: u64 = if meta { 1 } else if op == "path" { 3 } else { 2 }
     let json = args.len() == count + 1 && args[count] == "--json"
+    let scan = op == "status" && ((args.len() == 2 && args[1] == "--changes") ||
+        (args.len() == 3 && ((args[1] == "--changes" && args[2] == "--json") ||
+            (args[1] == "--json" && args[2] == "--changes"))))
     let quiet = op == "sync" && args.len() == 2 && (args[1] == "--quiet" || args[1] == "-q")
-    if (!meta && op != "path" && op != "import-codegraph" && !search_op(op)) || (!json && !quiet && args.len() != count) {
+    if (!meta && op != "path" && op != "import-codegraph" && !search_op(op)) || (!scan && !json && !quiet && args.len() != count) {
         std.sys.Stdio.eprintln(USAGE)
         return 2
     }
     let q = if meta { "" } else { args[1].clone() }
     let target = if op == "path" { args[2].clone() } else { "" }
-    let answer = execute(op, q, json, target)?
+    let operation = if scan { "status_changes" } else { op.clone() }
+    let answer = execute(operation, q, json, target)?
     if quiet { return if answer.ok { 0 } else { 1 } }
     if !answer.ok {
         std.sys.Stdio.eprintln(answer.text)
