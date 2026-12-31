@@ -2,7 +2,7 @@
 
 For each of three pinned project copies, the [runner](edit_matrix.py) runs an eight-client high fan-in control and separate linked edits with one and eight live clients. Each cell has ten cycles of three edits. The high fan-in run edits the busiest eligible file. On the first cycle, compare the persisted graph after every edit with a fresh index. Linked edits also check that the caller gains or loses its dependency. No explicit refresh, no live user workspace and no retired questions.
 
-Run `python3 benchmarks/edit_matrix.py --bin-dir dist` with prepared M1 inputs. The command keeps per-edit evidence under a new ignored directory, checks input and binary identity, and exits nonzero if any cell misses 30/30. Each row is a separate acceptance gate. Timings cover the edit through the final checked answer. A correct answer over 2,000 ms still fails. With 30 edits, nearest-rank p95 is the second slowest observation and p99 is the slowest. These small samples are controls, not production tail estimates.
+Run `python3 benchmarks/edit_matrix.py --bin-dir dist` with prepared M1 inputs. The command keeps per-edit evidence under a new ignored directory, checks input and binary identity, and exits nonzero if any cell misses 30/30. Each row is a separate acceptance gate. Timings cover the edit through the final checked answer. A correct answer at or above 2,000 ms still fails. Use unrounded durations for the gate. With 30 edits, nearest-rank p95 is the second slowest observation and p99 is the slowest. These small samples are controls, not production tail estimates.
 
 ## eaa606a: missed the deadline
 
@@ -238,3 +238,55 @@ All three elapsed medians rose. CPU rose for additions and renames. All six pair
 [Full replay on the revised worker](edits-v48-replay.csv): **9/9 workloads passed**, 30/30 in each. All 270 answers were correct and timely. All nine dense rebuilds matched. Slowest response: 1,415 ms on Microsoft TS. The separate TypeScript indexing benchmark continued but no additional build was running. This does not isolate a cause or reproduce the full competing workload.
 
 Against the separate v47 run, Microsoft and CodeGraph dense medians rose 56 and 27 ms. Excalidraw dense median fell 12 ms but its maximum rose 47 ms. All three linked single-client medians rose by 2–8 ms. Linked eight-client medians rose 8 ms on CodeGraph and 3 ms on Microsoft and fell 22 ms on Excalidraw. These unpaired changes warrant follow-up rather than credit as improvements.
+
+## Dense publication and controlled load
+
+On a disposable copy of Microsoft TypeScript, the busiest file had 213 importers. A timing probe in the revised v48 writer attributed 974 ms of one 1,216 ms explicit sync to global resolution. Deleting derived edges and bindings took 136 ms. Binding took 232 ms and the general call statement took 374 ms, including insertion. These are exploratory timings, not an attribution of the original scheduling delays. [ADR 063](../docs/adr/063.md) retains complete resolution but skips rewriting unchanged edge groups.
+
+With the M1 sources and both pins prepared, build the worker and populate Cargo's local dependency cache first. Set `NODE24` to the Node 24 executable used by the development reference. Run from the repository root:
+
+```sh
+python3 benchmarks/stress.py --node "$NODE24" --bin-dir dist > .build/stress.csv
+```
+
+This is deliberately expensive. The runner starts clean, six-job offline release builds of the current native source in temporary target directories. It indexes separate copies with the CodeGraph 1.6.7 release, using isolated homes, no daemon and the cold vendor policy. After two seconds it starts the dense changes. If one process remains, the runner can start a second build after 20 seconds or a second index after 55 seconds. It waits for successful child exits before reporting. Each edit must overlap at least one continuously live process of each kind. This verifies process lifetimes, not identical CPU utilization or scheduling. It does not time CodeGraph as a competitor.
+
+| macOS ARM64, 8 readers | Timely | Median ms | p95 ms | p99 / max ms | Rebuilds |
+|---|---:|---:|---:|---:|---:|
+| [Original v48 stress worker](stress-v48-early.csv) | 27/30 | 1,615 | 2,034 | 2,074 | 3/3 |
+| [Staged v48 writer](stress-v48-staged.csv) | 30/30 | 1,462 | 1,717 | 1,741 | 3/3 |
+
+All answers were correct and all clients stayed connected. Both runs had process overlap on all 30 edits. The original run had two builds throughout 24 edits and two index jobs throughout seven. The staged run had two builds throughout 24 edits and two index jobs throughout four. The original worker missed three additions (cycles 3, 8 and 9). The earlier failure involved an addition and two removals. The deadline failure reproduced, not its exact timing or edit sequence. The two stress trials are not paired: different v48 semantics, build inputs and load overlap. A passing cell is not evidence for the other eight cells or sustained use.
+
+Worker SHA-256: original `b03b26dffdf65b2d59937bda8210cc7ad6de7205e544046adb616a33aa5339c1`; staged `0bb4a3ab5ce14a1942a1f4c544c9239321b63d6bd623304fc6e66adb2f9e7630`. Both used client `36f81a7644a59d842046812538c30d5bd0f995fcc3e8ca06ae6382d20f2d1001`. Rebuild comparisons now include `next_roots` as the seventh table. The runner, scorers and progress check all reject 2,000 ms exactly.
+
+### Paired writer comparison
+
+[Alternating dense edits](v48-staged-dense.csv) · [Per-edit phases](v48-staged-dense-phases.csv). Without intentional background load, compare the worker from 28e3937 (`cc8c58cf…`) with the staged worker on separate identical Microsoft copies, eight live clients per build. Ten pairs per action, alternating order. Both passed 30/30 plus three rebuilds each.
+
+| Action | Median elapsed ms, prior → staged | Median CPU ms, prior → staged | Slower-tail elapsed ms, prior → staged |
+|---|---:|---:|---:|
+| Add | 1,343 → 1,134 | 2,497 → 2,205 | 1,354 → 1,148 |
+| Rename | 1,340 → 1,129 | 2,476 → 2,231 | 1,367 → 1,145 |
+| Remove | 1,339 → 1,135 | 2,469 → 2,248 | 1,383 → 1,217 |
+
+Median elapsed fell 15–16% and measured CPU fell 9–12%. All six paired intervals excluded equality. The tail column is nearest-rank p95, the maximum of only ten observations per action. Removal still had the highest maximum. This measures a writer change, not the release comparison to CodeGraph.
+
+```sh
+python3 benchmarks/fresh_cost.py --previous /path/to/28e3937/dist --candidate dist --project typescript --clients 8 --phases .build/staged-phases.csv
+python3 benchmarks/sync_cost.py --previous /path/to/28e3937/dist --candidate dist --project typescript
+```
+
+[Ten paired explicit syncs](sync-v48-staged.csv) cut the median from 1,200 to 950 ms and CPU from 1,186 to 943 ms. All seven graph tables matched after each pair. The median index shrank 98,304 bytes (0.15%). Median sampled RSS **rose** 81,920 bytes (0.19%). Its ratio interval, 0.987–1.067, includes equality. Temporary tables and sorts can consume space even when the persistent index shrinks. The size of SQLite temporary files was not sampled. Do not infer a memory saving or a 30% storage improvement.
+
+### Standard matrix and regression checks
+
+The [serial replay](edits-v48-staged.csv) passed 30/30 separately in all nine workloads. All 270 edits had correct answers, live controls and elapsed times below two seconds. All nine dense rebuild checks matched. The maximum, 1,201 ms, was on Microsoft TypeScript. The [seven-table cold comparison](equivalence-v48-staged.csv) against 28e3937 matched on all 1,444 input paths, including the 211-file language matrix with its existing 16 diagnostics. These checks test different things: equal initial graphs do not establish equal updates.
+
+Compared with the unpaired [previous matrix](edits-v48-replay.csv), all three dense medians and maxima fell. The eight-reader linked Excalidraw median rose 309 → 338 ms and maximum rose 332 → 357 ms. The CodeGraph single-reader median rose 0.9 ms; the Microsoft and Excalidraw single-reader p95s rose by less than 0.1 ms. These linked workloads use the small-component path, not staged publication. Repeat each affected workload with alternating order.
+
+[120 alternating linked pairs](v48-staged-linked.csv) passed for both builds. To repeat, add `--linked` to the fresh-cost command above, omit `--phases` and use one client on each project, then eight on Excalidraw. The eight-reader median increase did not repeat: separate action medians fell by 0.3–2.5 ms. The addition maximum rose by 7.7 ms and sampled CPU maximum by 81 ms. CodeGraph single-reader removal maxima rose 2–3 ms. These are ten observations per action, not sustained tail estimates.
+
+Two action pairs had median intervals excluding equality: Excalidraw single-reader renames improved by about 1.5%, but Microsoft single-reader additions regressed by 2.5% elapsed and 2.7% CPU (about 4 ms each). Keep both observations even when a reversal does not reproduce them.
+
+[Reversed the first build](v48-staged-linked-reversed.csv) on Microsoft with one client: here `previous` is staged and `candidate` is 28e3937. The staged addition was now 1.9 ms faster and used 2.0 ms less CPU. All six intervals included equality. The direction depended on the trial; neither a reproducible linked regression nor an improvement is established. Keep the workload in the longer session suite.

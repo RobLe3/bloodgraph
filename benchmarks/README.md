@@ -4,7 +4,7 @@ Pin CodeGraph release 1dd70eb2, development 84428f98 and the candidate. Verify t
 
 Alternate A/B and B/A order on the same host. Collect ten paired fresh-index trials and 30 warm repetitions per query after warm-up, separating response caching from index warming. Run one and eight clients. Record revision, hardware, setup failures, CPU, peak RSS, index bytes, exact answers, item precision/recall/F1, definition and edge coverage, emitted source volume and p50/p95/p99 latency per project, language and condition. Test 30 edits including rename and deletion. Report counts and paired intervals, not just percentages. Store raw results locally.
 
-A working comparison may lose. Replacement requires zero unexplained graph differences, no accuracy, recall or precision loss, 20% lower warm TypeScript median and p95 than the better baseline, cold time within 5%, memory within 10%, 30/30 small edits reflected within two seconds, no silent stale answers, and session isolation and rollback tests.
+Keep earlier milestone thresholds separate from [release acceptance](../GOAL.md). Against the strongest eligible reference per metric, require at most half the elapsed time, CPU and remaining accuracy, precision and recall errors. Match perfect results. Reduce memory, storage and equivalent output bytes by at least 30%. Require zero unexplained graph differences, no lost correct answers, 30/30 edits strictly below two seconds in every workload, no silent stale answers and verified isolation and rollback. Incomplete coverage cannot earn a speed win.
 
 ## Find the current evidence
 

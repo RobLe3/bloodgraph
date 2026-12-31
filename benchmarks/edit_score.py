@@ -86,7 +86,7 @@ def audit(rows, binaries, *, percentiles=False):
         t = r["wall_ms"]
         if not isfinite(t) or t <= 0:
             raise ValueError("invalid elapsed time")
-        success = r["alive"] is True and r["correct"] is True and t <= 2000
+        success = r["alive"] is True and r["correct"] is True and t < 2000
         if r["passed"] is not success:
             raise ValueError("inconsistent status")
         elapsed.append(t)

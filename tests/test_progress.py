@@ -48,6 +48,7 @@ class Monitor(unittest.TestCase):
             rows + [rows[0]],
             [rows[0], dict(rows[1], passed=30), *rows[2:]],
             [dict(rows[0], p95_ms="nan"), *rows[1:]],
+            [dict(rows[0], p99_ms=2000, max_ms=2000), *rows[1:]],
             [dict(rows[0], edits=29), *rows[1:]],
         ):
             with self.assertRaises(ValueError):

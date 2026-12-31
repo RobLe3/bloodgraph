@@ -240,7 +240,7 @@ def edit_progress(rows, label="M5 edit workloads"):
             or not 0 <= passed <= edits
             or not 0 <= rebuilds <= expected
             or not 0 < mid <= p95 <= p99 == worst < float("inf")
-            or (passed == edits and worst > 2000)
+            or (passed == edits and worst >= 2000)
         ):
             raise ValueError("invalid or partial edit workload")
         cells.append(passed == edits and rebuilds == expected)
@@ -301,7 +301,7 @@ def depth_progress(rows):
 def recorded_edits(root):
     doc = (root / "PROGRESS.md").read_text()
     matches = re.findall(
-        r"\[Recorded edit matrix\]\(benchmarks/edits-([0-9a-f]{7,40}|v[0-9]+-replay)\.csv\)",
+        r"\[Recorded edit matrix\]\(benchmarks/edits-([0-9a-f]{7,40}|v[0-9]+-(?:replay|staged))\.csv\)",
         doc,
     )
     if len(matches) != 1:

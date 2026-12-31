@@ -46,6 +46,7 @@ def snapshot(root):
             "refs",
             "bindings",
             "static_members",
+            "next_roots",
         ):
             # Compare multisets, not SQLite row IDs or insertion order.
             digest = sha256()
@@ -57,7 +58,7 @@ def snapshot(root):
     return out
 
 
-def measurements(args, sample_cpu=None):
+def measurements(args, sample_cpu=None, boundary=None):
     check_inputs(args.source)
     src = args.source / args.project
     bg = args.bin_dir.resolve() / "bloodgraph"
@@ -129,6 +130,8 @@ def measurements(args, sample_cpu=None):
                 data = original
                 if name:
                     data += f"\nexport function {name}(){{return {i}}}\n".encode()
+                if boundary:
+                    boundary("start")
                 if sample_cpu:
                     before = sample_cpu()
                 start = perf_counter_ns()
@@ -138,6 +141,8 @@ def measurements(args, sample_cpu=None):
                 answered = perf_counter_ns()
                 rows = command(bg, "callees", caller, "--json")
                 elapsed = ms(start)
+                if boundary:
+                    boundary("end")
                 stats = {"cpu_ms": sample_cpu() - before} if sample_cpu else {}
                 # The deadline still includes every phase. Retain the split
                 # to distinguish a slow live client from the one-shot check.
@@ -190,7 +195,7 @@ def measurements(args, sample_cpu=None):
                     alive=alive,
                     rebuild=same,
                     wall_ms=elapsed,
-                    passed=correct and alive and same is not False and elapsed <= 2000,
+                    passed=correct and alive and same is not False and elapsed < 2000,
                 )
         yield dict(event="complete")
 

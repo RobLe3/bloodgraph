@@ -11,7 +11,17 @@
 - **M4 verified for the seven specified languages** at [319ffc2](benchmarks/LANGUAGES.md#m4-checks-on-index-v22).
 - **M5–M6 open.** Keep CodeGraph installed. No cutover, release or change to client registrations.
 
-### Current development checkpoint: [28e3937](https://github.com/RobLe3/bloodgraph/tree/28e3937), index v48
+### Dense writer follow-up, index v48
+
+[Recorded edit matrix](benchmarks/edits-v48-staged.csv): 270/270 below two seconds, 30/30 separately and 9/9 rebuild comparisons. Maximum 1,201 ms. Excalidraw linked edits with eight clients had a 29 ms higher median than in the prior unpaired run. That rise did not repeat in [alternating trials](benchmarks/EDITS.md#standard-matrix-and-regression-checks). A smaller Microsoft linked-add regression reversed with build order. Keep the tail checks open.
+
+[Concurrent load](benchmarks/EDITS.md#dense-publication-and-controlled-load): reproduced three deadline misses with the original worker. The staged writer passed 30/30 Microsoft dense edits, max 1,741 ms, while clean native builds and CodeGraph indexing ran. Eight clients stayed connected. All three seven-table comparisons matched. [Thirty alternating pairs](benchmarks/EDITS.md#paired-writer-comparison) against 28e3937 reduced median elapsed time 15–16% and measured CPU 9–12%. Explicit sync sampled RSS rose 0.19% with an interval spanning equality. No comparison to CodeGraph or release qualification follows from this. [ADR 063](docs/adr/063.md) explains the transaction and rollback boundary.
+
+The [cold comparison](benchmarks/equivalence-v48-staged.csv) matched all seven tables over 1,444 input paths. Both development replays kept the same exact identities (284/300 and 294/300). Core, isolated sessions, SDK, compiler probes, framework controls, four distribution checks and local portable CI passed. No holdout was reopened.
+
+[Upstream review](docs/PARITY.md#fallback-ownership-ruby-appends-and-partial-setup) through d6a098c0: no pin, README or release change. On four new Ruby development examples, both pins and v48 lost the surrounding methods on both quoted appends to a local. The spaced append and genuine heredoc controls survived. Check against Ruby syntax and recover using the pinned repair without relaxing the parse budget.
+
+### Prior development checkpoint: [28e3937](https://github.com/RobLe3/bloodgraph/tree/28e3937), index v48
 
 [Portable CI passed](https://github.com/RobLe3/bloodgraph/actions/runs/52852491811). Local checks passed for the core, isolated sessions, SDK, compiler probes, supported framework controls and both development replays. The [strict relationship review](benchmarks/DEPTH.md#delphi-packages-and-relationship-review-v48) still fails. Next isolate shared writer cost under load, then investigate the remaining receiver and cross-language differences.
 
@@ -22,7 +32,7 @@
 - [Support matrix](docs/SUPPORT.md): macOS ARM64 local builds only. Independent candidate review, platform delivery, full integration parity and a reversible authorized pilot remain open.
 - [Early v48 stress run](benchmarks/EDITS.md#index-v48-missed-deadlines-during-concurrent-development): failed 3/30 deadlines on the Microsoft dense workload. All eight readers exceeded two seconds on all three edits. [Recorded stress matrix](benchmarks/edits-v48-early-stress.csv). The recorded v47 results below are not evidence of v48 freshness.
 - [Upstream writer review](docs/PARITY.md#waiting-for-a-starting-writer): the first strict check stopped at 979cf8ea. Reviewed the change and added two unready record cases. All eight local contention tests passed. No change to either reference pin.
-- [Revised v48 live edits](benchmarks/EDITS.md#index-v48-alternating-dense-edits): [Recorded edit matrix](benchmarks/edits-v48-replay.csv) passed 270/270 with 9/9 rebuilds, maximum 1,415 ms. The background indexing run continued, but the concurrent build did not. The earlier failure remains open.
+- [Revised v48 live edits](benchmarks/EDITS.md#index-v48-alternating-dense-edits): [Earlier edit matrix](benchmarks/edits-v48-replay.csv) passed 270/270 with 9/9 rebuilds, maximum 1,415 ms. The background indexing run continued, but the concurrent build did not. The earlier failure remains open.
 
 ### Cold costs and live edits at 96ce6f2
 

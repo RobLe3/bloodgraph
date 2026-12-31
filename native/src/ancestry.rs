@@ -16,7 +16,7 @@ pub fn prepare(db: &Connection) -> Res<()> {
          WITH RECURSIVE lexical(src,owner,depth) AS (
            SELECT src,src,0 FROM refs WHERE kind='lexical_arrow'
            UNION ALL
-           SELECT a.src,e.src,a.depth+1 FROM lexical a JOIN edges e ON e.dst=a.owner AND e.kind='contains'
+           SELECT a.src,e.src,a.depth+1 FROM lexical a JOIN main.edges e ON e.dst=a.owner AND e.kind='contains'
            JOIN symbols p ON p.id=e.src
            WHERE a.depth<32 AND (p.kind='method' OR e.src IN
              (SELECT src FROM refs WHERE kind='lexical_arrow'))
@@ -70,7 +70,7 @@ pub fn prepare(db: &Connection) -> Res<()> {
             rank() OVER(PARTITION BY a.path,a.owner,s.name,st.id IS NOT NULL ORDER BY a.depth) AS priority
            FROM temp.ancestry a CROSS JOIN symbols base INDEXED BY sym_q
              ON base.path=a.base_path AND base.q=a.base AND base.kind='class'
-           CROSS JOIN edges e INDEXED BY edge_src ON e.src=base.id AND e.kind='contains'
+           CROSS JOIN main.edges e INDEXED BY edge_src ON e.src=base.id AND e.kind='contains'
            JOIN symbols s ON s.id=e.dst LEFT JOIN static_members st ON st.id=s.id
            WHERE s.kind IN ('method','property') AND s.name!='constructor'
          ) INSERT INTO temp.inherited

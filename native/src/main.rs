@@ -318,7 +318,7 @@ fn index(tx: rusqlite::Transaction<'_>, full: bool, automatic: bool) -> Res<Valu
             && !modules::isolated(&tx, &old, &paths, &changed)?
             && !component::refresh(&tx, &old, &paths, &changed)?)
     {
-        resolve::resolve(&tx, &paths)?
+        resolve::refresh(&tx, &paths, full)?
     }
     let previous = next::stored(&tx)?;
     if roots != previous || (!roots.is_empty() && (full || !changed.is_empty())) {

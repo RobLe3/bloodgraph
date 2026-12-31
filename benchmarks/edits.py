@@ -137,7 +137,7 @@ def measurements(
                         refresh_ms=elapsed,
                         correct=correct,
                         alive=alive,
-                        passed=correct and alive and wall <= 2000,
+                        passed=correct and alive and wall < 2000,
                         items=answers[0]["items"]
                         if clients == 1
                         else [a["items"] for a in answers],

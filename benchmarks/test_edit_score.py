@@ -28,12 +28,12 @@ class Edits(unittest.TestCase):
                         alive=True,
                         correct=True,
                         passed=True,
-                        wall_ms=2000,
+                        wall_ms=1999,
                     )
                 )
         rows.append(dict(event="complete"))
         self.assertEqual(audit(rows, bins)["passed"], 30)
-        phases = dict(write_ms=1, live_ms=1990, dependency_ms=9, client_ms=[1980] * 8)
+        phases = dict(write_ms=1, live_ms=1990, dependency_ms=8, client_ms=[1980] * 8)
         measured = [rows[0], *(dict(r, **phases) for r in rows[1:-1]), rows[-1]]
         self.assertEqual(audit(measured, bins)["passed"], 30)
         for bad in [
@@ -48,6 +48,7 @@ class Edits(unittest.TestCase):
         for key, value in [
             ("cycle", 3),
             ("rebuild", None),
+            ("wall_ms", 2000),
             ("wall_ms", 2001),
             ("alive", False),
         ]:

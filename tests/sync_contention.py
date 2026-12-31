@@ -69,6 +69,8 @@ class Sync(unittest.TestCase):
             ("unsupported-test-format", None),
             ("local-boot:synthetic", False),
             (None, False),
+            ("local-boot:synthetic", True),
+            (None, True),
         )):
             name = f"updated{index}"
             self.src.write_text(f"export function {name}(){{}}")

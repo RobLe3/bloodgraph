@@ -4,7 +4,7 @@ Local code navigation for **TypeScript, TSX, JavaScript, JSX, Rust, Blood and ex
 
 **Experimental. Keep CodeGraph installed.** M1–M4 passed on earlier builds. The [replacement checks](docs/PARITY.md) and [platform qualification](docs/SUPPORT.md) are incomplete. Use a disposable workspace for testing. [Current progress](PROGRESS.md) lists the tested revisions and remaining release gates.
 
-See the [language audit](benchmarks/DEPTH.md), [TypeScript call checks](benchmarks/RECEIVERS.md) and [edit workloads](benchmarks/EDITS.md) for what has actually been measured. Recognizing a file does not establish that its calls resolve correctly.
+See the [language audit](benchmarks/DEPTH.md), [TypeScript call checks](benchmarks/RECEIVERS.md) and [edit workloads](benchmarks/EDITS.md) for what has actually been measured. Recognizing a file does not establish that its calls resolve correctly. The [dense update check](benchmarks/EDITS.md#dense-publication-and-controlled-load) measures eight live readers during compilation and indexing. It does not qualify every workload or replace a daily-use pilot.
 
 ## Build and test
 

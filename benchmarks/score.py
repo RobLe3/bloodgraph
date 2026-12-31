@@ -208,7 +208,7 @@ def edits(rows):
                 engine=engine,
                 action=action,
                 passed=sum(
-                    r["correct"] and r["alive"] and 0 < r["wall_ms"] <= 2000 for r in v
+                    r["correct"] and r["alive"] and 0 < r["wall_ms"] < 2000 for r in v
                 ),
                 p50=median(r["wall_ms"] for r in v),
                 worst=max(r["wall_ms"] for r in v),

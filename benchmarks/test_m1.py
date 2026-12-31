@@ -60,7 +60,7 @@ class Lookup(unittest.TestCase):
                 cycle=i,
                 correct=True,
                 alive=i != 1,
-                wall_ms=2001 if i == 3 else 2000,
+                wall_ms=2000 if i == 3 else 1999,
             )
             for engine in ("release", "development", "bloodgraph")
             for action in ("add", "rename", "delete")

@@ -56,6 +56,48 @@ class Contract(unittest.TestCase):
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(body)
 
+    def test_dense_graph_refresh_is_atomic_with_ancestry_and_factory_results(self):
+        def source(target):
+            self.put("service.ts", f"""export class Base {{ act() {{}} }}
+export class A {{ write() {{}} }}
+export class B {{ write() {{}} }}
+export function create(): {target} {{ return new {target}() }}
+""")
+
+        source("A")
+        # Force the entire connected component through the dense writer.
+        for i in range(40):
+            self.put(f"worker{i:02}.ts", f"""import {{Base, create}} from './service'
+export class Worker{i} extends Base {{
+  run() {{
+    const queue = create()
+    queue.write()
+    queue.write()
+    super.act()
+  }}
+}}
+""")
+        cli(self.root, "index")
+        before = canonical(self.root)
+        source("B")
+        with closing(sqlite3.connect(self.root / ".bloodgraph/index.sqlite")) as db:
+            db.execute("""CREATE TRIGGER stop_publish BEFORE INSERT ON edges
+                WHEN new.path='worker39.ts' AND new.derived=1
+                BEGIN SELECT RAISE(ABORT,'stop late publication'); END""")
+            with self.assertRaises(RuntimeError):
+                cli(self.root, "sync")
+            self.assertEqual(before, canonical(self.root))
+            db.execute("DROP TRIGGER stop_publish")
+        cli(self.root, "sync")
+        synced = canonical(self.root)
+        targets = {s[0]: s[4] for s in synced["symbols"]}
+        for i in range(40):
+            calls = sorted(targets[dst] for path, _, dst, kind, _, _ in synced["edges"]
+                           if path == f"worker{i:02}.ts" and kind == "calls")
+            self.assertEqual(calls, ["B::write", "B::write", "Base::act", "create"])
+        cli(self.root, "index")
+        self.assertEqual(synced, canonical(self.root))
+
     def test_same_name_and_recursive_call_neighbors(self):
         self.put(
             "driver.ts",

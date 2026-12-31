@@ -1197,8 +1197,70 @@ fn blood_contracts(db: &Connection) -> Res<()> {
     Ok(())
 }
 
+// Do not prune dependencies in a dense component. Resolve every file,
+// but avoid rewriting all three edge indexes for unchanged callers.
+pub fn refresh(db: &Connection, paths: &[String], full: bool) -> Res<()> {
+    // In this subset the only edge inputs are containment (explicitly
+    // main.edges in ancestry) and current calls (factory inference).
+    // If any non-resolver call could contribute, use the ordinary path.
+    if full || paths.len() <= 32 || db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM files WHERE lang NOT IN ('typescript','tsx','javascript','jsx'))
+          OR EXISTS(SELECT 1 FROM edges WHERE derived<>1 AND kind IN ('calls','callback_calls'))",
+        [], |r|r.get::<_,bool>(0))? {
+        return resolve(db, paths);
+    }
+    // Connection-local shadow. The caller owns a single write transaction;
+    // a failure rolls back both the staging schema and published rows.
+    db.execute_batch("CREATE TEMP TABLE edges AS SELECT * FROM main.edges WHERE 0;")?;
+    derive(db, paths, true)?;
+    db.execute_batch("CREATE INDEX temp.staged_path ON edges(path);")?;
+    publish(db, paths)?;
+    db.execute_batch("DROP TABLE temp.edges;")?;
+    Ok(())
+}
+
+fn publish(db: &Connection, paths: &[String]) -> Res<()> {
+    // EXCEPT alone would discard multiplicities. Compare ordered tuples
+    // one at a time; stop on the first difference, including an extra row.
+    let mut old = db.prepare(
+        "SELECT src,dst,kind,line FROM main.edges WHERE path=? AND derived=1 ORDER BY 1,2,3,4",
+    )?;
+    let mut new =
+        db.prepare("SELECT src,dst,kind,line FROM temp.edges WHERE path=? ORDER BY 1,2,3,4")?;
+    let mut erase = db.prepare("DELETE FROM main.edges WHERE path=? AND derived=1")?;
+    let mut insert = db.prepare("INSERT INTO main.edges SELECT * FROM temp.edges WHERE path=?")?;
+    for path in paths {
+        if !same_edges(old.query([path])?, new.query([path])?)? {
+            erase.execute([path])?;
+            insert.execute([path])?;
+        }
+    }
+    Ok(())
+}
+
+fn same_edges(mut old: rusqlite::Rows<'_>, mut new: rusqlite::Rows<'_>) -> Res<bool> {
+    loop {
+        match (old.next()?, new.next()?) {
+            (None, None) => return Ok(true),
+            (Some(l), Some(r)) => {
+                for i in 0..4 {
+                    if l.get_ref(i)? != r.get_ref(i)? {
+                        return Ok(false);
+                    }
+                }
+            }
+            _ => return Ok(false),
+        }
+    }
+}
+
 pub fn resolve(db: &Connection, paths: &[String]) -> Res<()> {
-    db.execute_batch("DELETE FROM edges WHERE derived=1; DELETE FROM bindings;")?;
+    db.execute_batch("DELETE FROM edges WHERE derived=1;")?;
+    derive(db, paths, false)
+}
+
+fn derive(db: &Connection, paths: &[String], staged: bool) -> Res<()> {
+    db.execute_batch("DELETE FROM bindings;")?;
     let all: HashSet<_> = paths.iter().map(String::as_str).collect();
     // Resolve only the languages in this transaction's complete file set.
     // Re-evaluate after additions and removals, never just from the edit set.
@@ -1227,6 +1289,9 @@ pub fn resolve(db: &Connection, paths: &[String]) -> Res<()> {
     // Only link calls with a single matching declaration. Never select by global popularity.
     db.execute_batch(CALLS)?;
     if present("typescript")? || present("tsx")? {
+        if staged {
+            db.execute_batch("CREATE INDEX temp.staged_src ON edges(src,line)")?;
+        }
         factory_calls(db)?;
     }
     Ok(())
@@ -1325,4 +1390,59 @@ fn lexical_ties_and_repeated_bindings_are_not_the_same() {
             ("remote".into(), "callback_calls".into(), 3)
         ]
     );
+}
+
+#[test]
+fn dense_updates_keep_unchanged_paths_and_replace_duplicate_calls() -> Res<()> {
+    let mut db = Connection::open_in_memory()?;
+    let tx = db.transaction()?;
+    tx.execute_batch(SCHEMA)?;
+    let paths: Vec<_> = (0..40).map(|i| format!("unit{i}.ts")).collect();
+    for path in &paths {
+        tx.execute("INSERT INTO files VALUES(?,'','typescript','')", [path])?;
+    }
+    tx.execute_batch(
+        "
+        INSERT INTO symbols(id,path,kind,name,q,exported,end_col) VALUES
+          ('a','unit0.ts','function','run','run',1,1),
+          ('b','unit1.ts','function','work','work',1,1);
+        INSERT INTO refs VALUES
+          ('unit0.ts','a','run','calls',1),
+          ('unit1.ts','b','work','calls',2),
+          ('unit1.ts','b','work','calls',2);
+        INSERT INTO edges VALUES('unit0.ts','file','a','contains',1,0);",
+    )?;
+    resolve(&tx, &paths)?;
+    tx.execute_batch(
+        "
+        CREATE TRIGGER protect BEFORE DELETE ON main.edges
+          WHEN old.path='unit0.ts' BEGIN SELECT RAISE(ABORT,'unchanged path rewritten'); END;
+        DELETE FROM refs WHERE rowid=3;",
+    )?;
+    let count = || {
+        tx.query_row(
+            "SELECT count(*) FROM main.edges WHERE path='unit1.ts'",
+            [],
+            |r| r.get::<_, usize>(0),
+        )
+    };
+    assert_eq!(count()?, 2);
+    refresh(&tx, &paths, false)?;
+    assert_eq!(count()?, 1);
+    tx.execute("UPDATE refs SET line=4 WHERE path='unit1.ts'", [])?;
+    refresh(&tx, &paths, false)?;
+    assert_eq!(
+        tx.query_row("SELECT line FROM edges WHERE path='unit1.ts'", [], |r| {
+            r.get::<_, usize>(0)
+        })?,
+        4
+    );
+    tx.execute("DELETE FROM refs WHERE path='unit1.ts'", [])?;
+    refresh(&tx, &paths, false)?;
+    assert_eq!(count()?, 0);
+    assert_eq!(
+        tx.query_row("SELECT count(*) FROM edges", [], |r| r.get::<_, usize>(0))?,
+        2
+    );
+    Ok(())
 }
