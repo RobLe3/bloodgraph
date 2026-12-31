@@ -89,7 +89,7 @@ async function main() {
     fs.writeFileSync(path.join(cwd, "probe.ts"), "export function probeOpenReader(){return 1;}\n");
     const bin = path.join(root, "dist", process.platform === "win32" ? "bloodgraph.exe" : "bloodgraph");
     for (const operation of ["index", "sync"]) execFileSync(bin, [operation], { ...options, timeout: 30000 });
-    for (const count of [1, 8]) {
+    for (const count of [1, 8, 32]) {
       if (await run(count, options)) process.exitCode = 2;
     }
   } finally {

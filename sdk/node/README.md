@@ -27,6 +27,7 @@ try {
 
 The named `CodeGraph` export is an alias for explicit migrations, not an instruction to redirect an existing client. The library uses Node's built-in SQLite reader. Each traversal reads one committed snapshot. Reads can use SQLite shared memory. They do not update the index. Keep the two matching binaries in `dist/`: ranked searches invoke the Blood CLI synchronously, source and context reads asynchronously. All reject intervening database changes. Close and reopen after replacing a database. Do not mix builds.
 
+- **Contention:** Each connection sets a 100 ms SQLite busy timeout. An unavailable database can still throw. Do not treat that error as a missing symbol. Close failed sessions and reopen after the writer finishes. See the [startup check](../../benchmarks/SDK.md).
 - **Freshness:** structure reflects the last index or sync. Run sync after editing. Source requests use Bloodgraph's verified declaration spans and can reject stale files. CodeGraph's library can return entire lines instead.
 - **Ranking:** search supports only `limit` (0–64, default 20). Scores describe position within a Bloodgraph result, not calibrated relevance. Unimplemented filters raise errors.
 - **Graph:** callers and callees deduplicate neighbors, keep edge direction and omit the root. Depth is bounded to 64. Impact defaults to 10,000 nodes and 50,000 edges and flags truncation. Ordering and edge sets may differ. Callbacks carry a metadata flag. Path lookup uses stored directed edges.

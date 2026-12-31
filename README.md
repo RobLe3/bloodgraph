@@ -151,6 +151,6 @@ In JS and TS, `function[callback]` means the edge comes from a call inside an an
 
 ### Optional Node embedding
 
-**Concurrent open limitation:** Read-only SDK sessions can fail at startup with `database is locked` even on a quiescent index. The [small reproducer](benchmarks/LANGUAGE-KIT.md#local-blockers-and-regression-tests) failed 12 of 96 parallel opens on the tested Mac. Do not treat an unavailable session as an empty search result.
+**Concurrent opens:** The Node reader now waits briefly for SQLite locks. The [one-file test](benchmarks/SDK.md) passed with 1, 8 and 32 readers on macOS ARM64. A persistent lock still raises an error, never an empty result.
 
 The [Node reader](sdk/node/README.md) opens a Bloodgraph index for exact lookup, ranked search, verified source and graph traversal. It does not replace the full CodeGraph SDK. See the [proposed support matrix](docs/SUPPORT.md) before considering migration.

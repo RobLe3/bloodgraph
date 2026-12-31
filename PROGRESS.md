@@ -11,11 +11,15 @@
 - **M4 verified for the seven specified languages** at [319ffc2](benchmarks/LANGUAGES.md#m4-checks-on-index-v22).
 - **M5–M6 open.** Keep CodeGraph installed. No cutover, release or change to client registrations.
 
+### SDK reliability, format 57
+
+[Local reader tests](benchmarks/SDK.md) reproduced 24 open failures in 492 attempts. A bounded SQLite busy handler passed 1,476/1,476 opens and known-hit searches in three repeats. WAL visibility, format rejection, replacement and recovery passed. This is development evidence, not SDK qualification or a change to #26.
+
 ### Language kit 1.0, frozen 2180164
 
 [Local diagnostics](benchmarks/LANGUAGE-KIT.md) passed 29/29 eligible smoke cells plus 3/3 Liquid cells. All 40 trace states matched uninstrumented graph digests and expected facts. An unrelated non-JS-family file changed all 18 tested edits to ordinary resolution. The multi-day matrix was not run. These checks do not change M5, M6 or the existing live-edit failures.
 
-**SDK blocker:** [Selected scans](benchmarks/LANGUAGE-KIT.md#ac-scan-where-to-spend-the-next-engineering-session) were clean in 5/7 eligible cells. Two lost an SDK client. A [one-file test](benchmarks/sdk-open.cjs) reproduced 12/96 concurrent open failures (SQLite 261) with 12/12 single opens successful. Resolve startup contention before optimizing per-query CLI launches. This is a local finding, not a posted issue.
+**Original SDK blocker (2180164):** [Selected scans](benchmarks/LANGUAGE-KIT.md#ac-scan-where-to-spend-the-next-engineering-session) were clean in 5/7 eligible cells. Two lost an SDK client. A [one-file test](benchmarks/sdk-open.cjs) reproduced 12/96 concurrent open failures (SQLite 261) with 12/12 single opens successful. Resolve startup contention before optimizing per-query CLI launches. This is a local finding, not a posted issue.
 
 ### Reversed linked edits, 146675a vs 871692b
 

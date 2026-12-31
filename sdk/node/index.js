@@ -93,7 +93,9 @@ class Bloodgraph {
     this.#identity = identity(this.#root);
     this.#db = new DatabaseSync(path.join(this.#root, ".bloodgraph", "index.sqlite"), { readOnly: true });
     try {
-      this.#db.exec("PRAGMA query_only=ON; PRAGMA trusted_schema=OFF");
+      // Readers opening a checkpointed WAL can race to recover its shared index.
+      // Bound SQLite's busy handler; never open a live index as immutable.
+      this.#db.exec("PRAGMA busy_timeout=100; PRAGMA query_only=ON; PRAGMA trusted_schema=OFF");
       this.#read(() => this.#lookup(""));
     } catch (error) {
       this.close();

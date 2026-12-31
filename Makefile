@@ -74,4 +74,6 @@ test-sdk:
 	@test -n "$(NODE24)" || { echo 'Set NODE24 to an absolute Node 24 path' >&2; exit 1; }
 	"$(NODE24)" .build/oracle/node_modules/typescript/bin/tsc --noEmit --strict --module node16 --target es2022 --types node --typeRoots .build/oracle/node_modules/@types tests/sdk_types.ts
 	python3 tests/call_targets.py --node "$(NODE24)"
+	"$(NODE24)" tests/sdk_lifecycle.cjs
+	"$(NODE24)" benchmarks/sdk-open.cjs > .build/sdk-open.jsonl
 	python3 tests/sdk.py --node "$(NODE24)" --peers
