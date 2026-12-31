@@ -182,3 +182,25 @@ python3 benchmarks/depth_review.py .build/relationships.csv --strict > .build/re
 | Development | 1,027 | 15 | 1 | 1,011 |
 
 These are directed endpoint pairs, including containment, not unique questions or counts of broken features. The initial review covers the six previously checked name collisions per pin, two ArkTS constructions and two Flow links that contradict explicit module paths, five Swift constructions attributed to an unrelated Dart class, and the Delphi package omission. The Swift fixtures have no Dart bridge. The named Dart constructor parameter is required, while the Swift calls supply no arguments. These are judgments on isolated fixture graphs, not claims about projects with configured bridges. No other relationships have been cleared. The absence of adjudicated Bloodgraph defects in this first selection is not evidence that the remaining cases favor Bloodgraph.
+
+## Ruby quoted appends
+
+[Before](ruby-appends-v48.csv) · [After](ruby-appends-v49.csv) · [Decision](../docs/adr/064.md)
+
+The [development probe](ruby_appends.py) sends only its own examples to Ruby 2.6.10's Ripper parser, never to an evaluator. It checks which lines are heredocs, method names and start lines, and the complete ordered list of call names, enclosing methods and lines, including duplicates. A diagnostic prevents an exact result. Run after preparing both pins:
+
+```sh
+python3 benchmarks/ruby_appends.py --node "$NODE24" --bin-dir dist --strict
+python3 tests/test_ruby_appends.py
+```
+
+| Reader | LF | CRLF | Files with diagnostics |
+|---|---:|---:|---:|
+| Bloodgraph v48 | 3/9 | 3/9 | 2 |
+| CodeGraph 1.6.7 | 3/9 | 3/9 | 0 |
+| CodeGraph development 84428f98 | 3/9 | 3/9 | 0 |
+| Bloodgraph v49 | 9/9 | 9/9 | 0 |
+
+All three original readers retained a spaced shift and both true heredocs. They lost methods around unspaced single and double quotes, two appends, a tab, Unicode interpolation and a mixed append plus real heredoc. The new upstream reader alone stayed at 6/18. A first local retry recovered 16/18 but also tried to rewrite the real command in both mixed examples. Leaving a first mention alone fixed those two failures. The separate sync test alternates forms and compares seven tables after rebuilding. A malformed input checks that a same-named local in another method cannot expose a fake method inside literal text.
+
+This is evidence for syntactic ownership, not actual runtime dispatch or independent release qualification. It does not cover every Ruby binding, embedded program or malformed heredoc. These extra files do not change the frozen language inventory.

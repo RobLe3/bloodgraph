@@ -5,7 +5,7 @@ from pathlib import Path
 from urllib.request import urlopen
 
 
-# Only these two coupled Rust readers move beyond the pinned kernel.
+# Keep each correction separate from the benchmark pins.
 CFML_PIN = "e01c7d756a8eed3a493ffc5c6b19b067d43e34bd"
 CFML_FILES = {
     "cfscript.rs": "f3308e40ac350c89540e5fefdc882abe9c073a31cafc5345b0ecd425433c2361",
@@ -13,18 +13,25 @@ CFML_FILES = {
 }
 
 
-def cfml_readers(kernel: Path):
-    cache = kernel.parent / f"cfml-{CFML_PIN}"
-    for name, digest in CFML_FILES.items():
+RUBY_PIN = "f2f9e787f8ab52fef8add2e6c87a0fde3c121fed"
+RUBY_FILES = {
+    "ruby.rs": "f4495f70ec048c00ca271b568adf8c399b894c2d0e1b18e981f554b1b22ff7d6",
+    "parse_budget.rs": "58e422b5c46de61207c10b9a6da5341478dc4e9d7cfaee8cdd7745fd2c8d1acd",
+}
+
+
+def readers(kernel: Path, label, pin, files):
+    cache = kernel.parent / f"{label}-{pin}"
+    for name, digest in files.items():
         cached = cache / name
         if cached.exists():
             data = cached.read_bytes()
         else:
-            url = f"https://raw.githubusercontent.com/colbymchenry/codegraph/{CFML_PIN}/codegraph-kernel/src/{name}"
+            url = f"https://raw.githubusercontent.com/colbymchenry/codegraph/{pin}/codegraph-kernel/src/{name}"
             with urlopen(url, timeout=60) as response:
                 data = response.read()
         if sha256(data).hexdigest() != digest:
-            raise ValueError(f"CFML reader checksum mismatch: {name}")
+            raise ValueError(f"{label} reader checksum mismatch: {name}")
         if not cached.exists():
             cached.parent.mkdir(parents=True, exist_ok=True)
             cached.write_bytes(data)
@@ -41,7 +48,25 @@ def apply(kernel: Path, adapter: Path):
             text = text.replace(before, after)
         target.write_text(text)
 
-    cfml_readers(kernel)
+    readers(kernel, "cfml", CFML_PIN, CFML_FILES)
+    readers(kernel, "ruby", RUBY_PIN, RUBY_FILES)
+    edit(
+        "ruby.rs",
+        (
+            '    let mut tree = crate::tree::parse(&mut parser, source, "ruby")?;\n    if may_have_quoted_append(source, &tree) {',
+            '''    let original = crate::tree::parse(&mut parser, source, "ruby");
+    let retry = match &original {
+        Ok(t) => t.root_node().is_error(),
+        Err(e) => e.starts_with("defer: parse tree contains errors") && !source.is_ascii(),
+    };
+    let repaired = if retry { bg_recover_appends(&mut parser, source)? } else { None };
+    let recovered = repaired.is_some();
+    let mut tree = match repaired { Some(t) => t, None => original? };
+    if !recovered && may_have_quoted_append(source, &tree) {''',
+        ),
+    )
+    with (kernel / "src/ruby.rs").open("a") as out:
+        out.write("\n" + (adapter.parent / "ruby_append.rs").read_text())
     (kernel / "src/doc/embedded.rs").write_bytes(adapter.read_bytes())
     edit("doc/mod.rs", ("pub mod astro;", "mod embedded;\npub mod astro;"))
     edit(

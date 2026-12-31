@@ -1,0 +1,9 @@
+project,control,caller_extension,sites,previous,candidate,gained,lost,added_extras,removed_extras
+codegraph,owned,.ts,6581,6581,6581,0,0,0,0
+codegraph,members,.js,188,188,188,0,0,0,0
+codegraph,members,.ts,5040,4976,4976,0,0,0,0
+typescript,owned,.ts,26402,26402,26402,0,0,0,0
+typescript,members,.ts,3066,2889,2889,0,0,0,0
+excalidraw,owned,.ts,376,376,376,0,0,0,0
+excalidraw,members,.ts,3116,3073,3073,0,0,0,0
+excalidraw,members,.tsx,1121,1120,1120,0,0,0,0

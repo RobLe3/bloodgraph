@@ -1,6 +1,6 @@
 # bloodgraph
 
-Local code navigation for **TypeScript, TSX, JavaScript, JSX, Rust, Blood and experimental Ruby**. Blood runs the CLI, MCP server, result ranking, context formatting and shortest-path search. A Rust worker handles parsing, SQLite and initial call resolution. It uses [CodeGraph's native kernel](https://github.com/colbymchenry/codegraph/tree/84428f9836c126e8fff812c0e4bb592d0bc3f13f/codegraph-kernel) with [two newer CFML readers](benchmarks/FRAMEWORKS.md#cfml-component-scope-index-v26) and [Blood's Tree-sitter grammar](https://github.com/anomalyco/blood/tree/v0.0.28/editors/tree-sitter).
+Local code navigation for **TypeScript, TSX, JavaScript, JSX, Rust, Blood and experimental Ruby**. Blood runs the CLI, MCP server, result ranking, context formatting and shortest-path search. A Rust worker handles parsing, SQLite and initial call resolution. It uses [CodeGraph's native kernel](https://github.com/colbymchenry/codegraph/tree/84428f9836c126e8fff812c0e4bb592d0bc3f13f/codegraph-kernel) with [two newer CFML readers](benchmarks/FRAMEWORKS.md#cfml-component-scope-index-v26), a [Ruby quoted-append repair](benchmarks/DEPTH.md#ruby-quoted-appends) and [Blood's Tree-sitter grammar](https://github.com/anomalyco/blood/tree/v0.0.28/editors/tree-sitter).
 
 **Experimental. Keep CodeGraph installed.** M1–M4 passed on earlier builds. The [replacement checks](docs/PARITY.md) and [platform qualification](docs/SUPPORT.md) are incomplete. Use a disposable workspace for testing. [Current progress](PROGRESS.md) lists the tested revisions and remaining release gates.
 
@@ -45,7 +45,7 @@ bg=/absolute/path/to/dist/bloodgraph
 
 Run `sync` explicitly. Use `sync --quiet` or `sync -q` for silent operation and check the exit status. Graph queries reflect the last committed index. `node` and `explore` verify content hashes before returning source. The scanner skips hidden and ignored files, nested Git roots, build directories and symlinks. Index linked worktrees separately. Files over 4 MiB are reported as incomplete. Positions use one-based lines and zero-based UTF-16 columns. Source results use exclusive end positions.
 
-This checkout writes a Bloodgraph index (format 48). To try it without migrating, index a separate copy of the source. Otherwise, keep the old binary pair and a consistent SQLite backup of the companion index before running `sync`. An upgrade rebuilds facts in a transaction. Older binaries cannot read the upgraded index. Roll back by restoring the matching pair and backup, not by opening a CodeGraph database. See the [migration rehearsal](docs/SUPPORT.md#local-relocation-rehearsal).
+This checkout writes a Bloodgraph index (format 49). To try it without migrating, index a separate copy of the source. Otherwise, keep the old binary pair and a consistent SQLite backup of the companion index before running `sync`. An upgrade rebuilds facts in a transaction. Older binaries cannot read the upgraded index. Roll back by restoring the matching pair and backup, not by opening a CodeGraph database. See the [migration rehearsal](docs/SUPPORT.md#local-relocation-rehearsal).
 
 ### If the index is incomplete
 

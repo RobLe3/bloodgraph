@@ -11,7 +11,13 @@
 - **M4 verified for the seven specified languages** at [319ffc2](benchmarks/LANGUAGES.md#m4-checks-on-index-v22).
 - **M5–M6 open.** Keep CodeGraph installed. No cutover, release or change to client registrations.
 
-### Dense writer follow-up, index v48
+### Ruby method recovery, index v49
+
+[Ruby Ripper controls](benchmarks/DEPTH.md#ruby-quoted-appends): 6/18 → 18/18 with both CodeGraph pins at 6/18. The two Unicode diagnostics on these new examples cleared. This does not change the 16 diagnostics on the frozen matrix, 31 differing language groups, or unresolved relationship counts. [Decision and limits](docs/adr/064.md).
+
+The new worker matched all seven stored tables on the 1,444 prior paths. Both language-control reports (35/35 and 18/18) and the language depth report matched v48. [Site identities](benchmarks/preservation-v49.csv) and [call differences](benchmarks/call-delta-v49.csv) show no loss or gain across the TS/JS controls. Still 36, 26 and 32 below the three TS floors. The [two-reference comparison](benchmarks/RECEIVERS.md#index-v49-ruby-change) matched v48. Core, isolated sessions, SDK, both development replays by identity (284/300 and 294/300), framework and migration checks passed. Same-format distribution testing was skipped because no second verified v49 build was available. The timings below belong to v48, not to this build.
+
+### Dense writer follow-up, [183a0ae](https://github.com/RobLe3/bloodgraph/tree/183a0ae), index v48
 
 [Recorded edit matrix](benchmarks/edits-v48-staged.csv): 270/270 below two seconds, 30/30 separately and 9/9 rebuild comparisons. Maximum 1,201 ms. Excalidraw linked edits with eight clients had a 29 ms higher median than in the prior unpaired run. That rise did not repeat in [alternating trials](benchmarks/EDITS.md#standard-matrix-and-regression-checks). A smaller Microsoft linked-add regression reversed with build order. Keep the tail checks open.
 
@@ -19,7 +25,7 @@
 
 The [cold comparison](benchmarks/equivalence-v48-staged.csv) matched all seven tables over 1,444 input paths. Both development replays kept the same exact identities (284/300 and 294/300). Core, isolated sessions, SDK, compiler probes, framework controls, four distribution checks and local portable CI passed. No holdout was reopened.
 
-[Upstream review](docs/PARITY.md#fallback-ownership-ruby-appends-and-partial-setup) through d6a098c0: no pin, README or release change. On four new Ruby development examples, both pins and v48 lost the surrounding methods on both quoted appends to a local. The spaced append and genuine heredoc controls survived. Check against Ruby syntax and recover using the pinned repair without relaxing the parse budget.
+[Upstream review](docs/PARITY.md#fallback-ownership-ruby-appends-and-partial-setup) through d6a098c0: no pin, README or release change. On four new Ruby development examples, both pins and v48 lost the surrounding methods on both quoted appends to a local. The spaced append and genuine heredoc controls survived. The subsequent v49 check above covers more forms and uses Ruby’s parser.
 
 ### Prior development checkpoint: [28e3937](https://github.com/RobLe3/bloodgraph/tree/28e3937), index v48
 

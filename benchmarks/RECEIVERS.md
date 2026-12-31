@@ -303,3 +303,7 @@ The same language controls, dispatch checks and depth audit produced identical C
 Captures added 18 exact answers. [One annotated intermediate method](../docs/adr/062.md) added eight more. The first chain implementation treated a getter as a method. A new negative test failed before the fix and passed afterward. No selected exact answer was lost, there were no new competing destinations and all 33,359 named-function answers remained exact. Across all three projects, 40 calls were added and none removed. The compiler named the graph's target alone on 30 lines and among multiple calls on ten. The latter do not prove which expression bound to which target. Both development replays kept the same 284/300 and 294/300 answers. The five v47 exceptions remain open.
 
 CodeGraph TS now leads the references by 13 answers, but the error reduction is still short of the required half. Excalidraw TS trails both references by 20. Do not pool the gains across projects.
+
+## Index v49 Ruby change
+
+[Both references](members-v49.csv) · [Identity comparison](preservation-v49.csv) · [All changed calls](call-delta-v49.csv). Against 183a0ae, all 33,359 named functions remained exact. All five method groups and both reference results matched the preceding table. No new or removed calls across the three TS/JS snapshots. This is a regression check, not an assessment of [Ruby method recovery](DEPTH.md#ruby-quoted-appends).

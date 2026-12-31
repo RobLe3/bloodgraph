@@ -144,7 +144,7 @@ def score(db, native, group, ext, item):
 
 
 @contextmanager
-def indexed(label, cmd, tree, base, *, timeout=60):
+def indexed(label, cmd, tree, base, *, timeout=60, diagnose=False):
     native = label == "bloodgraph"
     home = base / "home"
     home.mkdir(parents=True)
@@ -168,7 +168,7 @@ def indexed(label, cmd, tree, base, *, timeout=60):
         text=True,
         timeout=timeout,
     )
-    if native and json.loads(result.stdout)["incomplete"]:
+    if native and json.loads(result.stdout)["incomplete"] and not diagnose:
         raise ValueError("incomplete native fixture")
     file = work / (".bloodgraph/index.sqlite" if native else ".codegraph/codegraph.db")
     with closing(sqlite3.connect(file.as_uri() + "?mode=rw", uri=True)) as db:
