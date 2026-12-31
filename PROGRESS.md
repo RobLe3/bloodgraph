@@ -11,6 +11,10 @@
 - **M4 verified for the seven specified languages** at [319ffc2](benchmarks/LANGUAGES.md#m4-checks-on-index-v22).
 - **M5–M6 open.** Keep CodeGraph installed. No cutover, release or change to client registrations.
 
+### Explicit workspace imports, format 58
+
+[Excalidraw replay](benchmarks/WORKSPACES.md#format-58-replay): with 21 pinned metadata files, 1,540/1,540 named-import positives are present, up from zero without metadata. No source-only graph drift on four trees. This is not an exactness or superiority score. #29 remains open. The clean local build passed `make test`, the five public examples, SDK lifecycle, ranking and 492/492 reader cycles, plus three [migration and relocation checks](docs/SUPPORT.md#local-relocation-rehearsal). Same-format fallback was not tested on this pair. The SDK comparative timings below remain format-57 evidence.
+
 ### Source-only #29 comparison
 
 [Workspace evidence](benchmarks/WORKSPACES.md) separates raw rows from endpoint differences. For 1,540 named-import positives supported by extra pinned metadata, the source-only candidate found none and each peer found 1,523. Do not alter the original manifest or infer package ownership by name.

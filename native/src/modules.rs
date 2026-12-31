@@ -454,13 +454,26 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<QualifiedTypes> {
     let mut imports = Vec::new();
     let mut spaces = Spaces::new();
     let mut type_spaces = Spaces::new();
-    let mut stmt=db.prepare("SELECT path,name,sig FROM symbols WHERE kind='import' AND name LIKE '.%' ORDER BY path,start,col")?;
+    let entries = workspace::stored(db)?;
+    let mut stmt = db.prepare(if entries.is_empty() {
+        "SELECT path,name,sig FROM symbols WHERE kind='import' AND name LIKE '.%' ORDER BY path,start,col"
+    } else {
+        "SELECT path,name,sig FROM symbols WHERE kind='import' AND (name LIKE '.%' OR (name LIKE '@%' AND path NOT GLOB '*.d.ts' AND (path GLOB '*.ts' OR path GLOB '*.tsx'))) ORDER BY path,start,col"
+    })?;
     let mut rows = stmt.query([])?;
     while let Some(row) = rows.next()? {
         let path: String = row.get(0)?;
         let module: String = row.get(1)?;
         let sig: String = row.get(2)?;
-        let Some(dest) = target(files, &path, &module) else {
+        let dest = if module.starts_with('@') {
+            entries
+                .iter()
+                .find(|(root, name, _)| name == &module && Path::new(&path).starts_with(root))
+                .map(|(_, _, target)| target.as_str())
+        } else {
+            target(files, &path, &module)
+        };
+        let Some(dest) = dest else {
             continue;
         };
         let sig = sig.trim_start();

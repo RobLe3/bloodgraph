@@ -79,7 +79,7 @@ fn validate(db: &Connection) -> Res<i32> {
         return Err("incomplete or pending snapshot".into());
     }
     let mut stmt = db.prepare("SELECT path,content_hash,language FROM cg.files ORDER BY path")?;
-    let (paths, _) = discover()?;
+    let (paths, _, _) = discover()?;
     if paths.len() != files as usize {
         return Err("different workspace file set".into());
     }

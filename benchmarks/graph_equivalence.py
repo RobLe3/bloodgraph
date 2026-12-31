@@ -23,12 +23,31 @@ TABLES = (
     "bindings",
     "static_members",
     "next_roots",
+    "workspace_entries",
 )
 
 
 def compare_table(left, right, name):
     if name not in TABLES:
         raise ValueError("unexpected graph table")
+    if name == "workspace_entries":
+        # Format 57 could not express workspace bindings. It is equivalent
+        # only to an empty mapping; never skip a missing v58 table.
+        versions = [
+            db.execute("PRAGMA user_version").fetchone()[0] for db in (left, right)
+        ]
+        if 57 in versions:
+            for db, version in zip((left, right), versions):
+                fields = [
+                    r[1] for r in db.execute("PRAGMA table_info(workspace_entries)")
+                ]
+                if version == 57 and not fields:
+                    continue
+                if version != 58 or fields != ["owner", "name", "target"]:
+                    raise ValueError("unexpected workspace schema")
+                if db.execute("SELECT 1 FROM workspace_entries LIMIT 1").fetchone():
+                    raise ValueError("workspace mappings changed")
+            return 0
     cursors = []
     schema = None
     for db in (left, right):

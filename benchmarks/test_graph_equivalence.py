@@ -6,6 +6,22 @@ from graph_equivalence import compare_table
 
 
 class StoredRows(unittest.TestCase):
+    def test_legacy_workspace_mappings(self):
+        with (
+            closing(sqlite3.connect(":memory:")) as a,
+            closing(sqlite3.connect(":memory:")) as b,
+        ):
+            a.execute("PRAGMA user_version=57")
+            b.execute("PRAGMA user_version=58")
+            table = "workspace_entries"
+            with self.assertRaises(ValueError):
+                compare_table(a, b, table)
+            b.execute("CREATE TABLE workspace_entries(owner,name,target)")
+            self.assertEqual(compare_table(b, a, table), 0)
+            b.execute("INSERT INTO workspace_entries VALUES('app','math','src')")
+            with self.assertRaises(ValueError):
+                compare_table(a, b, table)
+
     def test_duplicates_order_and_schema(self):
         with (
             closing(sqlite3.connect(":memory:")) as a,

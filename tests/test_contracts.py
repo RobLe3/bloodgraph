@@ -39,6 +39,7 @@ def canonical(root):
                 "bindings",
                 "static_members",
                 "next_roots",
+                "workspace_entries",
             )
         }
     finally:

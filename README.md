@@ -49,7 +49,9 @@ bg=/absolute/path/to/dist/bloodgraph
 
 Run `sync` explicitly. Use `sync --quiet` or `sync -q` for silent operation and check the exit status. Graph queries reflect the last committed index. `node` and `explore` verify content hashes before returning source. The scanner skips hidden and ignored files, nested Git roots, build directories and symlinks. Index linked worktrees separately. Files over 4 MiB are reported as incomplete. Positions use one-based lines and zero-based UTF-16 columns. Source results use exclusive end positions.
 
-This checkout writes a Bloodgraph index (format 57). To try it without migrating, index a separate copy of the source. Otherwise, keep the old binary pair and a consistent SQLite backup of the companion index before running `sync`. An upgrade rebuilds facts in a transaction. Older binaries cannot read the upgraded index. Roll back by restoring the matching pair and backup, not by opening a CodeGraph database. See the [migration rehearsal](docs/SUPPORT.md#local-relocation-rehearsal).
+Experimental [workspace imports](benchmarks/WORKSPACES.md#format-58-replay) cover scoped pnpm dependencies with an explicit TypeScript source export. Run `sync` after changing workspace metadata, even if no source file changed. Missing manifests, alternative layouts and export conditions can leave valid calls unresolved.
+
+This checkout writes a Bloodgraph index (format 58). To try it without migrating, index a separate copy of the source. Otherwise, keep the old binary pair and a consistent SQLite backup of the companion index before running `sync`. An upgrade rebuilds facts in a transaction. Older binaries cannot read the upgraded index. Roll back by restoring the matching pair and backup, not by opening a CodeGraph database. See the [migration rehearsal](docs/SUPPORT.md#local-relocation-rehearsal).
 
 ### If the index is incomplete
 

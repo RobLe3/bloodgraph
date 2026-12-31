@@ -76,3 +76,4 @@
 - [074 Retain the lexical window after tracing writer contention](074.md)
 - [075 Keep defaulted callback uses separate from direct calls](075.md)
 - [076 Keep single-candidate search in the SDK read transaction](076.md)
+- [077 Bind explicit pnpm source exports in the native graph](077.md)

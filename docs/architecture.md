@@ -22,6 +22,8 @@ The core is a local modular monolith with a separate native process. The followi
 
 A workspace owns source units, not sessions. A source unit binds facts to one revision. A resolution batch records the evidence for its edges. A generation publishes all affected facts together. Readers pin a snapshot; context assembly must not mix source from another revision. An ambiguous reference is not an edge. A session owns only its own delivery history.
 
+[Workspace imports](adr/077.md) bind discovery, resolution and storage through one transactional mapping. Package metadata can invalidate a generation without changing a source hash.
+
 ## From syntax to a navigation result
 
 The [CFML syntax reader](adr/071.md) shields nested SQL operands during parsing. The worker preserves the original expression positions, not positions in a reconstructed query.

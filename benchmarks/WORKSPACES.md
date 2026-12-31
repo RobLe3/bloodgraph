@@ -43,3 +43,21 @@ python3 -B benchmarks/workspace_score.py "$OUT/inventory-excalidraw" "$OUT/works
 ```
 
 Local-only evidence in `.build/sdk-m5/`: two inventory directories with hashes, raw endpoints, build provenance, review ledgers and summaries, plus compiler outputs. The original 31-group language-depth ledger is separate. All unadjudicated differences remain open.
+
+## Format 58 replay
+
+Local #29 blocker update, macOS ARM64. Format 57 did not consume the package metadata. The alias and retargeting controls failed before the change. [ADR 077](../docs/adr/077.md) describes the supported subset. The candidate must preserve every source-only call, recover the compiler positives with the additional metadata, and reproduce the rebuilt graph on remap and removal. Negative controls cover conflicting dependencies, declaration targets, type-only imports, duplicate owners, earlier defaults, path escapes and missing or malformed metadata.
+
+Using the private evidence directory above, after building the format-58 pair:
+
+```bash
+python3 -B benchmarks/workspace_replay.py --baseline "$OUT/inventory-excalidraw" \
+  --oracle "$OUT/workspace.jsonl" --bin-dir dist --out "$OUT/workspace-final" \
+  > "$OUT/ws-final.log"
+```
+
+The [replay](workspace_replay.py) adds 21 Git blobs to a disposable copy of 550 files, without installing packages. The first sync reported **zero changed source files**, 22 mappings, 12,978 calls (4,521 added, zero lost) and **1,540/1,540 positives**. There were 1,474 distinct source lines; 109 had multiple targets. For example, line 1075 of bucketFill.ts contains a nested call. Multiple targets need review, not automatic rejection. The eight tracked table multisets matched after reindexing. Removing the workspace marker and syncing restored the original graph and its 8,457 calls.
+
+The unchanged source-only inputs still yield **0/1,540**. No peer was scored on the enriched copy. The additional edges are not independently certified exact answers, and this result cannot be counted as a comparative win. Before closing #29, check extra targets against compiler evidence, compare both pins with the same metadata, and review vendor and non-workspace gaps separately. Measure mapped edit cost before narrowing invalidation.
+
+The separate [graph comparison](graph_equivalence.py) matched format 57 on the source-only CodeGraph, Microsoft TypeScript, Excalidraw and language matrix trees (362, 321, 550 and 211 files). The new mapping table was empty. All 16 matrix diagnostics remain. This is a preservation check, not a new evaluation of language depth.

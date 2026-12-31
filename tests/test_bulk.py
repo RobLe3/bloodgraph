@@ -18,6 +18,7 @@ TABLES = (
     "static_members",
     "edges",
     "next_roots",
+    "workspace_entries",
 )
 
 

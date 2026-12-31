@@ -18,6 +18,7 @@ mod routes;
 mod ruby;
 mod rust;
 mod snapshot;
+mod workspace;
 use rusqlite::{params, Connection, OpenFlags};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -27,7 +28,7 @@ use std::{
     path::{Component, Path},
 };
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
-const INDEX_VERSION: i32 = 57;
+const INDEX_VERSION: i32 = 58;
 const SCHEMA: &str = concat!(
     include_str!("schema.sql"),
     include_str!("indexes.sql"),
@@ -133,7 +134,8 @@ fn source(path: &str) -> Res<String> {
     read_source(&std::env::current_dir()?, path, &mut buf)?;
     Ok(buf)
 }
-fn discover() -> Res<(Vec<String>, HashSet<String>)> {
+fn discover() -> Res<(Vec<String>, HashSet<String>, workspace::Entries)> {
+    let mut metadata = HashSet::new();
     let mut frameworks = HashSet::new();
     let mut paths = Vec::new();
     let walker = ignore::WalkBuilder::new(".")
@@ -173,6 +175,9 @@ fn discover() -> Res<(Vec<String>, HashSet<String>)> {
             .strip_prefix(".")?
             .to_str()
             .ok_or("non-UTF8 path")?;
+        if workspace::metadata(p) {
+            metadata.insert(p.to_owned());
+        }
         if next::activates(p) {
             frameworks.insert(p.rsplit_once('/').map_or("", |(dir, _)| dir).to_owned());
         }
@@ -181,7 +186,8 @@ fn discover() -> Res<(Vec<String>, HashSet<String>)> {
         }
     }
     paths.sort();
-    Ok((paths, frameworks))
+    let entries = workspace::derive(&paths, &metadata)?;
+    Ok((paths, frameworks, entries))
 }
 // Keep the writer single-threaded and deterministic. Each parser may hold
 // only one pending file. Dropping all receivers releases senders on rollback.
@@ -263,7 +269,11 @@ fn index(tx: rusqlite::Transaction<'_>, full: bool, automatic: bool) -> Res<Valu
     if imported {
         tx.execute_batch("DROP TABLE imported_snapshot;")?;
     }
-    let (paths, roots) = discover()?;
+    let (paths, roots, entries) = discover()?;
+    let remap = workspace::stored(&tx)? != entries;
+    if remap {
+        workspace::replace(&tx, &entries)?;
+    }
     let mut changed = HashSet::new();
     load(&paths, full, |p, mut parsed| {
         let lang = parsed.lang;
@@ -313,7 +323,10 @@ fn index(tx: rusqlite::Transaction<'_>, full: bool, automatic: bool) -> Res<Valu
             changed.insert(p.clone());
         }
     }
+    // Workspace imports are not part of the relative-component closure.
     if full
+        || remap
+        || (!entries.is_empty() && !changed.is_empty())
         || (!changed.is_empty()
             && !modules::isolated(&tx, &old, &paths, &changed)?
             && !component::refresh(&tx, &old, &paths, &changed)?)
@@ -321,8 +334,14 @@ fn index(tx: rusqlite::Transaction<'_>, full: bool, automatic: bool) -> Res<Valu
         resolve::refresh(&tx, &paths, full)?
     }
     let previous = next::stored(&tx)?;
-    if roots != previous || (!roots.is_empty() && (full || !changed.is_empty())) {
-        next::refresh(&tx, &paths, &roots, full || roots != previous, &changed)?;
+    if roots != previous || (!roots.is_empty() && (full || remap || !changed.is_empty())) {
+        next::refresh(
+            &tx,
+            &paths,
+            &roots,
+            full || remap || roots != previous,
+            &changed,
+        )?;
     }
     let mut report = status(&tx)?;
     if automatic && report["incomplete"] != 0 {
@@ -642,8 +661,8 @@ fn read_snapshot(
 fn current(db: &Connection) -> Res<bool> {
     let mut stmt = db.prepare_cached("SELECT path,hash,error FROM files ORDER BY path")?;
     let mut rows = stmt.query([])?;
-    let (paths, roots) = discover()?;
-    if next::stored(db)? != roots {
+    let (paths, roots, entries) = discover()?;
+    if workspace::stored(db)? != entries || next::stored(db)? != roots {
         return Ok(false);
     }
     // Reuse storage, not evidence. Verify every byte on each pass.

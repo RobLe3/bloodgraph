@@ -26,6 +26,8 @@ Run `python3 tests/distribution.py --current dist --previous /path/to/older/pair
 
 The migration case tests refusal before sync, upgrade, rejection by the older worker, SQLite backup restoration and an old-worker source read. These checks passed locally for 6b2b3a0 (index 26) to 2bf32cf (27). Only the synthetic companion database is restored. This is not an operating-system installer test, artifact authentication, a production rollback plan or an assertion about published files.
 
+The local macOS ARM64 rehearsal from format 57 to 58 passed relocation, rollback and failed upgrade recovery. Same-format fallback was skipped without a distinct compatible worker. Rebuild both binaries and use the matching SDK. If a package manifest changes, run explicit sync even when the changed-source count is zero. Keep the prior backup until the new [workspace bindings](adr/077.md) have been checked.
+
 ### Rehearsing a failed migration and same-format fallback
 
 With trusted builds only, run:

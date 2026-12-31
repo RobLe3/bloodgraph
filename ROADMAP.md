@@ -42,6 +42,8 @@ Use [short paired diagnostics](benchmarks/LANGUAGE-KIT.md) to select narrow expe
 
 The [SDK scan](benchmarks/SDK.md#matched-scan-at-5debc6a) leaves two tail-latency losses. Check the bridge, snapshot and scheduling costs separately before considering a new IPC boundary.
 
+For [#29 workspace calls](benchmarks/WORKSPACES.md#format-58-replay), adjudicate new targets on shared lines, supply identical metadata to both peers, then measure mapped edits separately from the source-only baseline. Do not extend package resolution by guessing names.
+
 ## After M1
 
 - M2: improve TypeScript recall, dynamic resolution and warm performance on a 400-question corpus with a 100-question holdout.
