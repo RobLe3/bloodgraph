@@ -70,6 +70,24 @@ impl<'t> Walker<'t> {
         }
     }
 
+    // Keep deeper this/super paths distinct from bare names. A method
+    // spelling alone is not evidence for a lexical or imported function.
+    fn nested_self_path(&self, receiver: Node<'t>) -> Option<String> {
+        let mut cur = receiver;
+        let mut parts = Vec::new();
+        while cur.kind() == "member_expression" {
+            let field = cur.child_by_field_name("property")?;
+            parts.push(self.text(field));
+            cur = peel_receiver(cur.child_by_field_name("object")?);
+        }
+        if !matches!(cur.kind(), "this" | "super") || parts.len() < 2 {
+            return None;
+        }
+        parts.push(self.text(cur));
+        parts.reverse();
+        Some(parts.join("."))
+    }
+
     fn annotated_chain(&mut self, member: Node<'t>, method: &str) -> Option<String> {
         let root = member.child_by_field_name("object")?;
         let field = member.child_by_field_name("property")?;

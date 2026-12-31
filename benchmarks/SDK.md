@@ -108,3 +108,7 @@ All 6/6 selected engine cells passed the kit checks, including 64/64 Bloodgraph 
 Two P0 failures reproduced on ea296c2 in macOS ARM64 disposable copies before the [format transition](../docs/adr/079.md). Run `"$NODE24" tests/sdk_ownership.cjs` after rebuilding. Moving a closed database between unrelated roots preserved its file identity. Opening the new root succeeded instead of refusing foreign facts. Separately, renaming the edge table left a valid-looking version and a functioning symbol lookup but broke traversal.
 
 The new adapter rejected both fixtures on synchronous open, asynchronous open and initialization detection. Native status and sync also rejected the mismatched owner. The restored original and a separately indexed second project returned their respective symbols. Lifecycle, ranking, 492/492 fresh open cycles and 984/984 live answers passed on the first format-59 pair. This validates the tested projection on macOS, not every malformed schema or OS. Do not use the digest as a trust certificate.
+
+### Format 60 regression
+
+A separate macOS ARM64 build passed the ownership and schema fixture, ranking, lifecycle and the same 1/8/32-reader controls. Twelve rounds per count: 492/492 opens and queries, then 492/492 uncommitted and 492/492 committed observations. This is finite evidence for a synthetic valid index, not performance or pilot qualification. Use the matching SDK; an older SDK must reject the new index.

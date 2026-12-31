@@ -22,13 +22,15 @@ Do not register an editor, redirect a client or replace a working installation a
 
 ## Local relocation rehearsal
 
-Format 59 binds a database to its workspace. Binary relocation is different from moving the database to another root. Retain the old pair and consistent SQLite backup in the original root. A format-58 database lacks ownership metadata. Upgrade only via an explicit rebuild there or create a separate source-only copy for tests. A wrong-owner error means stop and restore, not force a new binding. [ADR 079](adr/079.md) describes the non-Unix limitation.
+Formats 59 and 60 bind a database to its workspace. Binary relocation is different from moving the database to another root. Retain the old pair and consistent SQLite backup in the original root. A format-58 database lacks ownership metadata. Upgrade only via an explicit rebuild there or create a separate source-only copy for tests. A wrong-owner error means stop and restore, not force a new binding. [ADR 079](adr/079.md) describes the non-Unix limitation.
 
 Run `python3 tests/distribution.py --current dist --previous /path/to/older/pair` on trusted local builds with successive index formats. Without an older build, migration is skipped. Both pairs are copied into temporary directories and verified against their inputs. The test moves the new pair, runs it with a restricted PATH, removes the worker to check failure, then removes only the owned executable. It checks an unrelated neighbor, mock CodeGraph marker, synthetic source, home file and retained companion index.
 
 The migration case tests refusal before sync, upgrade, rejection by the older worker, SQLite backup restoration and an old-worker source read. These checks passed locally for 6b2b3a0 (index 26) to 2bf32cf (27). Only the synthetic companion database is restored. This is not an operating-system installer test, artifact authentication, a production rollback plan or an assertion about published files.
 
 The local macOS ARM64 rehearsal from format 57 to 58 passed relocation, rollback and failed upgrade recovery. The first rehearsal skipped same-format fallback. A subsequent local pair with staged binding publication passed all four cases, including format-58 reads and incremental writes across builds. Rebuild both binaries and use the matching SDK. If a package manifest changes, run explicit sync even when the changed-source count is zero. Keep the prior backup until the new [workspace bindings](adr/077.md) have been checked.
+
+On macOS ARM64, a local clean format-60 build and a separate format-60 worker passed all four cases, using 5a4fe62's format-59 source for the previous pair. Format 60 rebuilds nested receiver paths; switching back requires the old companion database as well as the old pair. This does not qualify distribution artifacts.
 
 ### Rehearsing a failed migration and same-format fallback
 

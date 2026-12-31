@@ -419,6 +419,8 @@ if not marker.exists() or marker.read_text() != stamp:
                         callee_name = format!("this.{method_name}");
                     } else if receiver.is_some_and(|r| r.kind() == "super") {
                         callee_name = format!("super.{method_name}");
+                    } else if let Some(path) = receiver.and_then(|r| self.nested_self_path(r)) {
+                        callee_name = format!("{path}.{method_name}");
                     """
             + branch,
         )

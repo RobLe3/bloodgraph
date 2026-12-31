@@ -65,6 +65,8 @@ Use the [language kit](benchmarks/LANGUAGE-KIT.md) to localize a specific cost o
 
 For [workspace imports](benchmarks/WORKSPACES.md#format-58-replay), require equal metadata on both sides of any comparison. Preserve the frozen source-only results separately. Check remapping, removal and fresh rebuilds as well as added and lost endpoints.
 
+Preserve compiler-supported [workspace additions](benchmarks/WORKSPACES.md#nested-receiver-audit-on-format-60) by file, line, destination and multiplicity. Distinguish a callable binding from a selected method body and an actual runtime receiver. Never substitute one for the other in the score.
+
 ## Optimization checks
 
 Keep [maximum-load](benchmarks/EDITS.md#maximum-load-on-format-59) and staggered reproductions separate. Require two concurrent builds and two indexing jobs throughout each maximum-load edit. A child exiting mid-edit invalidates that coverage, not the deadline evidence.

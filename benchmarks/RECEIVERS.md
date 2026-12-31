@@ -409,3 +409,7 @@ echo '[["src/compiler/utilities.ts",[10056]]]' |
 ```
 
 The contract test also checks renamed imports. Removing then restoring the parameter in both JS and TS gave four matching seven-table sync/rebuild comparisons. [Conditional dependency work](https://github.com/RobLe3/bloodgraph/issues/38) remains open. See [ADR 075](../docs/adr/075.md).
+
+## Nested this paths, format 60
+
+[Preservation by identity](preservation-v60.csv) retained 33,359 named functions and the five existing method scores. [Outside the selected controls](call-delta-v60.csv), the compiler supported 86 additional source-only sites, 82 as single matches. See [the removed map link and workspace comparison](WORKSPACES.md#nested-receiver-audit-on-format-60). To reproduce, run `python3 -B benchmarks/call_delta.py --previous PREVIOUS/dist --candidate CANDIDATE/dist --node "$NODE24"` with 5a4fe62 and the format-60 pair. Repeat with `--preservation`. Neither command reads a retired evaluation.

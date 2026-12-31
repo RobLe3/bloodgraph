@@ -89,3 +89,20 @@ python3 -B benchmarks/workspace_score.py "$OUT/enriched" "$OUT/workspace.jsonl"
 ```
 
 Append `--delta` to audit additions. Omit `--with-es5` for the no-library control. The local matched inventories and compiler traces are in `.build/m5-next/`, separate from the frozen source-only baseline.
+
+## Nested receiver audit on format 60
+
+On 5a4fe62 and earlier, the JS/TS walker could shorten a nested receiver to its final method name. That let lexical resolution bind a call to an unrelated free function. [ADR 082](../docs/adr/082.md) changes extraction and the index format.
+
+Use the same pinned compiler and library as above. Add `--methods --with-es5 --delta` to [the precision probe](workspace_precision.cjs). Match a unique class method body only when the property symbol owns the selected signature. Reject unions, interface-only contracts and callable fields for this control. This is static declaration evidence, not proof of runtime dispatch. Test the positive, inherited, overload and negative controls with `"$NODE24" benchmarks/workspace_methods.cjs .build/oracle/node_modules/typescript/lib/typescript.js`.
+
+- The broader oracle supported 411 more of the prior 4,521 additions (4,478 total). This change in evidence is **not** a product gain.
+- Five lines of App.selectionTool.ts (123, 585, 776, 1158, 1535) now reach Scene.getSelectedElements instead of the free function. The bare call at 677 still reaches that function. App.tsx:3846 no longer points at the fallback function from the optional UI callback. The actual fallback at 3847 remains.
+- Of 4,627 workspace additions, **4,590** now have a matching destination occurrence. Comparing [the line and full destination multisets](workspace_delta.py) gives **112 gained, zero supported occurrences lost, zero new unconfirmed**. The 37 remaining include 19 IIFE-produced bindings, 17 function-valued class fields and one explicitly typed function. These remain unconfirmed, not adjudicated errors.
+- On [identical enriched metadata](workspace-positives-v60.csv), all three engines still found 1,540/1,540 positives. With no metadata, Bloodgraph found zero of these positives and both references found 1,523. Explicit sync after adding metadata matched a clean build. Removing the workspace restored the source-only graph.
+
+The original v58 replay **rejected** the new source-only graph: 64 additions, no losses. Keep that failure. Reproduce by running the original source-only inventory on each candidate first, then use its own unmodified inventory as the baseline for metadata replay. Compare revisions separately. The [full source-only delta](call-delta-v60.csv) added 22 Microsoft and 64 Excalidraw sites, all supported singly or among several destinations. One removed Microsoft link was unknown to that oracle. At src/server/project.ts:3127 the call is on a map (editorServices.ts:1368), not the imported compiler/core.ts forEach. [Development controls](preservation-v60.csv) retained every previously exact site. No holdout was used.
+
+Run `python3 -B benchmarks/workspace_delta.py BEFORE.jsonl AFTER.jsonl` on the two method-aware delta outputs. Keep the same compiler, library, oracle and metadata. The comparison reserves existing occurrences first. It does not infer a column for a call, score an unverified caller or establish whole-project precision.
+
+The separate `bindingOnlyAdded` count was 37 on both the format-59 and format-60 method probes. All 37 remaining sites have compiler evidence for the referenced constant or field, not evidence that the actual runtime implementation was uniquely selected. These do not increase the 4,590 score. The comparison rejects an input change, a lost supported destination or a new unconfirmed occurrence.

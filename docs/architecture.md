@@ -64,6 +64,8 @@ See the [decision register](adr/README.md) for individual proposals and verifica
 
 [ADR 079](adr/079.md) records project ownership and distinguishes lexical calls in format 59. [ADR 080](adr/080.md) reuses only lexical rows with unchanged inputs on the staged JS/TS path. The native transaction owns invalidation. Blood sees the same call kinds and priorities. The SDK cannot authorize an index merely by opening a readable SQLite file.
 
+[ADR 081](adr/081.md) trades a small increase in index size for fewer scans. [ADR 082](adr/082.md) keeps nested receiver paths in syntax facts. The resolver, not the extractor, owns cross-module field traversal and rejects ambiguous owners.
+
 ## Session boundaries
 
 CodeGraph's [explore state](https://github.com/colbymchenry/codegraph/blob/84428f9836c126e8fff812c0e4bb592d0bc3f13f/src/mcp/explore-session-state.ts) belongs to one socket and is not persisted. A second process cannot recover it from the index. The current coexistence test keeps the original connection alive, exercises the companion, closes it and queries the original again. It does not certify handoff or data migration.

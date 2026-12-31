@@ -3,7 +3,7 @@
 // Development diagnostic, not exact-answer scoring. A line may have multiple
 // calls and the graph has no call columns. Compare destination multisets, not
 // an invented assignment of individual expressions to source coordinates.
-// Usage: node benchmarks/workspace_precision.cjs TS_JS SOURCE_DIR ORACLE_JSONL REPLAY_DIR [--with-es5] [--delta]
+// Usage: node benchmarks/workspace_precision.cjs TS_JS SOURCE_DIR ORACLE_JSONL REPLAY_DIR [--with-es5] [--delta] [--methods]
 const fs = require("node:fs");
 const path = require("node:path");
 const { createHash } = require("node:crypto");
@@ -77,10 +77,80 @@ function location(node) {
   return [pos.line + 1, pos.character];
 }
 
+// Confirm a statically selected class body, not the implementation a
+// runtime receiver will dispatch to. Do not equate an interface signature,
+// a function-valued property, or a union of methods with a unique body.
+function declaredMethod(ts, checker, call, selected, root) {
+  const expr = call.expression;
+  if (!ts.isPropertyAccessExpression(expr) || !ts.isIdentifier(expr.name) ||
+      !selected || !ts.isMethodDeclaration(selected)) return;
+  const receiver = checker.getTypeAtLocation(expr.expression);
+  if (receiver.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown |
+      ts.TypeFlags.Union | ts.TypeFlags.Intersection)) return;
+  const defs = checker.getSymbolAtLocation(expr.name)?.declarations ?? [];
+  if (!defs.includes(selected) || !ts.isClassDeclaration(selected.parent) ||
+      !defs.every(d => ts.isMethodDeclaration(d) && d.parent === selected.parent &&
+          ts.isIdentifier(d.name) && d.name.text === expr.name.text)) return;
+  const bodies = defs.filter(d => d.body);
+  if (bodies.length !== 1) return;
+  const [body] = bodies;
+  const file = body.getSourceFile().fileName;
+  if (!file.startsWith(root)) return;
+  return { kind: "declared-method", signature: location(selected),
+    target: [file.slice(root.length), body.name.text, ...location(body), "method", null] };
+}
+
+// Weaker diagnostic only: a selected class field or constant can be located
+// even when its callable signature is not proof of the runtime body.
+function callableBinding(ts, checker, call, root) {
+  const expr = call.expression;
+  const signature = checker.getResolvedSignature(call)?.declaration;
+  if (!signature) return;
+  let symbol;
+  if (ts.isIdentifier(expr)) {
+    symbol = checker.getSymbolAtLocation(expr);
+    if (symbol && (symbol.flags & ts.SymbolFlags.Alias)) {
+      const imports = symbol.declarations ?? [];
+      if (imports.length !== 1 || !ts.isImportSpecifier(imports[0]) ||
+          imports[0].isTypeOnly || imports[0].parent.parent.isTypeOnly) return;
+      symbol = checker.getAliasedSymbol(symbol);
+    }
+  } else if (ts.isPropertyAccessExpression(expr) && ts.isIdentifier(expr.name)) {
+    const receiver = checker.getTypeAtLocation(expr.expression);
+    if (receiver.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown |
+        ts.TypeFlags.Union | ts.TypeFlags.Intersection)) return;
+    symbol = checker.getSymbolAtLocation(expr.name);
+  }
+  const defs = symbol?.declarations ?? [];
+  if (defs.length !== 1 || !defs[0].name || !ts.isIdentifier(defs[0].name)) return;
+  const [d] = defs;
+  const file = d.getSourceFile().fileName;
+  if (!file.startsWith(root) || !d.initializer) return;
+  const init = d.initializer;
+  let anchor, kind;
+  if (ts.isPropertyDeclaration(d) && ts.isClassDeclaration(d.parent) &&
+      ts.isArrowFunction(init) && signature === init) {
+    anchor = d;
+    kind = "method";
+  } else if (ts.isVariableDeclaration(d) && (d.parent.flags & ts.NodeFlags.Const)) {
+    if (ts.isArrowFunction(init)) {
+      anchor = init;
+      kind = "function";
+    } else if (ts.isCallExpression(init)) {
+      let fn = init.expression;
+      while (ts.isParenthesizedExpression(fn)) fn = fn.expression;
+      if (!ts.isFunctionExpression(fn) && !ts.isArrowFunction(fn)) return;
+      anchor = d.name;
+      kind = "constant";
+    }
+  }
+  if (anchor) return [file.slice(root.length), d.name.text, ...location(anchor), kind, null];
+}
+
 // Require the selected call signature to belong to the same symbol as
 // the identifier. For overloads use the unique implementation, not a header.
 // Const arrows expose their implementation as the signature declaration.
-function destination(ts, checker, call, root) {
+function destination(ts, checker, call, root, methods) {
   const callee = call.expression;
   if (!ts.isIdentifier(callee)) {
     const d = checker.getResolvedSignature(call)?.declaration;
@@ -88,6 +158,10 @@ function destination(ts, checker, call, root) {
         d.getSourceFile().fileName === "/lib.es5.d.ts" && ts.isInterfaceDeclaration(d.parent)) {
       return { external: d.parent.name.text + "." + d.name.getText(),
         signature: location(d), kind: "library-method" };
+    }
+    if (methods) {
+      const match = declaredMethod(ts, checker, call, d, root);
+      if (match) return match;
     }
     return { unresolved: "non-identifier" };
   }
@@ -163,8 +237,9 @@ function splitAdded(rows, previous) {
 
 function main([compiler, base, oracle, replay, ...flags]) {
   const delta = flags.includes("--delta");
+  const methods = flags.includes("--methods");
   const mode = flags.includes("--with-es5");
-  assert.ok(flags.every(f => f === "--delta" || f === "--with-es5"));
+  assert.ok(flags.every(f => f === "--delta" || f === "--methods" || f === "--with-es5"));
 
   const compilerHash = sha(fs.readFileSync(compiler));
   assert.equal(compilerHash, "3ae902c92cc44dace175c0e69e13a4b0899f6983c6121d76b9ab8dd5795e7675");
@@ -199,7 +274,11 @@ function main([compiler, base, oracle, replay, ...flags]) {
       if (ts.isCallExpression(n)) {
         const [line, col] = location(n.expression);
         const item = shared.get(lineKey(name, line));
-        if (item) item.calls.push({ col, ...destination(ts, checker, n, root) });
+        if (item) {
+          const result = destination(ts, checker, n, root, methods);
+          if (methods && result.unresolved) result.bindingOnly = callableBinding(ts, checker, n, root);
+          item.calls.push({ col, ...result });
+        }
       }
       ts.forEachChild(n, visit);
     }
@@ -208,6 +287,10 @@ function main([compiler, base, oracle, replay, ...flags]) {
   const summary = { compiler: ts.version, compilerHash, es5: library ? sha(library) : null, evidence, positiveLines: lines.size, scope: delta ? "added" : "shared", examinedLines: shared.size, added: 0, unconfirmedAdded: 0,
     observed: 0, distinct: 0, originalPositiveRows: 0, unsupported: 0, compilerOnly: 0,
     unresolved: 0, equalCompleteLines: 0, kinds: {} };
+  if (methods) {
+    summary.declaredMethods = true;
+    summary.bindingOnlyAdded = 0;
+  }
   for (const item of shared.values()) {
     const { file, line, observed, calls } = item;
     const diff = compare(observed, calls);
@@ -215,6 +298,14 @@ function main([compiler, base, oracle, replay, ...flags]) {
       const previousRows = observed.length - item.added.length;
       item.unconfirmedAdded = diff.unsupported.length -
         compare(observed.slice(0, previousRows), calls).unsupported.length;
+      if (methods) {
+        const bindings = calls.map(c => ({ target: c.target ?? c.bindingOnly }));
+        const absent = compare(observed, bindings).unsupported.length -
+          compare(observed.slice(0, previousRows), bindings).unsupported.length;
+        item.bindingOnlyAdded = item.unconfirmedAdded - absent;
+        assert.ok(item.bindingOnlyAdded >= 0);
+        summary.bindingOnlyAdded += item.bindingOnlyAdded;
+      }
       summary.added += item.added.length;
       summary.unconfirmedAdded += item.unconfirmedAdded;
     }
@@ -237,4 +328,4 @@ function main([compiler, base, oracle, replay, ...flags]) {
 }
 
 if (require.main === module) main(process.argv.slice(2));
-module.exports = { compare, splitAdded };
+module.exports = { compare, splitAdded, declaredMethod, callableBinding };

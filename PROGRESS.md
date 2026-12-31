@@ -11,6 +11,14 @@
 - **M4 verified for the seven specified languages** at [319ffc2](benchmarks/LANGUAGES.md#m4-checks-on-index-v22).
 - **M5–M6 open.** Keep CodeGraph installed. No cutover, release or change to client registrations.
 
+### Nested receiver resolution, format 60
+
+[Source-only compiler controls](benchmarks/preservation-v60.csv) retained 45,709/45,890 exact answers by identity, with no new competing destinations. [Workspace audit](benchmarks/WORKSPACES.md#nested-receiver-audit-on-format-60): 4,478 → 4,590 supported additions, zero lost. The broader oracle, not the implementation, explains the earlier 4,067 → 4,478 change. All three engines still found the same 1,540 positives with matched metadata. Keep 37 unconfirmed additions and #29 open.
+
+[The standard matrix](benchmarks/EDITS.md#standard-replay-on-format-60) passed 270/270 edits with a maximum of 898.761 ms, and 9/9 rebuild comparisons. [Controls](benchmarks/DEPTH.md#format-60-regression-controls) passed 35/35 basic, 18/18 advanced and 18/18 Ruby. These do not close loaded freshness or language-depth gates.
+
+A clean macOS ARM64 checkout passed `make test`, SDK ownership, recovery and ranking checks, 492/492 opens and 984/984 reader observations across 1, 8 and 32 readers. Four [local distribution checks](docs/SUPPORT.md#local-relocation-rehearsal) passed. This is not a release build, a private pilot or permission to switch installations.
+
 ### Sparse reference index, format 59
 
 [Two further isolated sync checks](benchmarks/EDITS.md#sparse-facts-and-receiver-filtering) cut median CPU by 11.6% and 3.0% in separate comparisons. The new index costs 36–132 KiB on fresh snapshots. On the original staggered schedule #27 still fails: 28/30 timely, 30/30 correct, eight readers retained, 3/3 rebuilds. Both misses spanned two builds and two indexing jobs. No credit for a loaded win.

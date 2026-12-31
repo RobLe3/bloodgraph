@@ -81,3 +81,4 @@
 - [079 Record workspace ownership and lexical provenance](079.md)
 - [080 Reuse lexical calls only when their inputs are unchanged](080.md)
 - [081 Index sparse facts and prefilter explicit owners](081.md)
+- [082 Keep nested instance calls out of lexical resolution](082.md)

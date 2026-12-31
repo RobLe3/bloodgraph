@@ -226,3 +226,9 @@ For each pin:
 | Development | 1,009 | 15 | 14 | 4 | 976 |
 
 Strict review still fails. No Bloodgraph defect has yet been classified in the remaining ledger. That is not evidence that none exists. The 16 diagnostics and 31 differing language groups remain. The 35 basic, 18 advanced and 18 Ruby controls matched the preceding results.
+
+## Format 60 regression controls
+
+The [basic fixture](links-v60.csv) scored 35/35 against 33/35 on each reference. [Advanced dispatch](dispatch-v60.csv) scored 18/18 against 15/18. The [Ruby append fixture](ruby-appends-v60.csv) scored 18/18 against 6/18. These are narrow correctness checks. They do not adjudicate the existing graph ledger, certify language depth or count Blood among the 35 README routes.
+
+Use the pinned CodeGraph source, isolated launcher and development distribution described above. Run `language_links.py`, `dispatch_sites.py` and `ruby_appends.py --strict` from this directory, each with `--node "$NODE24" --oracle "$DEV" --bin-dir "$BIN"`. The [edit report](EDITS.md#standard-replay-on-format-60) identifies the worker. Compare the exact column for each engine; a successful process exit alone is insufficient.

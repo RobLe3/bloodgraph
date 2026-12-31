@@ -40,6 +40,8 @@ Follow [the issue queue](https://github.com/RobLe3/bloodgraph/issues/26#issuecom
 
 Review [local production drafts](docs/BLOCKERS.md) alongside the remote queue. The [binding publication check](benchmarks/EDITS.md#binding-publication-on-format-58) reduced WAL writes, not the freshness requirement. After [lexical invalidation](docs/adr/080.md), investigate remaining scans and eight-reader verification costs. Require repeatable maximum-load and staggered results plus the full standard matrix before relying on earlier scores.
 
+For [nested receiver resolution](docs/adr/082.md), distinguish compiler-supported method bodies from field or constant bindings. Check the remaining 37 cases, deeper chains and Commander separately. Recheck the 1,540 named-import controls and the full source-only delta whenever module resolution changes.
+
 Use [short paired diagnostics](benchmarks/LANGUAGE-KIT.md) to select narrow experiments. Compare persistent SDK ranking with process-per-query ranking, then isolate the cost of switching refresh paths. Do not remove the whole-project guard on the strength of a synthetic ring. Keep #27 and #29 ahead of a live pilot.
 
 The [SDK scan](benchmarks/SDK.md#matched-scan-at-5debc6a) leaves two tail-latency losses. Check the bridge, snapshot and scheduling costs separately before considering a new IPC boundary.

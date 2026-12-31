@@ -81,6 +81,43 @@ export class B extends A {
         cli(self.root, "index")
         self.assertEqual(canonical(self.root), after)
 
+    def test_nested_this_does_not_fall_back_to_lexical_function(self):
+        self.put("ops.ts", "export function save() {}")
+        self.put("sink.ts", "export class Sink { save() {} }")
+        self.put("app.ts", """import type { Sink as Output } from './sink'
+class App { public out: Output }
+export default App
+""")
+        self.put("editor.ts", """import type App from './app'
+import { save } from './ops'
+class Output { save() {} }
+export class Editor {
+  constructor(private app: App) {}
+  run() { this.app.out.save(); save() }
+  missing() { this.unknown.out.save() }
+  static test() { this.app.out.save() }
+  deeper() { this.app.out.other.save() }
+}
+""")
+        cli(self.root, "index")
+
+        def destinations():
+            actual = canonical(self.root)
+            symbols = {s[0]: s for s in actual["symbols"]}
+            return sorted((symbols[src][2], symbols[src][3], symbols[dst][1], symbols[dst][4])
+                          for p, src, dst, kind, _, _ in actual["edges"]
+                          if p == "editor.ts" and kind == "calls")
+
+        direct = ("method", "run", "ops.ts", "save")
+        method = ("method", "run", "sink.ts", "Sink::save")
+        self.assertEqual(destinations(), [direct, method])
+        self.put("app.ts", "export default class App { static out: Output }")
+        cli(self.root, "sync")
+        self.assertEqual(destinations(), [direct])
+        synced = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(synced, canonical(self.root))
+
     def test_dense_graph_refresh_is_atomic_with_ancestry_and_factory_results(self):
         def source(target):
             self.put("service.ts", f"""export class Base {{ act() {{}} }}

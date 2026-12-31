@@ -885,7 +885,40 @@ fn receivers(db: &Connection, mut types: modules::QualifiedTypes) -> Res<()> {
             instance(path, class, true)?;
             continue;
         }
-        let ty = if let Some((annotation, key)) = receiver
+        let ty = if let Some((outer, inner)) = receiver
+            .strip_prefix("this.")
+            .and_then(|v| v.split_once('.'))
+        {
+            // Each class must own exactly one declared instance field.
+            // Resolve aliases in the declaring module at each step.
+            if !identifier(outer)
+                || !identifier(inner)
+                || row.get_ref(6)?.as_str()? != "method"
+                || row.get::<_, bool>(8)?
+            {
+                continue;
+            }
+            let Some((owner, _)) = row.get_ref(5)?.as_str()?.rsplit_once("::") else {
+                continue;
+            };
+            let mut first = chain.query(params![path, owner, outer])?;
+            let Some(hit) = first.next()? else { continue };
+            let file: String = hit.get(0)?;
+            let annotation: String = hit.get(1)?;
+            let Some(host) = nominal_owner(&annotation).filter(|v| identifier(v)) else {
+                continue;
+            };
+            drop(first);
+            let mut next = chain.query(params![file, host, inner])?;
+            let Some(hit) = next.next()? else { continue };
+            module = hit.get(0)?;
+            property = hit.get(1)?;
+            scope = &module;
+            let Some(ty) = nominal_owner(&property) else {
+                continue;
+            };
+            ty
+        } else if let Some((annotation, key)) = receiver
             .strip_prefix("<host ")
             .and_then(|v| v.rsplit_once(">."))
         {
