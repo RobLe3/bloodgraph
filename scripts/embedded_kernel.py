@@ -6,9 +6,9 @@ from urllib.request import urlopen
 
 
 # Keep each correction separate from the benchmark pins.
-CFML_PIN = "e01c7d756a8eed3a493ffc5c6b19b067d43e34bd"
+CFML_PIN = "14b05d6f5d09f4bf5ae718335f927f74d1509258"
 CFML_FILES = {
-    "cfscript.rs": "f3308e40ac350c89540e5fefdc882abe9c073a31cafc5345b0ecd425433c2361",
+    "cfscript.rs": "dcecf06e20e658bc5cc2f87f9eab7c135016e06c18402a19c2f503f0ef3099ec",
     "doc/cfml.rs": "06036c6cf394938388415e83e241b710be22ccf061909317c67b0f1a53b1c68d",
 }
 

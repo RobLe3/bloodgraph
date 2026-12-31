@@ -11,6 +11,16 @@
 - **M4 verified for the seven specified languages** at [319ffc2](benchmarks/LANGUAGES.md#m4-checks-on-index-v22).
 - **M5–M6 open.** Keep CodeGraph installed. No cutover, release or change to client registrations.
 
+### Nested query recovery, index v55
+
+[CFML nested SQL](benchmarks/FRAMEWORKS.md#nested-cfml-sql-expressions-v55) improved from **4/20 to 20/20** on new extraction controls. The release pin scored 0/20 and development 4/20. Updated the separately hashed reader, not the comparison builds. Ordered calls, Unicode columns, query damage and repair, four sync/rebuild comparisons and existing component probes passed. No claim about runtime dispatch.
+
+All seven tables matched v54 on the three M1 snapshots (362 + 321 + 550 files). Both development replays kept all previous exact answers. The basic, advanced, Ruby and depth matrices were unchanged; strict review still fails at 1,021/1,011 unresolved pairs. Core, SDK, isolated session, framework, migration and rollback checks passed; same-format distribution test skipped pending another v55 worker.
+
+### Cold costs at 1938c37
+
+[Ten fresh indexes per build](benchmarks/COLD.md#two-repository-cold-replay-at-1938c37) beat both CodeGraph pins on observed wall, CPU, sampled RSS and storage for Excalidraw and CodeGraph. **No performance gate credit:** call inventories differ. In a separate alternating comparison against 96ce6f2, v54 took 2.64% and 4.12% longer respectively and used 2.04% and 3.70% more CPU. Investigate both regressions and repeat Microsoft TS with controlled background load. These measurements do not apply to v55.
+
 ### All five development method floors, index v54
 
 [Compiler checks](benchmarks/RECEIVERS.md#nested-bindings-and-inherited-instances-v54) reached Microsoft TS **2,929/3,066**, CodeGraph TS **5,007/5,040**, Excalidraw TS **3,105/3,116**, TSX **1,121/1,121** and vendor JS **188/188**. No exact site lost. Relative to abde199 that is 40, 31, 32, 1 and 0 additional exact answers respectively. All 33,359 named functions held. The remaining 181 nonexact sites and plain loop shadowing need further work. Independent release verification is still open.

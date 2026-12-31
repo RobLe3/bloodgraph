@@ -684,6 +684,48 @@ mod tests {
         assert!(decode(&db, "y.dart", &rows, false, "").is_err());
     }
     #[test]
+    fn cfml_nested_argument_positions_are_original_utf16_columns() {
+        for newline in ["\n", "\r\n"] {
+            let query = r#"    queryExecute("SELECT #formatRow(queryExecute('SELECT é🌿 #outerCall(#lookup(/* # */ ')')#)#'))#, #totalCount()#, SQL_ONLY(0)");"#;
+            let next = "  function nextPage(){notifyUser();}";
+            let lines = [
+                "component {",
+                "  function loadRows(){",
+                query,
+                "  }",
+                next,
+                "}",
+            ];
+            let out = codegraph_kernel::extract_extra("report.cfc", &lines.join(newline), "cfml")
+                .unwrap();
+            let positions = out
+                .refs
+                .chunks_exact(40)
+                .filter(|r| EDGE_KINDS.get(r[4] as usize) == Some(&"calls"))
+                .map(|r| {
+                    (
+                        text(r, 16, &out.arena).unwrap(),
+                        word(r, 8).unwrap(),
+                        word(r, 12).unwrap(),
+                    )
+                })
+                .collect::<Vec<_>>();
+            // Script calls precede the batch of query expressions.
+            let expected = [
+                ("notifyUser", 5),
+                ("formatRow", 3),
+                ("outerCall", 3),
+                ("lookup", 3),
+                ("totalCount", 3),
+            ]
+            .map(|(name, line)| {
+                let prefix = lines[line - 1].split_once(name).unwrap().0;
+                (name, line as u32, prefix.encode_utf16().count() as u32)
+            });
+            assert_eq!(positions, expected);
+        }
+    }
+    #[test]
     fn valid_kernel_and_corrupt_rows() {
         check(sample(), |_| {}).unwrap();
         assert!(check(sample(), |x| x.meta[0] = 2).is_err());

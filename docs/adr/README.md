@@ -70,3 +70,4 @@
 - [068 Resolve a destructured receiver through its declared result field](068.md)
 - [069 Keep inline type evidence and imported values distinct](069.md)
 - [070 Resolve receiver paths one declaration at a time](070.md)
+- [071 Preserve nested CFML query operands in the syntax reader](071.md)

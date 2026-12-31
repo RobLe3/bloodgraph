@@ -924,6 +924,37 @@ function wrong({ctx}: Options){ ctx.local.send(); ctx.unknown.send() }
         cli(self.root, "sync")
         self.assertFalse(cli(self.root, "callees", "run"))
 
+    def test_cfml_query_repair_replaces_old_operands_and_preserves_next_method(self):
+        def write(argument):
+            self.put("panel.cfc", """component {
+  function loadRows(){
+    queryExecute("SELECT #formatRow(queryExecute('SELECT %s'))#, #totalCount()#");
+  }
+  function nextPage(){notifyUser();}
+}
+""" % argument)
+
+        write("#lookup(5)#")
+        cli(self.root, "index")
+        for expression, expected in (
+            ("#outerCall(#lookup('),')#)#", "lookup"),
+            ("#outerCall(#label('),')#)#", "label"),
+            ("#broken(# FROM data", None),
+            ("#outerCall(#lookup('),')#)#", "lookup"),
+        ):
+            write(expression)
+            cli(self.root, "sync")
+            graph = canonical(self.root)
+            owners = {s[0]: s[3] for s in graph["symbols"]}
+            calls = sorted((owners.get(src), name, line)
+                           for _, src, name, kind, line in graph["refs"] if kind == "calls")
+            self.assertIn(("nextPage", "notifyUser", 5), calls)
+            if expected:
+                self.assertEqual(calls, sorted([("nextPage", "notifyUser", 5)] +
+                    [("loadRows", name, 3) for name in ("formatRow", "outerCall", expected, "totalCount")]))
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root))
+
     def test_inline_parameter_uses_property_types_not_pattern_keys(self):
         self.put("writer.ts", "export class Stream { write(){} }")
         self.put("use.ts", """import type {Stream as Channel} from './writer'

@@ -27,7 +27,7 @@ use std::{
     path::{Component, Path},
 };
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
-const INDEX_VERSION: i32 = 54;
+const INDEX_VERSION: i32 = 55;
 const SCHEMA: &str = concat!(
     include_str!("schema.sql"),
     include_str!("indexes.sql"),

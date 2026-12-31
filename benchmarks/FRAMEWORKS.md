@@ -76,3 +76,25 @@ The positive cases are a redirect, router push, template Link, literal anchor ex
 The worker caches unbound destinations in changed files of active Next projects. It resolves them against the whole route table after edits. Separate controls cover a non-BMP character before a function, aliasing, block and parameter shadows, spreads, template holes, ambiguous destinations, file removal and reactivation. After editing a menu, sync matched a clean rebuild.
 
 These are static links, not observed navigation. Link tags use spelling, not identity. Programmatic targets require supported imports and direct literals or whole-segment holes. Arbitrary computed paths, all lexical scopes, anonymous callbacks, proxies, optional catch-all base paths and middleware are not qualified. This small project is not a performance result.
+
+## Nested CFML SQL expressions v55
+
+[Cases](cfml_queries.py) · [Before](queries-v54.csv) · [After](queries-v55.csv) · [Decision](../docs/adr/071.md)
+
+Five operand forms × two SQL quote styles × LF/CRLF = 20 disposable CFC files. Require exact method ranges and the complete multiset of call names, owners and lines, including a following method. The baseline uses a simple numeric argument. The remaining forms cover punctuation inside a quoted argument, a comment hash, an escaped literal and two sibling operands. No database or fixture code runs.
+
+| Build | Exact / 20 |
+|---|---:|
+| Bloodgraph v54 | 4 |
+| Bloodgraph v55 | 20 |
+| CodeGraph 1.6.7 | 0 |
+| CodeGraph pinned development | 4 |
+
+The earlier worker dropped real calls or read the query as code. A separate [native test](../native/src/extract.rs) checks ordered references and original UTF-16 columns with Unicode before the nested expressions. A [sync test](../tests/test_contracts.py) changes an operand, damages a query, then repairs it. After each edit the next method retains its call and all seven tables match a fresh index. The test does not require the damaged expression itself to resolve. These controls do not establish dispatch, the behavior of upstream HEAD or full malformed-query recovery.
+
+```sh
+python3 benchmarks/cfml_queries.py --node "$NODE24"
+(cd benchmarks && python3 -m unittest test_cfml_scope)
+(cd native && CFLAGS=-fsigned-char cargo test --release --locked cfml_nested)
+python3 tests/test_contracts.py Contract.test_cfml_query_repair_replaces_old_operands_and_preserves_next_method
+```

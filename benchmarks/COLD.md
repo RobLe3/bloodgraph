@@ -242,3 +242,33 @@ The Microsoft run overlapped other builds, tests and indexing on the same host. 
 The CodeGraph and Excalidraw elapsed medians improved relative to the separate v42 runs. CodeGraph sampled RSS rose from 138.3 to 139.2 MB and Excalidraw from 58.8 to 61.5 MB. Excalidraw's maximum elapsed time rose from 773 to 791 ms. These are not alternating v42/v47 trials and cannot isolate a cause. On ten trials p95 and p99 both equal the maximum.
 
 **No performance gate credit.** Index sizes and elapsed times are not equivalent-output wins while the call sets differ. This checkpoint does not establish warm latency, response size or daily reliability. Do not transfer these timings to later builds.
+
+## Two-repository cold replay at 1938c37
+
+[Comparisons](cold-1938c37.csv) · [Trial order and costs](cold-1938c37-trials.csv) · [Ranges and percentiles](cold-1938c37-tail.csv)
+
+On macOS ARM64, ten new indexes per build per repository, with the same manifests and inclusion policy as 96ce6f2. The harness rotated and reversed execution order. No simultaneous build, test suite or other indexing job was scheduled by this run. This was not an isolated host. No Microsoft TS rerun in this series. Whole-repository results include vendor paths, not a separately timed vendor workload.
+
+| Project | Wall median, Bloodgraph vs faster pin | CPU ratio | Sampled RSS ratio | Index ratio | Calls, Bloodgraph vs each pin |
+|---|---:|---:|---:|---:|---:|
+| Excalidraw | 778 vs 3,028 ms | 0.130 | 0.068 | 0.546 | 8,457 vs 14,240 |
+| CodeGraph | 1,794 vs 4,975 ms | 0.133 | 0.077 | 0.522 | 24,909 vs 25,681 |
+
+Each ratio uses the stronger pin for that metric. Every run matched the file inventory and the selected definitions. Calls remained different, by 5,783 on Excalidraw and 772 on CodeGraph. These differences are counts, not a classification of missing calls. Do not count these timings as a performance gate pass. With ten trials p95 and p99 are both the observed maximum.
+
+### Did cold cost change since 96ce6f2?
+
+Yes. [Ten alternating pairs per project](cold-1938c37-recheck.csv) matched both CLI and worker hashes against the original cold logs before and after the replay. Each build had to reproduce its own call counts. Both series ran separately from the three-engine comparison. The following ratios compare the newer median to the older one. The intervals use the [paired bootstrap](score.py); ten pairs are only a diagnostic.
+
+| Project | Wall change (95% interval) | CPU change (95% interval) | Sampled RSS change | Index change | Additional calls |
+|---|---:|---:|---:|---:|---:|
+| Excalidraw | +2.64% (+1.11 to +3.67%) | +2.04% (+0.98 to +2.43%) | +0.63% | +0.85% | 77 |
+| CodeGraph | +4.12% (+2.97 to +5.60%) | +3.70% (+2.64 to +4.71%) | +0.82% | +1.19% | 72 |
+
+The RSS intervals include no change. Both time increases and both larger indexes need attention. Additional stored relationships are not enough to assign a cause to the time increases. Profile extraction, resolution and publication separately. Do not remove proven edges to recover time.
+
+To reproduce the paired comparison, retain each complete [cold log](README.md) and its original binaries. Pass two logs for the **same project**. A new compilation is not necessarily the recorded binary.
+
+```sh
+python3 benchmarks/cold_recheck.py --before "$OLD_PAIR" "$OLD_LOG" --after "$NEW_PAIR" "$NEW_LOG"
+```

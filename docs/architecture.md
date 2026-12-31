@@ -24,6 +24,8 @@ A workspace owns source units, not sessions. A source unit binds facts to one re
 
 ## From syntax to a navigation result
 
+The [CFML syntax reader](adr/071.md) shields nested SQL operands during parsing. The worker preserves the original expression positions, not positions in a reconstructed query.
+
 For a TypeScript call, the native walker records lexical evidence while the syntax tree is available. The resolver consults type and value exports separately. A [captured construction](adr/061.md) binds in the scope that created it; a [factory chain](adr/062.md) changes modules at the declaration of each result. For [captured factories and typed fields](adr/065.md), the initializer, field declaration and call site can each have a different owner. A [guarded reassignment](adr/066.md) requires agreement between both possible receiver types. A [destructured result](adr/068.md) keeps the property key separate from the local name. The [imported instance lookup](adr/069.md) uses runtime bindings, not the type-only namespace. A [literal indexed access](adr/070.md) follows type declarations across modules before consulting a concrete field initializer. Resolution stages new edges so they cannot prove themselves. Blood ranks and presents the resulting neighbors. An edge is not a trace of a running program.
 
 The [lexical query](adr/067.md) retains the deepest eligible scope even when that scope is ambiguous. A cheaper grouping experiment did not show a consistent live-client benefit.
