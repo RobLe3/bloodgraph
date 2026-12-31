@@ -10,6 +10,91 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class Readme(unittest.TestCase):
+    def test_workspace_examples_return_real_matches(self):
+        guide = (ROOT / "README.md").read_text()
+        block = (
+            guide.split("## Query a workspace", 1)[1]
+            .split("```sh", 1)[1]
+            .split("```", 1)[0]
+        )
+        lines = [line.partition("#")[0].strip() for line in block.splitlines()]
+        commands = [
+            "index",
+            "status",
+            "files",
+            "query render --json",
+            "node render",
+            "callers render",
+            "sync",
+        ]
+        self.assertEqual(
+            [s for s in lines if s.startswith('"$bg"')],
+            ['"$bg" ' + command for command in commands],
+        )
+        with TemporaryDirectory() as work:
+            (Path(work) / "demo.ts").write_text(
+                "function render() {}\nexport function preview() { render() }\n"
+            )
+            # Run only fixed argument vectors, never the text from the guide.
+            results = [
+                sp.check_output(
+                    [ROOT / "dist/bloodgraph", *command.split()],
+                    cwd=work,
+                    text=True,
+                    timeout=15,
+                )
+                for command in commands
+            ]
+            index, status, files, query, node, callers, sync = results
+            self.assertEqual(json.loads(index)["files"], 1)
+            self.assertEqual(json.loads(status)["incomplete"], 0)
+            self.assertEqual([row["path"] for row in json.loads(files)], ["demo.ts"])
+            self.assertEqual([row["name"] for row in json.loads(query)], ["render"])
+            self.assertIn("function render() {}", node)
+            self.assertIn("function preview", callers)
+            self.assertEqual(json.loads(sync)["changed"], 0)
+
+    def test_import_examples_find_an_affected_test(self):
+        guide = (ROOT / "README.md").read_text()
+        block = (
+            guide.split("## Trace file imports", 1)[1]
+            .split("```sh", 1)[1]
+            .split("```", 1)[0]
+        )
+        self.assertEqual(
+            block.strip().splitlines(),
+            [
+                "dist/bloodgraph cycles --json",
+                "dist/bloodgraph affected src/utils.ts --depth 5 --json",
+                "git diff --name-only | dist/bloodgraph affected --stdin --quiet",
+            ],
+        )
+        with TemporaryDirectory() as work:
+            src = Path(work) / "src"
+            src.mkdir()
+            (src / "utils.ts").write_text("export function render() {}\n")
+            (src / "utils.test.ts").write_text(
+                "import { render } from './utils'\nrender()\n"
+            )
+
+            def bg(*args, changes=None):
+                return sp.check_output(
+                    [ROOT / "dist/bloodgraph", *args],
+                    cwd=work,
+                    text=True,
+                    input=changes,
+                    timeout=15,
+                )
+
+            bg("index")
+            self.assertEqual(json.loads(bg("cycles", "--json"))["cycles"], [])
+            result = json.loads(
+                bg("affected", "src/utils.ts", "--depth", "5", "--json")
+            )
+            self.assertEqual(result["affectedTests"], ["src/utils.test.ts"])
+            quiet = bg("affected", "--stdin", "--quiet", changes="src/utils.ts\n")
+            self.assertEqual(quiet.splitlines(), result["affectedTests"])
+
     def test_first_index_and_path(self):
         guide = (ROOT / "README.md").read_text()
         snippet = (

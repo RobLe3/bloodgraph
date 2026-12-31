@@ -1,0 +1,7 @@
+[
+  ["packages/excalidraw/components/App.wheel.ts", [187]],
+  ["packages/excalidraw/components/App.flowchart.ts", [180]],
+  ["packages/excalidraw/components/App.text.ts", [421]],
+  ["packages/excalidraw/components/App.contextMenu.tsx", [355]],
+  ["packages/excalidraw/data/library.ts", [333]]
+]

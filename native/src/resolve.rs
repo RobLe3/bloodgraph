@@ -586,6 +586,26 @@ fn receivers(db: &Connection, mut types: modules::QualifiedTypes) -> Res<()> {
     )?;
     // A structural field is declared in the host's module. Its type
     // must resolve in that module too, not the caller's import scope.
+    // The host and the property's type can live in different modules.
+    // Index the sparse syntax witnesses once, not once per chain.
+    db.execute_batch(
+        "CREATE TEMP TABLE IF NOT EXISTS instance_fields(src TEXT,field TEXT,ty TEXT);
+         CREATE INDEX IF NOT EXISTS temp.fields_by_owner ON instance_fields(src,field);
+         DELETE FROM temp.instance_fields;
+         INSERT INTO temp.instance_fields
+           SELECT src,substr(name,1,instr(name,' ')-1) AS field,substr(name,instr(name,' ')+1) AS ty
+           FROM refs WHERE kind='instance_field';",
+    )?;
+    let mut chain = db.prepare_cached(
+        "WITH candidates(path,name) AS (
+           SELECT ?1,?2 UNION SELECT target,name FROM temp.type_bindings WHERE path=?1 AND alias=?2
+         ), owners AS MATERIALIZED (
+           SELECT t.id,t.q,t.path,t.kind FROM candidates b CROSS JOIN symbols t INDEXED BY sym_q
+           ON t.path=b.path AND t.q=b.name AND t.kind IN ('type_alias','interface','class')
+         ) SELECT min(o.path),min(f.ty) FROM owners o CROSS JOIN temp.instance_fields f
+           ON f.src=o.id AND f.field=?3 WHERE o.kind='class' AND (SELECT count(*) FROM owners)=1
+           HAVING count(*)=1",
+    )?;
     let mut structural = db.prepare_cached(
         "WITH candidates(path,name) AS (
            SELECT ?1,?2 UNION SELECT target,name FROM temp.type_bindings WHERE path=?1 AND alias=?2
@@ -772,7 +792,37 @@ fn receivers(db: &Connection, mut types: modules::QualifiedTypes) -> Res<()> {
             instance(path, class, true)?;
             continue;
         }
-        let ty = if let Some(annotation) = receiver
+        let ty = if let Some((annotation, key)) = receiver
+            .strip_prefix("<host ")
+            .and_then(|v| v.rsplit_once(">."))
+        {
+            let Some(host) = nominal_owner(annotation).filter(|v| identifier(v)) else {
+                continue;
+            };
+            if !identifier(key) {
+                continue;
+            }
+            let mut props = chain.query(params![path, host, key])?;
+            if let Some(hit) = props.next()? {
+                module = hit.get(0)?;
+                property = hit.get(1)?;
+                scope = &module;
+                let Some(ty) = nominal_owner(&property) else {
+                    continue;
+                };
+                ty
+            } else {
+                let mut props = structural.query(params![path, host, key])?;
+                let Some(hit) = props.next()? else { continue };
+                module = hit.get(0)?;
+                property = hit.get(1)?;
+                scope = &module;
+                let Some(ty) = field_type(&property, key) else {
+                    continue;
+                };
+                ty
+            }
+        } else if let Some(annotation) = receiver
             .strip_prefix("<declared ")
             .and_then(|r| r.strip_suffix('>'))
         {
@@ -793,7 +843,11 @@ fn receivers(db: &Connection, mut types: modules::QualifiedTypes) -> Res<()> {
                 Some(Some(injected)) => injected,
                 None => continue,
             }
-        } else if let Some(key) = receiver.strip_prefix("this.") {
+        } else if let Some(key) = receiver.strip_prefix("this.").or_else(|| {
+            receiver
+                .strip_prefix("<field ")
+                .and_then(|v| v.strip_suffix('>'))
+        }) {
             if !identifier(key) || row.get_ref(6)?.as_str()? != "method" || row.get::<_, bool>(8)? {
                 continue;
             }
@@ -1009,6 +1063,21 @@ fn factory_calls(db: &Connection) -> Res<()> {
          AND NOT EXISTS (SELECT 1 FROM refs r INDEXED BY refs_path
            WHERE r.path=s.path AND r.src=s.id AND r.kind='getter_result')",
     )?;
+    let mut payload = db.prepare_cached(
+        "SELECT min(r.name) FROM refs r INDEXED BY refs_path
+         WHERE r.path=?1 AND r.src=?2 AND r.kind='async_payload'
+           AND NOT EXISTS (SELECT 1 FROM symbols WHERE path=?1 AND q='Promise')
+           AND NOT EXISTS (SELECT 1 FROM temp.type_bindings WHERE path=?1 AND alias='Promise')
+         HAVING count(*)=1",
+    )?;
+    // Await recursively assimilates thenables. Do not equate an
+    // inherited or potentially thenable class with its awaited result.
+    let mut plain_class = db.prepare_cached(
+        "SELECT count(*)=1 FROM symbols m JOIN symbols t ON t.path=m.path AND t.kind='class'
+         WHERE m.id=?1 AND m.q=t.q||'::'||m.name
+           AND NOT EXISTS (SELECT 1 FROM refs r WHERE r.path=t.path AND r.src=t.id AND r.kind='extends')
+           AND NOT EXISTS (SELECT 1 FROM symbols s WHERE s.path=t.path AND s.q=t.q||'::then')",
+    )?;
     let mut intermediate = HashSet::new();
     // Stage results so an edge emitted here cannot become its own proof
     // or change another initializer's ambiguity in traversal order.
@@ -1027,7 +1096,22 @@ fn factory_calls(db: &Connection) -> Res<()> {
         let Ok(line) = line.parse::<usize>() else {
             continue;
         };
+        let source = row.get_ref(1)?.as_str()?;
+        let (origin, name) = match name.strip_prefix("capture ") {
+            Some(pair) => {
+                let Some((origin, name)) = pair.split_once(' ') else {
+                    continue;
+                };
+                (origin, name)
+            }
+            None => (source, name),
+        };
+        let awaited = name.strip_prefix("await ");
+        let name = awaited.unwrap_or(name);
         let chain = name.split_once("().");
+        if awaited.is_some() && chain.is_some() {
+            continue;
+        }
         let (name, step) = match chain {
             Some((head, step)) if identifier(head) && identifier(step) && head != step => {
                 (head, Some(step))
@@ -1036,11 +1120,13 @@ fn factory_calls(db: &Connection) -> Res<()> {
             None => (name, None),
         };
         let root = name.split('.').next().unwrap_or("");
-        if !identifier(method) || may_shadow(row.get_ref(5)?.as_str()?, root) {
+        // Captured factory names were checked against the outer
+        // parameters in the walker, not the inner caller's signature.
+        if !identifier(method) || (origin == source && may_shadow(row.get_ref(5)?.as_str()?, root))
+        {
             continue;
         }
-        let source = row.get_ref(1)?.as_str()?;
-        let mut hits = result.query(params![source, line])?;
+        let mut hits = result.query(params![origin, line])?;
         let Some(hit) = hits.next()? else { continue };
         let terminal = hit.get_ref(2)?.as_str()?;
         if name.rsplit('.').next() != Some(terminal) {
@@ -1049,12 +1135,28 @@ fn factory_calls(db: &Connection) -> Res<()> {
         if excluded.contains(hit.get_ref(1)?.as_str()?) {
             continue;
         }
-        let Some((_, ty)) = hit.get_ref(3)?.as_str()?.rsplit_once("):") else {
-            continue;
-        };
-        let ty = match ty.trim().split_once('|') {
-            Some((head, tail)) if matches!(tail.trim(), "null" | "undefined") => head.trim(),
-            _ => ty.trim(),
+        let resolved;
+        let ty = if awaited.is_some() {
+            use rusqlite::OptionalExtension;
+            let Some(value) = payload
+                .query_row(
+                    params![hit.get_ref(0)?.as_str()?, hit.get_ref(1)?.as_str()?],
+                    |r| r.get::<_, String>(0),
+                )
+                .optional()?
+            else {
+                continue;
+            };
+            resolved = value;
+            resolved.as_str()
+        } else {
+            let Some((_, ty)) = hit.get_ref(3)?.as_str()?.rsplit_once("):") else {
+                continue;
+            };
+            match ty.trim().split_once('|') {
+                Some((head, tail)) if matches!(tail.trim(), "null" | "undefined") => head.trim(),
+                _ => ty.trim(),
+            }
         };
         if !identifier(ty) {
             continue;
@@ -1069,10 +1171,13 @@ fn factory_calls(db: &Connection) -> Res<()> {
         };
         let first = target.get::<_, String>(0)?;
         drop(targets);
+        if awaited.is_some() && !plain_class.query_row([&first], |r| r.get::<_, bool>(0))? {
+            continue;
+        }
         // An edge alone cannot distinguish repeated or unresolved calls on
         // the initializer line. Require the raw receiver spelling as well.
         let path = row.get_ref(0)?.as_str()?;
-        let mut candidates = raw.query(params![path, source, line])?;
+        let mut candidates = raw.query(params![path, origin, line])?;
         let mut matched = false;
         let mut step_kind = None;
         let expected = step.map(|m| format!("{name}().{m}"));

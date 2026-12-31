@@ -1,0 +1,7 @@
+[
+  ["packages/excalidraw/data/library.ts", 333, ["packages/excalidraw/types.ts", "focusContainer", 1316], ["packages/excalidraw/components/App.tsx", "focusContainer", 2828], "arrow"],
+  ["packages/excalidraw/components/App.text.ts", 421, ["packages/excalidraw/types.ts", "focusContainer", 1316], ["packages/excalidraw/components/App.tsx", "focusContainer", 2828], "arrow"],
+  ["packages/excalidraw/components/App.contextMenu.tsx", 355, ["packages/excalidraw/types.ts", "focusContainer", 1316], ["packages/excalidraw/components/App.tsx", "focusContainer", 2828], "arrow"],
+  ["packages/excalidraw/components/App.flowchart.ts", 180, null, ["packages/excalidraw/components/App.tsx", "syncActionResult", 3241], "call"],
+  ["packages/excalidraw/components/App.wheel.ts", 187, null, ["packages/excalidraw/components/App.tsx", "resetShouldCacheIgnoreZoomDebounced", 11466], "call"]
+]

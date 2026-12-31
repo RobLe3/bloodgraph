@@ -35,7 +35,22 @@ const program = ts.createProgram([...files.keys()], options, {
 });
 const checker = program.getTypeChecker();
 const mode = process.argv[5] ?? "imports";
-if (mode === "call-targets" || mode === "call-implementations") {
+if (mode === "call-targets" || mode === "call-implementations" || mode === "call-fields") {
+  // Inspect the property symbol independently. A field can hold a wrapped
+  // function or implement a contract without owning the selected signature.
+  function fieldOrigin(expr) {
+    if (!ts.isPropertyAccessExpression(expr)) return [null, null];
+    const decls = checker.getSymbolAtLocation(expr.name)?.declarations ?? [];
+    if (decls.length !== 1 || !ts.isPropertyDeclaration(decls[0])) return [null, null];
+    const field = decls[0];
+    if (!ts.isIdentifier(field.name)) return [null, null];
+    const src = field.getSourceFile();
+    const line = src.getLineAndCharacterOfPosition(field.getStart(src)).line + 1;
+    const init = field.initializer;
+    const kind = !init ? null : ts.isArrowFunction(init) ? "arrow" :
+      ts.isCallExpression(init) ? "call" : "other";
+    return [[src.fileName.slice(root.length), field.name.text, line], kind];
+  }
   // Secondary diagnostic only. Never convert an interface contract into
   // a class method or guess a body by name across modules.
   function implementation(decl) {
@@ -76,7 +91,9 @@ if (mode === "call-targets" || mode === "call-implementations") {
             dest.fileName.slice(root.length), decl.name.text,
             dest.getLineAndCharacterOfPosition(decl.getStart(dest)).line + 1,
           ] : null;
-          rows.push([file, row, target]);
+          rows.push(mode === "call-fields"
+            ? [file, row, target, ...fieldOrigin(node.expression)]
+            : [file, row, target]);
         }
       }
       ts.forEachChild(node, visit);

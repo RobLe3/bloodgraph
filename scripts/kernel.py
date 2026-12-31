@@ -174,6 +174,7 @@ if not marker.exists() or marker.read_text() != stamp:
         + fn_marker.replace("&name, node, extra", "&name, anchor, extra")
         + """
         self.flag_generic_result(node, row);
+        self.flag_async_result(node, row);
         if (node.parent().is_some_and(|p| p.kind() == "pair")
             && node.child_by_field_name("name").is_none())
             || (node.kind() == "method_definition" && node.parent().is_some_and(|p| p.kind() == "object")) {
@@ -360,7 +361,10 @@ if not marker.exists() or marker.read_text() != stamp:
         simple,
         """match self.local_receiver(r) {
                                 Some(Some(Init::Declared(ty))) => callee_name = format!("<declared {ty}>.{method_name}"),
+                                Some(Some(Init::ThisField(key))) => callee_name = format!("<field {key}>.{method_name}"),
                                 Some(Some(Init::Coalesce(a,b))) => callee_name = format!("<fallback {a} {b}>.{method_name}"),
+                                Some(Some(Init::CapturedFactory(line,name,origin))) => callee_name = format!("<factory {line} capture {} {name}>.{method_name}", self.node_ids[origin as usize]),
+                                Some(Some(Init::Awaited(line,name))) => callee_name = format!("<factory {line} await {name}>.{method_name}"),
                                 Some(Some(Init::Factory(line,name))) => callee_name = format!("<factory {line} {name}>.{method_name}"),
                                 Some(Some(Init::FactoryStep(line,name,step))) => callee_name = format!("<factory {line} {name}().{step}>.{method_name}"),
                                 Some(Some(Init::CapturedNew(class))) => callee_name = format!("<captured new {class}>.{method_name}"),
@@ -380,6 +384,15 @@ if not marker.exists() or marker.read_text() != stamp:
                             } else {"""
         + direct
         + "}",
+    )
+    class_marker = 'self.stack.push(Scope { row, kind: "class", name });'
+    chain_marker = "callee_name = chain;"
+    if original.count(class_marker) != 1 or original.count(chain_marker) != 1:
+        raise ValueError("unexpected class or member chain walker")
+    original = original.replace(class_marker, "self.flag_instance_fields(node, row);\n        " + class_marker)
+    original = original.replace(
+        chain_marker,
+        "callee_name = receiver.and_then(|r| self.annotated_chain(r, &method_name)).unwrap_or(chain);",
     )
     original += "\n" + receivers.read_text()
     walker.write_text(

@@ -169,6 +169,97 @@ function notStream(q: Channel<number>[]) { q.flush() }
                 actual = [[r["path"], r["name"], r["first"]] for r in hits]
                 self.assertEqual(actual, [target[2]] if target[2] else [], name)
 
+    def test_field_origin_never_replaces_selected_signature(self):
+        files = {
+            "app.ts": """interface Service { read(): void }
+declare function wrap(fn: () => void): any
+class Example {
+  read: Service["read"] = () => {}
+  wrapped = wrap(() => {})
+}
+function run(ex: Example, service: Service, unknown: any){
+  ex.read()
+  ex.wrapped()
+  service.read()
+  unknown.wrapped()
+}
+"""
+        }
+        with TemporaryDirectory() as tmp:
+            rows = compiler_calls(Path(tmp), files, "app.ts", [8, 9, 10, 11], "call-fields")
+            self.assertEqual(rows, [
+                ["app.ts", 8, ["app.ts", "read", 1], ["app.ts", "read", 4], "arrow"],
+                ["app.ts", 9, None, ["app.ts", "wrapped", 5], "call"],
+                ["app.ts", 10, ["app.ts", "read", 1], None, None],
+                ["app.ts", 11, None, None, None],
+            ])
+
+    def test_scoped_constructions_and_chain_targets(self):
+        files = {
+            "dep.ts": """export class Worker { act() {} }
+export class Service { constructor(readonly task: Worker) {} }
+export function build(): Worker { return new Worker() }
+""",
+            "use.ts": """import {Service, Worker as Job, build} from './dep'
+export const use = (service: Service, entries: [string,number][]) => {
+  const sink = new Job()
+  for (const [k,v] of entries) sink.act()
+  function nested(){ service.task.act() }
+  return nested
+}
+function outer(){
+  const local = build()
+  function run(build: number){ local.act() }
+  return run
+}
+class Host {
+  constructor(readonly dep: Job){}
+  send(){ const item = this.dep; item.act() }
+}
+""",
+        }
+        with TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            lines = [4, 5, 10, 15]
+            answers = compiler_calls(base, files, "use.ts", lines)
+            expected = sorted((n, *target) for _, n, target in answers)
+            self.assertEqual(expected, [(n, "dep.ts", "act", 1) for n in lines])
+            work = base / "probe"
+            cli(work, "index")
+            with closing(sqlite3.connect(work / ".bloodgraph/index.sqlite")) as db:
+                rows = db.execute("""SELECT e.line,s.path,s.name,s.start FROM edges e
+                    JOIN symbols s ON s.id=e.dst WHERE e.path='use.ts'
+                    AND e.kind IN ('calls','callback_calls')""")
+                self.assertEqual(sorted(r for r in rows if r[0] in lines), expected)
+
+    def test_awaited_factory_follows_the_declared_result_module(self):
+        files = {
+            "promise.d.ts": "interface Promise<T> { then(cb: (value: T) => void): void }",
+            "io.ts": "export class Stream { write(){} }",
+            "open.ts": """import {Stream as Result} from './io'
+export async function connect(): Promise<Result> { return new Result() }
+""",
+            "use.ts": """import {connect} from './open'
+class Result { write(){} }
+async function use(){
+  const output = await connect()
+  output.write()
+}
+""",
+        }
+        with TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            answers = compiler_calls(base, files, "use.ts", [4, 5])
+            expected = sorted((n, *target) for _, n, target in answers)
+            self.assertEqual(expected, [(4, "open.ts", "connect", 2), (5, "io.ts", "write", 1)])
+            work = base / "probe"
+            cli(work, "index")
+            with closing(sqlite3.connect(work / ".bloodgraph/index.sqlite")) as db:
+                rows = db.execute("""SELECT e.line,s.path,s.name,s.start FROM edges e
+                    JOIN symbols s ON s.id=e.dst WHERE e.path='use.ts'
+                    AND e.kind IN ('calls','callback_calls')""")
+                self.assertEqual(sorted(rows), expected)
+
     def test_chained_factory_switches_declaration_modules(self):
         files = {
             "sink.ts": "export class Log { append(){} }",

@@ -11,6 +11,16 @@
 - **M4 verified for the seven specified languages** at [319ffc2](benchmarks/LANGUAGES.md#m4-checks-on-index-v22).
 - **M5–M6 open.** Keep CodeGraph installed. No cutover, release or change to client registrations.
 
+### TypeScript lexical ownership, index v50
+
+[Both CodeGraph pins and site audit](benchmarks/RECEIVERS.md#scope-and-field-evidence-v50): 53 additional exact answers, no losses or new competing targets. Microsoft TS 2,913/3,066, CodeGraph TS 4,995/5,040, Excalidraw TS 3,083/3,116. **41 still needed** (12, 7, 22). TSX 1,120/1,121, vendor JS 188/188 and named bindings 33,359/33,359. Of 108 additional calls, 31 have several compiler choices on the same line. [Field evidence](benchmarks/field-origins-v50.json) confirms five earlier navigation destinations, not five runtime targets.
+
+Core, disposable sessions, SDK, framework checks, both development replays by identity (284/300 and 294/300), migration from v49 and rollback passed. Same-format distribution testing still needs a distinct compatible build. The 35/35 basic and 18/18 advanced controls, Ruby 18/18 and depth inventory matched v49. All 31 differing language groups remain open. The new README tests caught a query that returned no matches on the demo. They now check actual query results and import traversal in disposable roots.
+
+[Recorded edit matrix](benchmarks/edits-v50-replay.csv): 270/270 timely, 30/30 in every cell, 9/9 matching rebuilds. Maximum 1,213 ms. [Tail latency investigation](benchmarks/EDITS.md#scope-aware-typescript-worker-v50) remains open.
+
+**v50 failed the additional [concurrent-load control](benchmarks/stress-v50.csv): 27/30.** Maximum 2,419 ms. All clients survived, all answers were correct and all three rebuilds matched. All three deadline misses overlapped two builds and two indexes. Profile the common live check. The ordinary matrix is not a substitute. Keep the pilot blocked.
+
 ### Ruby method recovery, index v49
 
 [Ruby Ripper controls](benchmarks/DEPTH.md#ruby-quoted-appends): 6/18 → 18/18 with both CodeGraph pins at 6/18. The two Unicode diagnostics on these new examples cleared. This does not change the 16 diagnostics on the frozen matrix, 31 differing language groups, or unresolved relationship counts. [Decision and limits](docs/adr/064.md).
@@ -19,7 +29,7 @@ The new worker matched all seven stored tables on the 1,444 prior paths. Both la
 
 ### Dense writer follow-up, [183a0ae](https://github.com/RobLe3/bloodgraph/tree/183a0ae), index v48
 
-[Recorded edit matrix](benchmarks/edits-v48-staged.csv): 270/270 below two seconds, 30/30 separately and 9/9 rebuild comparisons. Maximum 1,201 ms. Excalidraw linked edits with eight clients had a 29 ms higher median than in the prior unpaired run. That rise did not repeat in [alternating trials](benchmarks/EDITS.md#standard-matrix-and-regression-checks). A smaller Microsoft linked-add regression reversed with build order. Keep the tail checks open.
+[Prior edit matrix](benchmarks/edits-v48-staged.csv): 270/270 below two seconds, 30/30 separately and 9/9 rebuild comparisons. Maximum 1,201 ms. Excalidraw linked edits with eight clients had a 29 ms higher median than in the prior unpaired run. That rise did not repeat in [alternating trials](benchmarks/EDITS.md#standard-matrix-and-regression-checks). A smaller Microsoft linked-add regression reversed with build order. Keep the tail checks open.
 
 [Concurrent load](benchmarks/EDITS.md#dense-publication-and-controlled-load): reproduced three deadline misses with the original worker. The staged writer passed 30/30 Microsoft dense edits, max 1,741 ms, while clean native builds and CodeGraph indexing ran. Eight clients stayed connected. All three seven-table comparisons matched. [Thirty alternating pairs](benchmarks/EDITS.md#paired-writer-comparison) against 28e3937 reduced median elapsed time 15–16% and measured CPU 9–12%. Explicit sync sampled RSS rose 0.19% with an interval spanning equality. No comparison to CodeGraph or release qualification follows from this. [ADR 063](docs/adr/063.md) explains the transaction and rollback boundary.
 

@@ -290,3 +290,17 @@ Compared with the unpaired [previous matrix](edits-v48-replay.csv), all three de
 Two action pairs had median intervals excluding equality: Excalidraw single-reader renames improved by about 1.5%, but Microsoft single-reader additions regressed by 2.5% elapsed and 2.7% CPU (about 4 ms each). Keep both observations even when a reversal does not reproduce them.
 
 [Reversed the first build](v48-staged-linked-reversed.csv) on Microsoft with one client: here `previous` is staged and `candidate` is 28e3937. The staged addition was now 1.9 ms faster and used 2.0 ms less CPU. All six intervals included equality. The direction depended on the trial; neither a reproducible linked regression nor an improvement is established. Keep the workload in the longer session suite.
+
+## Scope-aware TypeScript worker v50
+
+[Standard matrix](edits-v50-replay.csv): 270/270 timely and correct. Each cell passed 30/30 and all nine rebuild comparisons matched. The maximum was a Microsoft dense addition at 1,213 ms: 1,144 ms for the live check, 69 ms for dependent queries and under one millisecond for the edit. The SDK and client were not changed during measurement.
+
+Compare the [previous standard matrix](edits-v48-staged.csv) as an unpaired diagnostic only. Dense median latency rose by 9 ms on CodeGraph and 2 ms on Microsoft, and fell 25 ms on Excalidraw. CodeGraph's dense maximum rose by 46 ms on a rename, of which 703 ms was the live check. The new rules scan extra field annotations during full resolution. The timings alone do not establish their cost. Repeat dense updates in alternating order and profile the resolution work before changing caching.
+
+Linked medians fell except on eight-reader Microsoft (+1.8 ms). The largest increases in linked maxima were a Microsoft addition with eight readers (+53 ms), an Excalidraw rename with one (+34 ms) and a CodeGraph removal with one (+27 ms). CodeGraph's eight-reader maximum also rose 6 ms. These are small-component updates, not a full graph rebuild. Keep the tail comparison open. No relative CPU, memory or throughput improvement is established by this matrix.
+
+**Concurrent load failed.** [Microsoft dense stress](stress-v50.csv) passed only 27/30. Every query was correct, eight readers survived and all three rebuilds matched. Median 1,552 ms, p95 2,314 ms, maximum 2,419 ms. The cycle 7 removal (2,027 ms), cycle 8 addition (2,419 ms) and rename (2,314 ms) all overlapped two builds and two index jobs. So did four passing edits, including the next removal at 1,999.854 ms. All eight readers exceeded two seconds on the addition and rename. Two seconds is still a failure, even though the console rounds the passing removal to 2,000.
+
+On each miss the edit took under one millisecond, dependent queries under 19 ms, and the live check over two seconds. This points to work shared by readers or system contention, not just a slow dependent query. It does not isolate a cause. The earlier staged stress success had only four edits overlapping two index jobs. Do not attribute this entire difference to scope resolution. Profile the common writer under load and repeat before proposing any pilot.
+
+Worker SHA-256 `778c01315e6a79a97cca5ea8869e5165232ad10ca509c86ddb4430d2721097b7`; client unchanged from the staged v48 stress trial.

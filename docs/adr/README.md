@@ -64,3 +64,4 @@
 - [062 Check one annotated step in a factory chain](062.md)
 - [063 Resolve the whole graph but write only changed relationships](063.md)
 - [064 Recover Ruby method bodies lost to a quoted append](064.md)
+- [065 Keep the declaration, initializer and call site separate](065.md)

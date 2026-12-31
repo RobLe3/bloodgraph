@@ -5,6 +5,9 @@ pub(super) enum Init<'t> {
     New(&'t str),
     CapturedNew(&'t str),
     Declared(&'t str),
+    ThisField(&'t str),
+    CapturedFactory(usize, &'t str, u32),
+    Awaited(usize, &'t str),
     Factory(usize, &'t str),
     FactoryStep(usize, &'t str, &'t str),
     Coalesce(&'t str, &'t str),
@@ -13,6 +16,121 @@ pub(super) enum Init<'t> {
 pub(super) type Locals<'t> = std::collections::HashMap<&'t str, Option<(usize, Init<'t>)>>;
 
 impl<'t> Walker<'t> {
+    // Keep field annotations with the class that owns their type namespace.
+    // Ordinary constructor parameters do not create instance properties.
+    fn flag_instance_fields(&mut self, node: Node<'t>, row: u32) {
+        if !self.variant.is_ts() || node.kind() == "class" {
+            return;
+        }
+        let Some(body) = node.child_by_field_name("body") else {
+            return;
+        };
+        for field in body.named_children(&mut body.walk()) {
+            if field.has_error() || self.is_static(field).unwrap_or(false) {
+                continue;
+            }
+            let Some(name) = field.child_by_field_name("name") else {
+                continue;
+            };
+            if field.kind() == "public_field_definition" && name.kind() == "property_identifier" {
+                self.instance_field(row, name, field);
+            } else if field.kind() == "method_definition" && self.text(name) == "constructor" {
+                let Some(params) = field.child_by_field_name("parameters") else {
+                    continue;
+                };
+                for param in params.named_children(&mut params.walk()) {
+                    if !param
+                        .children(&mut param.walk())
+                        .any(|n| matches!(n.kind(), "accessibility_modifier" | "readonly"))
+                    {
+                        continue;
+                    }
+                    if let Some(key) = param
+                        .child_by_field_name("pattern")
+                        .filter(|p| p.kind() == "identifier")
+                    {
+                        self.instance_field(row, key, param);
+                    }
+                }
+            }
+        }
+    }
+
+    fn instance_field(&mut self, row: u32, key: Node<'t>, field: Node<'t>) {
+        if let Some(Init::Declared(ty)) = self.declaration(field) {
+            self.push_ref(row, &format!("{} {ty}", self.text(key)), 213, key);
+        }
+    }
+
+    fn annotated_chain(&mut self, member: Node<'t>, method: &str) -> Option<String> {
+        let root = member.child_by_field_name("object")?;
+        let field = member.child_by_field_name("property")?;
+        if root.kind() != "identifier" || field.kind() != "property_identifier" {
+            return None;
+        }
+        let Init::Declared(ty) = self.receiver_binding(root, true)?? else {
+            return None;
+        };
+        Some(format!("<host {ty}>.{}.{method}", self.text(field)))
+    }
+
+    // A display signature does not establish that the declaration is
+    // async. Only a nongeneric top-level function supplies this witness.
+    fn flag_async_result(&mut self, node: Node<'t>, row: u32) {
+        if node.kind() != "function_declaration"
+            || node.has_error()
+            || node.child_by_field_name("type_parameters").is_some()
+            || !self.variant.is_ts()
+        {
+            return;
+        }
+        let Some(ret) = node.child_by_field_name("return_type") else {
+            return;
+        };
+        let Some(ty) = self
+            .text(ret)
+            .trim_start_matches(':')
+            .trim()
+            .strip_prefix("Promise<")
+            .and_then(|s| s.strip_suffix('>'))
+            .map(str::trim)
+        else {
+            return;
+        };
+        if ty.is_empty() || ty == "Promise" || !ty.chars().all(|c| c.is_alphanumeric() || c == '_')
+        {
+            return;
+        }
+        let Some(mut outer) = node.parent() else {
+            return;
+        };
+        if outer.kind() == "export_statement" {
+            let Some(parent) = outer.parent() else { return };
+            outer = parent;
+        }
+        // A preceding overload group has no separate runtime symbol.
+        // Its selected return contract can differ from the implementation.
+        let decl = node
+            .parent()
+            .filter(|n| n.kind() == "export_statement")
+            .unwrap_or(node);
+        let mut previous = decl.prev_named_sibling();
+        while let Some(n) = previous {
+            if n.kind() != "comment" {
+                let prior = n.child_by_field_name("declaration").unwrap_or(n);
+                if prior.kind() == "function_signature" {
+                    return;
+                }
+                break;
+            }
+            previous = n.prev_named_sibling();
+        }
+        if outer.kind() == "program" && node.children(&mut node.walk()).any(|n| n.kind() == "async")
+        {
+            self.push_ref(row, ty, 212, ret);
+        }
+    }
+
     // Display signatures omit generic binders. Never interpret a type
     // parameter as a concrete class with the same spelling.
     fn flag_generic_result(&mut self, node: Node<'t>, row: u32) {
@@ -45,6 +163,22 @@ impl<'t> Walker<'t> {
                 .map(|n| self.text(n))
         };
         match value.kind() {
+            "await_expression" if value.named_child_count() == 1 && !value.has_error() => {
+                let inner = value.named_child(0)?;
+                if inner.kind() != "call_expression" {
+                    return None;
+                }
+                let Init::Factory(line, name) = self.initializer(inner)? else {
+                    return None;
+                };
+                Some(Init::Awaited(line, name))
+            }
+            "member_expression"
+                if value.child_by_field_name("object")?.kind() == "this" && !value.has_error() =>
+            {
+                let key = value.child_by_field_name("property")?;
+                (key.kind() == "property_identifier").then(|| Init::ThisField(self.text(key)))
+            }
             "new_expression" => Some(Init::New(ident("constructor")?)),
             "call_expression" => {
                 let f = value.child_by_field_name("function")?;
@@ -169,11 +303,12 @@ impl<'t> Walker<'t> {
     // Named functions have a stored signature. Anonymous callbacks can
     // share a row with an outer function, but never share its parameters.
     fn stored_signature(&self, owner: Node<'t>) -> bool {
+        self.owns_signature(self.top_row(), owner)
+    }
+
+    fn owns_signature(&self, row: u32, owner: Node<'t>) -> bool {
         // Value scopes are appended in node creation (row) order.
-        let Ok(i) = self
-            .value_scopes
-            .binary_search_by_key(&self.top_row(), |v| v.row)
-        else {
+        let Ok(i) = self.value_scopes.binary_search_by_key(&row, |v| v.row) else {
             return false;
         };
         let anchor = self.value_scopes[i].node;
@@ -262,10 +397,21 @@ impl<'t> Walker<'t> {
         locals
     }
 
-    // Cross a loop only if every loop binding has a distinct simple name.
+    // Cross a loop only if every loop binding has a disjoint simple name.
     // Unknown patterns, incomplete headers and assignments stay opaque.
     fn disjoint_loop(&self, node: Node<'t>, name: &str) -> bool {
-        let distinct = |id: Node<'t>| id.kind() == "identifier" && self.text(id) != name;
+        let distinct = |id: Node<'t>| match id.kind() {
+            "identifier" => self.text(id) != name,
+            "array_pattern" | "object_pattern" if !id.has_error() && id.named_child_count() > 0 => {
+                id.named_children(&mut id.walk()).all(|part| {
+                    matches!(
+                        part.kind(),
+                        "identifier" | "shorthand_property_identifier_pattern"
+                    ) && self.text(part) != name
+                })
+            }
+            _ => false,
+        };
         if node.kind() == "for_in_statement" {
             return node.child_by_field_name("left").is_some_and(distinct)
                 && node
@@ -296,6 +442,10 @@ impl<'t> Walker<'t> {
     // Callback calls may share the initializer's graph owner. Never
     // borrow a factory edge from a different stored signature.
     fn local_receiver(&mut self, recv: Node<'t>) -> Option<Option<Init<'t>>> {
+        self.receiver_binding(recv, false)
+    }
+
+    fn receiver_binding(&mut self, recv: Node<'t>, chain: bool) -> Option<Option<Init<'t>>> {
         if !self.variant.is_ts() {
             return None;
         }
@@ -320,7 +470,7 @@ impl<'t> Walker<'t> {
                         let same = self.stored_signature(p);
                         // For a captured binding the AST still has the exact
                         // annotation even if a sibling's default is complex.
-                        if captured || !same {
+                        if chain || captured || !same {
                             if let Some(ty) = param.and_then(|n| self.declaration(n)) {
                                 return Some(Some(ty));
                             }
@@ -353,10 +503,22 @@ impl<'t> Walker<'t> {
             if let Some((end, Init::New(class))) = *binding {
                 if captured || loop_scope {
                     let owner = p.parent()?;
-                    if owner.kind() != "function_declaration" {
-                        return None;
-                    }
-                    let mut outer = owner.parent()?;
+                    let mut outer = match owner.kind() {
+                        "function_declaration" => owner.parent()?,
+                        "arrow_function" => {
+                            let binding = owner.parent()?;
+                            let declaration = binding.parent()?;
+                            if binding.kind() != "variable_declarator"
+                                || binding.child_by_field_name("value") != Some(owner)
+                                || declaration.kind() != "lexical_declaration"
+                                || declaration.child(0)?.kind() != "const"
+                            {
+                                return None;
+                            }
+                            declaration.parent()?
+                        }
+                        _ => return None,
+                    };
                     if outer.kind() == "export_statement" {
                         outer = outer.parent()?;
                     }
@@ -371,7 +533,32 @@ impl<'t> Walker<'t> {
                     );
                 }
             }
-            let same_factory = matches!(binding, Some((_, Init::Factory(..))))
+            // A nested named function has a separate row. Keep its call
+            // site, but use the outer row to verify the initializer. Neither
+            // the method name nor an equal line in a sibling proves ownership.
+            if let Some((end, Init::Factory(line, name))) = *binding {
+                if captured {
+                    let owner = p.parent()?;
+                    if matches!(owner.kind(), "function_declaration" | "method_definition") {
+                        let head = name.split('.').next()?;
+                        let origin = self
+                            .stack
+                            .iter()
+                            .rev()
+                            .find(|scope| self.owns_signature(scope.row, owner))?;
+                        if origin.row != self.top_row() {
+                            if end > recv.start_byte()
+                                || locals.contains_key(head)
+                                || self.captured_argument(owner, head).is_some()
+                            {
+                                return Some(None);
+                            }
+                            return Some(Some(Init::CapturedFactory(line, name, origin.row)));
+                        }
+                    }
+                }
+            }
+            let same_factory = matches!(binding, Some((_, Init::Factory(..) | Init::Awaited(..))))
                 && p.parent().is_some_and(|owner| self.stored_signature(owner));
             if !same_factory
                 && (loop_scope || (captured && !matches!(binding, Some((_, Init::Declared(_))))))
@@ -381,9 +568,14 @@ impl<'t> Walker<'t> {
             return Some(binding.and_then(|(end, init)| {
                 let unshadowed = match init {
                     Init::Declared(_) => true,
+                    Init::ThisField(_) => p.parent().is_some_and(|owner| {
+                        owner.kind() == "method_definition" && self.stored_signature(owner)
+                    }),
                     Init::New(class) => !locals.contains_key(class),
-                    Init::CapturedNew(_) => false, // Never stored in the block cache.
-                    Init::Factory(_, name) | Init::FactoryStep(_, name, _) => {
+                    Init::CapturedNew(_) | Init::CapturedFactory(..) => false, // Never stored in the block cache.
+                    Init::Awaited(_, name)
+                    | Init::Factory(_, name)
+                    | Init::FactoryStep(_, name, _) => {
                         let head = name.split('.').next()?;
                         !locals.contains_key(head)
                             && p.parent().is_some_and(|owner| {

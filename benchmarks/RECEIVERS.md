@@ -307,3 +307,28 @@ CodeGraph TS now leads the references by 13 answers, but the error reduction is 
 ## Index v49 Ruby change
 
 [Both references](members-v49.csv) · [Identity comparison](preservation-v49.csv) · [All changed calls](call-delta-v49.csv). Against 183a0ae, all 33,359 named functions remained exact. All five method groups and both reference results matched the preceding table. No new or removed calls across the three TS/JS snapshots. This is a regression check, not an assessment of [Ruby method recovery](DEPTH.md#ruby-quoted-appends).
+
+## Scope and field evidence v50
+
+[Exact-site preservation](preservation-v50.csv) · [Changed calls](call-delta-v50.csv) · [Decision](../docs/adr/065.md)
+
+| Development control | v49 → v50 | Sites | Floor | Short |
+|---|---:|---:|---:|---:|
+| Microsoft TS | 2,889 → 2,913 | 3,066 | 2,925 | 12 |
+| CodeGraph TS | 4,976 → 4,995 | 5,040 | 5,002 | 7 |
+| Excalidraw TS | 3,073 → 3,083 | 3,116 | 3,105 | 22 |
+| Excalidraw TSX | 1,120 → 1,120 | 1,121 | 1,091 | 0 |
+| Commander vendor JS | 188 → 188 | 188 | 187 | 0 |
+
+Against 00c25ab the six changes recovered 53 exact answers without losing any or introducing competing destinations at scored sites. All 33,359 named functions stayed exact. The awaited-factory change passed a new compiler fixture but recovered no measured answers by itself. A first version incorrectly trusted an async overload body. The negative control now passes. Captured factories added 24, instance aliases four, annotated chains 15 and loop/arrow scope ten. Of 108 broader additions, the compiler named the destination alone on 77 lines and among multiple calls on 31. No calls were removed. The 31 are not expression-level confirmations.
+
+For the five v47 exceptions, [the compiler](field-origins-v50.json) locates the same class field as the graph in all five cases. Three calls select the interface signature at `types.ts:1316` but the field holds an arrow at `App.tsx:2828`. Two fields have call initializers (`withBatchedUpdates` and `debounce`); the snapshot checker gives neither a target signature. These are useful navigation results, not five verified runtime targets. This additional diagnostic does not change any answer key.
+
+From the repository root with the pinned oracle and snapshots:
+
+```sh
+node benchmarks/import_sites.cjs "$PWD/.build/oracle/node_modules/typescript/lib/typescript.js" \
+  .build/m1-src excalidraw call-fields < benchmarks/field-lines-v50.json
+```
+
+[Both pinned references](members-v50.csv) scored 2,784 on Microsoft TS, 4,963 on CodeGraph TS, 3,093 on Excalidraw TS, 1,061 on TSX and 185 on vendor JS. Bloodgraph trails both by ten on Excalidraw TS. Neither a lead on another project nor the absence of a false positive on the selected sites closes that gap.

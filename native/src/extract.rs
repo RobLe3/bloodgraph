@@ -364,6 +364,10 @@ fn decode(
             "generic_result"
         } else if r[4] == 211 {
             "getter_result"
+        } else if r[4] == 212 {
+            "async_payload"
+        } else if r[4] == 213 {
+            "instance_field"
         } else {
             *EDGE_KINDS.get(r[4] as usize).ok_or("bad ref")?
         };

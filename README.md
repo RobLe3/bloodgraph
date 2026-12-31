@@ -4,7 +4,7 @@ Local code navigation for **TypeScript, TSX, JavaScript, JSX, Rust, Blood and ex
 
 **Experimental. Keep CodeGraph installed.** M1–M4 passed on earlier builds. The [replacement checks](docs/PARITY.md) and [platform qualification](docs/SUPPORT.md) are incomplete. Use a disposable workspace for testing. [Current progress](PROGRESS.md) lists the tested revisions and remaining release gates.
 
-See the [language audit](benchmarks/DEPTH.md), [TypeScript call checks](benchmarks/RECEIVERS.md) and [edit workloads](benchmarks/EDITS.md) for what has actually been measured. Recognizing a file does not establish that its calls resolve correctly. The [dense update check](benchmarks/EDITS.md#dense-publication-and-controlled-load) measures eight live readers during compilation and indexing. It does not qualify every workload or replace a daily-use pilot.
+See the [language audit](benchmarks/DEPTH.md), [TypeScript call checks](benchmarks/RECEIVERS.md) and [edit workloads](benchmarks/EDITS.md) for what has actually been measured. Recognizing a file does not establish that its calls resolve correctly. The [TypeScript scope checks](benchmarks/RECEIVERS.md#scope-and-field-evidence-v50) cover captured constants, field chains and simple awaited factories. A field definition is not proof of runtime dispatch. The [dense update check](benchmarks/EDITS.md#dense-publication-and-controlled-load) measures eight live readers during compilation and indexing. It does not qualify every workload or replace a daily-use pilot.
 
 ## Build and test
 
@@ -30,7 +30,7 @@ The first build fetches pinned inputs into `.build/`, using `../codegraph` or `C
 
 Use `bloodgraph -h` to list commands and `bloodgraph help sync` or `bloodgraph sync --help` for one command. Help works without an index.
 
-Run the executable from the project root. Add `.bloodgraph/` to your local excludes before indexing. Use trusted workspaces; the index contains symbol names, signatures, paths and source hashes. Bloodgraph does not install hooks or change client registrations.
+Run the executable from the project root. To reuse the example above, change into the temporary directory containing `demo.ts` and set `bg` to the actual absolute executable path. Add `.bloodgraph/` to your local excludes before indexing. Use trusted workspaces; the index contains symbol names, signatures, paths and source hashes. Bloodgraph does not install hooks or change client registrations.
 
 ```sh
 bg=/absolute/path/to/dist/bloodgraph
@@ -38,14 +38,14 @@ bg=/absolute/path/to/dist/bloodgraph
 "$bg" status                     # inspect counts and incomplete files
 "$bg" files                      # first 1,000 paths with diagnostics
 "$bg" query render --json        # names and locations
-"$bg" node demo.inc              # exact name, qualified name or ID
+"$bg" node render                # exact name, qualified name or ID
 "$bg" callers render             # also callees, impact (three hops)
 "$bg" sync                       # after edits, moves or deletions
 ```
 
 Run `sync` explicitly. Use `sync --quiet` or `sync -q` for silent operation and check the exit status. Graph queries reflect the last committed index. `node` and `explore` verify content hashes before returning source. The scanner skips hidden and ignored files, nested Git roots, build directories and symlinks. Index linked worktrees separately. Files over 4 MiB are reported as incomplete. Positions use one-based lines and zero-based UTF-16 columns. Source results use exclusive end positions.
 
-This checkout writes a Bloodgraph index (format 49). To try it without migrating, index a separate copy of the source. Otherwise, keep the old binary pair and a consistent SQLite backup of the companion index before running `sync`. An upgrade rebuilds facts in a transaction. Older binaries cannot read the upgraded index. Roll back by restoring the matching pair and backup, not by opening a CodeGraph database. See the [migration rehearsal](docs/SUPPORT.md#local-relocation-rehearsal).
+This checkout writes a Bloodgraph index (format 50). To try it without migrating, index a separate copy of the source. Otherwise, keep the old binary pair and a consistent SQLite backup of the companion index before running `sync`. An upgrade rebuilds facts in a transaction. Older binaries cannot read the upgraded index. Roll back by restoring the matching pair and backup, not by opening a CodeGraph database. See the [migration rehearsal](docs/SUPPORT.md#local-relocation-rehearsal).
 
 ### If the index is incomplete
 
@@ -104,6 +104,8 @@ Both read-only profiles use the four CodeGraph behavioral hints. A session with 
 The v12 scanner also indexes additional languages and embedded documents using the pinned kernel. See [the 202-file comparison](benchmarks/LANGUAGES.md) before relying on an extension. These routes can increase index scope, change snapshot compatibility and produce recovery diagnostics. Symbol extraction is not full code intelligence. Use `status` and `files` to check your workspace.
 
 ## Trace file imports
+
+These examples assume an indexed project that contains `src/utils.ts` and the executable at `dist/bloodgraph`. Substitute your own paths. An importing `src/utils.test.ts` should appear in `affectedTests`. The pipeline reads unstaged changes to tracked files.
 
 ```sh
 dist/bloodgraph cycles --json

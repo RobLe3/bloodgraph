@@ -749,6 +749,172 @@ function outside(x: Cache<string, string | null>[]) { x.fetch() }
         for caller in ("competing", "outside"):
             self.assertFalse(cli(self.root, "callees", caller), caller)
 
+    def test_arrow_construction_crosses_only_disjoint_loop_bindings(self):
+        self.put("items.ts", """class Store { add(){} }
+export const visit = (rows: any[]) => {
+  const sink = new Store()
+  for (const {key, value} of rows) sink.add()
+  for (const [k,v] of rows) sink.add()
+  for (let i=0; i<rows.length; i++) sink.add()
+  for (const {sink} of rows) sink.add()
+  for (const [sink] of rows) sink.add()
+  for (const {a:sink} of rows) sink.add()
+  for (const [v = sink] of rows) sink.add()
+}
+const mask = (Store: any) => {
+  const sink = new Store()
+  for (const item of entries) sink.add()
+}
+""")
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        targets = {s[0] for s in graph["symbols"] if s[4] == "Store::add"}
+        self.assertEqual(sorted(line for _, _, dst, relation, line, _ in graph["edges"]
+                                if relation == "calls" and dst in targets), [4,5,6])
+
+    def test_parameter_chains_follow_class_fields_and_constructor_properties(self):
+        self.put("remote.ts", "export class Stream { write(){} }")
+        self.put("schema.ts", """import type {Stream as Output} from './remote'
+export class Service {
+  channel: Output
+  static unrelated: Output
+  constructor(readonly io: Output, ordinary: Output) {}
+}
+export class Generic<Output> { channel: Output }
+""")
+        self.put("use.ts", """import type {Service as Host, Generic} from './schema'
+class Output { write() {} }
+function use(host: Host){
+  host.channel.write()
+  function nested(){ host.io.write() }
+  function shadow(host: any){ host.channel.write() }
+  host.ordinary.write()
+  host.unrelated.write()
+  return nested
+}
+function wrong(host: Generic<Output>){ host.channel.write() }
+function masked<Host>(host: Host){ host.channel.write() }
+function conflict(host: Host){ {const host = foreign; host.io.write()} }
+""")
+        cli(self.root, "index")
+        def calls():
+            graph = canonical(self.root)
+            targets = {s[0]: s[1] for s in graph["symbols"] if s[3] == "write"}
+            return sorted((line, targets[dst]) for path, _, dst, relation, line, _ in graph["edges"]
+                          if path == "use.ts" and relation == "calls" and dst in targets)
+        self.assertEqual(calls(), [(4, "remote.ts"), (5, "remote.ts")])
+        self.put("remote.ts", "export class Stream { close(){} }")
+        cli(self.root, "sync")
+        self.assertEqual(calls(), [])
+        changed = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(changed, canonical(self.root))
+
+    def test_constant_alias_of_an_instance_field_uses_its_owner(self):
+        self.put("writer.ts", "export class Stream { write(){} }")
+        self.put("sink.ts", """import {Stream as Channel} from './writer'
+class Sink {
+  constructor(private output: Channel) {}
+  send(){ const receiver = this.output; receiver.write() }
+  static wrong(){ const receiver = this.output; receiver.write() }
+  indirect(){ function other(){ const receiver = this.output; receiver.write() } }
+  mutable(){ let receiver = this.output; receiver = foreign; receiver.write() }
+  shadow(){ const receiver = this.output; { const receiver = foreign; receiver.write() } }
+}
+""")
+        cli(self.root, "index")
+        self.assertEqual([r["qualified"] for r in cli(self.root, "callees", "send")], ["Stream::write"])
+        for owner in ("wrong", "other", "indirect", "mutable", "shadow"):
+            self.assertFalse(cli(self.root, "callees", owner), owner)
+        self.put("writer.ts", "export class Stream { close(){} }")
+        cli(self.root, "sync")
+        self.assertFalse(cli(self.root, "callees", "send"))
+        changed = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(changed, canonical(self.root))
+
+    def test_closed_over_factory_evidence_belongs_to_outer_function(self):
+        self.put("service.ts", """export class Worker { act() {} }
+export function build(): Worker {return new Worker()}
+""")
+        self.put("task.ts", """import {build} from './service'
+function outer(){
+  const local = build()
+  function run(build: any){local.act()}
+  function shadow(local: any){local.act()}
+  function mask(){ const local = unknown(); local.act() }
+  return run
+}
+function other(build: any){
+  const local = build()
+  function blocked(){local.act()}
+}
+""")
+        cli(self.root, "index")
+        self.assertEqual([r["qualified"] for r in cli(self.root, "callees", "run")], ["Worker::act"])
+        for owner in ("shadow", "mask", "blocked"):
+            self.assertEqual(cli(self.root, "callees", owner), [])
+        self.put("service.ts", "export function build(){ return null }")
+        cli(self.root, "sync")
+        self.assertFalse(cli(self.root, "callees", "run"))
+        changed = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(changed, canonical(self.root))
+
+    def test_awaited_overload_body_and_thenable_are_not_payload_proof(self):
+        self.put("app.ts", """class Result { save(){} }
+class Deferred { then(){} save(){} }
+function open(x: number): Promise<number>
+function open(x: string): Promise<Result>
+// Do not mistake the implementation signature for the selected overload.
+async function open(x: any): Promise<Result> {return new Result()}
+async function make(): Promise<Deferred> {return new Deferred()}
+async function use(){
+  const pending = await make()
+  pending.save()
+  const item = await open(1)
+  item.save()
+}
+""")
+        cli(self.root, "index")
+        self.assertEqual(sorted(r["name"] for r in cli(self.root, "callees", "use")), ["make", "open"])
+
+    def test_async_factory_needs_await_and_an_unambiguous_concrete_payload(self):
+        self.put("open.ts", """export class Report { save(){} }
+export class Other { save(){} }
+export async function make(): Promise<Report> {return new Report()}
+export async function choose(): Promise<Report | Other> {return new Report()}
+export async function generic<Report>(v: Report): Promise<Report> {return v}
+""")
+        self.put("use.ts", """import {make, choose, generic} from './open'
+async function publish(){
+  const output = await make()
+  output.save()
+  const pending = make()
+  pending.save()
+  const uncertain = await choose()
+  uncertain.save()
+  const shadow = await generic(null)
+  shadow.save()
+}
+""")
+        cli(self.root, "index")
+        def saves():
+            rows = canonical(self.root)
+            targets = {s[0]: s[4] for s in rows["symbols"] if s[3] == "save"}
+            return [(line, targets[dst]) for path, _, dst, relation, line, _ in rows["edges"]
+                    if path == "use.ts" and relation == "calls" and dst in targets]
+        self.assertEqual(saves(), [(4,"Report::save")])
+        self.put("open.ts", """export class Report { save(){} }
+export interface Channel { save(): void }
+export async function make(): Promise<Channel> {return new Report()}
+""")
+        cli(self.root, "sync")
+        self.assertEqual(saves(), [])
+        changed = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(changed, canonical(self.root))
+
     def test_accessor_is_not_a_factory_step(self):
         self.put("accessor.ts", """class Box { send(){} }
 class Registry { get current(): Box { return new Box() } }
