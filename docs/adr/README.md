@@ -69,3 +69,4 @@
 - [067 Retain the lexical window after testing grouped levels](067.md)
 - [068 Resolve a destructured receiver through its declared result field](068.md)
 - [069 Keep inline type evidence and imported values distinct](069.md)
+- [070 Resolve receiver paths one declaration at a time](070.md)

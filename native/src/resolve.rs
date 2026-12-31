@@ -317,7 +317,9 @@ fn field_type<'a>(sig: &'a str, key: &str) -> Option<&'a str> {
         let (ty, name) = sig.rsplit_once(' ')?;
         (name, ty)
     };
-    (name == key).then_some(ty).and_then(nominal_owner)
+    (name.strip_suffix('?').unwrap_or(name) == key)
+        .then_some(ty)
+        .and_then(nominal_owner)
 }
 
 enum Receiver<'a> {
@@ -372,6 +374,7 @@ fn binding<'a>(sig: &'a str, receiver: &str, usage: Annotation) -> Option<Option
     let mut start = 0;
     let mut bound = None;
     let mut default_at = None;
+    let mut pattern_end: Option<usize> = None;
     let mut chars = args.char_indices();
     while let Some((i, c)) = chars.next() {
         match c {
@@ -394,8 +397,32 @@ fn binding<'a>(sig: &'a str, receiver: &str, usage: Annotation) -> Option<Option
                 let param = args[start..end].trim();
                 if !param.is_empty() {
                     if let Some(pattern) = param.strip_prefix('{') {
-                        let (fields, suffix) = pattern.split_once('}')?;
-                        if let Some(key) = pattern_key(fields, receiver)? {
+                        let end_of_fields = pattern_end
+                            .take()?
+                            .checked_sub(args[start..end].find('{')? + start + 1)?;
+                        let (fields, suffix) = pattern.split_at_checked(end_of_fields)?;
+                        let suffix = suffix.strip_prefix('}')?;
+                        // Nested bindings cannot identify one field of a
+                        // nominal host. They can rule out a shadow if no
+                        // token in a simple, balanced pattern names it.
+                        let key = if fields.contains('{') {
+                            if !fields.chars().all(|c| {
+                                c.is_ascii_alphanumeric()
+                                    || c.is_whitespace()
+                                    || matches!(c, '_' | '$' | ',' | ':' | '{' | '}')
+                            }) || fields
+                                .split(|c: char| {
+                                    !c.is_ascii_alphanumeric() && !matches!(c, '_' | '$')
+                                })
+                                .any(|part| part == receiver)
+                            {
+                                return None;
+                            }
+                            None
+                        } else {
+                            pattern_key(fields, receiver)?
+                        };
+                        if let Some(key) = key {
                             if !matches!(usage, Annotation::Parameter)
                                 || bound.is_some()
                                 || end != i
@@ -479,6 +506,13 @@ fn binding<'a>(sig: &'a str, receiver: &str, usage: Annotation) -> Option<Option
             ')' | ']' | '}' | '>' => {
                 if stack.pop() != Some(c) {
                     return None;
+                }
+                if c == '}'
+                    && stack.is_empty()
+                    && pattern_end.is_none()
+                    && args[start..i].trim_start().starts_with('{')
+                {
+                    pattern_end = Some(i);
                 }
             }
             // Comments inside a nested type may contain delimiters.
@@ -592,12 +626,16 @@ fn receivers(db: &Connection, mut types: modules::QualifiedTypes) -> Res<()> {
          ), owners AS MATERIALIZED (
            SELECT s.path,s.q FROM candidates b CROSS JOIN symbols s INDEXED BY sym_q
             ON s.path=b.path AND s.q=b.name AND s.kind='class'
-         ) INSERT INTO edges SELECT ?1,?2,min(m.id),?7,?3,1
-           FROM owners o CROSS JOIN symbols m INDEXED BY sym_q
+         ), targets(id) AS (
+           SELECT m.id FROM owners o CROSS JOIN symbols m INDEXED BY sym_q
             ON m.path=o.path AND m.q=o.q||'::'||?6 AND m.kind='method'
-           WHERE (SELECT count(*) FROM owners)=1
-             AND NOT EXISTS (SELECT 1 FROM static_members WHERE id=m.id)
-           HAVING count(*)=1",
+           WHERE NOT EXISTS (SELECT 1 FROM static_members WHERE id=m.id)
+           UNION ALL
+           SELECT i.target FROM owners o CROSS JOIN temp.inherited i
+            ON i.path=o.path AND i.owner=o.q AND i.name=?6 AND i.is_static=0
+           WHERE NOT EXISTS (SELECT 1 FROM symbols x WHERE x.path=o.path AND x.q=o.q||'::'||?6)
+         ) INSERT INTO edges SELECT ?1,?2,min(id),?7,?3,1 FROM targets
+           HAVING count(*)=1 AND (SELECT count(*) FROM owners)=1",
     )?;
     // A structural field is declared in the host's module. Its type
     // must resolve in that module too, not the caller's import scope.
@@ -630,6 +668,20 @@ fn receivers(db: &Connection, mut types: modules::QualifiedTypes) -> Res<()> {
          ) SELECT min(o.path),min(p.sig) FROM owners o CROSS JOIN symbols p INDEXED BY sym_q
            ON p.path=o.path AND p.q=o.q||'::'||?3 AND p.kind='property'
            WHERE (SELECT count(*) FROM owners)=1 HAVING count(*)=1",
+    )?;
+    // A type projection Owner["member"] is not a runtime import.
+    // Follow the field's own constructor, using value bindings only there.
+    let mut projected = db.prepare_cached(
+        "WITH candidates(path,name) AS (
+           SELECT ?1,?2 UNION SELECT target,name FROM temp.type_bindings WHERE path=?1 AND alias=?2
+         ), owners AS MATERIALIZED (
+           SELECT t.q,t.path,t.kind FROM candidates b CROSS JOIN symbols t INDEXED BY sym_q
+           ON t.path=b.path AND t.q=b.name AND t.kind IN ('type_alias','interface','class')
+         ) SELECT min(c.target),min(c.class) FROM owners o CROSS JOIN symbols p INDEXED BY sym_q
+           ON p.path=o.path AND p.q=o.q||'::'||?3
+           LEFT JOIN temp.constructions c ON c.id=p.id AND p.kind='property'
+           WHERE o.kind='class' AND (SELECT count(*) FROM owners)=1
+           HAVING count(*)=1 AND count(c.id)=1",
     )?;
     let mut direct = db.prepare_cached(
         "WITH candidates(path,name) AS (
@@ -958,7 +1010,54 @@ fn receivers(db: &Connection, mut types: modules::QualifiedTypes) -> Res<()> {
                 if !identifier(base) || !identifier(key) {
                     continue;
                 }
-                let Some(Some(host)) = parameter_type(sig, base, Annotation::Parameter) else {
+                let binding = binding(sig, base, Annotation::Parameter);
+                if let Some(Some(Receiver::Field { host, key: outer })) = binding {
+                    // Resolve each segment from its own declaration, not
+                    // from a same-spelled type in the consumer's module.
+                    let mut props = structural.query(params![path, host, outer])?;
+                    let Some(hit) = props.next()? else { continue };
+                    let file: String = hit.get(0)?;
+                    let first: String = hit.get(1)?;
+                    let Some(inner) = field_type(&first, outer).filter(|v| identifier(v)) else {
+                        continue;
+                    };
+                    drop(props);
+                    let mut props = structural.query(params![file, inner, key])?;
+                    let Some(hit) = props.next()? else { continue };
+                    let signature = hit.get_ref(1)?.as_str()?;
+                    let Some((name, ty)) = signature.split_once(':') else {
+                        continue;
+                    };
+                    if name.trim() != key {
+                        continue;
+                    }
+                    let Some((owner, index)) = ty.trim().split_once('[') else {
+                        continue;
+                    };
+                    let Some(index) = index.strip_suffix(']').map(str::trim) else {
+                        continue;
+                    };
+                    let Some(member) = ['\'', '"']
+                        .into_iter()
+                        .find_map(|q| index.strip_prefix(q)?.strip_suffix(q))
+                    else {
+                        continue;
+                    };
+                    if !identifier(owner) || !identifier(member) {
+                        continue;
+                    }
+                    let mut result =
+                        projected.query(params![hit.get_ref(0)?.as_str()?, owner, member])?;
+                    if let Some(target) = result.next()? {
+                        instance(
+                            target.get_ref(0)?.as_str()?,
+                            target.get_ref(1)?.as_str()?,
+                            false,
+                        )?;
+                    }
+                    continue;
+                }
+                let Some(Some(Receiver::Direct(host))) = binding else {
                     if !sig
                         .split(|c: char| !c.is_alphanumeric() && c != '_' && c != '$')
                         .any(|word| word == base)

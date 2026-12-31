@@ -11,6 +11,12 @@
 - **M4 verified for the seven specified languages** at [319ffc2](benchmarks/LANGUAGES.md#m4-checks-on-index-v22).
 - **M5–M6 open.** Keep CodeGraph installed. No cutover, release or change to client registrations.
 
+### All five development method floors, index v54
+
+[Compiler checks](benchmarks/RECEIVERS.md#nested-bindings-and-inherited-instances-v54) reached Microsoft TS **2,929/3,066**, CodeGraph TS **5,007/5,040**, Excalidraw TS **3,105/3,116**, TSX **1,121/1,121** and vendor JS **188/188**. No exact site lost. Relative to abde199 that is 40, 31, 32, 1 and 0 additional exact answers respectively. All 33,359 named functions held. The remaining 181 nonexact sites and plain loop shadowing need further work. Independent release verification is still open.
+
+Two development replays retained 284/300 and 294/300 by identity. Basic 35/35, advanced 18/18 and Ruby 18/18 held. Core, SDK, compiler, sessions, framework, migration from v53 and rollback checks passed. Same-format distribution case skipped pending a distinct v54 worker. [Upstream CFML changes](docs/PARITY.md) need new behavioral controls; both comparison pins remain fixed. The 31 differing language groups and 16 diagnostics remain open. No v54 performance, pilot or publication claim.
+
 ### Inline receivers, index v53
 
 [Excalidraw TS](benchmarks/RECEIVERS.md#inline-parameters-and-imported-constants-v53) gained 11 exact sites without losses: **3,094/3,116**, one above both references but **11 below the required 3,105**. The other four method groups and all 33,359 named functions retained their previous results. The first implementation pushed existing callers off a full page. [ADR 069](docs/adr/069.md) records how the final ranking preserved both development replays by identity (284/300 and 294/300), without changing the page limit.

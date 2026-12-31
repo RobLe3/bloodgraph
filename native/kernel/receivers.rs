@@ -76,8 +76,15 @@ impl<'t> Walker<'t> {
         if root.kind() != "identifier" || field.kind() != "property_identifier" {
             return None;
         }
-        let Init::Declared(ty) = self.receiver_binding(root, true)?? else {
+        let Some(binding) = self.receiver_binding(root, true) else {
             return None;
+        };
+        let Some(Init::Declared(ty)) = binding else {
+            return Some(format!(
+                "<local {}>.{}.{method}",
+                self.text(root),
+                self.text(field)
+            ));
         };
         Some(format!("<host {ty}>.{}.{method}", self.text(field)))
     }
@@ -537,7 +544,7 @@ impl<'t> Walker<'t> {
 
     // Keep the property name and the new local name distinct. Require
     // the whole object pattern to be flat, without defaults or rest.
-    fn factory_pattern(
+    fn instance_pattern(
         &self,
         binding: Node<'t>,
         pattern: Node<'t>,
@@ -549,14 +556,19 @@ impl<'t> Walker<'t> {
         {
             return None;
         }
-        let Init::Factory(line, call) = self.initializer(binding.child_by_field_name("value")?)?
-        else {
-            return None;
+        let value = binding.child_by_field_name("value")?;
+        let source = if value.kind() == "this" {
+            None
+        } else {
+            let Init::Factory(line, call) = self.initializer(value)? else {
+                return None;
+            };
+            let method = call.strip_prefix("this.")?;
+            if method.contains('.') {
+                return None;
+            }
+            Some((line, call, method))
         };
-        let method = call.strip_prefix("this.")?;
-        if method.contains('.') {
-            return None;
-        }
         let mut parent = binding;
         while parent.kind() != "method_definition" {
             if parent != binding && super::is_function_type(parent.kind()) {
@@ -568,10 +580,12 @@ impl<'t> Walker<'t> {
         if class.kind() != "class_body"
             || class.named_child_count() > 2048
             || self.is_static(parent).unwrap_or(false)
-            || class.named_children(&mut class.walk()).any(|n| {
-                n.kind() == "method_signature"
-                    && n.child_by_field_name("name")
-                        .is_some_and(|k| self.text(k) == method)
+            || source.is_some_and(|(_, _, method)| {
+                class.named_children(&mut class.walk()).any(|n| {
+                    n.kind() == "method_signature"
+                        && n.child_by_field_name("name")
+                            .is_some_and(|k| self.text(k) == method)
+                })
             })
         {
             return None;
@@ -592,7 +606,10 @@ impl<'t> Walker<'t> {
             };
             fields.push((
                 self.text(name),
-                Init::FactoryField(line, call, self.text(key)),
+                match source {
+                    Some((line, call, _)) => Init::FactoryField(line, call, self.text(key)),
+                    None => Init::ThisField(self.text(key)),
+                },
             ));
         }
         Some(fields)
@@ -615,7 +632,7 @@ impl<'t> Walker<'t> {
                         };
                         if name.kind() != "identifier" {
                             if stmt.child(0).is_some_and(|tok| tok.kind() == "const") {
-                                if let Some(fields) = self.factory_pattern(binding, name) {
+                                if let Some(fields) = self.instance_pattern(binding, name) {
                                     for (key, init) in fields {
                                         locals
                                             .entry(key)
@@ -685,21 +702,36 @@ impl<'t> Walker<'t> {
         locals
     }
 
-    // Cross a loop only if every loop binding has a disjoint simple name.
-    // Unknown patterns, incomplete headers and assignments stay opaque.
-    fn disjoint_loop(&self, node: Node<'t>, name: &str) -> bool {
-        let distinct = |id: Node<'t>| match id.kind() {
-            "identifier" => self.text(id) != name,
-            "array_pattern" | "object_pattern" if !id.has_error() && id.named_child_count() > 0 => {
-                id.named_children(&mut id.walk()).all(|part| {
-                    matches!(
-                        part.kind(),
-                        "identifier" | "shorthand_property_identifier_pattern"
-                    ) && self.text(part) != name
-                })
+    // Cross only lexical loops with known, disjoint bindings. In a
+    // pair the value binds, not the key. A rest binding masks too.
+    fn disjoint_pattern(&self, id: Node<'t>, name: &str, depth: u8) -> bool {
+        if depth > 12 || id.has_error() {
+            return false;
+        }
+        let distinct = |part| self.disjoint_pattern(part, name, depth + 1);
+        match id.kind() {
+            "identifier" | "shorthand_property_identifier_pattern" => {
+                !self.text(id).contains('\\') && self.text(id) != name
+            }
+            "array_pattern" | "object_pattern" if id.named_child_count() > 0 => {
+                id.named_children(&mut id.walk()).all(distinct)
+            }
+            "pair_pattern"
+                if id
+                    .child_by_field_name("key")
+                    .is_some_and(|key| key.kind() == "property_identifier") =>
+            {
+                id.child_by_field_name("value").is_some_and(distinct)
+            }
+            "rest_pattern" if id.named_child_count() == 1 => {
+                id.named_child(0).is_some_and(distinct)
             }
             _ => false,
-        };
+        }
+    }
+
+    fn disjoint_loop(&self, node: Node<'t>, name: &str) -> bool {
+        let distinct = |id| self.disjoint_pattern(id, name, 0);
         if node.kind() == "for_in_statement" {
             return node.child_by_field_name("left").is_some_and(distinct)
                 && node
@@ -747,6 +779,13 @@ impl<'t> Walker<'t> {
                 "statement_block" => (),
                 "for_statement" | "for_in_statement" => {
                     if !self.disjoint_loop(p, self.text(recv)) {
+                        // A destructured loop binding can hide an outer
+                        // parameter. Do not retry its enclosing signature.
+                        if p.child_by_field_name("left")
+                            .is_some_and(|n| matches!(n.kind(), "object_pattern" | "array_pattern"))
+                        {
+                            return Some(None);
+                        }
                         return None;
                     }
                     loop_scope = true;

@@ -1,0 +1,11 @@
+[
+    [
+        "packages/excalidraw/components/App.clipboard.ts",
+        153,
+        [
+            "packages/excalidraw/charts/charts.parse.ts",
+            "tryParseSpreadsheet",
+            163
+        ]
+    ]
+]

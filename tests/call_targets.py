@@ -44,6 +44,95 @@ def compiler_calls(base, files, caller, lines, mode="call-targets"):
 
 
 class CallTargets(unittest.TestCase):
+    def test_inheritance_and_nested_bindings(self):
+        files = {
+            "lib.ts": """export class Channel {
+  flush(){}
+  static open(){}
+}
+export class Stream extends Channel {}
+""",
+            "caller.ts": """import {Channel, Stream} from './lib'
+type Options = { data: { id: string } }
+class Client {
+  constructor(private output: Stream) {}
+  run() {
+    const {output: sink} = this
+    sink.flush()
+  }
+  static load({data: {id}}: Options) {
+    Channel.open()
+  }
+}
+function send(chan: Stream, {mode = true}: {mode?: boolean} = {}) {
+  for (const {data: {id, ...rest}} of [{ data: { id: "x" } }]) {
+    chan.flush()
+  }
+}
+function start() {
+  const sink = new Stream()
+  sink.flush()
+}
+""",
+        }
+        with TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            lines = [7, 10, 15, 20]
+            answers = compiler_calls(base, files, "caller.ts", lines)
+            expected = [["lib.ts", "open", 3] if line == 10 else ["lib.ts", "flush", 2]
+                        for line in lines]
+            self.assertEqual(answers, [["caller.ts", line, target]
+                                        for line, target in zip(lines, expected, strict=True)])
+            work = base / "probe"
+            cli(work, "index")
+            for caller, target in zip(
+                ("Client::run", "Client::load", "send", "start"), expected, strict=True
+            ):
+                rows = cli(work, "callees", caller)
+                self.assertEqual([[r["path"], r["name"], r["first"]] for r in rows
+                                  if r["name"] in ("flush", "open")], [target], caller)
+
+    def test_imported_value_and_indexed_access_use_distinct_scopes(self):
+        files = {
+            "service.ts": """class Queue { send(){} }
+export class Manager { client = new Queue() }
+export function open(){}
+""",
+            "model.ts": """import {open as run} from './service'
+import type {Manager} from './service'
+export {run as start}
+export type Context = { out: Manager["client"] }
+export type Options = {ctx: Context; sink?: Manager}
+""",
+            "use.ts": """import {start, type Options} from './model'
+function job({ctx}: Options) {
+  start()
+  ctx.out.send()
+}
+""",
+        }
+        with TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            answers = compiler_calls(base, files, "use.ts", [3, 4])
+            expected = [["service.ts", "open", 3], ["service.ts", "send", 1]]
+            self.assertEqual(answers, [["use.ts", 3, expected[0]], ["use.ts", 4, expected[1]]])
+            cli(base / "probe", "index")
+            rows = cli(base / "probe", "callees", "job")
+            self.assertEqual(sorted([r["path"], r["name"], r["first"]] for r in rows), expected)
+
+    def test_arrow_binding_diagnostic_never_attributes_a_wrapper(self):
+        src = """const activate = () => true
+const wrapped = wrap(() => true)
+const [unknown] = [() => true]
+activate()
+wrapped()
+unknown()
+"""
+        for mode, first in (("call-targets", None), ("call-bindings", ["a.ts", "activate", 1])):
+            with self.subTest(mode=mode), TemporaryDirectory() as tmp:
+                rows = compiler_calls(Path(tmp), {"a.ts": src}, "a.ts", [4, 5, 6], mode)
+                self.assertEqual(rows, [["a.ts", 4, first], ["a.ts", 5, None], ["a.ts", 6, None]])
+
     def test_overload_body_is_not_a_contract_or_a_second_signature(self):
         files = {
             "sample.ts": """function send(value: number): number;

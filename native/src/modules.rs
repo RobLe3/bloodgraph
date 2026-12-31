@@ -477,7 +477,11 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<QualifiedTypes> {
             }
         }
     }
-    if !spaces.is_empty() {
+    if !spaces.is_empty() || !imports.is_empty() {
+        // import {x as local} from './impl'; export {local as api}
+        // is an explicit re-export, not a local declaration or star.
+        // Collect the sparse requests before adding any namespace picks.
+        let mut requests = HashMap::<Symbol, Vec<String>>::new();
         let mut published = db.prepare_cached(
             "SELECT path,name,kind FROM refs WHERE kind IN ('local_export','namespace_pick')",
         )?;
@@ -498,6 +502,10 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<QualifiedTypes> {
                 }
                 (module, name, member)
             } else {
+                requests
+                    .entry((path.clone(), name.into()))
+                    .or_default()
+                    .push(alias.into());
                 (name, alias, "*")
             };
             if let Some([Space::Module(file)]) = spaces
@@ -511,6 +519,19 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<QualifiedTypes> {
                 }
                 types.reexport(key.clone(), target.clone());
                 exports.reexport(key, target);
+            }
+        }
+        if !requests.is_empty() {
+            for (key, remote, type_only) in &imports {
+                if let Some(names) = requests.get(key) {
+                    for alias in names {
+                        let exposed = (key.0.clone(), alias.clone());
+                        types.reexport(exposed.clone(), remote.clone());
+                        if !type_only {
+                            exports.reexport(exposed, remote.clone());
+                        }
+                    }
+                }
             }
         }
     }

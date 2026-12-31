@@ -366,3 +366,27 @@ Excalidraw TS improved from 3,083 to 3,094/3,116. Eleven more exact sites are re
 The first run failed an older static-call test: it expected no result for a destructured, explicitly typed instance. The [compiler fixture](../tests/call_targets.py) confirms an instance method in that position. The revised test now requires that exact instance destination and separately rejects a static call on the same binding. Switching the declaration from static to instance and removing the other method reverses both results after sync. Neither frozen benchmark labels nor protected questions changed.
 
 [Both references](members-v53.csv) scored 3,093 on Excalidraw TS, with 23 nonexact sites each versus Bloodgraph’s 22. This small lead does not meet the error reduction requirement. The initial implementation also lost one development answer (284 → 283): two new callers displaced two existing results on a full page. Ranking projected calls after otherwise equal neighbors restored the answer without removing any graph edges. Both development replays retained their exact identities (284/300 and 294/300). A mixed-evidence regression test covers first-page order and synchronization.
+
+## Nested bindings and inherited instances v54
+
+[Both CodeGraph builds](members-v54.csv) · [Site preservation](preservation-v54.csv) · [Changed calls](call-delta-v54.csv) · [Remaining declarations](receiver-types-v54.csv) · [Decision](../docs/adr/070.md)
+
+Relative to 528b5f0 the compiler control gained 11 exact Excalidraw TS sites, one TSX and two Microsoft TS. No previously exact site was lost. All five development floors now pass. This does not establish accuracy on unseen repositories or resolve the language-depth inventory.
+
+| Control | Bloodgraph exact | Each pin exact | Nonexact, Bloodgraph vs pin |
+|---|---:|---:|---:|
+| Microsoft TS | 2,929/3,066 | 2,784 | 137 vs 282 |
+| CodeGraph TS | 5,007/5,040 | 4,963 | 33 vs 77 |
+| Excalidraw TS | 3,105/3,116 | 3,093 | 11 vs 23 |
+| Excalidraw TSX | 1,121/1,121 | 1,061 | 0 vs 60 |
+| Vendor JS | 188/188 | 185 | 0 vs 3 |
+
+The first draft blocked fallback across every unrecognized loop. This lost four calls outside the selected controls. Three were in loops with no initializer; the fourth was in a loop that reused a parameter name. In the latter, the iterable's declaration independently gives the same element type (`ScriptInfo.containingProjects: Project[]`), but general iterable inference is still open. The final change narrows the new exclusion to destructured loop bindings. No calls were removed. Both 300-question development replays kept all previous exact answers (284 and 294).
+
+The primary signature audit confirmed 14 of 15 additions as the only call on the line. The one unresolved name, `tryParseSpreadsheet`, crossed a named import and a local export list. The checker selected an anonymous arrow; [its direct variable binding](binding-v54.json) is the same declaration as the graph target. The separate diagnostic below does not change primary scores. It rejects wrappers and destructuring in [compiler tests](../tests/call_targets.py).
+
+```sh
+echo '[["packages/excalidraw/components/App.clipboard.ts",[153]]]' |
+  "$NODE24" benchmarks/import_sites.cjs "$PWD/.build/oracle/node_modules/typescript/lib/typescript.js" \
+    "$PWD/.build/m1-src" excalidraw call-bindings
+```

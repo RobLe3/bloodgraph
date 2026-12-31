@@ -35,7 +35,7 @@ const program = ts.createProgram([...files.keys()], options, {
 });
 const checker = program.getTypeChecker();
 const mode = process.argv[5] ?? "imports";
-if (mode === "call-targets" || mode === "call-implementations" || mode === "call-fields") {
+if (mode === "call-targets" || mode === "call-implementations" || mode === "call-fields" || mode === "call-bindings") {
   // Inspect the property symbol independently. A field can hold a wrapped
   // function or implement a contract without owning the selected signature.
   function fieldOrigin(expr) {
@@ -83,6 +83,13 @@ if (mode === "call-targets" || mode === "call-implementations" || mode === "call
           // target from the call spelling or from anonymous callbacks.
           if (decl && ts.isArrowFunction(decl) &&
               ts.isPropertyDeclaration(decl.parent) &&
+              decl.parent.initializer === decl && ts.isIdentifier(decl.parent.name)) {
+            decl = decl.parent;
+          }
+          // Separate diagnostic only. A directly bound arrow owns the
+          // variable name; an arrow passed to a wrapper does not.
+          if (mode === "call-bindings" && decl && ts.isArrowFunction(decl) &&
+              ts.isVariableDeclaration(decl.parent) &&
               decl.parent.initializer === decl && ts.isIdentifier(decl.parent.name)) {
             decl = decl.parent;
           }

@@ -777,6 +777,153 @@ function mixed({a}: {a: Destination}, b: Destination){a.append(); b.append()}
         cli(self.root, "index")
         self.assertEqual(changed, canonical(self.root))
 
+    def test_constructed_instance_inherits_nearest_nonshadowed_member(self):
+        self.put("base.ts", """export class Parent {
+  ping(){}
+  static build(){}
+}
+export class Mid extends Parent { ping(){} }
+""")
+        self.put("use.ts", """import { Mid as Root } from './base'
+class Child extends Root {}
+class Hidden extends Root { ping = 5 }
+class Owner {
+  child = new Child()
+  call(){ this.child.ping() }
+}
+function invoke(){ new Child().ping() }
+function masked(){ new Hidden().ping() }
+function wrong(){ new Child().build() }
+""")
+        cli(self.root, "index")
+        for caller in ("Owner::call", "invoke"):
+            self.assertEqual([x["qualified"] for x in cli(self.root, "callees", caller)
+                              if x["name"] == "ping"], ["Mid::ping"])
+        for caller in ("masked", "wrong"):
+            self.assertFalse([x for x in cli(self.root, "callees", caller)
+                              if x["name"] in ("ping", "build")])
+        self.put("base.ts", "export class Parent { ping(){} }\nexport class Mid extends Parent {}")
+        cli(self.root, "sync")
+        self.assertIn("Parent::ping", [x["qualified"] for x in cli(self.root, "callees", "invoke")])
+        updated = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(updated, canonical(self.root))
+
+    def test_nested_loop_pattern_distinguishes_renames_and_rest(self):
+        self.put("loop.ts", """class Channel { flush(){} }
+function send(chan: Channel, {mode = true}: {mode?: boolean} = {}) {
+  for (const {cfg: {count, ...options}} of entries) {
+    chan.flush()
+  }
+}
+function mask(chan: Channel, {mode = true}: {mode?: boolean} = {}) {
+  for (const {cfg: {count: chan}} of entries) {
+    chan.flush()
+  }
+}
+function rest(chan: Channel, {mode = true}: {mode?: boolean} = {}) {
+  for (const {cfg: {count, ...chan}} of entries) {
+    chan.flush()
+  }
+}
+""")
+        cli(self.root, "index")
+        self.assertEqual([x["qualified"] for x in cli(self.root, "callees", "send")], ["Channel::flush"])
+        for caller in ("mask", "rest"):
+            self.assertFalse(cli(self.root, "callees", caller))
+
+    def test_static_class_is_not_bound_by_disjoint_nested_parameter(self):
+        self.put("parse.ts", """class Factory { static make(){} }
+class Parser {
+  static load({seq, body: {id, data}, meta: {key: k}}: Input) {Factory.make()}
+  static mask({body: {id: Factory}}: Input) {Factory.make()}
+  static other({body: {id}}: Input) {const Factory = unknown; Factory.make()}
+}
+""")
+        cli(self.root, "index")
+        self.assertEqual([x["qualified"] for x in cli(self.root, "callees", "Parser::load")], ["Factory::make"])
+        for method in ("mask", "other"):
+            self.assertFalse(cli(self.root, "callees", "Parser::"+method))
+
+    def test_flat_this_pattern_resolves_only_bound_instance_fields(self):
+        self.put("unit.ts", """class Job { start(){} }
+class Owner {
+  constructor(private job: Job){}
+  direct(){ const {job} = this; job.start() }
+  alias(){ const {job: item} = this; item.start() }
+  fallback(){ const {job = other} = this; job.start() }
+  opaque(){ const {job} = other; job.start() }
+  write(){ let {job} = this; job = other; job.start() }
+  static wrong(){ const {job} = this; job.start() }
+}
+""")
+        cli(self.root, "index")
+        for method in ("direct", "alias"):
+            self.assertEqual([x["qualified"] for x in cli(self.root, "callees", "Owner::"+method)], ["Job::start"])
+        for method in ("fallback", "opaque", "write", "wrong"):
+            self.assertFalse(cli(self.root, "callees", "Owner::"+method))
+
+    def test_explicit_reexport_of_a_named_import_keeps_value_identity(self):
+        self.put("ops.ts", "export function read(){}\nexport function write(){}")
+        self.put("barrel.ts", """import {read as input, write} from './ops'
+export { input as load, write }
+""")
+        self.put("use.ts", """import {load as receive, write} from './barrel'
+function run(){receive(); write()}
+""")
+        cli(self.root, "index")
+        self.assertEqual(sorted(x["qualified"] for x in cli(self.root, "callees", "run")), ["read", "write"])
+        self.put("barrel.ts", """import {type read as input, write} from './ops'
+export { input as load, type write }
+""")
+        cli(self.root, "sync")
+        self.assertFalse(cli(self.root, "callees", "run"))
+        updated = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(updated, canonical(self.root))
+
+    def test_optional_structural_property_retains_its_nominal_owner(self):
+        self.put("model.ts", """class Writer { emit(){} }
+export type Settings = { output?: Writer; alt?: Writer | Date }
+""")
+        self.put("use.ts", """import type {Settings} from './model'
+class Writer { emit(){} }
+function run({output, alt}: Settings) {
+  if(output) output.emit()
+  if(alt) alt.emit()
+}
+""")
+        cli(self.root, "index")
+        self.assertEqual([(x["path"],x["matched"]) for x in cli(self.root, "callees", "run")], [("model.ts",1)])
+
+    def test_projected_indexed_field_needs_its_declaring_module(self):
+        self.put("worker.ts", """class Remote { send(){} }
+export class Manager { client = new Remote(); static local = new Remote() }
+""")
+        self.put("types.ts", """import type {Manager as Service} from './worker'
+export type Context = {
+  client: Service["client"];
+  local: Service["local"];
+  unknown: Service[keyof Service];
+}
+""")
+        self.put("settings.ts", """import type {Context} from './types'
+export type Options = {ctx: Context}
+""")
+        self.put("host.ts", """import type {Options} from './settings'
+class Remote { send(){} }
+function run({ctx}: Options){ ctx.client.send() }
+function masked({ctx}: Options){ const ctx = other; ctx.client.send() }
+function wrong({ctx}: Options){ ctx.local.send(); ctx.unknown.send() }
+""")
+        cli(self.root, "index")
+        self.assertEqual([x["path"] for x in cli(self.root, "callees", "run")], ["worker.ts"])
+        for caller in ("wrong", "masked"):
+            self.assertFalse(cli(self.root, "callees", caller))
+        self.put("worker.ts", "export class Manager { client = factory() }")
+        cli(self.root, "sync")
+        self.assertFalse(cli(self.root, "callees", "run"))
+
     def test_inline_parameter_uses_property_types_not_pattern_keys(self):
         self.put("writer.ts", "export class Stream { write(){} }")
         self.put("use.ts", """import type {Stream as Channel} from './writer'
