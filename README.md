@@ -166,7 +166,7 @@ In JS and TS, `function[callback]` means the edge comes from a call inside an an
 
 ### Optional Node embedding
 
-**Concurrent opens:** The Node reader now waits briefly for SQLite locks. The [one-file test](benchmarks/SDK.md) passed with 1, 8 and 32 readers on macOS ARM64. A persistent lock still raises an error, never an empty result.
+**Concurrent opens:** The Node reader now waits briefly for SQLite locks. The [one-file test](benchmarks/SDK.md) passed with 1, 8 and 32 readers on macOS ARM64. A persistent lock still raises an error, never an empty result. [Missing search and traversal tables](benchmarks/SDK.md#format-60-reader-projections) also fail the reader check.
 
 [SDK search](benchmarks/SDK.md) now avoids a CLI launch for simple single matches. The first ambiguous search still invokes Blood.
 

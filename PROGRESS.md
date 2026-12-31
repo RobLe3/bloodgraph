@@ -11,6 +11,10 @@
 - **M4 verified for the seven specified languages** at [319ffc2](benchmarks/LANGUAGES.md#m4-checks-on-index-v22).
 - **M5–M6 open.** Keep CodeGraph installed. No cutover, release or change to client registrations.
 
+### SDK compatibility after 2a74716
+
+[Projection checks](benchmarks/SDK.md#format-60-reader-projections) reject missing search and traversal tables on new and live readers. Restoration passed. Node 24.20.0, macOS ARM64: 492/492 clean opens and searches, 984/984 live answers. Prior SDK timings predate this change. Remeasure both ranking and non-search reads.
+
 ### Staged writer after 19b6470
 
 [Keep clean lexical calls in place](docs/adr/084.md). Ten alternating sync pairs on Microsoft TS reduced median elapsed time by 12.3% and CPU by 12.8%. All eight graph tables matched across 1,444 input files against 19b6470. The [workspace replay](benchmarks/WORKSPACES.md#retained-writer-replay), 17 native tests and 103 contract tests passed.

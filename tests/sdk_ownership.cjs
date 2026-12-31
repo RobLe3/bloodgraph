@@ -55,6 +55,26 @@ async function main() {
   await reject(a, /edges/);
   rename("missing_edges", "edges");
   verify(a, "alphaOwner");
+  // A format number alone cannot certify the search and traversal tables.
+  // Keep the live connection open to exercise cached statements as well.
+  for (const table of ["terms", "edges"]) {
+    const live = Graph.openSync(a);
+    try {
+      const expected = live.searchNodes("alphaOwner");
+      assert.equal(expected.length, 1);
+      const missing = "missing_" + table;
+      rename(table, missing);
+      try {
+        await reject(a, new RegExp(table));
+        assert.throws(() => live.searchNodes("alphaOwner"), new RegExp(table));
+        assert.throws(() => live.getNode(expected[0].node.id), new RegExp(table));
+      } finally {
+        rename(missing, table);
+      }
+      assert.deepEqual(live.searchNodes("alphaOwner"), expected);
+      verify(a, "alphaOwner");
+    } finally { live.close(); }
+  }
   console.log("SDK ownership and schema controls passed");
 }
 main().finally(() => fs.rmSync(root, { recursive: true, force: true }));

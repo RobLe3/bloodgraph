@@ -6,6 +6,8 @@ Experimental, not a drop-in replacement. Use Node 24, a local build of this chec
 
 The SDK reads committed data. After a [workspace metadata change](../../docs/adr/077.md), run CLI sync before querying. Close and reopen readers after replacing or migrating an index.
 
+The reader checks required columns and tables at open and after another connection commits. Missing search or traversal tables are errors, not empty results. Stop using an incompatible index. Check the build and reopen a known-good index in its original workspace. These checks do not certify index contents or automatically sync sources. See [reader checks](../../benchmarks/SDK.md#format-60-reader-projections).
+
 From a script at the repository root:
 
 ```js

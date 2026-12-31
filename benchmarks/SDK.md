@@ -112,3 +112,13 @@ The new adapter rejected both fixtures on synchronous open, asynchronous open an
 ### Format 60 regression
 
 A separate macOS ARM64 build passed the ownership and schema fixture, ranking, lifecycle and the same 1/8/32-reader controls. Twelve rounds per count: 492/492 opens and queries, then 492/492 uncommitted and 492/492 committed observations. This is finite evidence for a synthetic valid index, not performance or pilot qualification. Use the matching SDK; an older SDK must reject the new index.
+
+## Format 60 reader projections
+
+At 2a74716, renaming the full-text search table in a disposable current-version index still allowed a synchronous SDK open. The old fallback could invoke the very CLI query that needs the missing table. A live reader also had no general projection check after a schema change.
+
+Reproduce with `"$NODE24" tests/sdk_ownership.cjs`. For both `terms` and `edges`, start with a successful search. Rename the table, require rejection by synchronous and asynchronous opens, initialization detection, and the same reader's search and symbol lookup. Restore the original table and require exactly the original result from that reader and a successful new open. This test changes only synthetic Bloodgraph databases.
+
+The SDK now checks the file, symbol, traversal and search projections inside the first snapshot and after a changed SQLite data version. Rank caching and CLI generation checks reuse that version. This adds a version query on non-search reads. The checks do not certify every trigger, FTS posting, index page or semantic relationship. They do not prove source freshness.
+
+macOS ARM64, Node 24.20.0, [retained worker](EDITS.md#keep-clean-lexical-calls-in-place): ownership, schema recovery, lifecycle, ranking, lookup, source, traversal, context, cycles and reopen passed. The one-file diagnostic passed 12/12, 96/96 and 384/384 opens and searches at 1, 8 and 32 readers. The live test observed 492/492 correct pre-commit and 492/492 correct post-commit answers. No timeout increase. The earlier speed measurements are not evidence for the updated reader.
