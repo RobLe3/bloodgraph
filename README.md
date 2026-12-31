@@ -6,6 +6,8 @@ Local code navigation for **TypeScript, TSX, JavaScript, JSX, Rust, Blood and ex
 
 See the [language audit](benchmarks/DEPTH.md), [TypeScript call checks](benchmarks/RECEIVERS.md) and [edit workloads](benchmarks/EDITS.md) for what has actually been measured. Recognizing a file does not establish that its calls resolve correctly. The [TypeScript scope checks](benchmarks/RECEIVERS.md#scope-and-field-evidence-v50) cover captured constants, field chains and simple awaited factories. [Guarded reassignment](benchmarks/RECEIVERS.md#guarded-reassignment-v51) covers one checked fallback to the same nominal type. The [destructuring check](benchmarks/RECEIVERS.md#destructured-results-v52) follows simple constant bindings through a named interface. [Inline parameter types](benchmarks/RECEIVERS.md#inline-parameters-and-imported-constants-v53) and exported instances use different evidence. The [nested binding checks](benchmarks/RECEIVERS.md#nested-bindings-and-inherited-instances-v54) cover inherited instance methods and literal indexed field types. A field definition is not proof of runtime dispatch. A [cold comparison](benchmarks/COLD.md#two-repository-cold-replay-at-1938c37) covers two repositories, with different call counts and a small slowdown against our previous build. The [dense update check](benchmarks/EDITS.md#dense-publication-and-controlled-load) measures eight live readers during compilation and indexing. It does not qualify every workload or replace a daily-use pilot.
 
+The [short language benchmark](benchmarks/LANGUAGE-KIT.md) checks why an unrelated file can change TypeScript refresh behavior and compares search by interface. It does not establish a general speed advantage.
+
 ## Build and test
 
 Tested on macOS ARM64 with [Blood 0.0.28](https://github.com/anomalyco/blood/tree/v0.0.28), Rust/Cargo 1.101, Clang, Python 3.12 and Node 20 with npm. Install Git, tar and Make. From this checkout:
@@ -148,5 +150,7 @@ These are static links. They do not identify which implementation ran.
 In JS and TS, `function[callback]` means the edge comes from a call inside an anonymous function argument. The enclosing symbol remains searchable. JSON graph rows use `via_callback`, and context edges use `callback_calls`. If both a direct and a callback path reach a result, the direct path takes precedence. Impact and shortest paths still include callbacks. This is lexical evidence, not proof the callback runs. It does not cover every wrapper, event or dynamic dispatch pattern. Imported graphs lack this additional attribution until rebuilt.
 
 ### Optional Node embedding
+
+**Concurrent open limitation:** Read-only SDK sessions can fail at startup with `database is locked` even on a quiescent index. The [small reproducer](benchmarks/LANGUAGE-KIT.md#local-blockers-and-regression-tests) failed 12 of 96 parallel opens on the tested Mac. Do not treat an unavailable session as an empty search result.
 
 The [Node reader](sdk/node/README.md) opens a Bloodgraph index for exact lookup, ranked search, verified source and graph traversal. It does not replace the full CodeGraph SDK. See the [proposed support matrix](docs/SUPPORT.md) before considering migration.

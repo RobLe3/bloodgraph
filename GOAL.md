@@ -57,6 +57,10 @@ Keep language-specific parser checks such as the [Ripper comparison](benchmarks/
 
 Retain all 35/35 simple language controls and 18/18 directed dispatch controls, plus separate Blood coverage. Require zero unexplained graph differences. For every language, verify representative application and vendor projects, cross-file resolution, edits and recovery on malformed input. Keep historical controls separate from new independent evaluation.
 
+## Budgeted diagnostics
+
+Use the [language kit](benchmarks/LANGUAGE-KIT.md) to localize a specific cost or wrong answer. Run a small matched control and treatment first. Avoid multi-day sweeps. Record omissions and leave any gate that needs more evidence open. Keep the candidate frozen during baseline collection. No publication, hosted CI or remote issue changes during this local diagnostic.
+
 ## Optimization checks
 
 For changes intended to preserve the graph, run [row equivalence](benchmarks/graph_equivalence.py) against the preceding verified pair, including the language matrix. Compare stored rows with multiplicity, not only graph sizes. Check [allocation](benchmarks/storage_cost.py), timing, answers and live edits separately. A smaller fresh file does not establish a smaller upgraded index. If a small effect changes direction, reverse which build starts the alternating trials and retain both series. [Reaudit linked edit pairs](benchmarks/EDITS.md#linked-edit-order-check-on-v57) before attributing a regression to a specific change.

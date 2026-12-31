@@ -38,6 +38,8 @@ Every row needs executable evidence. A failed comparison is still a result; an u
 
 Follow [the issue queue](https://github.com/RobLe3/bloodgraph/issues/26#issuecomment-8248048725). Resolve [#27](https://github.com/RobLe3/bloodgraph/issues/27) under actual overlapping builds and [#29](https://github.com/RobLe3/bloodgraph/issues/29) by endpoint identity before proposing [#28](https://github.com/RobLe3/bloodgraph/issues/28). The [public CLI trial](docs/DAILY.md) is not a switch. Issues #30–#37 track production requirements. Review [#38 default callbacks](https://github.com/RobLe3/bloodgraph/issues/38) separately from direct calls. Extend the [default parameter fix](benchmarks/RECEIVERS.md#defaulted-callbacks-v57) to other lexical masks. Add [Shopify theme JSON discovery and status](docs/PARITY.md#shopify-status-drift) under #40. For [#41](benchmarks/EDITS.md#linked-edit-order-check-on-v57), trace eight-reader Excalidraw deletions and Microsoft TS additions separately. For #27, profile [shared resolution and verification](benchmarks/EDITS.md#shared-writer-trace-on-6b0e9c1) before changing lock behavior.
 
+Use [short paired diagnostics](benchmarks/LANGUAGE-KIT.md) to select narrow experiments. Compare persistent SDK ranking with process-per-query ranking, then isolate the cost of switching refresh paths. Do not remove the whole-project guard on the strength of a synthetic ring. Keep #27 and #29 ahead of a live pilot.
+
 ## After M1
 
 - M2: improve TypeScript recall, dynamic resolution and warm performance on a 400-question corpus with a 100-question holdout.

@@ -10,6 +10,10 @@ Keep earlier milestone thresholds separate from [release acceptance](../GOAL.md)
 
 Start with [PROGRESS.md](../PROGRESS.md) for the applicable build. Use [receiver checks](RECEIVERS.md) for exact identities, [language depth](DEPTH.md) for endpoint differences and parser recovery, [live edits](EDITS.md) for per-workload deadlines and [cold costs](COLD.md) for resource measurements. Keep trials from different binaries separate. A strict review failure is a result to record, not a reason to discard a row.
 
+### Budgeted language diagnostics
+
+[Language kit 1.0](LANGUAGE-KIT.md) separates branch tracing, small smoke controls and selected 1,000-file scans. Do not pool power settings, assume successful MCP calls prove shared execution, or count these runs toward the full paired protocol.
+
 ## Language coverage
 
 Report TS, TSX, JS, JSX and Rust separately. Add a Rust module and method corpus with Cargo metadata. For Blood, run self-indexing and a compiler-checked fixture suite covering namespaces, calls, services and edits. Record unsupported reference languages as not applicable rather than awarding points. The [first pilot](PILOT.md) covers TS and Rust only and cannot satisfy these gates.
