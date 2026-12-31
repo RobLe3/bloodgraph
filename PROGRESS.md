@@ -11,6 +11,10 @@
 - **M4 verified for the seven specified languages** at [319ffc2](benchmarks/LANGUAGES.md#m4-checks-on-index-v22).
 - **M5–M6 open.** Keep CodeGraph installed. No cutover, release or change to client registrations.
 
+### Reversed linked edits, 146675a vs 871692b
+
+[Both starting orders](benchmarks/EDITS.md#linked-edit-order-check-on-v57) passed **360/360 per build**, 30/30 in each cell. The v57 maximum was 544.976 ms. Eight-reader Excalidraw deletions took 5.5% and 5.3% longer at the median; CPU rose 6.4% and 9.2%. Microsoft additions also rose in both orders. All intervals for these increases included equality. Trace both before assigning a cause. [#41](https://github.com/RobLe3/bloodgraph/issues/41) remains open, as does the separate [#27](https://github.com/RobLe3/bloodgraph/issues/27) stress failure. The [verified default callback fix](https://github.com/RobLe3/bloodgraph/issues/39#issuecomment-8248703103) closed one of 15 production sub-issues.
+
 ### Defaulted callback parameters, index v57
 
 [Direct call checks](benchmarks/RECEIVERS.md#defaulted-callbacks-v57) improved from **8/16 to 16/16** across TS, TSX, JS and JSX. Both CodeGraph pins scored 16/16. All eight conditional uses remain indexed without inventing a fixed target. Four JS/TS syncs matched clean rebuilds, including removing and restoring a parameter. [#39](https://github.com/RobLe3/bloodgraph/issues/39) covers this bug; [#38](https://github.com/RobLe3/bloodgraph/issues/38) still requires conditional argument-flow evidence.

@@ -2,6 +2,7 @@
 
 import unittest
 from fresh_cost import compare, order, phases
+from linked_recheck import both_orders
 from m1 import MANIFEST
 
 
@@ -99,6 +100,23 @@ class FreshCost(unittest.TestCase):
                     for r in cells
                 )
             )
+            reverse = [linked(ids, clients) for ids in self.ids[::-1]]
+            for row in reverse[0][1:-1]:
+                row["wall_ms"] = 750
+            result = both_orders(records, reverse, self.ids)
+            self.assertEqual(len(result), 12)
+            self.assertEqual(
+                [r["ratio"] for r in result if r["metric"] == "wall_ms"],
+                [1.0] * 3 + [0.75] * 3,
+            )
+            with self.assertRaises(ValueError):
+                both_orders(records, records, self.ids)
+            with self.assertRaises(ValueError):
+                other = [linked(ids, 9 - clients) for ids in self.ids[::-1]]
+                both_orders(records, other, self.ids)
+            reverse[0][-2]["alive"] = False
+            with self.assertRaises(ValueError):
+                both_orders(records, reverse, self.ids)
             for bad in (linked(self.ids[1], 9 - clients), stream(self.ids[1])):
                 with self.assertRaises(ValueError):
                     list(compare([records[0], bad], self.ids))

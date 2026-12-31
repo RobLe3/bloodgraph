@@ -450,3 +450,51 @@ Repeat [the linked comparisons](https://github.com/RobLe3/bloodgraph/issues/41) 
 All 30 edits overlapped compilation and indexing. Five of seven edits that spanned two builds and two indexes missed: cycle 7 removal, all three cycle 8 actions and cycle 9 rename. The remaining 23 edits spanned either one of each or two builds and one index. All met the deadline. The slowest request spent 2,468.696 ms in live reads, 0.447 ms writing and 14.932 ms checking dependencies.
 
 The previous uninstrumented v56 trial had the same counts per overlap class but four misses instead of five. Durations and scheduling within each class were not controlled. This is a regression to investigate, not proof the parameter change caused it. [#27](https://github.com/RobLe3/bloodgraph/issues/27) remains open. Do not mix these observations with the instrumented run, standard matrix or linked tests.
+
+## Linked edit order check on v57
+
+[Issue #41](https://github.com/RobLe3/bloodgraph/issues/41) asks whether unpaired increases repeat. Use the exact v55 (871692b) and v57 (146675a) workers. Both Blood executables have SHA-256 `36f81a7644a59d842046812538c30d5bd0f995fcc3e8ca06ae6382d20f2d1001`. The workers are `c132e303c350f0661a202332d7a215060f0a7cb434e3477067804b1768190731` and `1ed9cccc295d12c8c8571ed4aab48734002f1b3b22c6a49506e2ff7683f86144` respectively.
+
+Each run alternates the order within each action. Run a second series starting with the other build. Keep each series separate; the [reader](linked_recheck.py) verifies binary identity against the retained streams and normalizes both ratios to v57/v55. It cannot certify machine load or scheduling. The runner checks the new symbol or its absence, the dependent import and continued replies in each session. It does not check every relationship in the repository.
+
+```sh
+python3 benchmarks/fresh_cost.py --linked --clients 8 --project excalidraw --previous "$V55" --candidate "$V57"
+python3 benchmarks/fresh_cost.py --linked --clients 8 --project excalidraw --previous "$V57" --candidate "$V55"
+# Supply the two "Local evidence" directories printed above in that order.
+python3 benchmarks/linked_recheck.py --previous "$V55" --candidate "$V57" --pair "$FORWARD" "$REVERSE"
+```
+
+Repeat with one client and on the CodeGraph and Microsoft TypeScript snapshots. Add one `--pair` per project and client count to report all cells together. The paired 95% bootstrap intervals describe the ratio of medians. There are ten pairs per action per direction, so the p95 is the observed maximum. Treat isolated intervals as diagnostic, not independent proof across many comparisons.
+
+[Results](linked-v57-v55.csv): **360/360 per build**, 30/30 separately for each repository, reader count and starting build. All clients survived. The maximum for v57 was 544.976 ms on an Excalidraw addition. This tests linked edits only, not the concurrent build/index failure.
+
+Changes below are v57 relative to v55. Each cell gives v55-first / v57-first. Positive means slower or higher CPU. A rounded 0.0% is not a guarantee of equality.
+
+| Repository × readers | Edit | Median elapsed | Median CPU | p95 elapsed | p95 CPU |
+|---|---|---:|---:|---:|---:|
+| codegraph ×1 | add | -1.2% / -1.3% | -0.8% / -0.8% | -1.5% / +21.6% | -1.7% / -0.2% |
+| codegraph ×1 | rename | -1.7% / +1.0% | -0.9% / +0.6% | -11.0% / -1.6% | -4.2% / -1.5% |
+| codegraph ×1 | delete | -0.4% / +0.8% | +0.1% / +0.6% | -22.5% / +1.0% | -1.1% / +0.7% |
+| codegraph ×8 | add | +2.2% / +0.3% | +1.0% / -0.5% | +8.2% / -17.0% | +6.6% / -4.5% |
+| codegraph ×8 | rename | -1.1% / -0.1% | +0.1% / -0.2% | -9.5% / +20.7% | +1.1% / +21.1% |
+| codegraph ×8 | delete | -0.6% / -1.0% | -2.1% / -2.5% | -3.4% / +11.8% | -5.6% / +5.4% |
+| excalidraw ×1 | add | +1.1% / -0.6% | +8.7% / -0.7% | +5.2% / -20.2% | +5.2% / -1.8% |
+| excalidraw ×1 | rename | -10.0% / -0.9% | -4.4% / -0.8% | -5.6% / -1.6% | -7.3% / -1.5% |
+| excalidraw ×1 | delete | -4.2% / +0.4% | -4.2% / +0.4% | +8.0% / -13.6% | +1.2% / -2.1% |
+| excalidraw ×8 | add | +5.6% / -3.1% | +8.8% / -2.3% | -3.1% / -3.3% | -8.6% / -5.9% |
+| excalidraw ×8 | rename | -11.4% / +0.2% | -12.7% / +1.6% | -8.4% / +6.6% | +1.3% / +6.3% |
+| excalidraw ×8 | delete | +5.5% / +5.3% | +6.4% / +9.2% | +0.0% / +7.0% | -0.9% / +8.9% |
+| typescript ×1 | add | +1.5% / +0.3% | +1.1% / +0.5% | -3.0% / +9.0% | -3.4% / -0.3% |
+| typescript ×1 | rename | +0.2% / +1.1% | +0.3% / +1.2% | -14.6% / +3.6% | -1.0% / +4.6% |
+| typescript ×1 | delete | +1.5% / +0.3% | +0.3% / -0.3% | +10.7% / +0.6% | +0.7% / +0.6% |
+| typescript ×8 | add | +2.2% / +0.9% | +4.8% / +1.4% | +14.6% / +3.9% | +4.5% / +4.5% |
+| typescript ×8 | rename | -1.4% / +0.0% | +1.6% / -1.3% | +16.1% / -15.7% | +10.4% / +1.0% |
+| typescript ×8 | delete | -5.7% / -1.4% | -10.0% / +2.9% | -1.4% / -5.7% | -3.5% / +5.5% |
+
+No increase had a median interval entirely above equality. Six improvements excluded equality in the v55-first series, but none repeated in the reverse series. That is not evidence that the builds are interchangeable.
+
+- Excalidraw eight-reader deletions merit the next trace. Both series increased median time (5.5% and 5.3%) and CPU (6.4% and 9.2%). Both addition and rename directions changed with starting order.
+- Microsoft eight-reader additions increased median time, CPU and both maxima in both orders. Single-reader median time rose by up to 1.5% across all three edits. Separate file verification and component rebuild costs before assigning cause.
+- On CodeGraph the single-reader rename maxima fell both times. The eight-reader rename elapsed maximum changed from a 9.5% improvement to a 20.7% regression. Retain the tails and repeat with longer sessions.
+
+Keep #41 open. These internal comparisons do not establish superiority over either CodeGraph pin.
