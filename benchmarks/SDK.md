@@ -79,3 +79,26 @@ Run the original simultaneous-open test, then `"$NODE24" benchmarks/sdk-open.cjs
 | 32 | 384/384 | 384/384 | 384/384 |
 
 These checks passed locally. This is not a two-second timing test, a crash test, a private project pilot or platform qualification. Keep #27, #28 and the broader SDK gates open. The old and new probes and failure output are retained locally under `.build/sdk-m5/`.
+
+## Identity guard scan at c05671c
+
+A focused follow-up on the two comparable rings after changing reader identity and storage format. The same offline local3 harness, machine, power class and peer artifacts ran the two shards serially in 76 s of measured shard time. Both had 1,000 files, two cold trials and 16 SDK requests per engine and load. A clean checkout used the local format-58 pair after source comparison. The preflight allowed only the candidate revision, SDK, worker and format to change. Recompute with `python3 -B benchmarks/competitive.py .build/sdk-m5/load58/evidence/report`. Raw measurements and hashes stay local.
+
+All 6/6 selected engine cells passed the kit checks, including 64/64 Bloodgraph SDK requests. The table shows microseconds, including JSONL transport and scheduling. The target is half the best pin at that percentile.
+
+| Case | Clients | Percentile | BG | Release | Dev | Target | Diagnostic |
+|---|---:|---|---:|---:|---:|---:|---|
+| ts~rs | 1 | p50 | 117.0 | 199.8 | 178.8 | 89.4 | YELLOW |
+| ts~rs | 1 | p95 | 207.7 | 375.4 | 558.3 | 187.7 | YELLOW |
+| ts~rs | 1 | p99 | 285.2 | 657.0 | 581.0 | 290.5 | GREEN |
+| ts~rs | 8 | p50 | 351.9 | 393.3 | 417.4 | 196.6 | YELLOW |
+| ts~rs | 8 | p95 | 475.6 | 515.1 | 547.2 | 257.6 | YELLOW |
+| ts~rs | 8 | p99 | 484.6 | 530.5 | 577.4 | 265.2 | YELLOW |
+| ts~ts | 1 | p50 | 113.2 | 191.7 | 189.3 | 94.7 | YELLOW |
+| ts~ts | 1 | p95 | 224.6 | 398.8 | 570.8 | 199.4 | YELLOW |
+| ts~ts | 1 | p99 | 300.5 | 565.7 | 630.9 | 282.8 | YELLOW |
+| ts~ts | 8 | p50 | 336.5 | 376.1 | 417.9 | 188.1 | YELLOW |
+| ts~ts | 8 | p95 | 527.9 | 438.9 | 485.3 | 219.4 | RED |
+| ts~ts | 8 | p99 | 540.1 | 459.0 | 489.4 | 229.5 | RED |
+
+**Four median wins, zero at target.** The two eight-client tail losses moved from TS/Rust to pure TS. In the mixed case the candidate p95 actually rose from 426.1 to 475.6 µs; both peers slowed more. This is not a demonstrated fix. With 16 requests the tail estimates are sensitive to individual delays. Keep the P1 open. Separate transport and scheduler cost from adapter time using matched requests before changing the consistency boundary. Local identity probes did not justify replacing canonical checks with a different platform API. Do not equate this narrow scan with performance on real projects.

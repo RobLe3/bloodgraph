@@ -1582,7 +1582,10 @@ pub fn resolve(db: &Connection, paths: &[String]) -> Res<()> {
 }
 
 fn derive(db: &Connection, paths: &[String], staged: bool) -> Res<()> {
-    db.execute_batch("DELETE FROM bindings;")?;
+    // Only the staged JS/TS pass has a single producer of value bindings.
+    if !staged {
+        db.execute_batch("DELETE FROM bindings;")?;
+    }
     let all: HashSet<_> = paths.iter().map(String::as_str).collect();
     // Resolve only the languages in this transaction's complete file set.
     // Re-evaluate after additions and removals, never just from the edit set.
@@ -1600,7 +1603,7 @@ fn derive(db: &Connection, paths: &[String], staged: bool) -> Res<()> {
     if present("blood")? {
         blood_contracts(db)?;
     }
-    let types = modules::bind(db, &all)?;
+    let types = modules::bind(db, &all, staged.then_some(paths))?;
     ancestry::prepare(db)?;
     receivers(db, types)?;
     owner_calls(db)?;

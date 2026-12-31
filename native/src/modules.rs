@@ -399,7 +399,48 @@ impl QualifiedTypes {
     }
 }
 
-pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<QualifiedTypes> {
+// Compare one importer at a time, retaining duplicates. Even an unedited
+// importer can lose its final target. forget() already removed deleted paths.
+fn publish_bindings(
+    db: &Connection,
+    path: &str,
+    current: &mut Vec<(String, String, String)>,
+) -> Res<()> {
+    let mut previous =
+        db.prepare_cached("SELECT alias,target,name FROM bindings WHERE path=? ORDER BY rowid")?;
+    let mut rows = previous.query([path])?;
+    let mut same = true;
+    for (alias, target, name) in current.iter() {
+        let Some(row) = rows.next()? else {
+            same = false;
+            break;
+        };
+        if row.get_ref(0)?.as_str()? != alias
+            || row.get_ref(1)?.as_str()? != target
+            || row.get_ref(2)?.as_str()? != name
+        {
+            same = false;
+            break;
+        }
+    }
+    if !same || rows.next()?.is_some() {
+        drop(rows);
+        db.prepare_cached("DELETE FROM bindings WHERE path=?")?
+            .execute([path])?;
+        let mut insert = db.prepare_cached("INSERT INTO bindings VALUES(?,?,?,?)")?;
+        for (alias, target, name) in current.iter() {
+            insert.execute(params![path, alias, target, name])?;
+        }
+    }
+    current.clear();
+    Ok(())
+}
+
+pub fn bind(
+    db: &Connection,
+    files: &HashSet<&str>,
+    staged: Option<&[String]>,
+) -> Res<QualifiedTypes> {
     let mut exports = Exports::default();
     // A public object member can carry the exported flag without being a
     // module export. Such a member must not compete with a real export in
@@ -647,7 +688,22 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<QualifiedTypes> {
     exports.index_stars();
     let mut type_cache = HashMap::new();
     let mut value_cache = HashMap::new();
+    let mut batch = Vec::new();
+    let mut remaining = staged.unwrap_or_default().iter().peekable();
+    if staged.is_some() {
+        // Namespace picks may follow the path-ordered import stream.
+        // Keep the original order within a path.
+        imports.sort_by(|((a, _), ..), ((b, _), ..)| a.cmp(b));
+    }
     for ((path, alias), remote, type_only) in imports {
+        if staged.is_some() {
+            while let Some(previous) = remaining.next_if(|p| **p < path) {
+                publish_bindings(db, previous, &mut batch)?;
+            }
+            if remaining.peek().copied() != Some(&path) {
+                return Err("untracked importer in binding batch".into());
+            }
+        }
         for (space, insert, cache, roots, is_type) in [
             (
                 &types,
@@ -668,7 +724,11 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<QualifiedTypes> {
                         .or_default()
                         .push(Space::Module(dest.clone()));
                 } else {
-                    insert.execute(params![path, alias, dest, name])?;
+                    if !is_type && staged.is_some() {
+                        batch.push((alias.clone(), dest.clone(), name.clone()));
+                    } else {
+                        insert.execute(params![path, alias, dest, name])?;
+                    }
                     // Type aliases can lead to public namespaces, but
                     // must not introduce a runtime value binding.
                     if is_type && public.contains(target) {
@@ -687,7 +747,10 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<QualifiedTypes> {
             }
         }
     }
-    drop((type_cache, value_cache));
+    drop((type_cache, value_cache, value));
+    for path in remaining {
+        publish_bindings(db, path, &mut batch)?;
+    }
     namespace_calls(db, &exports, spaces, &public)?;
     Ok(QualifiedTypes {
         roots: type_spaces,

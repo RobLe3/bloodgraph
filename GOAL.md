@@ -12,6 +12,8 @@ During active work, post inline progress bars every 15 minutes. Separate verifie
 
 ## Production issue tracking
 
+While remote changes are restricted, keep [local issue drafts](docs/BLOCKERS.md) and evidence instead. Do not update GitHub, trigger hosted CI or publish without explicit owner approval.
+
 Use the [queue under #26](https://github.com/RobLe3/bloodgraph/issues/26#issuecomment-8248048725). For each new blocker, search existing reports, update a matching issue or open a separate [production gap](.github/ISSUE_TEMPLATE/production-gap.md). Attach each new production blocker directly to #26 as a GitHub sub-issue. Use a `P0 ·` or `P1 ·` title so the [monitor](scripts/progress.py) can group it. Keep links to related defects and evidence on the issue. Keep unresolved regressions open even after another trial passes. The [public sample and proposed pilot](docs/DAILY.md) have different authorization and acceptance criteria.
 
 ## Keep documentation current

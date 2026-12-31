@@ -99,6 +99,59 @@ export class Worker{i} extends Base {{
         cli(self.root, "index")
         self.assertEqual(synced, canonical(self.root))
 
+    def test_dense_bindings_preserve_unchanged_rows_but_retract_and_retarget(self):
+        for file in ("lib", "alternate"):
+            self.put(file + ".ts", "export function use(){}")
+        self.put("bridge.ts", "export {use} from './lib';")
+        for i in range(40):
+            self.put(f"c{i}.ts", f"import {{use}} from './bridge'; export function c{i}(){{use()}}")
+        cli(self.root, "index")
+        initial = canonical(self.root)
+        self.assertEqual(len(initial["bindings"]), 40)
+        with closing(sqlite3.connect(self.root / ".bloodgraph/index.sqlite")) as db:
+            db.execute("""CREATE TRIGGER keep_unchanged BEFORE DELETE ON bindings
+                BEGIN SELECT RAISE(ABORT,'unchanged binding rewritten'); END""")
+            self.put("bridge.ts", "export {use} from './lib'; // unchanged destinations")
+            cli(self.root, "sync")
+            self.assertEqual(initial["bindings"], canonical(self.root)["bindings"])
+            db.execute("DROP TRIGGER keep_unchanged")
+        for entry in ("alternate", None, "lib", "deleted", "alternate"):
+            if entry == "deleted":
+                (self.root / "bridge.ts").unlink()
+            else:
+                self.put(
+                    "bridge.ts",
+                    f"export {{use}} from './{entry}';" if entry else "export const x = 1;",
+                )
+            cli(self.root, "sync")
+            actual = canonical(self.root)
+            bound = entry in ("lib", "alternate")
+            self.assertEqual(len(actual["bindings"]), 40 if bound else 0)
+            if bound:
+                self.assertEqual({row[2] for row in actual["bindings"]}, {entry + ".ts"})
+            cli(self.root, "index")
+            self.assertEqual(actual, canonical(self.root))
+
+    def test_dense_namespace_pick_and_direct_value_share_importer(self):
+        for i in range(40):
+            self.put(f"c{i}.ts", f"import {{use}} from './lib'; export function c{i}(){{use()}}")
+        self.put("lib.ts", "export function use(){}")
+        self.put(
+            "a.ts",
+            "import * as tools from './lib';\n"
+            "import {use} from './lib';\n"
+            "export import another = tools.use;\n"
+            "export function both(){use();another()}",
+        )
+        cli(self.root, "index")
+        self.put("lib.ts", "export function use(){return 3}")
+        cli(self.root, "sync")
+        synced = canonical(self.root)
+        aliases = sorted(b[1] for b in synced["bindings"] if b[0] == "a.ts")
+        self.assertEqual(aliases, ["another", "use"])
+        cli(self.root, "index")
+        self.assertEqual(synced, canonical(self.root))
+
     def test_same_name_and_recursive_call_neighbors(self):
         self.put(
             "driver.ts",

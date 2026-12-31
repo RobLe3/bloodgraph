@@ -498,3 +498,41 @@ No increase had a median interval entirely above equality. Six improvements excl
 - On CodeGraph the single-reader rename maxima fell both times. The eight-reader rename elapsed maximum changed from a 9.5% improvement to a 20.7% regression. Retain the tails and repeat with longer sessions.
 
 Keep #41 open. These internal comparisons do not establish superiority over either CodeGraph pin.
+
+## Binding publication on format 58
+
+Local #27 and #41 follow-up. At c05671c the high-fan-in TypeScript fixture has 213 importers of `src/compiler/types.ts`. Adding an unrelated exported function left the complete binding multiset unchanged. Yet the writer cleared and rewrote 16,097 rows across 240 files. The [change](../docs/adr/078.md) retains complete resolution but limits writes to changed importers.
+
+Reproduce on disposable copies with the public M1 manifest. Run the first two commands separately on each pair. The trace adds triggers; never use its WAL size as a performance metric. The plain check pins a reader across one sync after truncating the disposable WAL. Compare the resulting graph hashes before interpreting byte differences. The [explicit-sync comparison](sync_cost.py) alternates two builds for ten pairs, checks the marker and graph after every pair, and can retain raw JSONL in a new file. Reverse the two directories and use another output path to check order effects.
+
+```bash
+python3 -B benchmarks/binding_writes.py --bin-dir "$PAIR" --trace
+python3 -B benchmarks/binding_writes.py --bin-dir "$PAIR"
+python3 -B benchmarks/sync_cost.py --previous "$OLD" --candidate "$NEW" \
+  --project typescript --raw .build/binding-pairs.jsonl
+```
+
+The trace fell to **17 deletes and 17 inserts on one file**. The uninstrumented allocated WAL fell from 7,280,072 to 4,556,752 bytes (−37.4%). This is not a permanent storage saving: both explicit-sync series ended at 66,981,888 bytes per index. The first prototype held all value bindings in a map and raised median sampled RSS 5.0%. Rejected it in favor of one importer at a time.
+
+| Ten alternating pairs per order | Old median | New median | Change |
+|---|---:|---:|---:|
+| Original first, elapsed ms | 903.45 | 896.30 | −0.8% |
+| Original first, CPU ms | 890.98 | 886.20 | −0.5% |
+| Candidate first, elapsed ms | 942.61 | 921.81 | −2.2% |
+| Candidate first, CPU ms | 930.83 | 915.43 | −1.7% |
+
+Neither elapsed interval excluded equality. The CPU interval excluded equality only in the first order. Sampled RSS rose 0.2% / 1.7%, both intervals spanning equality. The local evidence supports fewer writes, not a reliable speedup. Track memory during larger edits. First-order and rejected-variant runs retained aggregates only. The reversed run retained all 20 samples using the new `--raw` option. These are development builds, not measurements against CodeGraph or a repeat of the loaded-writer qualification.
+
+## Controlled load on v58
+
+[Thirty edits](stress-v58.csv), eight readers, same Microsoft TS dense path. **28/30 timely, 30/30 correct, 3/3 rebuilds, zero disconnected clients.** Median 1,555.280 ms, p95 2,142.809 ms, maximum 2,334.948 ms. The gate failed. Run `python3 -B benchmarks/stress.py --node "$NODE24" --oracle "$DEV_ROOT" --bin-dir "$PAIR"` with the pinned development build and a disposable copy of the pinned npm release first on PATH. The local run used a separate home, offline builds and disabled remote networking, downloads, watcher, daemon and updates. Only temporary project copies were indexed.
+
+| Concurrent builds / indexes spanning an edit | Timely v57 | Timely v58 |
+|---|---:|---:|
+| 1 / 1 | 4/4 | 3/3 |
+| 2 / 1 | 19/19 | 20/20 |
+| 2 / 2 | 2/7 | 5/7 |
+
+Both misses spanned two builds and two index jobs. Cycle 7 removal spent 2,129.186 ms waiting for live answers, 13.087 ms checking dependencies. Cycle 8 rename spent 2,318.159 and 16.528 ms respectively. The fastest reader on the rename needed 2,179.307 ms. Retry policy alone cannot explain this: profile time inside shared resolution and post-commit verification under the same overlap. No paired speed claim. The earlier 270/270 standard result belongs to v57.
+
+SHA-256: Blood `36f81a7644a59d842046812538c30d5bd0f995fcc3e8ca06ae6382d20f2d1001`, worker `47c723035538e7194f050fc8f89ab3a76c6c4363252bbd5cda21a116e1c8f422`, release load launcher `e888db479d999529005bfeea18b9a631f720b528624c6fa7ae735001f956392d`.

@@ -37,7 +37,7 @@ def read_graph(work, path, expected):
     return snapshot(work), roots
 
 
-def run(args):
+def run(args, raw=None):
     check_inputs(args.source)
     builds = [args.previous.resolve(), args.candidate.resolve()]
     fingerprints = list(map(identity, builds))
@@ -99,6 +99,19 @@ def run(args):
                 results[i].append(
                     dict(wall_ms=wall, cpu_ms=used, sampled_rss=rss, index_bytes=size)
                 )
+                if raw is not None:
+                    event = dict(
+                        trial=trial,
+                        slot=i,
+                        project=args.project,
+                        pair=fingerprints[i],
+                        path=path,
+                        marker=name,
+                        sample_ms=args.sample_ms,
+                        measurements=results[i][-1],
+                        report=report,
+                    )
+                    print(json.dumps(event), file=raw, flush=True)
             if read_graph(work[0], path, name) != read_graph(work[1], path, name):
                 raise ValueError(f"graph drift after pair {trial}")
     if fingerprints != list(map(identity, builds)):
@@ -130,7 +143,14 @@ if __name__ == "__main__":
         "--sample-ms", type=int, default=100, choices=(10, 100),
         help="RSS polling interval; keep 100 for comparisons with the original protocol",
     )
-    rows = list(run(parser.parse_args()))
+    parser.add_argument("--raw", type=Path, help="retain per-trial samples in a new JSONL file")
+    args = parser.parse_args()
+    if args.raw:
+        with args.raw.open("x") as raw:
+            rows = list(run(args, raw))
+            print(json.dumps({"complete": True}), file=raw)
+    else:
+        rows = list(run(args))
     writer = csv.DictWriter(sys.stdout, fieldnames=list(rows[0]), lineterminator="\n")
     writer.writeheader()
     writer.writerows(rows)

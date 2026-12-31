@@ -11,6 +11,16 @@
 - **M4 verified for the seven specified languages** at [319ffc2](benchmarks/LANGUAGES.md#m4-checks-on-index-v22).
 - **M5–M6 open.** Keep CodeGraph installed. No cutover, release or change to client registrations.
 
+### Loaded Microsoft TypeScript, format 58
+
+**[Controlled load](benchmarks/stress-v58.csv) failed: 28/30 timely.** All 30 answers were correct, eight readers survived and 3/3 rebuilds matched. A removal and rename took 2,142.809 and 2,334.948 ms, both with [two builds and two indexers](benchmarks/EDITS.md#controlled-load-on-v58). Do not attribute the improvement over 25/30 to the writer change without paired evidence. Keep #27 open. No real-work pilot.
+
+### Incremental binding publication, format 58
+
+[Local production register](docs/BLOCKERS.md) tracks findings without changing #26. [Dense write probe](benchmarks/EDITS.md#binding-publication-on-format-58): 16,097 → 17 binding replacements, allocated WAL −37.4% on a Microsoft TypeScript edit. No reliable elapsed improvement. Preserved all graph tables across two orders, the metadata replay and three eight-reader edits. The clean build passed `make test`, SDK ranking and lifecycle, 492 open cycles, 984 committed-view checks and all four local distribution cases, including same-format fallback.
+
+[SDK scan at c05671c](benchmarks/SDK.md#identity-guard-scan-at-c05671c) passed 64/64 searches on two shared workloads. All four median latencies beat both pins but missed 2×. Eight-client pure TS lost at p95 and p99. Keep transport, ranking and identity costs separate. The scan precedes the binding change.
+
 ### Reader ownership, format 58
 
 [Local P0 draft](benchmarks/SDK.md#p0-local-draft-reader-follows-a-relocated-index): d83616a failed to detect a different workspace holding the same database. The fix verified 492/492 fresh open cycles and 984/984 ordered responses with long-lived readers at 1, 8 and 32 clients. This does not resolve the loaded-writer deadlines.

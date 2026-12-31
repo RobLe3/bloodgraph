@@ -1,6 +1,6 @@
 # Trying Bloodgraph without switching clients
 
-**Experimental CLI only.** The authorized trial covers the pinned public CodeGraph sample, not a private checkout or a live session. Keep CodeGraph primary. Do not rely on an empty caller list as proof that deletion is safe. [Call coverage](../benchmarks/COLD.md) differs and [freshness under load](../benchmarks/EDITS.md#controlled-load-with-shared-declarations) failed.
+**Experimental CLI only.** The authorized trial covers the pinned public CodeGraph sample, not a private checkout or a live session. Keep CodeGraph primary. Do not rely on an empty caller list as proof that deletion is safe. [Call coverage](../benchmarks/COLD.md) differs and [freshness under load](../benchmarks/EDITS.md#controlled-load-on-v58) failed.
 
 ## Run a public lookup
 

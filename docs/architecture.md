@@ -24,6 +24,8 @@ A workspace owns source units, not sessions. A source unit binds facts to one re
 
 [Workspace imports](adr/077.md) bind discovery, resolution and storage through one transactional mapping. Package metadata can invalidate a generation without changing a source hash.
 
+[Staged publication](adr/078.md) compares resolved value bindings per importer before rewriting them. This avoids unnecessary writes without skipping dependency analysis. It does not change eligibility for the staged path.
+
 ## From syntax to a navigation result
 
 The [CFML syntax reader](adr/071.md) shields nested SQL operands during parsing. The worker preserves the original expression positions, not positions in a reconstructed query.
