@@ -6,6 +6,7 @@ pub(super) enum Init<'t> {
     CapturedNew(&'t str),
     Declared(&'t str),
     ThisField(&'t str),
+    Guarded(usize, &'t str, &'t str),
     CapturedFactory(usize, &'t str, u32),
     Awaited(usize, &'t str),
     Factory(usize, &'t str),
@@ -351,8 +352,121 @@ impl<'t> Walker<'t> {
         None
     }
 
+    // Accept one very narrow mutable binding. Inspect every use, not just
+    // writes preceding the query. A later closure could write much earlier.
+    fn guarded_factory(
+        &self,
+        block: Node<'t>,
+        name: Node<'t>,
+        value: Node<'t>,
+    ) -> Option<Init<'t>> {
+        let Init::Factory(line, call) = self.initializer(value)? else {
+            return None;
+        };
+        let method = call.strip_prefix("this.")?;
+        let owner = block.parent()?;
+        if method.contains('.')
+            || owner.kind() != "method_definition"
+            || self.is_static(owner).unwrap_or(false)
+            || block.has_error()
+            || block.end_byte() - block.start_byte() > 65536
+        {
+            return None;
+        }
+        let class = owner.parent()?;
+        if class.kind() != "class_body"
+            || class.named_child_count() > 2048
+            || class.named_children(&mut class.walk()).any(|n| {
+                n.kind() == "method_signature"
+                    && n.child_by_field_name("name")
+                        .is_some_and(|k| self.text(k) == method)
+            })
+        {
+            return None;
+        }
+        let mut stack = vec![block];
+        let mut budget = 8192usize;
+        let mut field = None;
+        while let Some(node) = stack.pop() {
+            budget = budget.checked_sub(node.named_child_count())?;
+            if node.kind() == "with_statement" {
+                return None;
+            }
+            if matches!(
+                node.kind(),
+                "identifier" | "shorthand_property_identifier_pattern"
+            ) {
+                let key = self.text(node);
+                if key == "eval" || key.contains('\\') {
+                    return None;
+                }
+                if node != name && key == self.text(name) {
+                    let p = node.parent()?;
+                    match p.kind() {
+                        "member_expression" if p.child_by_field_name("object") == Some(node) => (),
+                        "binary_expression"
+                            if p.child_by_field_name("operator")
+                                .is_some_and(|op| matches!(op.kind(), "===" | "!==")) =>
+                        {
+                            ()
+                        }
+                        "assignment_expression" if p.child_by_field_name("left") == Some(node) => {
+                            let rhs = p.child_by_field_name("right")?;
+                            let Init::ThisField(key) = self.initializer(rhs)? else {
+                                return None;
+                            };
+                            if field.replace(key).is_some() || !self.guarded_write(p, block, rhs) {
+                                return None;
+                            }
+                        }
+                        _ => return None,
+                    }
+                }
+            }
+            stack.extend(node.named_children(&mut node.walk()));
+        }
+        Some(Init::Guarded(line, call, field?))
+    }
+
+    fn guarded_write(&self, assignment: Node<'t>, block: Node<'t>, rhs: Node<'t>) -> bool {
+        let mut child = assignment;
+        let mut proven = false;
+        while let Some(p) = child.parent() {
+            if p == block {
+                return proven;
+            }
+            if p.kind() == "if_statement" && p.child_by_field_name("consequence") == Some(child) {
+                if let Some(mut cond) = p
+                    .child_by_field_name("condition")
+                    .and_then(|n| n.named_child(0))
+                {
+                    if cond.kind() == "binary_expression"
+                        && cond
+                            .child_by_field_name("operator")
+                            .is_some_and(|op| op.kind() == "&&")
+                    {
+                        let Some(lhs) = cond.child_by_field_name("left") else {
+                            return false;
+                        };
+                        cond = lhs;
+                    }
+                    proven |=
+                        cond.kind() == "member_expression" && self.text(cond) == self.text(rhs);
+                }
+            } else if !matches!(
+                p.kind(),
+                "statement_block" | "expression_statement" | "try_statement"
+            ) {
+                return false;
+            }
+            child = p;
+        }
+        false
+    }
+
     fn block_locals(&mut self, block: Node<'t>) -> Locals<'t> {
         let mut locals = Locals::new();
+        let mut mutable_budget = 4;
         for stmt in block.named_children(&mut block.walk()) {
             match stmt.kind() {
                 "class_declaration" | "function_declaration" => {
@@ -378,6 +492,13 @@ impl<'t> Walker<'t> {
                         }
                         let init = if binding.child_by_field_name("type").is_some() {
                             self.declaration(binding)
+                        } else if mutable_budget > 0
+                            && stmt.child(0).is_some_and(|tok| tok.kind() == "let")
+                        {
+                            mutable_budget -= 1;
+                            binding
+                                .child_by_field_name("value")
+                                .and_then(|v| self.guarded_factory(block, name, v))
                         } else {
                             binding
                                 .child_by_field_name("value")
@@ -568,7 +689,7 @@ impl<'t> Walker<'t> {
             return Some(binding.and_then(|(end, init)| {
                 let unshadowed = match init {
                     Init::Declared(_) => true,
-                    Init::ThisField(_) => p.parent().is_some_and(|owner| {
+                    Init::Guarded(..) | Init::ThisField(_) => p.parent().is_some_and(|owner| {
                         owner.kind() == "method_definition" && self.stored_signature(owner)
                     }),
                     Init::New(class) => !locals.contains_key(class),

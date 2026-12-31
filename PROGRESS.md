@@ -11,6 +11,12 @@
 - **M4 verified for the seven specified languages** at [319ffc2](benchmarks/LANGUAGES.md#m4-checks-on-index-v22).
 - **M5–M6 open.** Keep CodeGraph installed. No cutover, release or change to client registrations.
 
+### Guarded factory fallback, index v51
+
+[Guarded reassignment](benchmarks/RECEIVERS.md#guarded-reassignment-v51): CodeGraph TS **5,007/5,040**, up 12 exact sites from v50 and five above the floor. No previously exact answer was lost. Three of five method groups meet the minimum. The remaining deficits are Microsoft TS 12 and Excalidraw TS 22. Surplus answers on CodeGraph do not count toward another project.
+
+Core, compiler probes, sessions, SDK, framework checks, both development replays by identity (284/300 and 294/300), migration from v50 and rollback passed. Same-format distribution case skipped pending a distinct compatible build. Basic 35/35, advanced 18/18 and Ruby 18/18 results and the language depth matrix matched v50. Reviewed upstream uninstall reporting through [c6012067](docs/PARITY.md); no benchmark pin changed. Timings below are earlier binaries. **Do not cut over.**
+
 ### TypeScript lexical ownership, index v50
 
 [Both CodeGraph pins and site audit](benchmarks/RECEIVERS.md#scope-and-field-evidence-v50): 53 additional exact answers, no losses or new competing targets. Microsoft TS 2,913/3,066, CodeGraph TS 4,995/5,040, Excalidraw TS 3,083/3,116. **41 still needed** (12, 7, 22). TSX 1,120/1,121, vendor JS 188/188 and named bindings 33,359/33,359. Of 108 additional calls, 31 have several compiler choices on the same line. [Field evidence](benchmarks/field-origins-v50.json) confirms five earlier navigation destinations, not five runtime targets.

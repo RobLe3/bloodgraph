@@ -1,6 +1,6 @@
 # Node reader for Bloodgraph
 
-Experimental, not a drop-in replacement. Use Node 24, a local build of this checkout and an existing **Bloodgraph** index (format 50). Run `dist/bloodgraph index` in a disposable project before opening it. This adapter does not open CodeGraph databases. It is not required by the Blood executable or MCP server.
+Experimental, not a drop-in replacement. Use Node 24, a local build of this checkout and an existing **Bloodgraph** index (format 51). Run `dist/bloodgraph index` in a disposable project before opening it. This adapter does not open CodeGraph databases. It is not required by the Blood executable or MCP server.
 
 From a script at the repository root:
 

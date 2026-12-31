@@ -749,6 +749,72 @@ function outside(x: Cache<string, string | null>[]) { x.fetch() }
         for caller in ("competing", "outside"):
             self.assertFalse(cli(self.root, "callees", caller), caller)
 
+    def test_guarded_reassignment_needs_all_paths_to_agree(self):
+        self.put("service.ts", """export class Worker { act() {} }
+export class Other { act() {} }
+""")
+        self.put("main.ts", """import {Worker as Client, Other} from './service'
+class Store {
+  constructor(readonly preferred: Client | null, readonly spare: Other | null) {}
+  make(): Client {return new Client()}
+  choose(){
+    let current = this.make()
+    if (this.preferred && current !== this.preferred) {
+      try { if (shouldSwitch()) current = this.preferred } catch {}
+    }
+    current.act()
+  }
+  conflict(){
+    let current = this.make()
+    if (this.spare) current = this.spare
+    current.act()
+  }
+  unsafe(){
+    let current = this.make()
+    current = this.preferred
+    current.act()
+  }
+  captured(){
+    let current = this.make()
+    if (this.preferred) current = this.preferred
+    function replace(){current = unknown}
+    replace()
+    current.act()
+  }
+  partial(){
+    let current = this.make()
+    if (this.preferred) current = this.preferred
+    ;[current] = other
+    current.act()
+  }
+  wrongBranch(){
+    let current = this.make()
+    if (this.preferred) {} else current = this.preferred
+    current.act()
+  }
+  switched(){
+    let current = this.make()
+    if (this.preferred) current = this.preferred
+    for (current of items) {}
+    current.act()
+  }
+}
+""")
+        cli(self.root, "index")
+        def actions():
+            graph = canonical(self.root)
+            targets = {s[0]: s[4] for s in graph["symbols"] if s[3] == "act"}
+            return [(line, targets[dst]) for path, _, dst, relation, line, _ in graph["edges"]
+                    if path == "main.ts" and relation == "calls" and dst in targets]
+        self.assertEqual(actions(), [(10, "Worker::act")])
+        p = self.root / "main.ts"
+        p.write_text(p.read_text().replace("preferred: Client", "preferred: Other"))
+        cli(self.root, "sync")
+        self.assertEqual(actions(), [])
+        changed = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(changed, canonical(self.root))
+
     def test_arrow_construction_crosses_only_disjoint_loop_bindings(self):
         self.put("items.ts", """class Store { add(){} }
 export const visit = (rows: any[]) => {

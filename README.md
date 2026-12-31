@@ -4,7 +4,7 @@ Local code navigation for **TypeScript, TSX, JavaScript, JSX, Rust, Blood and ex
 
 **Experimental. Keep CodeGraph installed.** M1–M4 passed on earlier builds. The [replacement checks](docs/PARITY.md) and [platform qualification](docs/SUPPORT.md) are incomplete. Use a disposable workspace for testing. [Current progress](PROGRESS.md) lists the tested revisions and remaining release gates.
 
-See the [language audit](benchmarks/DEPTH.md), [TypeScript call checks](benchmarks/RECEIVERS.md) and [edit workloads](benchmarks/EDITS.md) for what has actually been measured. Recognizing a file does not establish that its calls resolve correctly. The [TypeScript scope checks](benchmarks/RECEIVERS.md#scope-and-field-evidence-v50) cover captured constants, field chains and simple awaited factories. A field definition is not proof of runtime dispatch. The [dense update check](benchmarks/EDITS.md#dense-publication-and-controlled-load) measures eight live readers during compilation and indexing. It does not qualify every workload or replace a daily-use pilot.
+See the [language audit](benchmarks/DEPTH.md), [TypeScript call checks](benchmarks/RECEIVERS.md) and [edit workloads](benchmarks/EDITS.md) for what has actually been measured. Recognizing a file does not establish that its calls resolve correctly. The [TypeScript scope checks](benchmarks/RECEIVERS.md#scope-and-field-evidence-v50) cover captured constants, field chains and simple awaited factories. [Guarded reassignment](benchmarks/RECEIVERS.md#guarded-reassignment-v51) covers one checked fallback to the same nominal type. A field definition is not proof of runtime dispatch. The [dense update check](benchmarks/EDITS.md#dense-publication-and-controlled-load) measures eight live readers during compilation and indexing. It does not qualify every workload or replace a daily-use pilot.
 
 ## Build and test
 
@@ -45,7 +45,7 @@ bg=/absolute/path/to/dist/bloodgraph
 
 Run `sync` explicitly. Use `sync --quiet` or `sync -q` for silent operation and check the exit status. Graph queries reflect the last committed index. `node` and `explore` verify content hashes before returning source. The scanner skips hidden and ignored files, nested Git roots, build directories and symlinks. Index linked worktrees separately. Files over 4 MiB are reported as incomplete. Positions use one-based lines and zero-based UTF-16 columns. Source results use exclusive end positions.
 
-This checkout writes a Bloodgraph index (format 50). To try it without migrating, index a separate copy of the source. Otherwise, keep the old binary pair and a consistent SQLite backup of the companion index before running `sync`. An upgrade rebuilds facts in a transaction. Older binaries cannot read the upgraded index. Roll back by restoring the matching pair and backup, not by opening a CodeGraph database. See the [migration rehearsal](docs/SUPPORT.md#local-relocation-rehearsal).
+This checkout writes a Bloodgraph index (format 51). To try it without migrating, index a separate copy of the source. Otherwise, keep the old binary pair and a consistent SQLite backup of the companion index before running `sync`. An upgrade rebuilds facts in a transaction. Older binaries cannot read the upgraded index. Roll back by restoring the matching pair and backup, not by opening a CodeGraph database. See the [migration rehearsal](docs/SUPPORT.md#local-relocation-rehearsal).
 
 ### If the index is incomplete
 

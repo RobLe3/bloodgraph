@@ -1078,6 +1078,19 @@ fn factory_calls(db: &Connection) -> Res<()> {
            AND NOT EXISTS (SELECT 1 FROM refs r WHERE r.path=t.path AND r.src=t.id AND r.kind='extends')
            AND NOT EXISTS (SELECT 1 FROM symbols s WHERE s.path=t.path AND s.q=t.q||'::then')",
     )?;
+    // Both possible values must have the same nominal type in the same
+    // declaration module. Never borrow a field from a sibling or base class.
+    let mut alternative = db.prepare_cached(
+        "SELECT min(f.ty) FROM symbols caller CROSS JOIN symbols factory
+          CROSS JOIN symbols host INDEXED BY sym_q
+          CROSS JOIN temp.instance_fields f
+          WHERE caller.id=?1 AND factory.id=?2 AND caller.path=factory.path
+            AND host.path=caller.path AND host.kind='class' AND host.q=substr(caller.q,1,length(caller.q)-length(caller.name)-2)
+            AND caller.q=host.q||'::'||caller.name AND factory.q=host.q||'::'||factory.name
+            AND caller.kind='method' AND factory.kind='method'
+            AND NOT EXISTS (SELECT 1 FROM static_members WHERE id IN (caller.id,factory.id))
+            AND f.src=host.id AND f.field=?3 HAVING count(*)=1",
+    )?;
     let mut intermediate = HashSet::new();
     // Stage results so an edge emitted here cannot become its own proof
     // or change another initializer's ambiguity in traversal order.
@@ -1106,6 +1119,10 @@ fn factory_calls(db: &Connection) -> Res<()> {
             }
             None => (source, name),
         };
+        let guarded = name
+            .strip_prefix("guarded ")
+            .and_then(|v| v.split_once(' '));
+        let name = guarded.map_or(name, |(_, call)| call);
         let awaited = name.strip_prefix("await ");
         let name = awaited.unwrap_or(name);
         let chain = name.split_once("().");
@@ -1160,6 +1177,17 @@ fn factory_calls(db: &Connection) -> Res<()> {
         };
         if !identifier(ty) {
             continue;
+        }
+        if let Some((key, _)) = guarded {
+            use rusqlite::OptionalExtension;
+            let other = alternative
+                .query_row(params![source, hit.get_ref(1)?.as_str()?, key], |r| {
+                    r.get::<_, String>(0)
+                })
+                .optional()?;
+            if !identifier(key) || other.as_deref().and_then(nominal_owner) != Some(ty) {
+                continue;
+            }
         }
         let mut targets = member.query(params![
             hit.get_ref(0)?.as_str()?,

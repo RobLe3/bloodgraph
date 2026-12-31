@@ -194,6 +194,36 @@ function run(ex: Example, service: Service, unknown: any){
                 ["app.ts", 11, None, None, None],
             ])
 
+    def test_guarded_field_and_factory_share_a_result_declaration(self):
+        files = {
+            "dep.ts": "export class Stream { write(){} }",
+            "use.ts": """import {Stream as Channel} from './dep'
+class Hub {
+  constructor(readonly overrideStream: Channel | null){}
+  open(): Channel { return new Channel() }
+  run(){
+    let output = this.open()
+    if (this.overrideStream && output !== this.overrideStream) {
+      output = this.overrideStream
+    }
+    output.write()
+  }
+}
+""",
+        }
+        with TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            answers = compiler_calls(base, files, "use.ts", [6, 10])
+            expected = sorted((n, *target) for _, n, target in answers)
+            self.assertEqual(expected, [(6, "use.ts", "open", 4), (10, "dep.ts", "write", 1)])
+            work = base / "probe"
+            cli(work, "index")
+            with closing(sqlite3.connect(work / ".bloodgraph/index.sqlite")) as db:
+                rows = db.execute("""SELECT e.line,s.path,s.name,s.start FROM edges e
+                    JOIN symbols s ON s.id=e.dst WHERE e.path='use.ts' AND e.line IN (6,10)
+                    AND e.kind IN ('calls','callback_calls')""")
+                self.assertEqual(sorted(rows), expected)
+
     def test_scoped_constructions_and_chain_targets(self):
         files = {
             "dep.ts": """export class Worker { act() {} }

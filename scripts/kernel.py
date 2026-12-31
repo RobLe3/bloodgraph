@@ -364,6 +364,7 @@ if not marker.exists() or marker.read_text() != stamp:
                                 Some(Some(Init::ThisField(key))) => callee_name = format!("<field {key}>.{method_name}"),
                                 Some(Some(Init::Coalesce(a,b))) => callee_name = format!("<fallback {a} {b}>.{method_name}"),
                                 Some(Some(Init::CapturedFactory(line,name,origin))) => callee_name = format!("<factory {line} capture {} {name}>.{method_name}", self.node_ids[origin as usize]),
+                                Some(Some(Init::Guarded(line,name,key))) => callee_name = format!("<factory {line} guarded {key} {name}>.{method_name}"),
                                 Some(Some(Init::Awaited(line,name))) => callee_name = format!("<factory {line} await {name}>.{method_name}"),
                                 Some(Some(Init::Factory(line,name))) => callee_name = format!("<factory {line} {name}>.{method_name}"),
                                 Some(Some(Init::FactoryStep(line,name,step))) => callee_name = format!("<factory {line} {name}().{step}>.{method_name}"),

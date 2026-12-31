@@ -332,3 +332,13 @@ node benchmarks/import_sites.cjs "$PWD/.build/oracle/node_modules/typescript/lib
 ```
 
 [Both pinned references](members-v50.csv) scored 2,784 on Microsoft TS, 4,963 on CodeGraph TS, 3,093 on Excalidraw TS, 1,061 on TSX and 185 on vendor JS. Bloodgraph trails both by ten on Excalidraw TS. Neither a lead on another project nor the absence of a false positive on the selected sites closes that gap.
+
+## Guarded reassignment v51
+
+[Identity audit](preservation-v51.csv) · [Changed calls](call-delta-v51.csv) · [Decision](../docs/adr/066.md)
+
+The guarded fallback control failed on 1d5945f. A new [compiler fixture](../tests/call_targets.py) now verifies both the factory and the imported result method. [Negative cases](../tests/test_contracts.py) include a different field type, unguarded and wrong-branch assignments, a closure write, destructuring and loop rebinding. Changing the preferred field type removes the edge on sync and produces the rebuilt graph.
+
+CodeGraph TS gained 12 exact sites, reaching 5,007/5,040. There were 13 new graph calls on that repository: 12 matched single-call lines and one matched a target among multiple expressions. No other repository changed. There were no lost identities or added competing targets. Named functions stayed at 33,359/33,359. Do not count the additional ambiguous line as an exact gain. The [v50 stress failure](EDITS.md#scope-aware-typescript-worker-v50) remains a separate release blocker.
+
+[Both CodeGraph builds](members-v51.csv) returned 4,963 correct CodeGraph TS results with 77 missed sites apiece. Bloodgraph missed 33, a 57% reduction on this one control. The Microsoft and Excalidraw TS gaps to their floors are still 12 and 22. Neither TSX nor vendor JavaScript regressed.
