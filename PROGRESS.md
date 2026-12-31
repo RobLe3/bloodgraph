@@ -11,6 +11,12 @@
 - **M4 verified for the seven specified languages** at [319ffc2](benchmarks/LANGUAGES.md#m4-checks-on-index-v22).
 - **M5–M6 open.** Keep CodeGraph installed. No cutover, release or change to client registrations.
 
+### Inline receivers, index v53
+
+[Excalidraw TS](benchmarks/RECEIVERS.md#inline-parameters-and-imported-constants-v53) gained 11 exact sites without losses: **3,094/3,116**, one above both references but **11 below the required 3,105**. The other four method groups and all 33,359 named functions retained their previous results. The first implementation pushed existing callers off a full page. [ADR 069](docs/adr/069.md) records how the final ranking preserved both development replays by identity (284/300 and 294/300), without changing the page limit.
+
+Core, compiler, sessions, SDK, framework, migration from v52 and rollback checks passed. Same-format distribution testing still needs a distinct v53 build. Basic 35/35, advanced 18/18 and Ruby 18/18 held. The language depth comparison did not change. The most recent full edit matrix is for v52, not v53.
+
 ### Destructured results, index v52
 
 [Microsoft TS](benchmarks/RECEIVERS.md#destructured-results-v52) now passes at **2,927/3,066**, up 14 without losing an exact site. CodeGraph TS remains 5,007/5,040, TSX 1,120/1,121, vendor JS 188/188 and named functions 33,359/33,359. Four groups meet the minimum. Excalidraw TS needs **22 more** (3,083 → 3,105). Audit the [remaining declarations](benchmarks/receiver-types-v52.csv) and do not credit ambiguous additions as exact answers.
@@ -18,6 +24,8 @@
 The initial flat-pattern change exposed an extra interface target on Vite. After limiting how renamed keys affect shadowing, the two development replays kept their 284/300 and 294/300 by identity. Basic 35/35, advanced 18/18 and Ruby 18/18 controls remained unchanged; 31 language groups still differ, with 16 diagnostics. [Build troubleshooting](docs/SUPPORT.md#worker-exits-immediately-after-a-local-rebuild) records a macOS worker replacement failure and recovery.
 
 Core, disposable sessions, SDK, compiler probes, framework tests, v51 migration and rollback passed. Same-format distribution case skipped pending a distinct v52 build. A repeat worker build replaced the executable with a different inode and identical bytes. Both the CLI and worker indexed empty disposable roots. Do not apply earlier release rehearsals or timing results to v52.
+
+[Recorded edit matrix](benchmarks/edits-v52-replay.csv) at cbd6514: all 270 edits timely and correct, 30/30 in every cell, 9/9 rebuild matches. Maximum 1,336 ms on Microsoft TS. [Tail latency and linked updates](benchmarks/EDITS.md#standard-replay-on-cbd6514) need paired follow-up.
 
 ### Live-reader costs, index v51
 
@@ -27,7 +35,7 @@ Core, disposable sessions, SDK, compiler probes, framework tests, v51 migration 
 
 [Guarded reassignment](benchmarks/RECEIVERS.md#guarded-reassignment-v51): CodeGraph TS **5,007/5,040**, up 12 exact sites from v50 and five above the floor. No previously exact answer was lost. Three of five method groups meet the minimum. The remaining deficits are Microsoft TS 12 and Excalidraw TS 22. Surplus answers on CodeGraph do not count toward another project.
 
-Core, compiler probes, sessions, SDK, framework checks, both development replays by identity (284/300 and 294/300), migration from v50 and rollback passed. The [two-export v51 replay](docs/repro-81b3830.json) then passed the same-format case and all three other lifecycle checks. Both binaries matched between local clean builds; neither contained the three tested directory prefixes. Basic 35/35, advanced 18/18 and Ruby 18/18 results and the language depth matrix matched v50. Reviewed upstream uninstall reporting through [c6012067](docs/PARITY.md); no benchmark pin changed. The full edit matrix below is still v50. **Do not cut over.**
+Core, compiler probes, sessions, SDK, framework checks, both development replays by identity (284/300 and 294/300), migration from v50 and rollback passed. The [two-export v51 replay](docs/repro-81b3830.json) then passed the same-format case and all three other lifecycle checks. Both binaries matched between local clean builds; neither contained the three tested directory prefixes. Basic 35/35, advanced 18/18 and Ruby 18/18 results and the language depth matrix matched v50. Reviewed upstream uninstall reporting through [c6012067](docs/PARITY.md); no benchmark pin changed. The matching full edit matrix in this section is for v50. **Do not cut over.**
 
 [Controlled load](benchmarks/stress-v51.csv) at 81b3830 passed 30/30 on Microsoft dense edits, max 1,863 ms. All eight readers survived and all three rebuilds matched. Five edits overlapped two builds and two indexes, versus seven in the v50 failure. This is not a paired improvement or a fix for contention.
 
@@ -37,7 +45,7 @@ Core, compiler probes, sessions, SDK, framework checks, both development replays
 
 Core, disposable sessions, SDK, framework checks, both development replays by identity (284/300 and 294/300), migration from v49 and rollback passed. Same-format distribution testing still needs a distinct compatible build. The 35/35 basic and 18/18 advanced controls, Ruby 18/18 and depth inventory matched v49. All 31 differing language groups remain open. The new README tests caught a query that returned no matches on the demo. They now check actual query results and import traversal in disposable roots.
 
-[Recorded edit matrix](benchmarks/edits-v50-replay.csv): 270/270 timely, 30/30 in every cell, 9/9 matching rebuilds. Maximum 1,213 ms. [Tail latency investigation](benchmarks/EDITS.md#scope-aware-typescript-worker-v50) remains open.
+[Prior matrix](benchmarks/edits-v50-replay.csv): 270/270 timely, 30/30 in every cell, 9/9 matching rebuilds. Maximum 1,213 ms. [Tail latency investigation](benchmarks/EDITS.md#scope-aware-typescript-worker-v50) remains open.
 
 **v50 failed the additional [Controlled load](benchmarks/stress-v50.csv): 27/30.** Maximum 2,419 ms. All clients survived, all answers were correct and all three rebuilds matched. All three deadline misses overlapped two builds and two indexes. Profile the common live check. The ordinary matrix is not a substitute. Keep the pilot blocked.
 

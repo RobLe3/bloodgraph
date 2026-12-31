@@ -508,6 +508,7 @@ function invoke(){ Remote.send() }
 function adapter(value: Remote, choices: Map<string, number>, cb: (v: number) => string): Remote { Remote.send(); return value }
 function nested(options: {v: Remote}, item: Remote){ item.close() }
 function destructured({item}: {item: Remote}) { item.close() }
+function destructuredStatic({item}: {item: Remote}) { item.send() }
 function stale(){ Remote.close() }
 function wrong(e: Remote){ e.send() }
 function shadow(Remote: unknown){ Remote.send() }
@@ -532,12 +533,21 @@ function noRuntimeValue(){ Engine.send() }""",
             "stale",
             "shadow",
             "noRuntimeValue",
-            "destructured",
+            "destructuredStatic",
         ]:
             self.assertFalse(cli(self.root, "callees", key), key)
         self.assertTrue(cli(self.root, "callees", "nested"))
+        self.assertEqual(
+            [x["qualified"] for x in cli(self.root, "callees", "destructured")],
+            ["Engine::close"],
+        )
         self.put("real.ts", "export class Engine { send() {} }")
         cli(self.root, "sync")
+        self.assertFalse(cli(self.root, "callees", "destructured"))
+        self.assertEqual(
+            [x["qualified"] for x in cli(self.root, "callees", "destructuredStatic")],
+            ["Engine::send"],
+        )
         self.assertFalse(cli(self.root, "callees", "invoke"))
         self.assertTrue(cli(self.root, "callees", "wrong"))
         after = canonical(self.root)
@@ -748,6 +758,90 @@ function outside(x: Cache<string, string | null>[]) { x.fetch() }
             )
         for caller in ("competing", "outside"):
             self.assertFalse(cli(self.root, "callees", caller), caller)
+
+    def test_explicit_receiver_precedes_inline_projection_without_losing_callers(self):
+        self.put("items.ts", """class Destination { append(){} }
+function projected({item}: {item: Destination}) {item.append()}
+function direct(item: Destination) {item.append()}
+function mixed({a}: {a: Destination}, b: Destination){a.append(); b.append()}
+""")
+        cli(self.root, "index")
+        def callers():
+            return [x["name"] for x in cli(self.root,"callers","Destination::append")]
+        self.assertEqual(callers(), ["direct", "mixed", "projected"])
+        src = self.root / "items.ts"
+        src.write_text(src.read_text().replace("a.append(); b.append()", "a.append()"))
+        cli(self.root, "sync")
+        self.assertEqual(callers(), ["direct", "projected", "mixed"])
+        changed = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(changed, canonical(self.root))
+
+    def test_inline_parameter_uses_property_types_not_pattern_keys(self):
+        self.put("writer.ts", "export class Stream { write(){} }")
+        self.put("use.ts", """import type {Stream as Channel} from './writer'
+class ChannelLike {write(){}}
+function publish({ a, b: out, keep = true }: {
+  a: Channel; b: Channel; keep?: boolean
+}) {
+  a.write()
+  out.write()
+}
+function shadow<ChannelLike>({a}: {a: ChannelLike}) {a.write()}
+function uncertain({a}: {a: Channel | ChannelLike}) {a.write()}
+function fallback({a = unknown}: {a: Channel}) {a.write()}
+function opaque({a}: {a: Channel} = unknown) {a.write()}
+function nested({a:{v}}: {a: {v: Channel}}){ v.write() }
+function other(out: Channel, { opts = make(1,2) }: {opts: number}) {
+  out.write()
+}
+""")
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        targets = {s[0]: s[1] for s in graph["symbols"] if s[3] == "write"}
+        self.assertEqual(sorted((line, targets[dst]) for path, _, dst, relation, line, _ in graph["edges"]
+                                if path == "use.ts" and relation == "calls" and dst in targets),
+                         [(6, "writer.ts"), (7, "writer.ts"), (15, "writer.ts")])
+
+    def test_nested_constructor_default_keeps_static_and_instance_dispatch_distinct(self):
+        self.put("service.ts", """class Context {}
+class Worker {
+  constructor(context: Context){}
+  static spawn(){}
+  execute(){}
+  static run(w: Worker = new Worker(new Context())){
+    Worker.spawn()
+    w.execute()
+  }
+}
+function wrong(w: Worker = new Other(new Context())){w.execute()}
+""")
+        cli(self.root, "index")
+        hits = {row["qualified"] for row in cli(self.root, "callees", "Worker::run")}
+        self.assertTrue({"Worker::spawn","Worker::execute"} <= hits, hits)
+        self.assertFalse([row for row in cli(self.root, "callees", "wrong") if row["name"]=="execute"])
+
+    def test_imported_constant_needs_single_exported_construction(self):
+        self.put("lib.ts", """export class Worker { act() {} }
+export const defaultWorker = new Worker()
+const hidden = new Worker()
+""")
+        self.put("use.ts", """import {defaultWorker as active, hidden} from './lib'
+class Worker { act() {} }
+function use(){ active.act() }
+function mask(active: any){active.act()}
+function unknown(){hidden.act()}
+""")
+        cli(self.root, "index")
+        self.assertEqual([x["path"] for x in cli(self.root, "callees", "use")], ["lib.ts"])
+        for name in ("mask", "unknown"):
+            self.assertFalse(cli(self.root, "callees", name))
+        self.put("lib.ts", "export const defaultWorker = factory()")
+        cli(self.root, "sync")
+        self.assertFalse(cli(self.root, "callees", "use"))
+        changed = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(changed, canonical(self.root))
 
     def test_destructured_factory_result_uses_property_declaration_module(self):
         self.put("remote.ts", "export class Stream { write(){} }")

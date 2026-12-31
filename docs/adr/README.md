@@ -68,3 +68,4 @@
 - [066 Require both receiver paths to reach the same declaration](066.md)
 - [067 Retain the lexical window after testing grouped levels](067.md)
 - [068 Resolve a destructured receiver through its declared result field](068.md)
+- [069 Keep inline type evidence and imported values distinct](069.md)

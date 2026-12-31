@@ -5,6 +5,7 @@ pub(super) enum Init<'t> {
     New(&'t str),
     CapturedNew(&'t str),
     Declared(&'t str),
+    Inline(&'t str),
     ThisField(&'t str),
     Guarded(usize, &'t str, &'t str),
     FactoryField(usize, &'t str, &'t str),
@@ -368,6 +369,60 @@ impl<'t> Walker<'t> {
         None
     }
 
+    // A flat object parameter with an inline type has no named host in
+    // the graph. Use only a unique explicit property in that exact type.
+    fn inline_argument(&mut self, owner: Node<'t>, name: &str) -> Option<Init<'t>> {
+        let params = owner.child_by_field_name("parameters")?;
+        if params.has_error() || params.named_child_count() > 64 {
+            return None;
+        }
+        for param in params.named_children(&mut params.walk()) {
+            let Some(pattern) = param.child_by_field_name("pattern") else {
+                continue;
+            };
+            if pattern.kind() != "object_pattern" || param.child_by_field_name("value").is_some() {
+                continue;
+            }
+            let Some(ty) = param
+                .child_by_field_name("type")
+                .and_then(|n| n.named_child(0))
+                .filter(|n| n.kind() == "object_type" && n.named_child_count() <= 128)
+            else {
+                continue;
+            };
+            for binding in pattern.named_children(&mut pattern.walk()) {
+                let key = match binding.kind() {
+                    "shorthand_property_identifier_pattern" if self.text(binding) == name => name,
+                    "pair_pattern"
+                        if binding
+                            .child_by_field_name("value")
+                            .is_some_and(|n| n.kind() == "identifier" && self.text(n) == name) =>
+                    {
+                        self.text(
+                            binding
+                                .child_by_field_name("key")
+                                .filter(|n| n.kind() == "property_identifier")?,
+                        )
+                    }
+                    _ => continue,
+                };
+                let mut selected = None;
+                for field in ty.named_children(&mut ty.walk()) {
+                    if field
+                        .child_by_field_name("name")
+                        .is_some_and(|n| self.text(n) == key)
+                        && (field.kind() != "property_signature"
+                            || selected.replace(field).is_some())
+                    {
+                        return None;
+                    }
+                }
+                return self.declaration(selected?);
+            }
+        }
+        None
+    }
+
     // Accept one very narrow mutable binding. Inspect every use, not just
     // writes preceding the query. A later closure could write much earlier.
     fn guarded_factory(
@@ -701,9 +756,33 @@ impl<'t> Walker<'t> {
                 kind if super::is_function_type(kind) || kind == "method_definition" => {
                     if let Some(param) = self.captured_argument(p, self.text(recv)) {
                         let same = self.stored_signature(p);
+                        if param.is_none() {
+                            if let Some(Init::Declared(ty)) =
+                                self.inline_argument(p, self.text(recv))
+                            {
+                                return Some(Some(if chain {
+                                    Init::Declared(ty)
+                                } else {
+                                    Init::Inline(ty)
+                                }));
+                            }
+                        }
                         // For a captured binding the AST still has the exact
                         // annotation even if a sibling's default is complex.
-                        if chain || captured || !same {
+                        if chain
+                            || captured
+                            || !same
+                            || param.is_some_and(|n| {
+                                !n.has_error()
+                                    && n.child_by_field_name("value").is_none()
+                                    && p.child_by_field_name("parameters").is_some_and(|args| {
+                                        args.named_children(&mut args.walk()).any(|a| {
+                                            a.child_by_field_name("pattern")
+                                                .is_some_and(|v| v.kind() == "object_pattern")
+                                        })
+                                    })
+                            })
+                        {
                             if let Some(ty) = param.and_then(|n| self.declaration(n)) {
                                 return Some(Some(ty));
                             }
@@ -814,7 +893,7 @@ impl<'t> Walker<'t> {
             }
             return Some(binding.and_then(|(end, init)| {
                 let unshadowed = match init {
-                    Init::Declared(_) => true,
+                    Init::Declared(_) | Init::Inline(_) => true,
                     Init::FactoryField(..) => !captured,
                     Init::Guarded(..) | Init::ThisField(_) => p.parent().is_some_and(|owner| {
                         owner.kind() == "method_definition" && self.stored_signature(owner)

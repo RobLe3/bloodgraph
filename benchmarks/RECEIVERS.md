@@ -356,3 +356,13 @@ The first version could mask a previously declared local just because its name r
 Repeat the remaining-miss diagnostic with `python3 benchmarks/member_gaps.py --node "$NODE24" --by-declaration`. Excalidraw TS still has 33 nonexact sites, including six binding elements, five import specifiers and seven typed parameters. These are syntax groups, not seven verified inference fixes. At least 22 additional exact sites are required.
 
 [Both CodeGraph builds](members-v52.csv) missed 282 exact answers on Microsoft TS. Bloodgraph missed 139, a 50.7% error reduction on this control. The other four groups matched their v51 figures. Both development replays retained all previously exact questions (284/300 and 294/300), including the Vite case. These are development results, not independent release qualification.
+
+## Inline parameters and imported constants v53
+
+[Site preservation](preservation-v53.csv) · [Changed calls](call-delta-v53.csv) · [Remaining declarations](receiver-types-v53.csv) · [Decision](../docs/adr/069.md)
+
+Excalidraw TS improved from 3,083 to 3,094/3,116. Eleven more exact sites are required. No selected identity was lost and no competing target was added. Across all three snapshots, 45 new calls matched single-call lines and one matched one of several calls. None were removed. The other four method scores did not change; all 33,359 named functions stayed exact.
+
+The first run failed an older static-call test: it expected no result for a destructured, explicitly typed instance. The [compiler fixture](../tests/call_targets.py) confirms an instance method in that position. The revised test now requires that exact instance destination and separately rejects a static call on the same binding. Switching the declaration from static to instance and removing the other method reverses both results after sync. Neither frozen benchmark labels nor protected questions changed.
+
+[Both references](members-v53.csv) scored 3,093 on Excalidraw TS, with 23 nonexact sites each versus Bloodgraph’s 22. This small lead does not meet the error reduction requirement. The initial implementation also lost one development answer (284 → 283): two new callers displaced two existing results on a full page. Ranking projected calls after otherwise equal neighbors restored the answer without removing any graph edges. Both development replays retained their exact identities (284/300 and 294/300). A mixed-evidence regression test covers first-page order and synchronization.

@@ -361,6 +361,7 @@ if not marker.exists() or marker.read_text() != stamp:
         simple,
         """match self.local_receiver(r) {
                                 Some(Some(Init::Declared(ty))) => callee_name = format!("<declared {ty}>.{method_name}"),
+                                Some(Some(Init::Inline(ty))) => callee_name = format!("<inline {ty}>.{method_name}"),
                                 Some(Some(Init::ThisField(key))) => callee_name = format!("<field {key}>.{method_name}"),
                                 Some(Some(Init::Coalesce(a,b))) => callee_name = format!("<fallback {a} {b}>.{method_name}"),
                                 Some(Some(Init::CapturedFactory(line,name,origin))) => callee_name = format!("<factory {line} capture {} {name}>.{method_name}", self.node_ids[origin as usize]),

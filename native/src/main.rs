@@ -27,7 +27,7 @@ use std::{
     path::{Component, Path},
 };
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
-const INDEX_VERSION: i32 = 52;
+const INDEX_VERSION: i32 = 53;
 const SCHEMA: &str = concat!(
     include_str!("schema.sql"),
     include_str!("indexes.sql"),
@@ -468,11 +468,12 @@ fn rows_filtered(
             // the selected endpoint instead of building a second ID set.
             let selected = format!("{EXACT} AND (?2='' OR s.path=?2) AND (?5=0 OR s.start=?5)");
             format!("WITH neighbors AS (
-                SELECT e.{b} id,min(e.kind='callback_calls') via
+                SELECT e.{b} id,min(e.kind='callback_calls') via,
+                       min(2*(e.kind='callback_calls')+(e.derived=3)) priority
                 FROM symbols s JOIN edges e ON e.{a}=s.id AND {edge}
                 WHERE {selected} AND e.{b}<>s.id GROUP BY e.{b})
               {projection},r.via FROM symbols s JOIN neighbors r ON r.id=s.id
-              ORDER BY r.via,({selected}),s.path,s.start,s.col,s.id LIMIT ?3 OFFSET ?4")
+              ORDER BY r.via,({selected}),r.priority,s.path,s.start,s.col,s.id LIMIT ?3 OFFSET ?4")
         },
         "impact"=>{
             let depth=opts.depth;

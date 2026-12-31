@@ -255,10 +255,24 @@ fn nominal_owner(ty: &str) -> Option<&str> {
     receiver_type(base).then_some(base)
 }
 
+// A single nested zero-argument construction cannot introduce a sibling
+// parameter. Do not try to evaluate the expression or parse arbitrary JS.
+fn nested_constructor(value: &str) -> Option<&str> {
+    let (outer, inner) = value
+        .strip_prefix("new ")?
+        .strip_suffix(')')?
+        .split_once('(')?;
+    let inner = inner.trim().strip_prefix("new ")?.strip_suffix("()")?;
+    (identifier(outer) && identifier(inner)).then_some(outer)
+}
+
 // A default on a different parameter cannot bind the receiver. Accept
 // only simple expressions whose boundaries are unambiguous in a signature.
 fn unrelated_default(value: &str) -> bool {
-    if receiver_type(value) || matches!(value, "{}" | "[]" | "() => {}") {
+    if receiver_type(value)
+        || matches!(value, "{}" | "[]" | "() => {}")
+        || nested_constructor(value).is_some()
+    {
         return true;
     }
     // Accept literal values only after the lexer has skipped their contents.
@@ -426,6 +440,7 @@ fn binding<'a>(sig: &'a str, receiver: &str, usage: Annotation) -> Option<Option
                             end != i && matches!(usage, Annotation::Parameter) && {
                                 let expr = args[end + 1..i].trim();
                                 expr.strip_prefix("this.").is_some_and(identifier)
+                                    || nested_constructor(expr) == Some(ty.trim())
                                     || expr
                                         .strip_prefix("new ")
                                         .and_then(|v| v.strip_suffix("()"))
@@ -642,7 +657,7 @@ fn receivers(db: &Connection, mut types: modules::QualifiedTypes) -> Res<()> {
     // target for this transaction only. Keep the *site* out of the cache.
     use rusqlite::OptionalExtension;
     let mut destinations = std::collections::HashMap::new();
-    let mut write = db.prepare_cached("INSERT INTO edges VALUES(?,?,?,?,?,1)")?;
+    let mut write = db.prepare_cached("INSERT INTO edges VALUES(?,?,?,?,?,?)")?;
     // An imported singleton may own a constructed service. Match
     // both actual initializers before following a method on that field.
     let mut singleton=db.prepare_cached(
@@ -711,6 +726,29 @@ fn receivers(db: &Connection, mut types: modules::QualifiedTypes) -> Res<()> {
         )?
         .query_map([], |r| r.get(0))?
         .collect::<Result<HashSet<String>, _>>()?;
+    let mut imports = std::collections::HashMap::<
+        String,
+        std::collections::HashMap<String, (String, String)>,
+    >::new();
+    // Follow only exported, directly constructed constants through value
+    // bindings. The class lives in the defining module, not the caller.
+    let mut imported = db.prepare(
+        "SELECT b.path,b.alias,min(c.target),min(c.class)
+         FROM bindings b CROSS JOIN symbols s INDEXED BY sym_q
+          ON s.path=b.target AND s.q=b.name AND s.kind='constant' AND s.exported=1
+         CROSS JOIN temp.constructions c ON c.id=s.id
+         WHERE NOT EXISTS (SELECT 1 FROM symbols x INDEXED BY sym_q
+           WHERE x.path=b.path AND x.q=b.alias AND x.kind IN ('constant','variable','function','class'))
+         AND (SELECT count(*) FROM bindings t WHERE t.path=b.path AND t.alias=b.alias)=1
+         GROUP BY b.path,b.alias HAVING count(*)=1"
+    )?;
+    let mut imported_rows = imported.query([])?;
+    while let Some(row) = imported_rows.next()? {
+        imports
+            .entry(row.get(0)?)
+            .or_default()
+            .insert(row.get(1)?, (row.get(2)?, row.get(3)?));
+    }
     let mut static_names = HashSet::new();
     let mut statics =
         db.prepare("SELECT s.q FROM static_members m CROSS JOIN symbols s ON s.id=m.id")?;
@@ -824,6 +862,7 @@ fn receivers(db: &Connection, mut types: modules::QualifiedTypes) -> Res<()> {
             }
         } else if let Some(annotation) = receiver
             .strip_prefix("<declared ")
+            .or_else(|| receiver.strip_prefix("<inline "))
             .and_then(|r| r.strip_suffix('>'))
         {
             let Some(ty) = nominal_owner(annotation) else {
@@ -957,6 +996,12 @@ fn receivers(db: &Connection, mut types: modules::QualifiedTypes) -> Res<()> {
                     ty
                 }
                 Some(None) => {
+                    if let Some((module, class)) =
+                        imports.get(path).and_then(|values| values.get(receiver))
+                    {
+                        instance(module, class, false)?;
+                        continue;
+                    }
                     if constructed_names.contains(receiver) {
                         let mut holders = constant.query(params![path, receiver])?;
                         if let Some(holder) = holders.next()? {
@@ -1017,7 +1062,14 @@ fn receivers(db: &Connection, mut types: modules::QualifiedTypes) -> Res<()> {
             }
         };
         if let Some(dst) = target.as_deref() {
-            write.execute(params![path, source, dst, relation, line])?;
+            // 0 extracted, 1 resolved, 2 framework, 3 resolved through
+            // a projected inline parameter. Preserve the actual call kind.
+            let provenance = if receiver.starts_with("<inline ") {
+                3
+            } else {
+                1
+            };
+            write.execute(params![path, source, dst, relation, line, provenance])?;
         }
     }
     Ok(())
@@ -1375,7 +1427,7 @@ pub fn refresh(db: &Connection, paths: &[String], full: bool) -> Res<()> {
     // If any non-resolver call could contribute, use the ordinary path.
     if full || paths.len() <= 32 || db.query_row(
         "SELECT EXISTS(SELECT 1 FROM files WHERE lang NOT IN ('typescript','tsx','javascript','jsx'))
-          OR EXISTS(SELECT 1 FROM edges WHERE derived<>1 AND kind IN ('calls','callback_calls'))",
+          OR EXISTS(SELECT 1 FROM edges WHERE derived NOT IN (1,3) AND kind IN ('calls','callback_calls'))",
         [], |r|r.get::<_,bool>(0))? {
         return resolve(db, paths);
     }
@@ -1393,11 +1445,12 @@ fn publish(db: &Connection, paths: &[String]) -> Res<()> {
     // EXCEPT alone would discard multiplicities. Compare ordered tuples
     // one at a time; stop on the first difference, including an extra row.
     let mut old = db.prepare(
-        "SELECT src,dst,kind,line FROM main.edges WHERE path=? AND derived=1 ORDER BY 1,2,3,4",
+        "SELECT src,dst,kind,line,derived FROM main.edges WHERE path=? AND derived IN (1,3) ORDER BY 1,2,3,4,5",
     )?;
-    let mut new =
-        db.prepare("SELECT src,dst,kind,line FROM temp.edges WHERE path=? ORDER BY 1,2,3,4")?;
-    let mut erase = db.prepare("DELETE FROM main.edges WHERE path=? AND derived=1")?;
+    let mut new = db.prepare(
+        "SELECT src,dst,kind,line,derived FROM temp.edges WHERE path=? ORDER BY 1,2,3,4,5",
+    )?;
+    let mut erase = db.prepare("DELETE FROM main.edges WHERE path=? AND derived IN (1,3)")?;
     let mut insert = db.prepare("INSERT INTO main.edges SELECT * FROM temp.edges WHERE path=?")?;
     for path in paths {
         if !same_edges(old.query([path])?, new.query([path])?)? {
@@ -1413,7 +1466,7 @@ fn same_edges(mut old: rusqlite::Rows<'_>, mut new: rusqlite::Rows<'_>) -> Res<b
         match (old.next()?, new.next()?) {
             (None, None) => return Ok(true),
             (Some(l), Some(r)) => {
-                for i in 0..4 {
+                for i in 0..5 {
                     if l.get_ref(i)? != r.get_ref(i)? {
                         return Ok(false);
                     }
@@ -1425,7 +1478,7 @@ fn same_edges(mut old: rusqlite::Rows<'_>, mut new: rusqlite::Rows<'_>) -> Res<b
 }
 
 pub fn resolve(db: &Connection, paths: &[String]) -> Res<()> {
-    db.execute_batch("DELETE FROM edges WHERE derived=1;")?;
+    db.execute_batch("DELETE FROM edges WHERE derived IN (1,3);")?;
     derive(db, paths, false)
 }
 
@@ -1628,6 +1681,16 @@ fn dense_updates_keep_unchanged_paths_and_replace_duplicate_calls() -> Res<()> {
     assert_eq!(count()?, 2);
     refresh(&tx, &paths, false)?;
     assert_eq!(count()?, 1);
+    // Same endpoints, line and kind; only the receiver evidence changed.
+    // Keep this on the staged path: the trigger rejects a full rewrite.
+    tx.execute("UPDATE edges SET derived=3 WHERE path='unit1.ts'", [])?;
+    refresh(&tx, &paths, false)?;
+    assert_eq!(
+        tx.query_row("SELECT derived FROM edges WHERE path='unit1.ts'", [], |r| {
+            r.get::<_, usize>(0)
+        })?,
+        1
+    );
     tx.execute("UPDATE refs SET line=4 WHERE path='unit1.ts'", [])?;
     refresh(&tx, &paths, false)?;
     assert_eq!(

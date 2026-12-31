@@ -194,6 +194,47 @@ function run(ex: Example, service: Service, unknown: any){
                 ["app.ts", 11, None, None, None],
             ])
 
+    def test_inline_type_and_imported_instance_use_the_declaring_module(self):
+        files = {
+            "api.ts": """export class Worker { act() {} }
+export const shared = new Worker()
+""",
+            "use.ts": """import {shared as current, Worker as Handler} from './api'
+class Worker { act() {} }
+function use({service: runner, n = 0}: {service: Handler; n?: number}){
+  runner.act()
+  current.act()
+}
+class Env {}
+class Local {
+  constructor(env: Env){}
+  static prepare(){}
+  start(){}
+  static run(handler: Local = new Local(new Env())){
+    Local.prepare()
+    handler.start()
+  }
+}
+function run({item}: {item: Handler}) {item.act()}
+""",
+        }
+        with TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            lines = [4, 5, 13, 14, 17]
+            answers = compiler_calls(base, files, "use.ts", lines)
+            expected = sorted((n, *target) for _, n, target in answers)
+            self.assertEqual(expected, [
+                (4, "api.ts", "act", 1), (5, "api.ts", "act", 1),
+                (13, "use.ts", "prepare", 10), (14, "use.ts", "start", 11), (17, "api.ts", "act", 1)
+            ])
+            work = base / "probe"
+            cli(work, "index")
+            with closing(sqlite3.connect(work / ".bloodgraph/index.sqlite")) as db:
+                rows = db.execute("""SELECT e.line,s.path,s.name,s.start FROM edges e
+                    JOIN symbols s ON s.id=e.dst WHERE e.path='use.ts'
+                    AND e.kind IN ('calls','callback_calls')""")
+                self.assertEqual(sorted(r for r in rows if r[0] in lines), expected)
+
     def test_destructured_factory_resolves_both_type_aliases(self):
         files = {
             "api.ts": "export class Stream { write(){} }",
