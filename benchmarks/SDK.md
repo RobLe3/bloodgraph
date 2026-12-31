@@ -61,3 +61,21 @@ python3 -B benchmarks/competitive.py .build/sdk-m5/recheck/evidence/report > .bu
 ```
 
 [Matrix](competitive.py): GREEN meets the per-metric target, YELLOW wins below target, RED loses or fails, GREY lacks comparable evidence or ties outside target, N/A has no eligible peer. Compare each percentile to the strongest pin independently. Kit data are synthetic. Unsupported Blood comparisons never excuse candidate failures. Missing workloads, incomplete loads, unverified shared sessions and response equivalence cannot earn timing or payload credit. No real-project, independent evaluation or release gate is inferred.
+
+## P0 local draft: reader follows a relocated index
+
+A separate workspace identity defect reproduced on d83616a (macOS ARM64, Node 24.20.0). Run `"$NODE24" tests/sdk_lifecycle.cjs`. With a warm search, rename the synthetic project, create a new directory at the original path and move the intact companion directory there. The old reader accepted queries because the canonical string and database device/inode still matched. A reader must reject the new workspace **before returning results**, including cached rankings.
+
+The adapter now checks the device and inode of the project, storage directory and database before each read. Only the path strings and opening identities persist. Canonicalization, symlink checks, format validation and generation checks remain mandatory. The negative control failed before this change. It now rejects lookup and ranking, then accepts the restored original root. A separate control rejects a replacement index and verifies a newly opened reader. These are local identity checks, not a guarantee against filesystem races or an assertion about ownership of a database supplied at first open.
+
+### Reader checks on format 58
+
+Run the original simultaneous-open test, then `"$NODE24" benchmarks/sdk-open.cjs . --live > .build/live.jsonl`. Live mode keeps each cohort open for 12 edits: four add, rename and removal cycles. Before each edit a separate connection holds an uncommitted incompatible version; readers must still see the previous committed state. After rollback, CLI sync publishes the edit and all readers must see the new ordered IDs, paths, lines and scores. The probe checks the CLI against explicit fixture names and paths. No skipped slots or retries.
+
+| Readers | New connections and queries | Uncommitted checks | After sync |
+|---:|---:|---:|---:|
+| 1 | 12/12 | 12/12 | 12/12 |
+| 8 | 96/96 | 96/96 | 96/96 |
+| 32 | 384/384 | 384/384 | 384/384 |
+
+These checks passed locally. This is not a two-second timing test, a crash test, a private project pilot or platform qualification. Keep #27, #28 and the broader SDK gates open. The old and new probes and failure output are retained locally under `.build/sdk-m5/`.

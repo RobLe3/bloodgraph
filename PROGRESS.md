@@ -11,6 +11,10 @@
 - **M4 verified for the seven specified languages** at [319ffc2](benchmarks/LANGUAGES.md#m4-checks-on-index-v22).
 - **M5–M6 open.** Keep CodeGraph installed. No cutover, release or change to client registrations.
 
+### Reader ownership, format 58
+
+[Local P0 draft](benchmarks/SDK.md#p0-local-draft-reader-follows-a-relocated-index): d83616a failed to detect a different workspace holding the same database. The fix verified 492/492 fresh open cycles and 984/984 ordered responses with long-lived readers at 1, 8 and 32 clients. This does not resolve the loaded-writer deadlines.
+
 ### Explicit workspace imports, format 58
 
 [Excalidraw replay](benchmarks/WORKSPACES.md#format-58-replay): with 21 pinned metadata files, 1,540/1,540 named-import positives are present, up from zero without metadata. No source-only graph drift on four trees. This is not an exactness or superiority score. #29 remains open. The clean local build passed `make test`, the five public examples, SDK lifecycle, ranking and 492/492 reader cycles, plus three [migration and relocation checks](docs/SUPPORT.md#local-relocation-rehearsal). Same-format fallback was not tested on this pair. The SDK comparative timings below remain format-57 evidence.

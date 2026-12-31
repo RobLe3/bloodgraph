@@ -91,6 +91,20 @@ async function main() {
 
     // Swap the whole directory, never just a database with live WAL sidecars.
     if (process.platform !== "win32") {
+      // Reusing the same database is not proof of workspace ownership.
+      const moved = path.join(scratch, "original-root");
+      fs.renameSync(work, moved);
+      fs.mkdirSync(work);
+      fs.renameSync(path.join(moved, ".bloodgraph"), index);
+      try {
+        assert.throws(() => graph.getNode(retired.id), /workspace replaced/);
+        assert.throws(() => graph.searchNodes(query), /workspace replaced/);
+      } finally {
+        fs.renameSync(index, path.join(moved, ".bloodgraph"));
+        fs.rmdirSync(work);
+        fs.renameSync(moved, work);
+      }
+      assert.equal(checkSearch(graph).length, 2);
       fs.renameSync(index, path.join(scratch, "detached"));
       write("fresh.ts", "replacementMarker");
       assert.equal(run("index").incomplete, 0);

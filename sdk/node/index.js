@@ -30,19 +30,35 @@ function integer(n, max) {
   return n;
 }
 
-function identity(root) {
+// Save paths once, not stat results. A different root can have the same
+// canonical path and even inherit the original, still-open SQLite file.
+function readerIdentity(root) {
   const dir = path.join(root, ".bloodgraph");
-  if (fs.realpathSync(root) !== root || !fs.lstatSync(dir).isDirectory()) {
-    throw Error("unsafe project or index directory");
-  }
-  for (const suffix of ["-wal", "-shm", "-journal"]) {
-    if (fs.lstatSync(path.join(dir, "index.sqlite" + suffix), { throwIfNoEntry: false })?.isSymbolicLink()) {
-      throw Error("refusing linked index sidecar");
+  const file = path.join(dir, "index.sqlite");
+  const sides = ["-wal", "-shm", "-journal"].map(suffix => file + suffix);
+  function check() {
+    if (fs.realpathSync(root) !== root) throw Error("unsafe project or index directory");
+    const workspace = fs.lstatSync(root, { bigint: true });
+    const folder = fs.lstatSync(dir, { bigint: true });
+    if (!workspace.isDirectory() || !folder.isDirectory()) throw Error("unsafe project or index directory");
+    for (const side of sides) {
+      if (fs.lstatSync(side, { throwIfNoEntry: false })?.isSymbolicLink()) {
+        throw Error("refusing linked index sidecar");
+      }
     }
+    const index = fs.lstatSync(file, { bigint: true });
+    if (!index.isFile()) throw Error("expected a regular index");
+    return { workspace, folder, index };
   }
-  const stat = fs.lstatSync(path.join(dir, "index.sqlite"), { bigint: true });
-  if (!stat.isFile()) throw Error("expected a regular index");
-  return stat.dev + ":" + stat.ino;
+  const initial = check();
+  const same = (a, b) => a.dev === b.dev && a.ino === b.ino;
+  return () => {
+    const current = check();
+    if (!same(initial.workspace, current.workspace)) throw Error("workspace replaced; reopen");
+    if (!same(initial.folder, current.folder) || !same(initial.index, current.index)) {
+      throw Error("index replaced; reopen");
+    }
+  };
 }
 
 function node(row) {
@@ -63,7 +79,7 @@ function edgeOf(row) {
 class Bloodgraph {
   #db;
   #root;
-  #identity;
+  #checkIdentity;
   #statements = new Map();
   #ranked = new Map();
   #generation;
@@ -93,7 +109,7 @@ class Bloodgraph {
   constructor(projectRoot) {
     if (typeof projectRoot !== "string" || !projectRoot) throw TypeError("projectRoot required");
     this.#root = fs.realpathSync(projectRoot);
-    this.#identity = identity(this.#root);
+    this.#checkIdentity = readerIdentity(this.#root);
     this.#db = new DatabaseSync(path.join(this.#root, ".bloodgraph", "index.sqlite"), { readOnly: true });
     try {
       // Readers opening a checkpointed WAL can race to recover its shared index.
@@ -122,7 +138,7 @@ class Bloodgraph {
 
   #read(fn) {
     if (!this.#db) throw Error("graph is closed");
-    if (identity(this.#root) !== this.#identity) throw Error("index replaced; reopen");
+    this.#checkIdentity();
     this.#db.exec("BEGIN");
     try {
       if (this.#stmt("PRAGMA user_version").get().user_version !== format) {
