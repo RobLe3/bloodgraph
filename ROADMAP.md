@@ -44,7 +44,7 @@ Use [short paired diagnostics](benchmarks/LANGUAGE-KIT.md) to select narrow expe
 
 The [SDK scan](benchmarks/SDK.md#matched-scan-at-5debc6a) leaves two tail-latency losses. Check the bridge, snapshot and scheduling costs separately before considering a new IPC boundary.
 
-For [#29 workspace calls](benchmarks/WORKSPACES.md#format-58-replay), adjudicate new targets on shared lines, supply identical metadata to both peers, then measure mapped edits separately from the source-only baseline. Do not extend package resolution by guessing names.
+For [#29 workspace calls](benchmarks/WORKSPACES.md#format-58-replay), extend the [matched signature audit](benchmarks/WORKSPACES.md#matched-metadata-and-target-audit) to the remaining 454 additions and measure mapped edits separately from the source-only baseline. Do not extend package resolution by guessing names.
 
 ## After M1
 

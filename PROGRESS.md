@@ -11,6 +11,10 @@
 - **M4 verified for the seven specified languages** at [319ffc2](benchmarks/LANGUAGES.md#m4-checks-on-index-v22).
 - **M5–M6 open.** Keep CodeGraph installed. No cutover, release or change to client registrations.
 
+### Matched workspace inputs, ea296c2
+
+[All three engines](benchmarks/WORKSPACES.md#matched-metadata-and-target-audit) found 1,540/1,540 named-import positives. TS 5.9.3 supports all 246 in-project destination rows on the 109 multi-target lines. Across the wider delta, 454/4,521 added rows remain unconfirmed. Keep #29 open.
+
 ### Loaded Microsoft TypeScript, format 58
 
 **[Controlled load](benchmarks/stress-v58.csv) failed: 28/30 timely.** All 30 answers were correct, eight readers survived and 3/3 rebuilds matched. A removal and rename took 2,142.809 and 2,334.948 ms, both with [two builds and two indexers](benchmarks/EDITS.md#controlled-load-on-v58). Do not attribute the improvement over 25/30 to the writer change without paired evidence. Keep #27 open. No real-work pilot. The monitor now separates concurrency levels. Future [stress logs](benchmarks/EDITS.md#keeping-failed-stress-runs) retain each reader delay, not just extrema.

@@ -61,3 +61,31 @@ The [replay](workspace_replay.py) adds 21 Git blobs to a disposable copy of 550 
 The unchanged source-only inputs still yield **0/1,540**. No peer was scored on the enriched copy. The additional edges are not independently certified exact answers, and this result cannot be counted as a comparative win. Before closing #29, check extra targets against compiler evidence, compare both pins with the same metadata, and review vendor and non-workspace gaps separately. Measure mapped edit cost before narrowing invalidation.
 
 The separate [graph comparison](graph_equivalence.py) matched format 57 on the source-only CodeGraph, Microsoft TypeScript, Excalidraw and language matrix trees (362, 321, 550 and 211 files). The new mapping table was empty. All 16 matrix diagnostics remain. This is a preservation check, not a new evaluation of language depth.
+
+## Matched metadata and target audit
+
+On ea296c2, macOS ARM64, both pins and Bloodgraph each found **1,540/1,540** positive sites (TS 1,386, TSX 154) on identical inputs. All three had multiple targets on 109 lines. This is a tie on a development control, not a precision or speed win.
+
+The first run stopped at 551 versus 550 files. Both references index the extra `pnpm-workspace.yaml` supplied to all three engines. No call involved that file. The matched runner now records metadata-only files separately, still requires every manifest source, rejects other extras and stops if a metadata file participates in a call. Bloodgraph's entire call inventory was byte-identical to the earlier remapped result. Each pin yielded the same counts:
+
+| Caller | BG rows | Peer rows | Common pairs | BG only pairs | Peer only pairs |
+|---|---:|---:|---:|---:|---:|
+| TS | 8,353 | 8,906 | 5,661 | 177 | 625 |
+| TSX | 4,625 | 5,486 | 2,733 | 560 | 1,314 |
+
+The [signature audit](workspace_precision.cjs) checked destination multisets per source line, preserving repeated calls and implementation columns. On 109 shared lines the compiler confirmed **246/246 observed targets**: 125 direct signatures, 69 overloads and 52 const arrows. Without the library, three other expressions remained unknown. Adding only the pinned ES5 declarations identified two Array.push calls and one Array.map. These are not missing project functions.
+
+For all 4,521 added rows, reserve matches for existing rows first. The same limited oracle supports **4,067** additions; **454 remain unconfirmed**, not necessarily incorrect. Of 4,287 affected lines, 3,766 were fully accounted for. Non-identifier expressions and unsupported declarations need separate controls. No caller ownership, runtime dispatch, relative precision or complete recall claim. Do not use this sample for release evaluation.
+
+Use the same environment as above, but set BG_ROOT to a clean built ea296c2 checkout. Retain the original source-only controls and the format-58 replay.
+
+```bash
+python3 -B benchmarks/call_inventory.py --project excalidraw --workspace-repo .build/inputs/excalidraw \
+  --out "$OUT/enriched" --kit "$KIT/harness-1.0-local3" --node "$NODE24" --bg "$BG_ROOT" \
+  --release "$KIT/builds/release" --development "$KIT/builds/development"
+python3 -B benchmarks/workspace_score.py "$OUT/enriched" "$OUT/workspace.jsonl"
+"$NODE24" benchmarks/workspace_precision.cjs .build/oracle/node_modules/typescript/lib/typescript.js \
+  .build/m1-src "$OUT/workspace.jsonl" "$OUT/workspace-final" --with-es5
+```
+
+Append `--delta` to audit additions. Omit `--with-es5` for the no-library control. The local matched inventories and compiler traces are in `.build/m5-next/`, separate from the frozen source-only baseline.

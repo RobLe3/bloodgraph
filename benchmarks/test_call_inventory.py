@@ -4,10 +4,23 @@ import json
 import sqlite3
 import unittest
 
-from call_inventory import compare, inventory
+from call_inventory import checked_scope, compare, inventory
 
 
 class EndpointAudit(unittest.TestCase):
+    def test_extra_metadata_never_excuses_missing_sources(self):
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        db.executescript(
+            "CREATE TABLE files(path); INSERT INTO files VALUES('a.ts'),('workspace.yaml');"
+        )
+        self.assertEqual(
+            checked_scope(db, ["a.ts"], ["workspace.yaml"]), ["workspace.yaml"]
+        )
+        for sources, extra in [(["a.ts"], []), (["a.ts", "b.ts"], ["workspace.yaml"])]:
+            with self.assertRaises(ValueError):
+                checked_scope(db, sources, extra)
+
     def test_duplicates_and_callbacks_survive_normalization(self):
         db = sqlite3.connect(":memory:")
         self.addCleanup(db.close)

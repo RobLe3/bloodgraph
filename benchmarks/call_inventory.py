@@ -18,6 +18,16 @@ from m1 import ROOT, MANIFEST, check_inputs
 from prepare import PROJECTS
 
 
+def checked_scope(db, files, extra):
+    actual = {r[0] for r in db.execute("SELECT path FROM files")}
+    source = set(files)
+    if not source <= actual or not actual - source <= set(extra):
+        raise ValueError(
+            f"source mismatch: missing {sorted(source - actual)[:5]}, unexpected {sorted(actual - source - set(extra))[:5]}"
+        )
+    return sorted(actual - source)
+
+
 def inventory(db, native, files):
     if {r[0] for r in db.execute("SELECT path FROM files")} != set(files):
         raise ValueError("file scope mismatch")
@@ -111,7 +121,14 @@ def main():
     parser.add_argument("--project", choices=PROJECTS, required=True)
     for name in ("bg", "node", *PINS):
         parser.add_argument("--" + name, type=Path, required=True)
+    parser.add_argument(
+        "--workspace-repo",
+        type=Path,
+        help="separate Excalidraw control: project pinned package metadata into every engine copy",
+    )
     args = parser.parse_args()
+    if args.workspace_repo and args.project != "excalidraw":
+        parser.error("--workspace-repo requires --project excalidraw")
     import sys
 
     sys.path.insert(0, str(args.kit.resolve(strict=True)))
@@ -122,6 +139,14 @@ def main():
     args.candidate = host.git_head(args.bg.resolve())
     tools, meta = host.prepare(args, ENGINES)
     spec = check_inputs(args.source)[args.project]
+    extra = {}
+    if args.workspace_repo:
+        from workspace_replay import metadata
+
+        extra = metadata(args.workspace_repo, spec)
+        meta["workspace_metadata"] = {
+            name: sha256(data).hexdigest() for name, data in extra.items()
+        }
     args.out.mkdir(parents=True)
     meta.update(manifest=MANIFEST, source=spec["pin"], project=args.project)
     (args.out / "builds.json").write_text(json.dumps(meta, sort_keys=True))
@@ -134,6 +159,9 @@ def main():
             shutil.copytree(args.source / args.project, work)
             with (work / ".gitignore").open("x") as f:
                 f.write(POLICY)
+            for name, data in extra.items():
+                with (work / name).open("xb") as f:
+                    f.write(data)
             env = host.environment(root / "home", tool["node"])
             env.update(tool["extra"])
             cmd = tool["cmd"] + (
@@ -150,6 +178,8 @@ def main():
                     check=True,
                     timeout=180,
                 )
+            if any((work / name).read_bytes() != data for name, data in extra.items()):
+                raise ValueError("workspace metadata changed")
             host.db_info(work, engine, tool["version"])
             file = work / (
                 ".bloodgraph/index.sqlite" if native else ".codegraph/codegraph.db"
@@ -162,7 +192,24 @@ def main():
                     f"SELECT count(*) FROM files WHERE {error} NOT IN ('','[]','null')"
                 ).fetchone()[0]:
                     raise ValueError("parser diagnostics need review")
-                observed[engine], details = inventory(db, native, spec["files"])
+                additional = checked_scope(db, spec["files"], extra)
+                observed[engine], details = inventory(
+                    db, native, set(spec["files"]) | set(additional)
+                )
+                if extra:
+                    outside = sum(
+                        a[0] in additional or b[0] in additional for a, b, *_ in details
+                    )
+                    scope = dict(
+                        source=len(spec["files"]),
+                        metadata=additional,
+                        metadata_calls=outside,
+                    )
+                    (args.out / (engine + ".scope.json")).write_text(json.dumps(scope))
+                    if outside:
+                        raise ValueError(
+                            "metadata has call endpoints; review scope before scoring"
+                        )
             with (args.out / (engine + ".jsonl")).open("x") as raw:
                 for detail in sorted(details, key=repr):
                     print(json.dumps(detail), file=raw)

@@ -16,7 +16,7 @@ These findings concern macOS ARM64 and the pinned language kit on Node 24.20.0. 
 ## Existing issues and next verification
 
 - **P0 #27 and P1 #41:** [Dense writer](../benchmarks/EDITS.md#binding-publication-on-format-58). The [v58 repeat](../benchmarks/EDITS.md#controlled-load-on-v58) missed two deadlines under double build and index overlap. Compare overlap classes separately. Require all 30 loaded edits below two seconds plus the separate 270-edit matrix. Never pool misses. Investigate linked Excalidraw removals and Microsoft additions separately.
-- **P0 #29:** [Workspace calls](../benchmarks/WORKSPACES.md#format-58-replay). The enriched fixture covers the named imports, not all new targets. Check metadata-matched peers and vendor endpoints. Keep source-only evidence unchanged.
+- **P0 #29:** [Workspace calls](../benchmarks/WORKSPACES.md#format-58-replay). All three engines tied on [matched named-import controls](../benchmarks/WORKSPACES.md#matched-metadata-and-target-audit). Investigate 454 unconfirmed additions, peer-only pairs and vendor endpoints. Keep source-only evidence unchanged.
 - **P0 #28:** [Pilot](DAILY.md). The approved scope remains the pinned public CLI copy only. No private workspaces, client changes or migration.
 - **P1 #30–#32, #38, #40:** preserve [answer identities](../benchmarks/RECEIVERS.md), distinguish conditional callbacks, adjudicate [language differences](../benchmarks/DEPTH.md) and 16 diagnostics, and validate Shopify status. Use the current ledger rather than older issue-title counts.
 - **P1 #33–#37:** verify [CLI and integration behavior](PARITY.md), matched costs, a fresh independent evaluation and [six platform distributions](SUPPORT.md). Local builds do not qualify artifacts.
