@@ -8,6 +8,8 @@ See the [language audit](benchmarks/DEPTH.md), [TypeScript call checks](benchmar
 
 The [short language benchmark](benchmarks/LANGUAGE-KIT.md) checks why an unrelated file can change TypeScript refresh behavior and compares search by interface. It does not establish a general speed advantage.
 
+[Selected SDK comparisons](benchmarks/SDK.md#matched-scan-at-5debc6a) beat the references at the median but missed the 2× goal. The eight-client Rust-mix tail was slower.
+
 ## Build and test
 
 Tested on macOS ARM64 with [Blood 0.0.28](https://github.com/anomalyco/blood/tree/v0.0.28), Rust/Cargo 1.101, Clang, Python 3.12 and Node 20 with npm. Install Git, tar and Make. From this checkout:

@@ -40,6 +40,8 @@ Follow [the issue queue](https://github.com/RobLe3/bloodgraph/issues/26#issuecom
 
 Use [short paired diagnostics](benchmarks/LANGUAGE-KIT.md) to select narrow experiments. Compare persistent SDK ranking with process-per-query ranking, then isolate the cost of switching refresh paths. Do not remove the whole-project guard on the strength of a synthetic ring. Keep #27 and #29 ahead of a live pilot.
 
+The [SDK scan](benchmarks/SDK.md#matched-scan-at-5debc6a) leaves two tail-latency losses. Check the bridge, snapshot and scheduling costs separately before considering a new IPC boundary.
+
 ## After M1
 
 - M2: improve TypeScript recall, dynamic resolution and warm performance on a 400-question corpus with a 100-question holdout.

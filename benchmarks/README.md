@@ -14,6 +14,8 @@ Start with [PROGRESS.md](../PROGRESS.md) for the applicable build. Use [receiver
 
 [Language kit 1.0](LANGUAGE-KIT.md) separates branch tracing, small smoke controls and selected 1,000-file scans. Do not pool power settings, assume successful MCP calls prove shared execution, or count these runs toward the full paired protocol.
 
+Use the [executable competitive matrix](SDK.md#matched-scan-at-5debc6a) to inspect existing evidence before deciding what to rerun.
+
 ## Language coverage
 
 Report TS, TSX, JS, JSX and Rust separately. Add a Rust module and method corpus with Cargo metadata. For Blood, run self-indexing and a compiler-checked fixture suite covering namespaces, calls, services and edits. Record unsupported reference languages as not applicable rather than awarding points. The [first pilot](PILOT.md) covers TS and Rust only and cannot satisfy these gates.

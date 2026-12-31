@@ -36,3 +36,28 @@ Run `"$NODE24" benchmarks/sdk-profile.cjs > .build/sdk-profile.jsonl`. This crea
 The first single-result shortcut scanned the symbol table (272 µs). The indexed row-ID union instead used the name, qualified name and FTS indexes. Streaming the union permits early exit on a second distinct symbol. The [chosen design](../docs/adr/076.md) measured **74 µs** for a unique query and **118 µs** for a repeated broad prefix (previously 5,609 µs). The latter reuses a ranked order. This excludes the first ambiguous lookup and is not a comparison with CodeGraph.
 
 `"$NODE24" tests/sdk_ranking.cjs` failed the original implementation's no-spawn check (20 launches). It now checks actual CLI identities and scores, truncation, duplicate names, punctuation, Unicode, case, prefix matches, caller mutation and cache invalidation after edits. The lifecycle test also replaces the database with a populated rank cache. The latest one-file run passed all 492 opens and searches.
+
+## Matched scan at 5debc6a
+
+Same M3 Max, AC power and short isolated scanner (`1.0-local3`) as the previous AC retry. A clean checkout reused the exact original native binaries after checking that sources and scripts were identical. The immutable preflight comparison allowed only the candidate revision and SDK digest to change. New local evidence: `.build/sdk-m5/recheck/evidence/`, outside the frozen kit. Three serial shards took about 90 seconds. All **7/7** eligible cells were clean, previously 5/7. Each candidate cell passed 32/32 SDK searches across one and eight clients. All four shared peer loads had attachment evidence.
+
+Median SDK latency in microseconds, 16 observations per cell. Original eight-client TS and Blood results are not comparable because they lost one client. Each peer comparison uses the same run as the candidate.
+
+| Ring | Clients | Bloodgraph | Release | Development | 2× threshold |
+|---|---:|---:|---:|---:|---:|
+| TS | 1 | 127.2 | 176.1 | 213.2 | 88.0 |
+| TS | 8 | 344.1 | 406.1 | 370.1 | 185.1 |
+| TS + Rust | 1 | 135.5 | 204.1 | 185.2 | 92.6 |
+| TS + Rust | 8 | 324.3 | 373.8 | 363.5 | 181.8 |
+| TS + Blood | 1 | 115.0 | N/A | N/A | N/A |
+| TS + Blood | 8 | 279.7 | N/A | N/A | N/A |
+
+All four comparable medians improved past the faster peer, **none reached 2×**. Against development on TS + Rust with eight clients, p95 lost 426.1 vs 403.7 µs and p99 lost 476.6 vs 417.2 µs. Investigate host variance, snapshot checks and bridge overhead before changing ranking again. The kit includes JSONL transport and scheduling; direct in-process probe times are not equivalent. The first TS cold index took 740.5 ms, the second 116.0 ms with identical native artifacts. Retain the outlier; do not infer a native improvement or assign a cause from this scan.
+
+Run the following on an existing local3 dashboard directory, not on live projects:
+
+```bash
+python3 -B benchmarks/competitive.py .build/sdk-m5/recheck/evidence/report > .build/sdk-matrix.csv
+```
+
+[Matrix](competitive.py): GREEN meets the per-metric target, YELLOW wins below target, RED loses or fails, GREY lacks comparable evidence or ties outside target, N/A has no eligible peer. Compare each percentile to the strongest pin independently. Kit data are synthetic. Unsupported Blood comparisons never excuse candidate failures. Missing workloads, incomplete loads, unverified shared sessions and response equivalence cannot earn timing or payload credit. No real-project, independent evaluation or release gate is inferred.

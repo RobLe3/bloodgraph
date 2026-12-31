@@ -11,6 +11,10 @@
 - **M4 verified for the seven specified languages** at [319ffc2](benchmarks/LANGUAGES.md#m4-checks-on-index-v22).
 - **M5–M6 open.** Keep CodeGraph installed. No cutover, release or change to client registrations.
 
+### SDK scan, 5debc6a
+
+[All 7 selected cells passed](benchmarks/SDK.md#matched-scan-at-5debc6a), up from 5. All 96 candidate SDK queries succeeded. Four comparable medians beat both peers but missed 2×. TS + Rust lost p95 and p99 with eight clients. The 740.5 ms first TS index remains unexplained. No release credit.
+
 ### SDK ranking, format 57
 
 A [single-result phase probe](benchmarks/SDK.md#phase-probes-and-implementation) dropped from 5,302 to 74 µs. Ambiguous first searches still use Blood; repeat searches reuse only a generation-bound order. Do not extrapolate to other workloads.
