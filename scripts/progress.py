@@ -21,11 +21,11 @@ GROUPS = {
 }
 
 
-def issues():
+def issue_pages(api):
     # gh handles authenticated rate limits and pagination when installed.
     try:
         result = subprocess.run(
-            ["gh", "api", "--paginate", "--slurp", API],
+            ["gh", "api", "--paginate", "--slurp", api],
             capture_output=True,
             text=True,
             timeout=30,
@@ -35,17 +35,42 @@ def issues():
     except (FileNotFoundError, subprocess.CalledProcessError):
         pages = []
         while True:
-            with urlopen(f"{API}&page={len(pages) + 1}", timeout=15) as response:
+            with urlopen(f"{api}&page={len(pages) + 1}", timeout=15) as response:
                 page = json.load(response)
             pages.append(page)
             if len(page) < 100:
                 break
-    return {
-        i["number"]: i["state"] == "closed" and i.get("state_reason") == "completed"
-        for page in pages
-        for i in page
-        if "pull_request" not in i
-    }
+    return [item for page in pages for item in page if "pull_request" not in item]
+
+
+def completed(issue):
+    return issue["state"] == "closed" and issue.get("state_reason") == "completed"
+
+
+def issues():
+    return {i["number"]: completed(i) for i in issue_pages(API)}
+
+
+def blockers(rows, expected):
+    """Report direct children of #26, not the release milestone checklist."""
+    numbers = {row["number"] for row in rows}
+    if not expected or len(rows) != expected or len(numbers) != expected:
+        raise ValueError("incomplete or duplicate production issue inventory")
+    groups = {"P0": [], "P1": [], "Other": []}
+    for row in rows:
+        if row["repository_url"] != API.split("/issues?")[0]:
+            raise ValueError("unexpected project on production issue")
+        priority = row["title"].partition(" · ")[0]
+        groups.get(priority, groups["Other"]).append(row)
+    result = []
+    for priority, group in groups.items():
+        if group:
+            ids = sorted(row["number"] for row in group if not completed(row))
+            line = bar(f"{priority} issues completed", [completed(r) for r in group])
+            if ids:
+                line += "  outstanding: " + " ".join(f"#{n}" for n in ids)
+            result.append(line)
+    return result
 
 
 def gates(body):
@@ -58,16 +83,23 @@ def gates(body):
 def release():
     url = API.split("?")[0] + "/26"
     try:
-        body = subprocess.check_output(
-            ["gh", "api", url, "--jq", ".body"],
+        data = subprocess.check_output(
+            ["gh", "api", url],
             text=True,
             timeout=30,
             stderr=subprocess.PIPE,
         )
     except (FileNotFoundError, subprocess.CalledProcessError):
         with urlopen(url, timeout=15) as response:
-            body = json.load(response)["body"]
-    return gates(body)
+            data = response.read()
+    record = json.loads(data)
+    milestones = gates(record["body"])
+    try:
+        children = issue_pages(url + "/sub_issues?per_page=100")
+        queue = blockers(children, record["sub_issues_summary"]["total"])
+    except (OSError, KeyError, ValueError, TypeError, subprocess.TimeoutExpired) as error:
+        queue = [f"Production issue inventory unavailable: {error}"]
+    return milestones, queue
 
 
 def bar(name, values):
@@ -373,10 +405,11 @@ def recorded_edits(root):
     return lines
 
 
-def display(rows, milestones):
+def display(rows, milestones, queue):
     if set(rows) != set(range(1, 26)):
         raise ValueError("unexpected M1 issue list")
     print(bar("Release gates M1–M6", milestones))
+    print(*queue, sep="\n")
     print(bar("Bloodgraph M1", list(rows.values())))
     for name, ids in GROUPS.items():
         print(bar(name, [rows[n] for n in ids if n in rows]))
@@ -452,7 +485,7 @@ def main():
         started = time.monotonic()
         print(datetime.now().astimezone().isoformat(timespec="seconds"), flush=True)
         try:
-            display(issues(), release())
+            display(issues(), *release())
         except (OSError, ValueError, KeyError, subprocess.TimeoutExpired) as error:
             print(f"GitHub status unavailable: {error}", flush=True)
             if not args.watch:

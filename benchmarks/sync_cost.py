@@ -82,7 +82,8 @@ def run(args):
                 start_cpu = cpu()
                 start = perf_counter_ns()
                 proc, rss = timed_index(
-                    [builds[i] / "bloodgraph", "sync"], work[i], envs[i]
+                    [builds[i] / "bloodgraph", "sync"], work[i], envs[i],
+                    sample_ms=args.sample_ms,
                 )
                 wall = ms(start)
                 used = cpu() - start_cpu
@@ -109,6 +110,7 @@ def run(args):
             project=args.project,
             importers=fan,
             pairs=len(prev),
+            sample_ms=args.sample_ms,
             metric=metric,
             previous=median(prev),
             candidate=median(curr),
@@ -124,6 +126,10 @@ if __name__ == "__main__":
     parser.add_argument("--candidate", type=Path, default=ROOT / "dist")
     parser.add_argument("--project", required=True, choices=tuple(PROJECTS))
     parser.add_argument("--source", type=Path, default=ROOT / ".build/m1-src")
+    parser.add_argument(
+        "--sample-ms", type=int, default=100, choices=(10, 100),
+        help="RSS polling interval; keep 100 for comparisons with the original protocol",
+    )
     rows = list(run(parser.parse_args()))
     writer = csv.DictWriter(sys.stdout, fieldnames=list(rows[0]), lineterminator="\n")
     writer.writeheader()

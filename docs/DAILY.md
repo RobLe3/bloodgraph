@@ -14,6 +14,8 @@ python3 -B benchmarks/try_codegraph.py callees isSourceFile
 python3 -B benchmarks/try_codegraph.py impact isSourceFile
 ```
 
+To verify all five examples, run `python3 -B tests/public_trial.py`. It checks the source lines, the direct neighbors and the presence of the watcher in impact, not the complete impact set.
+
 Replace the last argument with one simple identifier. Each command verifies the manifest and copies only the 362 listed CodeGraph sample files, including the vendor subset. The trial uses a new home and index, checks the file and diagnostic counts, prints the answer and removes its temporary directory on normal exit. It neither launches CodeGraph nor runs the sample. It cannot see live edits. Missing or altered inputs are a stop condition, not an invitation to substitute a working checkout.
 
 On format 56, [the source](https://github.com/colbymchenry/codegraph/blob/84428f9836c126e8fff812c0e4bb592d0bc3f13f/src/extraction/grammars.ts#L251) matched the definition and body at line 251. Query column 7 starts at `function`; node column 0 includes `export`. The three local callees were `isPlayRoutesFile`, `isShopifyLiquidJson` and `isErlangAppFile`. Five callers corresponded to four sites in `src/extraction/index.ts` and one in `src/sync/watcher.ts`. Those five are direct calls. [Default callbacks](https://github.com/RobLe3/bloodgraph/issues/38) can add conditional dependencies: callers can override the default. Impact included the watcher; its full transitive list was not independently scored. These are development smoke checks, not a new holdout.

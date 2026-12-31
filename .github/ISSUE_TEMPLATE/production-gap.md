@@ -4,7 +4,7 @@ about: Record one reproducible issue preventing trustworthy everyday use
 title: "P1 · Area: observed failure"
 ---
 
-Tracks #26 · Milestone: M5 / M6 · Related issue:
+Attach as a direct sub-issue of #26 · Milestone: M5 / M6 · Related issue:
 
 ### User impact
 State the affected workflow, safe fallback and priority. P0 blocks a daily-use recommendation. P1 still blocks production qualification. Check for an existing report first.

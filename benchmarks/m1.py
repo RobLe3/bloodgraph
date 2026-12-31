@@ -169,7 +169,9 @@ def session(cmd, root, env, bg, *, raw=False, fresh=False, compat=False):
                 raise
 
 
-def timed_index(argv, work, env):
+def timed_index(argv, work, env, *, sample_ms=100):
+    if not 1 <= sample_ms <= 100:
+        raise ValueError("invalid RSS sampling interval")
     import psutil
 
     # Sample the process tree rather than measuring just the launcher.
@@ -190,7 +192,7 @@ def timed_index(argv, work, env):
                         except psutil.NoSuchProcess:
                             continue
                     peak[0] = max(peak[0], rss)
-                    done.wait(0.1)
+                    done.wait(sample_ms / 1000)
             except psutil.NoSuchProcess:
                 pass
 

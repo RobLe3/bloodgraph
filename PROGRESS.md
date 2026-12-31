@@ -11,6 +11,12 @@
 - **M4 verified for the seven specified languages** at [319ffc2](benchmarks/LANGUAGES.md#m4-checks-on-index-v22).
 - **M5–M6 open.** Keep CodeGraph installed. No cutover, release or change to client registrations.
 
+### Production queue and writer profiling
+
+The [release tracker](https://github.com/RobLe3/bloodgraph/issues/26) has three P0 and nine P1 sub-issues. Run `python3 scripts/progress.py` for current numbers and outstanding IDs. Only completed closures count. Issue progress is not milestone verification. All five [public CLI examples](docs/DAILY.md) passed their automated replay against the restored pair. The impact assertion checks only the watcher.
+
+A [separate instrumented build](benchmarks/EDITS.md#shared-writer-trace-on-6b0e9c1) missed one deadline, with 1,725 ms spent in the writer and 263 ms verifying the result. Longest peer wait: 1,724 ms, overlapping the writer. This trace does not replace the 26/30 result. [Three rejected stream implementations](benchmarks/EDITS.md#rejected-lexical-streams) sped up explicit sync but raised sampled RSS. Two regressions persisted with 10 ms sampling. Keep the 100 ms comparison protocol.
+
 ### Public CLI trial and wide re-exports, index v56
 
 [Production issues #27–#37](https://github.com/RobLe3/bloodgraph/issues/26#issuecomment-8248048725) now track exit criteria separately. The [authorized public trial](docs/DAILY.md) ran five CLI operations on temporary copies of the 362-file CodeGraph sample. Definition, source, five callers and three local callees checked against source. Impact was a smoke check, not a scored graph. No daily-use authorization or installation switch.

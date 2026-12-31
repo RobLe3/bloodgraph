@@ -9,6 +9,7 @@ root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "scripts"))
 from progress import (  # noqa: E402
     bar,
+    blockers,
     compatibility,
     development,
     gates,
@@ -20,6 +21,36 @@ from progress import (  # noqa: E402
 
 
 class Monitor(unittest.TestCase):
+    def test_production_issue_status_is_not_release_qualification(self):
+        def issue(n, priority, state="open", reason=None):
+            return dict(
+                number=n,
+                title=priority + " · test",
+                state=state,
+                state_reason=reason,
+                repository_url="https://api.github.com/repos/RobLe3/bloodgraph",
+            )
+
+        rows = [
+            issue(27, "P0"),
+            issue(28, "P0", "closed", "completed"),
+            issue(29, "P1", "closed", "not_planned"),
+            issue(30, "unknown"),
+        ]
+        report = "\n".join(blockers(rows, 4))
+        self.assertIn("1/2", report)
+        self.assertIn("#27", report)
+        self.assertNotIn("#28", report)
+        self.assertIn("#29", report)
+        self.assertIn("#30", report)
+        for incomplete in (
+            rows[:-1],
+            [*rows[:3], rows[0]],
+            [*rows[:3], dict(rows[3], repository_url="elsewhere")],
+        ):
+            with self.assertRaises(ValueError):
+                blockers(incomplete, 4)
+
     def test_graph_agreement_keeps_peers_and_warnings_separate(self):
         with (root / "benchmarks/depth-v48.csv").open(newline="") as stream:
             rows = list(csv.DictReader(stream))

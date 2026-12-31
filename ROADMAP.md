@@ -36,7 +36,7 @@ Every row needs executable evidence. A failed comparison is still a result; an u
 
 ## Production priorities
 
-Follow [the issue queue](https://github.com/RobLe3/bloodgraph/issues/26#issuecomment-8248048725). Resolve [#27](https://github.com/RobLe3/bloodgraph/issues/27) under actual overlapping builds and [#29](https://github.com/RobLe3/bloodgraph/issues/29) by endpoint identity before proposing [#28](https://github.com/RobLe3/bloodgraph/issues/28). The [public CLI trial](docs/DAILY.md) is not a switch. Issues #30–#37 track the remaining production requirements.
+Follow [the issue queue](https://github.com/RobLe3/bloodgraph/issues/26#issuecomment-8248048725). Resolve [#27](https://github.com/RobLe3/bloodgraph/issues/27) under actual overlapping builds and [#29](https://github.com/RobLe3/bloodgraph/issues/29) by endpoint identity before proposing [#28](https://github.com/RobLe3/bloodgraph/issues/28). The [public CLI trial](docs/DAILY.md) is not a switch. Issues #30–#37 track production requirements. Review [#38 default callbacks](https://github.com/RobLe3/bloodgraph/issues/38) separately from direct calls. For #27, profile [shared resolution and verification](benchmarks/EDITS.md#shared-writer-trace-on-6b0e9c1) before changing lock behavior.
 
 ## After M1
 

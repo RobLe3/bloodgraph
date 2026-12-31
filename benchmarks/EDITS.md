@@ -393,3 +393,40 @@ python3 benchmarks/fresh_cost.py --previous "$OLD_PAIR" --candidate dist --proje
 **[26/30 timely](stress-v56-shared.csv), not qualified.** The selected worker completed all 30 edits correctly, retained every client and passed 3/3 rebuilds. The same compiler and indexing workload as 0f6d063 overlapped every edit. Seven edits spanned two builds and two indexes, versus six at 0f6d063. The p95 rose from 1,879 to 2,440 ms, with a 2,444 ms maximum. These trials were not paired.
 
 Cycle 1 addition took 2,264 ms under two builds and one index. Cycle 7 removal took 2,033 ms. Cycle 8 addition and rename took 2,444 and 2,439 ms. The latter three overlapped two builds and two indexes. Live reads accounted for at least 99% of each miss. The first miss rules out requiring two simultaneous indexes for failure. None of the four writes took even 1 ms. The shared writer and reader scheduling still need direct traces under this load. Keep [#27](https://github.com/RobLe3/bloodgraph/issues/27) open. Do not use the isolated speedup to cancel the regression.
+
+## Shared writer trace on 6b0e9c1
+
+A disposable instrumented worker (`db99b58823611f53911f09f94e4da610a649edccd0218dcb38a6c02de7e58435`) ran the [full compiler/index overlap workload](stress-v56-probe.csv). This is diagnostic evidence, not qualification of the uninstrumented binary. All 30 edits were correct. **29/30 timely**, 3/3 rebuilds, one cycle 9 addition at 2,043.637 ms under two builds and two indexes. Five edits had this level of overlap.
+
+[Phase timings in ms](writer-v56-probe.csv) use monotonic elapsed times, not CPU. For each of eight disposable workers, reset the timer on entry to `fresh_read`. Record the stale check, lock acquisition, return from the writer loop, verified answer and checkpoint completion. In the writer record entry to global resolution, binding, ancestry, receiver, owner, lexical, factory and publish operations, then return from resolution and start of commit. Emit only successful retry timings after the last timestamp. Align the 30 rows per worker by edit order, requiring one writer per edit. `peer_wait` and `peer_verify` are maxima across seven other readers. The elapsed deadline also includes request and dependency-check overhead outside these timers.
+
+| Phase | Median ms | Late addition ms |
+|---|---:|---:|
+| Writer acquisition after detecting stale input | 0.2 | 0.2 |
+| Discovery, parsing, storage and invalidation | 264 | 372 |
+| Module bindings | 176 | 253 |
+| Ancestry | 40 | 122 |
+| Receiver resolution | 183 | 346 |
+| Lexical calls and source index | 303 | 343 |
+| Commit through writer-loop exit | 23 | 21 |
+| Entire locked writer interval | 1,218 | 1,725 |
+| Longest peer wait, overlapping writer | 1,223 | 1,724 |
+| Writer verification after update | 192 | 263 |
+
+Peer waiting tracked the writer. On the missed edit, writer acquisition and the final checkpoint each took less than 1 ms. Ancestry, receiver handling and parsing slowed together. The largest median phase was not the sole cause. Do not add peer waits to writer time or infer CPU scheduling from elapsed intervals alone. Keep both content checks.
+
+## Rejected lexical streams
+
+[Decision and follow-up](../docs/adr/074.md).
+
+To remove two temporary SQLite sorts, we tried streaming candidates by reference rowid. Each retained the nearest eligible scope, refused different same-depth destinations and accepted duplicate paths to one target. All matched [seven stored tables](equivalence-v56-shared.csv) on 1,444 inputs. Ten alternating Microsoft TypeScript explicit-sync pairs per implementation, relative to 6b0e9c1:
+
+| Variant | Wall | CPU | Sampled RSS (100 ms) | Separate 10 ms RSS trial |
+|---|---:|---:|---:|---:|
+| [Reread winning rows](sync-v56-reread.csv) | −4.15% | −4.39% | +5.97% | not run |
+| [Own candidate strings](sync-v56-owned-stream.csv) | −5.72% | −5.94% | +7.78% | [+5.53%](sync-v56-owned-stream-fine.csv) |
+| [Bind SQLite values](sync-v56-bound-stream.csv) | −4.12% | −4.44% | +8.61% | [+7.32%](sync-v56-bound-stream-fine.csv) |
+
+The reread series overlapped the tail of background builds and is not a controlled comparison. In the other two, higher sampled memory persisted at ten times the polling frequency. The 95% RSS ratio intervals excluded equality. Reject all three for this checkpoint. The mechanism behind the higher peak remains unconfirmed. Keep the 100 ms protocol unchanged. To investigate sampling sensitivity only, append `--sample-ms 10` to both sides of the paired `sync_cost.py` run. Never pool sampling rates.
+
+[Changing only the local join order](sync-v56-join.csv) kept the original lexical window and looked up the symbol before the file language. It produced no clear gain: median wall +0.86%, CPU +0.79% and sampled RSS −1.28%, all intervals spanning equality. No persistent size difference. The local resolver and both executables were restored to 6b0e9c1.

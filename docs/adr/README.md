@@ -73,3 +73,4 @@
 - [071 Preserve nested CFML query operands in the syntax reader](071.md)
 - [072 Bind Rust sites before discarding their coordinates](072.md)
 - [073 Narrow wide star searches without deciding the target](073.md)
+- [074 Retain the lexical window after tracing writer contention](074.md)
