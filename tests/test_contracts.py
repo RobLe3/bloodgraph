@@ -251,6 +251,83 @@ export class Worker{i} extends Base {{
         cli(self.root, "index")
         self.assertEqual(synced, canonical(self.root))
 
+    def test_dense_clean_lexical_inputs_survive_changed_factory_results(self):
+        def service(prefix):
+            self.put("service.ts", prefix + "export class Service { write() {} }")
+
+        service("")
+        for i in range(40):
+            self.put(f"worker{i:02}.ts", """import type {Service} from './service'
+function create(): Service { throw "offline" }
+export function run() {
+  const queue = create()
+  queue.write()
+  const ambiguous = create(); create()
+  ambiguous.write()
+}
+""")
+        cli(self.root, "index")
+        initial = canonical(self.root)
+
+        def destinations(graph, evidence):
+            return sorted(dst for path, _, dst, kind, _, derived in graph["edges"]
+                          if path.startswith("worker") and kind == "calls" and derived == evidence)
+
+        # Both initializer calls on the ambiguous line must survive, but
+        # only the single-call line may support a result edge.
+        self.assertEqual(len(destinations(initial, 4)), 120)
+        self.assertEqual(len(destinations(initial, 1)), 40)
+        with closing(sqlite3.connect(self.root / ".bloodgraph/index.sqlite")) as db:
+            db.execute("""CREATE TRIGGER keep_lexical BEFORE DELETE ON edges
+                WHEN old.derived=4 AND old.path LIKE 'worker%'
+                BEGIN SELECT RAISE(ABORT,'unchanged lexical input rewritten'); END""")
+            service("// move the declaration to the next line\n")
+            cli(self.root, "sync")
+            db.execute("DROP TRIGGER keep_lexical")
+        actual = canonical(self.root)
+        self.assertEqual(destinations(initial, 4), destinations(actual, 4))
+        self.assertEqual(len(destinations(actual, 1)), 40)
+        self.assertNotEqual(destinations(initial, 1), destinations(actual, 1))
+        cli(self.root, "index")
+        self.assertEqual(actual, canonical(self.root))
+
+    def test_dense_factory_counts_staged_and_retained_candidates_together(self):
+        def base(body):
+            self.put("base.ts", f"export class Base {{ {body} }}")
+
+        base("")
+        for i in range(40):
+            self.put(f"worker{i:02}.ts", """import {Base} from './base'
+class Service { write() {} }
+function create(): Service { return new Service() }
+export class Worker extends Base {
+  run() {
+    const queue = create(); this.touch()
+    queue.write()
+  }
+}
+""")
+        cli(self.root, "index")
+        for body in ("touch() {}", ""):
+            base(body)
+            with closing(sqlite3.connect(self.root / ".bloodgraph/index.sqlite")) as db:
+                db.execute("""CREATE TRIGGER keep_local BEFORE DELETE ON edges
+                    WHEN old.derived=4 AND old.path LIKE 'worker%'
+                    BEGIN SELECT RAISE(ABORT,'unchanged initializer rewritten'); END""")
+                cli(self.root, "sync")
+                db.execute("DROP TRIGGER keep_local")
+            synced = canonical(self.root)
+            targets = {s[0]: s[4] for s in synced["symbols"]}
+            # The resolver conservatively requires one target on the entire
+            # initializer line. Joining staged touch() must match a rebuild,
+            # even though its local create() input was not staged again.
+            for i in range(40):
+                calls = sorted(targets[dst] for path, _, dst, kind, _, _ in synced["edges"]
+                               if path == f"worker{i:02}.ts" and kind == "calls")
+                self.assertEqual(calls, ["Base::touch" if body else "Service::write", "create"])
+            cli(self.root, "index")
+            self.assertEqual(synced, canonical(self.root))
+
     def test_dense_bindings_preserve_unchanged_rows_but_retract_and_retarget(self):
         for file in ("lib", "alternate"):
             self.put(file + ".ts", "export function use(){}")

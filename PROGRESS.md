@@ -11,6 +11,12 @@
 - **M4 verified for the seven specified languages** at [319ffc2](benchmarks/LANGUAGES.md#m4-checks-on-index-v22).
 - **M5–M6 open.** Keep CodeGraph installed. No cutover, release or change to client registrations.
 
+### Staged writer after 19b6470
+
+[Keep clean lexical calls in place](docs/adr/084.md). Ten alternating sync pairs on Microsoft TS reduced median elapsed time by 12.3% and CPU by 12.8%. All eight graph tables matched across 1,444 input files against 19b6470. The [workspace replay](benchmarks/WORKSPACES.md#retained-writer-replay), 17 native tests and 103 contract tests passed.
+
+[Maximum load](benchmarks/EDITS.md#keep-clean-lexical-calls-in-place) is still a blocker. 19b6470 had 29/30 timely with full overlap. The new writer had 25/30 timely, only 29/30 fully covered. Three misses affected all eight readers. Both runs had 30 correct answers and three matching rebuilds. No loaded improvement established. The new [standard matrix](benchmarks/edits-v60-retained.csv) passed 270/270 and 9/9 rebuilds, but all six linked medians rose against the previous series. Investigate #27 and #41 separately. [Local drafts](docs/BLOCKERS.md) also track a same-line factory limitation exposed by the staged tests.
+
 ### Source access and pending changes, format 60
 
 On macOS ARM64, an unreadable source previously lost both symbols during explicit sync. [ADR 083](docs/adr/083.md) now requires rollback on access failures. The full local test suite passed, including 492/492 SDK opens and 984/984 live answers. [Pending file counts](benchmarks/status-v60.csv) matched both pins on an isolated Git fixture. Reviewed upstream through [05955c37](docs/PARITY.md) without moving pins. Strict status and Shopify restoration remain open. The [depth review](benchmarks/DEPTH.md) still has 986/976 unresolved differences against release/development. None of these checks qualifies a release artifact.

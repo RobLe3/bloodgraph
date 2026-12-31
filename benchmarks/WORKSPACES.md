@@ -106,3 +106,7 @@ The original v58 replay **rejected** the new source-only graph: 64 additions, no
 Run `python3 -B benchmarks/workspace_delta.py BEFORE.jsonl AFTER.jsonl` on the two method-aware delta outputs. Keep the same compiler, library, oracle and metadata. The comparison reserves existing occurrences first. It does not infer a column for a call, score an unverified caller or establish whole-project precision.
 
 The separate `bindingOnlyAdded` count was 37 on both the format-59 and format-60 method probes. All 37 remaining sites have compiler evidence for the referenced constant or field, not evidence that the actual runtime implementation was uniquely selected. These do not increase the 4,590 score. The comparison rejects an input change, a lost supported destination or a new unconfirmed occurrence.
+
+## Retained writer replay
+
+Against [the format-60 source baseline](#nested-receiver-audit-on-format-60), the [retained writer](../docs/adr/084.md) matched the earlier writer's source, enriched sync, rebuild and removal call inventories byte for byte. All 4,390 method-aware audit lines matched. Only the binary pair in the summary changed. All 37 binding-only additions remain unconfirmed. An initial run correctly rejected the older source baseline (64 added calls, zero lost). That mismatch was not an incremental regression. Do not mix the older baseline or the earlier audit without instance-field evidence into these comparisons.

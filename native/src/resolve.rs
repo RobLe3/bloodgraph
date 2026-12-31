@@ -1213,17 +1213,29 @@ fn receivers(db: &Connection, mut types: modules::QualifiedTypes) -> Res<()> {
 // A factory name alone is not evidence. Require one already-resolved
 // direct call at the initializer, and a named concrete return type in the
 // factory's own module. Do not follow untyped or competing union results.
-fn factory_calls(db: &Connection) -> Res<()> {
+fn factory_calls(db: &Connection, staged: bool) -> Res<()> {
     let mut stmt = db.prepare_cached(
         "SELECT r.path,r.src,r.name,r.line,r.kind,s.sig FROM refs r JOIN symbols s ON s.id=r.src
          WHERE r.kind IN ('calls','callback_calls') AND r.name GLOB '<factory *'",
     )?;
     let mut rows = stmt.query([])?;
-    let mut result = db.prepare_cached(
+    // The staged pass does not copy clean lexical rows. Look them up only
+    // for the initializer in question. Keep duplicate calls: ambiguity must
+    // still block inference, even if both edges have the same destination.
+    let mut result = db.prepare_cached(if staged {
+        "WITH candidates(dst) AS (
+           SELECT dst FROM temp.edges WHERE src=?1 AND line=?2 AND kind IN ('calls','callback_calls')
+           UNION ALL
+           SELECT dst FROM main.edges WHERE src=?1 AND line=?2 AND derived=4
+             AND kind IN ('calls','callback_calls') AND path NOT IN temp.lexical_dirty
+         ) SELECT min(t.path),min(t.id),min(t.name),min(t.sig)
+           FROM candidates e CROSS JOIN symbols t ON t.id=e.dst
+           HAVING count(*)=1 AND min(t.kind) IN ('method','function')"
+    } else {
         "SELECT min(t.path),min(t.id),min(t.name),min(t.sig) FROM edges e JOIN symbols t ON t.id=e.dst
          WHERE e.src=?1 AND e.line=?2 AND e.kind IN ('calls','callback_calls')
-         HAVING count(*)=1 AND min(t.kind) IN ('method','function')",
-    )?;
+         HAVING count(*)=1 AND min(t.kind) IN ('method','function')"
+    })?;
     // Signatures already retain the annotation. Only the exceptions
     // need separate records: generic bindings are absent from signatures.
     let mut generic = db.prepare_cached("SELECT src FROM refs WHERE kind='generic_result'")?;
@@ -1607,13 +1619,16 @@ fn lexical_inputs(db: &Connection, changed: &HashSet<String>) -> Res<()> {
 fn publish(db: &Connection, paths: &[String]) -> Res<()> {
     // EXCEPT alone would discard multiplicities. Compare ordered tuples
     // one at a time; stop on the first difference, including an extra row.
-    let mut old = db.prepare(
-        "SELECT src,dst,kind,line,derived FROM main.edges WHERE path=? AND derived IN (1,3,4) ORDER BY 1,2,3,4,5",
-    )?;
+    // Publish exactly the evidence classes staged for each path. A changed
+    // receiver or factory on a lexical-clean path must not erase its calls.
+    let replaced = "path=?1 AND (derived IN (1,3) OR (derived=4 AND ?1 IN temp.lexical_dirty))";
+    let mut old = db.prepare(&format!(
+        "SELECT src,dst,kind,line,derived FROM main.edges WHERE {replaced} ORDER BY 1,2,3,4,5"
+    ))?;
     let mut new = db.prepare(
         "SELECT src,dst,kind,line,derived FROM temp.edges WHERE path=? ORDER BY 1,2,3,4,5",
     )?;
-    let mut erase = db.prepare("DELETE FROM main.edges WHERE path=? AND derived IN (1,3,4)")?;
+    let mut erase = db.prepare(&format!("DELETE FROM main.edges WHERE {replaced}"))?;
     let mut insert = db.prepare("INSERT INTO main.edges SELECT * FROM temp.edges WHERE path=?")?;
     for path in paths {
         if !same_edges(old.query([path])?, new.query([path])?)? {
@@ -1677,11 +1692,6 @@ fn derive(db: &Connection, paths: &[String], staged: bool) -> Res<()> {
     }
     // Only link calls with a single matching declaration. Never select by global popularity.
     if staged {
-        // Factory inference below needs both retained and recomputed rows.
-        db.execute_batch(
-            "INSERT INTO temp.edges SELECT * FROM main.edges
-             WHERE derived=4 AND path NOT IN temp.lexical_dirty;",
-        )?;
         db.execute_batch(DIRTY_CALLS)?;
     } else {
         db.execute_batch(CALLS)?;
@@ -1690,7 +1700,7 @@ fn derive(db: &Connection, paths: &[String], staged: bool) -> Res<()> {
         if staged {
             db.execute_batch("CREATE INDEX temp.staged_src ON edges(src,line)")?;
         }
-        factory_calls(db)?;
+        factory_calls(db, staged)?;
     }
     Ok(())
 }

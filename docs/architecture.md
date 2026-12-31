@@ -68,6 +68,8 @@ See the [decision register](adr/README.md) for individual proposals and verifica
 
 [ADR 083](adr/083.md) separates operating-system read failures from incomplete syntax. Blood selects the explicit change scan. The workspace adapter compares the source manifest and metadata with a single read transaction.
 
+[ADR 084](adr/084.md) keeps clean lexical calls in the database. Factory resolution reads them alongside new calls in the same writer transaction. The publication filter and the comparison filter must stay identical.
+
 ## Session boundaries
 
 CodeGraph's [explore state](https://github.com/colbymchenry/codegraph/blob/84428f9836c126e8fff812c0e4bb592d0bc3f13f/src/mcp/explore-session-state.ts) belongs to one socket and is not persisted. A second process cannot recover it from the index. The current coexistence test keeps the original connection alive, exercises the companion, closes it and queries the original again. It does not certify handoff or data migration.

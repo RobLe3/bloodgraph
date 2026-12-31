@@ -590,3 +590,23 @@ The command-line entry points for `fresh_cost.py`, `sync_cost.py`, `stress.py` a
 - Microsoft additions: elapsed medians fell 8.5% and 8.9%, CPU 10.3% and 9.7%. All four paired intervals excluded equality. Both p95 metrics also fell.
 - Excalidraw removals: median elapsed fell 0.8% and 4.6%, CPU 4.9% and 8.5%. Only the candidate-first intervals excluded equality. In the previous-first series p95 elapsed and CPU rose 5.8% and 6.9%; in the reverse series they fell 7.2% and 15.0%.
 - Excalidraw candidate-first renames regressed 2.2% in elapsed median and 2.5% in CPU, both inconclusive and opposite to the other order. Candidate-first additions had worse p95 (+1.7% elapsed, +6.9% CPU). Do not close #41 or attribute a stable improvement across all edits.
+
+## Maximum load on format 60
+
+[19b6470](stress-v60-maximum.csv), macOS ARM64, same maximum-load protocol as format 59. Each edit spanned two builds and two indexing jobs. All eight readers survived, all 30 answers were correct and 3/3 rebuilds matched. **29/30 timely**: median 1,238.801 ms, p95 1,929.091 ms, maximum 2,122.991 ms. The cycle 8 removal failed. Its write took 0.366 ms, live stage 2,107.951 ms and dependency check 14.674 ms. Reader durations ranged from 1,907.390 to 2,107.094 ms. This locates the delay in the live stage but does not separate shared writer cost from scheduling or post-commit verification. Do not infer a 29/30 success probability or a paired speedup from one series.
+
+Blood SHA-256 `f117c62eec7e83bcab0f7509036fa55f4a7b8a60a564ee8c0820ee60eab2f3e9`, worker `2a9c248aada57fec3f9a38013062d939d6bad6e7c638fc6d02a2332083219441`. The standard matrix above used different binaries.
+
+## Keep clean lexical calls in place
+
+[Ten alternating pairs](sync-v60-retained.csv) on the Microsoft TypeScript edit with 213 importers compared 19b6470 with the [retained lexical writer](../docs/adr/084.md). Same Blood binary as the maximum-load format-60 test. Candidate worker SHA-256 `416e9080197461096c74ac8295b3675b169ef2b49df7667f3133202afe1796c4`. Reproduce with `python3 -B benchmarks/sync_cost.py --previous PREVIOUS/dist --candidate CANDIDATE/dist --project typescript --raw NEW.jsonl`. Each edit must expose the new marker and match the previous writer's graph.
+
+Median elapsed fell 656.156 → 575.701 ms (−12.3%, paired ratio interval 0.858–0.887). CPU fell 650.612 → 567.037 ms (−12.8%, 0.855–0.882). Both indexes measured 67,190,784 bytes. Median sampled RSS fell by 3.6% but 100 ms polling can miss peaks. This measures explicit sync against Bloodgraph, not reader latency or superiority to CodeGraph.
+
+[Maximum load with the retained writer](stress-v60-retained.csv) failed both gates. All answers were correct, eight readers continued and 3/3 rebuilds matched. **25/30 timely**; median 1,374.548 ms, p95 2,293.778 ms, maximum 2,354.076 ms. A build ended during the cycle 9 addition, leaving 24 timely edits among 29 with complete coverage. Preserve that missing overlap as a failure.
+
+Compared with the preceding 29/30, this is a worse observation, not evidence that the change caused a four-edit regression. On the first addition and cycle 5 addition and rename, even the fastest reader exceeded two seconds. On the cycle 8 and 9 removals only one reader each exceeded two seconds. An optimization focused only on the last reader would miss the first three failures. Profile writer and reader CPU and scheduling together before repeating qualification. Keep the explicit-sync improvement separate; do not treat it as a loaded fix.
+
+[Standard matrix with the same retained writer](edits-v60-retained.csv): 270/270 timely and correct, 30/30 separately, all readers connected, 9/9 rebuilds, maximum 1,048.921 ms. Reproduce with `python3 -B benchmarks/edit_matrix.py --bin-dir CANDIDATE/dist`.
+
+Do not hide adverse movements behind the pass. Relative to the earlier format-60 matrix, dense median changed −7.2% on CodeGraph, −10.7% on Microsoft and +1.6% on Excalidraw. Microsoft maximum rose 16.7%; Excalidraw dense p95 rose 20.5%. All six linked medians rose 2.6–10.0%; the largest linked p95 rise was 22.1% (Excalidraw, eight clients). These are separate runs with different binaries, not a controlled attribution. Recheck #41 with alternating builds and separate actions before crediting or blaming the staged writer. A linked edit can bypass staging.

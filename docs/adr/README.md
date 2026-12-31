@@ -83,3 +83,4 @@
 - [081 Index sparse facts and prefilter explicit owners](081.md)
 - [082 Keep nested instance calls out of lexical resolution](082.md)
 - [083 Never publish a source access failure as a deletion](083.md)
+- [084 Keep unchanged lexical evidence in place](084.md)
