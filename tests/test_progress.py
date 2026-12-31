@@ -101,6 +101,23 @@ class Monitor(unittest.TestCase):
                 load_progress(bad)
         self.assertTrue(any("Controlled load" in line for line in recorded_edits(root)))
 
+    def test_maximum_load_accounts_for_incomplete_overlap(self):
+        from progress import load_progress
+
+        with (root / "benchmarks/stress-v60-retained.csv").open(newline="") as stream:
+            rows = list(csv.DictReader(stream))
+        report = load_progress(rows, maximum=True)
+        self.assertTrue(report[0].endswith("25/30"))
+        self.assertTrue(report[3].endswith("29/30"))
+        self.assertTrue(report[4].endswith("24/30"))
+        missing = next(row for row in rows if row["overlap"] == "False")
+        missing["overlap"] = "True"
+        with self.assertRaises(ValueError):
+            load_progress(rows, maximum=True)
+        summary = recorded_edits(root)
+        self.assertIn("v61-replay", summary[0])
+        self.assertTrue(any("v61-instrumented" in line for line in summary))
+
     def test_edit_summary_fails_closed(self):
         with (root / "benchmarks/edits-9116dbb.csv").open(newline="") as stream:
             rows = list(csv.DictReader(stream))

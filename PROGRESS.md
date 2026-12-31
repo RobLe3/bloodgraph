@@ -2,6 +2,12 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Paused by owner — 2026-12-31, format 61
+
+Local development checkpoint, not a release or cutover. [Recorded edit matrix](benchmarks/edits-v61-replay.csv): 270/270 timely, 9/9 rebuilds, maximum 848.016 ms. Clean local build passed the test suite, 19 compiler checks, [SDK controls](benchmarks/SDK.md#format-61-local-recheck) and 4/4 relocation checks. No independent platform qualification. Accuracy is workload-specific, not a verified overall win over CodeGraph.
+
+Resume only on request. Start with #27: profile receiver preparation versus per-call processing and module binding. Keep both source checks. Then investigate #41 linked tails and #29 unconfirmed workspace destinations. Keep #28 on hold pending explicit authorization. Retained local evidence: `.build/m5-next/evidence-manifest.json`; tested pair: `.build/m5-next/verified61/dist/`. Existing installations and client registrations remain unchanged. No background work scheduled.
+
 ## Current evidence and next work
 
 - **M1 reproduced** at [37f1e1b](benchmarks/REPLAY.md) in a separate public checkout: 90 fresh indexes, all 21,600 ordered result lists and error flags matched the first run, all 90 explicit-sync controls passed. GitHub and local inventory checks found no new drift beyond [the reviewed CFML changes](docs/PARITY.md). This does not qualify subsequent binaries.
@@ -11,6 +17,14 @@
 - **M4 verified for the seven specified languages** at [319ffc2](benchmarks/LANGUAGES.md#m4-checks-on-index-v22).
 - **M5–M6 open.** Keep CodeGraph installed. No cutover, release or change to client registrations.
 
+### Format 61: factory evidence, upgrades and maximum load
+
+[One local initializer beside an inherited call](benchmarks/RECEIVERS.md#local-factories-on-shared-lines-format-61) now matches the compiler in a fresh index and after incremental edits. All 45,709 prior exact answers and four workspace inventories were preserved. No gain on the large development sets. Both explicit index and sync now refuse to adopt an older owned-format database that lost its owner record. Use a disposable copy and the matching SDK.
+
+[Instrumented maximum load](benchmarks/EDITS.md#format-61-maximum-load-profile) failed: 22/30 timely, 29/30 fully covered. All answers were correct and 3/3 rebuilds matched. The writer alone exceeded two seconds on three edits. The [import-filter experiment](benchmarks/EDITS.md#rejected-import-filter) was inconclusive and excluded. Next isolate receiver candidate processing and module binding under contention. Neither the format-60 standard pass nor an instrumented profile qualifies format 61.
+
+The monitor separates timely answers from full 2×2 coverage. [Maximum load](benchmarks/stress-v61-instrumented.csv): diagnostic only. [Maximum load](benchmarks/stress-v60-retained.csv): retained writer. [Maximum load](benchmarks/stress-v60-maximum.csv): 19b6470. [Maximum load](benchmarks/stress-v59-maximum.csv): earlier lexical writer.
+
 ### SDK compatibility after 2a74716
 
 [Projection checks](benchmarks/SDK.md#format-60-reader-projections) reject missing search and traversal tables on new and live readers. Restoration passed. Node 24.20.0, macOS ARM64: 492/492 clean opens and searches, 984/984 live answers. Prior SDK timings predate this change. Remeasure both ranking and non-search reads.
@@ -19,7 +33,7 @@
 
 [Keep clean lexical calls in place](docs/adr/084.md). Ten alternating sync pairs on Microsoft TS reduced median elapsed time by 12.3% and CPU by 12.8%. All eight graph tables matched across 1,444 input files against 19b6470. The [workspace replay](benchmarks/WORKSPACES.md#retained-writer-replay), 17 native tests and 103 contract tests passed.
 
-[Maximum load](benchmarks/EDITS.md#keep-clean-lexical-calls-in-place) is still a blocker. 19b6470 had 29/30 timely with full overlap. The new writer had 25/30 timely, only 29/30 fully covered. Three misses affected all eight readers. Both runs had 30 correct answers and three matching rebuilds. No loaded improvement established. The new [standard matrix](benchmarks/edits-v60-retained.csv) passed 270/270 and 9/9 rebuilds, but all six linked medians rose against the previous series. Investigate #27 and #41 separately. [Local drafts](docs/BLOCKERS.md) also track a same-line factory limitation exposed by the staged tests.
+[Loaded development](benchmarks/EDITS.md#keep-clean-lexical-calls-in-place) is still a blocker. 19b6470 had 29/30 timely with full overlap. The new writer had 25/30 timely, only 29/30 fully covered. Three misses affected all eight readers. Both runs had 30 correct answers and three matching rebuilds. No loaded improvement established. The new [Format 60 edit matrix](benchmarks/edits-v60-retained.csv) passed 270/270 and 9/9 rebuilds, but all six linked medians rose against the previous series. Investigate #27 and #41 separately. [Local drafts](docs/BLOCKERS.md) also track a same-line factory limitation exposed by the staged tests.
 
 ### Source access and pending changes, format 60
 
@@ -103,7 +117,7 @@ A [single-result phase probe](benchmarks/SDK.md#phase-probes-and-implementation)
 
 [All eight development groups](benchmarks/preservation-v57.csv) retained every previously correct site with no competing targets added. The wider comparison removed one Microsoft TypeScript call. The compiler confirmed the parameter, not the unrelated imported declaration. Development replays retained 284/300 and 294/300 by identity. Basic 35/35, advanced 18/18, Ruby 18/18 and depth results held. Core, SDK, isolated sessions, framework, migration from v56 and rollback checks passed. Same-format distribution case skipped pending a distinct v57 pair. [Upstream Shopify review](docs/PARITY.md#shopify-status-drift) opened [#40](https://github.com/RobLe3/bloodgraph/issues/40); neither pin moved.
 
-[Recorded edit matrix](benchmarks/edits-v57-replay.csv): **270/270** correct and timely, 30/30 separately, all clients retained and 9/9 rebuilds matched. Worst 1,255.640 ms. [Linked Excalidraw](benchmarks/EDITS.md#standard-replay-on-v57) with eight readers rose 19.38 ms at the median relative to the unpaired v55 series. Other smaller increases also need [paired investigation under #41](https://github.com/RobLe3/bloodgraph/issues/41).
+[Format 57 edit matrix](benchmarks/edits-v57-replay.csv): **270/270** correct and timely, 30/30 separately, all clients retained and 9/9 rebuilds matched. Worst 1,255.640 ms. [Linked Excalidraw](benchmarks/EDITS.md#standard-replay-on-v57) with eight readers rose 19.38 ms at the median relative to the unpaired v55 series. Other smaller increases also need [paired investigation under #41](https://github.com/RobLe3/bloodgraph/issues/41).
 
 **[Controlled load](benchmarks/stress-v57.csv) failed: 25/30 timely**, worst 2,484.075 ms. All five misses spanned two builds and two indexes. All eight clients survived, all answers were correct and 3/3 rebuilds matched. [#27](https://github.com/RobLe3/bloodgraph/issues/27) still blocks daily use.
 

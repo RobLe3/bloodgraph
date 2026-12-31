@@ -44,6 +44,34 @@ def compiler_calls(base, files, caller, lines, mode="call-targets"):
 
 
 class CallTargets(unittest.TestCase):
+    def test_local_factory_and_unrelated_inherited_call_share_a_line(self):
+        files = {
+            "base.ts": "export class Base { touch() {} }",
+            "entry.ts": """import {Base} from './base'
+class Service { write() {} }
+function create(): Service { return new Service() }
+export class Worker extends Base {
+  run() {
+    const queue = create(); this.touch()
+    queue.write()
+  }
+}
+""",
+        }
+        with TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            answers = compiler_calls(base, files, "entry.ts", [6, 7])
+            self.assertCountEqual(answers, [
+                ["entry.ts", 6, ["entry.ts", "create", 3]],
+                ["entry.ts", 6, ["base.ts", "touch", 1]],
+                ["entry.ts", 7, ["entry.ts", "write", 2]],
+            ])
+            work = base / "probe"
+            cli(work, "index")
+            rows = cli(work, "callees", "Worker::run")
+            self.assertCountEqual([[r["path"], r["name"], r["first"]] for r in rows],
+                                  [answer[2] for answer in answers])
+
     def test_default_parameter_symbol_is_not_the_selected_runtime_target(self):
         files = {
             "sample.ts": """function check() {return 1}

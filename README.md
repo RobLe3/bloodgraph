@@ -10,6 +10,8 @@ The [short language benchmark](benchmarks/LANGUAGE-KIT.md) checks why an unrelat
 
 [Selected SDK comparisons](benchmarks/SDK.md#identity-guard-scan-at-c05671c) beat both references at the median but missed the 2× goal. With eight clients, pure TypeScript was slower at p95 and p99. The earlier scan found tail losses on mixed TypeScript and Rust.
 
+[Format 61](benchmarks/RECEIVERS.md#local-factories-on-shared-lines-format-61) distinguishes a local factory from a separate method call on the same line in a narrow TypeScript case. It does not generally resolve ambiguous calls.
+
 ## Build and test
 
 Tested on macOS ARM64 with [Blood 0.0.28](https://github.com/anomalyco/blood/tree/v0.0.28), Rust/Cargo 1.101, Clang, Python 3.12 and Node 20 with npm. Install Git, tar and Make. From this checkout:
@@ -60,7 +62,7 @@ For nested TypeScript calls like `this.app.scene.select()`, the [receiver check]
 
 Close [SDK readers](sdk/node/README.md) before moving a workspace or replacing its index. Reopen them on the intended project afterward.
 
-This checkout writes a Bloodgraph index (format 60). To try it without migrating, index a separate copy of the source. Otherwise, keep the old binary pair and a consistent SQLite backup of the companion index before running `sync`. An upgrade rebuilds facts in a transaction. Older binaries cannot read the upgraded index. Roll back by restoring the matching pair and backup, not by opening a CodeGraph database. See the [migration rehearsal](docs/SUPPORT.md#local-relocation-rehearsal).
+This checkout writes a Bloodgraph index (format 61). To try it without migrating, index a separate copy of the source. Otherwise, keep the old binary pair and a consistent SQLite backup of the companion index before running `sync`. An upgrade rebuilds facts in a transaction. Format 59 and later must have the original workspace owner record. If it is missing, restore a consistent backup in the original root or index a fresh copy. Do not edit the owner record. Older binaries cannot read the upgraded index. Roll back by restoring the matching pair and backup, not by opening a CodeGraph database. See the [migration rehearsal](docs/SUPPORT.md#local-relocation-rehearsal).
 
 **Workspace mismatch:** do not reuse a copied index in a different project. Restore it to the original root or start with a clean source copy and build a new index there. Close old readers before migration. [Ownership and compatibility](docs/adr/079.md) are local checks, not authentication.
 
@@ -98,7 +100,11 @@ Leave existing sessions on CodeGraph. Bloodgraph neither reads their private his
 
 ## Follow the milestone
 
-Run `python3 scripts/progress.py` for a live GitHub issue summary. Add `--watch` to print inline terminal bars every 15 minutes until Ctrl+C. The [paired edit report](benchmarks/EDITS.md#linked-edit-order-check-on-v57) compares two Bloodgraph builds, not CodeGraph. The monitor lists outstanding P0 and P1 sub-issues of [#26](https://github.com/RobLe3/bloodgraph/issues/26). Only issues closed as completed count. The six milestone checkboxes and the original M1 backlog remain separate. Site preservation counts groups with no lost exact identifiers or new competing targets, independently of total scores. Development scores, method targets, graph comparisons and edit workloads come from recorded evidence. The monitor separates the nine-cell edit matrix, earlier development stress matrix and [individual controlled load trials](benchmarks/EDITS.md#controlled-load-on-v58). Each trial breaks out the number of builds and indexing jobs spanning the edit. For example, `2×2: 5/7` means that five of seven edits met their deadline with two builds and two indexing jobs running. A passing trial does not cancel a missed deadline on another build. Graph bars count languages with identical declaration and relationship sets on the fixtures, not full language support. Refreshing the monitor does not rerun benchmarks. These figures do not measure engineering hours or CodeGraph parity. See the [M1 replay](benchmarks/REPLAY.md). The command does not start development work or install a background service.
+Run `python3 scripts/progress.py` for a live GitHub issue summary. Add `--watch` to print inline terminal bars every 15 minutes until Ctrl+C. The [paired edit report](benchmarks/EDITS.md#linked-edit-order-check-on-v57) compares two Bloodgraph builds, not CodeGraph. The monitor lists outstanding P0 and P1 sub-issues of [#26](https://github.com/RobLe3/bloodgraph/issues/26). Only issues closed as completed count. The six milestone checkboxes and the original M1 backlog remain separate. Site preservation counts groups with no lost exact identifiers or new competing targets, independently of total scores. Development scores, method targets, graph comparisons and edit workloads come from recorded evidence.
+
+The monitor separates the nine-cell edit matrix, earlier development stress matrix and individual load trials. For [maximum load](benchmarks/EDITS.md#format-61-maximum-load-profile), read three numbers: deadlines met, edits fully covered by two builds and two indexing jobs, and edits meeting both conditions. All three must reach 30/30. A timely answer without full overlap is not a pass. Instrumented runs diagnose delays; they do not qualify release binaries.
+
+Graph bars count languages with identical declaration and relationship sets on the fixtures, not full language support. Refreshing the monitor does not rerun benchmarks. These figures do not measure engineering hours or CodeGraph parity. See the [M1 replay](benchmarks/REPLAY.md). The command does not start development work or install a background service.
 
 ## Inspect Blood contracts
 

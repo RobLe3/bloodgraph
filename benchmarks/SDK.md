@@ -122,3 +122,7 @@ Reproduce with `"$NODE24" tests/sdk_ownership.cjs`. For both `terms` and `edges`
 The SDK now checks the file, symbol, traversal and search projections inside the first snapshot and after a changed SQLite data version. Rank caching and CLI generation checks reuse that version. This adds a version query on non-search reads. The checks do not certify every trigger, FTS posting, index page or semantic relationship. They do not prove source freshness.
 
 macOS ARM64, Node 24.20.0, [retained worker](EDITS.md#keep-clean-lexical-calls-in-place): ownership, schema recovery, lifecycle, ranking, lookup, source, traversal, context, cycles and reopen passed. The one-file diagnostic passed 12/12, 96/96 and 384/384 opens and searches at 1, 8 and 32 readers. The live test observed 492/492 correct pre-commit and 492/492 correct post-commit answers. No timeout increase. The earlier speed measurements are not evidence for the updated reader.
+
+## Format 61 local recheck
+
+The matching Node 24.20.0 adapter (SHA-256 `7080ad7ef34555ba098dd512d6206dc2a24f893fb8c1c51a8098b3e56d6c5b36`) and clean macOS ARM64 development build passed ownership and schema recovery, lifecycle, ranking, lookup, traversal, context, cycles and reopen. A fresh run at 1/8/32 readers passed all 492 opens and searches and 984 live observations. These one-file controls do not establish throughput, tail latency, durability under prolonged load or cross-platform compatibility. The [format-60 checks](#format-60-reader-projections) describe what the reader validates.

@@ -32,6 +32,10 @@ The local macOS ARM64 rehearsal from format 57 to 58 passed relocation, rollback
 
 On macOS ARM64, a local clean format-60 build and a separate format-60 worker passed all four cases, using 5a4fe62's format-59 source for the previous pair. Format 60 rebuilds nested receiver paths; switching back requires the old companion database as well as the old pair. This does not qualify distribution artifacts.
 
+**Format 61 owner checks.** An index from format 59 onwards without an owner record is damaged. Both explicit sync and full indexing must refuse an in-place upgrade. Restore a consistent backup with the matching binaries in the original trusted project, or start with a separate clean source copy. Do not edit the database header or manufacture an owner. The [damaged-owner control](../tests/sync_contention.py) uses a synthetic database and restores its own original test record only.
+
+The clean format-61 macOS ARM64 development build passed 4/4 local relocation checks against an earlier format-60 build and a second format-61 worker. The checks cover a failed upgrade with the previous index still readable, migration and rollback, relocation and removal of owned files only, and incremental writes across same-format builds. No installed copy, CodeGraph client or registry changed. These local directories are not packaged distributions.
+
 ### Rehearsing a failed migration and same-format fallback
 
 With trusted builds only, run:

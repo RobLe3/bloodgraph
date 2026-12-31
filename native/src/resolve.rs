@@ -1222,20 +1222,27 @@ fn factory_calls(db: &Connection, staged: bool) -> Res<()> {
     // The staged pass does not copy clean lexical rows. Look them up only
     // for the initializer in question. Keep duplicate calls: ambiguity must
     // still block inference, even if both edges have the same destination.
-    let mut result = db.prepare_cached(if staged {
-        "WITH candidates(dst) AS (
-           SELECT dst FROM temp.edges WHERE src=?1 AND line=?2 AND kind IN ('calls','callback_calls')
+    let inputs = if staged {
+        "SELECT dst,derived,kind FROM temp.edges WHERE src=?1 AND line=?2 AND kind IN ('calls','callback_calls')
            UNION ALL
-           SELECT dst FROM main.edges WHERE src=?1 AND line=?2 AND derived=4
-             AND kind IN ('calls','callback_calls') AND path NOT IN temp.lexical_dirty
-         ) SELECT min(t.path),min(t.id),min(t.name),min(t.sig)
-           FROM candidates e CROSS JOIN symbols t ON t.id=e.dst
-           HAVING count(*)=1 AND min(t.kind) IN ('method','function')"
+         SELECT dst,derived,kind FROM main.edges WHERE src=?1 AND line=?2 AND derived=4
+             AND kind IN ('calls','callback_calls') AND path NOT IN temp.lexical_dirty"
     } else {
-        "SELECT min(t.path),min(t.id),min(t.name),min(t.sig) FROM edges e JOIN symbols t ON t.id=e.dst
-         WHERE e.src=?1 AND e.line=?2 AND e.kind IN ('calls','callback_calls')
-         HAVING count(*)=1 AND min(t.kind) IN ('method','function')"
-    })?;
+        "SELECT dst,derived,kind FROM edges WHERE src=?1 AND line=?2 AND kind IN ('calls','callback_calls')"
+    };
+    let mut result = db.prepare_cached(&format!(
+        "WITH candidates AS ({inputs})
+         SELECT min(t.path),min(t.id),min(t.name),min(t.sig),count(*)
+           FROM candidates e CROSS JOIN symbols t ON t.id=e.dst
+           HAVING count(*)>1 OR (count(*)=1 AND min(t.kind) IN ('method','function'))"
+    ))?;
+    let mut local = db.prepare_cached(&format!(
+        "WITH candidates AS ({inputs})
+         SELECT min(t.path),min(t.id),min(t.name),min(t.sig)
+           FROM candidates e CROSS JOIN symbols t ON t.id=e.dst
+           WHERE e.derived=4 AND e.kind='calls'
+           HAVING count(*)=1 AND min(t.kind)='function' AND min(t.path)=?3 AND min(t.q)=?4"
+    ))?;
     // Signatures already retain the annotation. Only the exceptions
     // need separate records: generic bindings are absent from signatures.
     let mut generic = db.prepare_cached("SELECT src FROM refs WHERE kind='generic_result'")?;
@@ -1364,6 +1371,48 @@ fn factory_calls(db: &Connection, staged: bool) -> Res<()> {
         }
         let mut hits = result.query(params![origin, line])?;
         let Some(hit) = hits.next()? else { continue };
+        // A separate this.method() on the initializer line cannot be
+        // the local free function call. Require distinct raw spellings,
+        // exactly one direct lexical edge and a local declaration. Never
+        // select by terminal name among imported aliases or callbacks.
+        let mut local_hits;
+        let hit = if hit.get::<_, usize>(4)? > 1 {
+            if origin != source || !identifier(name) || step.is_some() {
+                continue;
+            }
+            let path = row.get_ref(0)?.as_str()?;
+            let mut calls = raw.query(params![path, origin, line])?;
+            let mut exact = 0;
+            let mut siblings = 0;
+            while let Some(call) = calls.next()? {
+                let callee = call.get_ref(0)?.as_str()?;
+                if call.get_ref(1)?.as_str()? != "calls" {
+                    exact = 0;
+                    break;
+                }
+                if callee == name {
+                    exact += 1;
+                } else if callee
+                    .strip_prefix("this.")
+                    .is_some_and(|m| m != name && identifier(m))
+                {
+                    siblings += 1;
+                } else {
+                    exact = 0;
+                    break;
+                }
+            }
+            if exact != 1 || siblings == 0 {
+                continue;
+            }
+            local_hits = local.query(params![origin, line, path, name])?;
+            let Some(target) = local_hits.next()? else {
+                continue;
+            };
+            target
+        } else {
+            hit
+        };
         let terminal = hit.get_ref(2)?.as_str()?;
         if name.rsplit('.').next() != Some(terminal) {
             continue;

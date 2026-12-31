@@ -71,6 +71,8 @@ Preserve compiler-supported [workspace additions](benchmarks/WORKSPACES.md#neste
 
 Keep [maximum-load](benchmarks/EDITS.md#maximum-load-on-format-59) and staggered reproductions separate. Require two concurrent builds and two indexing jobs throughout each maximum-load edit. A child exiting mid-edit invalidates that coverage, not the deadline evidence.
 
+Keep diagnostics separate from qualification. [Phase traces](benchmarks/EDITS.md#format-61-maximum-load-profile) identify where time went, but the uninstrumented binary intended for use must pass every workload. [Upgrade controls](docs/SUPPORT.md#rehearsing-a-failed-migration-and-same-format-fallback) must include both rejection of a damaged owner record and successful recovery with the original identity.
+
 For changes intended to preserve the graph, run [row equivalence](benchmarks/graph_equivalence.py) against the preceding verified pair, including the language matrix. Compare stored rows with multiplicity, not only graph sizes. Check [allocation](benchmarks/storage_cost.py), timing, answers and live edits separately. A smaller fresh file does not establish a smaller upgraded index. If a small effect changes direction, reverse which build starts the alternating trials and retain both series. [Reaudit linked edit pairs](benchmarks/EDITS.md#linked-edit-order-check-on-v57) before attributing a regression to a specific change.
 
 Use [foreign target perturbations](benchmarks/DEPTH.md#all-26-cross-language-calls-v46) to investigate reference-only links. A disappearing link identifies name sensitivity, not which engine is correct. Keep actual mixed-language contracts separate from unrelated name collisions.

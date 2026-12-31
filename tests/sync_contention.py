@@ -129,6 +129,23 @@ class Sync(unittest.TestCase):
         sp.run([BG, "sync", "-q"], timeout=4, check=True, **self.opts)
         self.assertEqual(self.names(), ["later"])
 
+    def test_upgrade_must_not_adopt_an_index_missing_its_owner(self):
+        # Format 59 is the first with a required workspace owner. Preserve
+        # evidence of a damaged index rather than claiming it for this root.
+        with closing(sqlite3.connect(self.db)) as db:
+            owner, = db.execute("SELECT owner FROM project_identity WHERE slot=1").fetchone()
+            db.executescript("PRAGMA user_version=59; DELETE FROM project_identity;")
+            for command in ("sync", "index"):
+                attempt = sp.run([BG, command], timeout=4, **self.opts)
+                self.assertEqual(attempt.returncode, 1)
+                self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 59)
+                self.assertEqual(db.execute("SELECT * FROM project_identity").fetchall(), [])
+                self.assertEqual(self.names(), ["earlier"])
+            db.execute("INSERT INTO project_identity VALUES(1,?)", [owner])
+            db.commit()
+        sp.run([BG, "sync"], timeout=4, check=True, **self.opts)
+        self.assertEqual(self.names(), ["later"])
+
     def test_connected_reader_rejects_changed_version(self):
         with sp.Popen(
             [BG.with_name("bloodgraph-worker"), "--session"], stdin=sp.PIPE, **self.opts

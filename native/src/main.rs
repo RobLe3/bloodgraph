@@ -28,7 +28,8 @@ use std::{
     path::{Component, Path},
 };
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
-const INDEX_VERSION: i32 = 60;
+const INDEX_VERSION: i32 = 61;
+const FIRST_OWNED_INDEX: i32 = 59;
 const SCHEMA: &str = concat!(
     include_str!("schema.sql"),
     include_str!("indexes.sql"),
@@ -638,9 +639,12 @@ fn record_project(db: &Connection) -> Res<()> {
 }
 
 fn check_project(db: &Connection) -> Res<()> {
+    use rusqlite::OptionalExtension;
     let owner: String = db
         .prepare_cached("SELECT owner FROM project_identity WHERE slot=1")?
-        .query_row([], |r| r.get(0))?;
+        .query_row([], |r| r.get(0))
+        .optional()?
+        .ok_or("missing workspace owner; restore the original index or use a clean copy")?;
     if owner != project_identity()? {
         return Err("workspace mismatch; restore the original index or use a clean copy".into());
     }
@@ -687,7 +691,9 @@ fn schema_version(db: &Connection, write: bool) -> Res<i32> {
     if version != INDEX_VERSION && !(write && (0..INDEX_VERSION).contains(&version)) {
         return Err("unsupported index version".into());
     }
-    if version == INDEX_VERSION {
+    // Owned formats must prove identity before any DDL or owner insertion,
+    // including explicit upgrades and a writer that waited for its lock.
+    if version >= FIRST_OWNED_INDEX {
         check_project(db)?;
     }
     Ok(version)

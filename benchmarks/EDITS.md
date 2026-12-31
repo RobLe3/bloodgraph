@@ -610,3 +610,37 @@ Compared with the preceding 29/30, this is a worse observation, not evidence tha
 [Standard matrix with the same retained writer](edits-v60-retained.csv): 270/270 timely and correct, 30/30 separately, all readers connected, 9/9 rebuilds, maximum 1,048.921 ms. Reproduce with `python3 -B benchmarks/edit_matrix.py --bin-dir CANDIDATE/dist`.
 
 Do not hide adverse movements behind the pass. Relative to the earlier format-60 matrix, dense median changed −7.2% on CodeGraph, −10.7% on Microsoft and +1.6% on Excalidraw. Microsoft maximum rose 16.7%; Excalidraw dense p95 rose 20.5%. All six linked medians rose 2.6–10.0%; the largest linked p95 rise was 22.1% (Excalidraw, eight clients). These are separate runs with different binaries, not a controlled attribution. Recheck #41 with alternating builds and separate actions before crediting or blaming the staged writer. A linked edit can bypass staging.
+
+## Format 61 maximum-load profile
+
+[Instrumented timing rows](stress-v61-instrumented.csv) and [phase measurements](phase-v61.csv) on macOS ARM64, **not an acceptance build**. The private timing build emitted per-process monotonic wall and thread CPU deltas in milliseconds after each request. This uses the maximum-load protocol, not the staggered protocol. The older Blood front end used for this diagnostic passed through the fresh-session protocol. Blood SHA-256 `36f81a7644a59d842046812538c30d5bd0f995fcc3e8ca06ae6382d20f2d1001`, instrumented worker `df5897196786f1fd4ff140fd6c1763831bfdcd85735eb345451e0f87ee762705`.
+
+**22/30 timely**, 30/30 correct, eight readers survived, 3/3 rebuilds. Neither build spanned the entire cycle 9 rename, leaving 21/29 timely under complete overlap. Median 1,797.982 ms, p95 2,479.775 ms, maximum 2,762.396 ms. In six of the eight misses all eight readers exceeded two seconds. In the other two, seven and one reader exceeded it. Do not compare this instrumented run directly to uninstrumented v60 as an effect estimate.
+
+On missed edits the median shared writer interval from lock acquisition through publication and handoff was 1,850 ms elapsed versus 914 ms of writer CPU. Median acquisition was below 1 ms. The gap includes preemption and other waits, not just SQLite. On three misses the shared writer interval alone exceeded two seconds.
+
+| Writer phase on eight misses | Median wall ms | Median CPU ms |
+|---|---:|---:|
+| Receiver resolution | 390 | 196 |
+| Module bindings | 274 | 151 |
+| Parsing and extraction | 247 | 115 |
+| Storing extracted facts | 162 | 88 |
+| Factory results | 141 | 65 |
+| Lexical resolution | 16 | 10 |
+| Commit through handoff | 18 | 14 |
+| Post-commit pre-query check | 206 | 76 |
+| Post-commit post-query check | 146 | 64 |
+
+Medians do not add. The last two checks are outside the writer interval. Peer verification records the maximum across the other seven workers for each metric independently. Never skip either check. Receiver work and module binding now take priority over another lexical or busy-timeout change.
+
+### Rejected import filter
+
+The isolated Microsoft snapshot contained 16,097 value bindings and 20 direct constructions, none an exported constant. A local SQLite 3.54.0 probe filtered `(target,name)` against exported constructions before shadow and uniqueness lookups. Over ten alternating pairs, this one query's median CPU fell from 26.095 to 2.064 ms. Both outputs were empty, so this is not a positive matching test.
+
+[End-to-end explicit sync](sync-v61-import-trial.csv) compared the format-61 owner-check worker with experimental worker `d833f50a58b30486baecce11ae51a8f26936660b62903cf552abc25aa69eadcf`. All ten pairs matched graphs. The imported-constant fixture also passed. Elapsed median fell 3.8%, CPU 3.0%, but both intervals crossed equality (0.838–1.019 and 0.833–1.014). The host was variable and this says nothing about projects with many exported instances. **Not shipped.** Preserve the simpler lookup. Next isolate the per-reference receiver loop, then test both sparse and export-heavy repositories.
+
+## Format 61 pause checkpoint
+
+[Standard edit replay](edits-v61-replay.csv), clean macOS ARM64 development build. All nine cells passed 30/30 separately, 270/270 timely and correct, 9/9 rebuilds, all clients operational, maximum 848.016 ms. Blood SHA-256 `f117c62eec7e83bcab0f7509036fa55f4a7b8a60a564ee8c0820ee60eab2f3e9`, worker `7b46dc77f93248af646b322012d11cbd3bda4019026d6e7ea9d4652bf8fddf31`. Reproduce with `python3 -B benchmarks/edit_matrix.py --bin-dir CANDIDATE/dist`.
+
+Compared with the unpaired retained-writer replay, the worst dense Microsoft edit fell from 1,048.921 ms to 848.016 ms. All three dense medians rose. Linked eight-client p95 rose on all three projects, including Microsoft 247.803 → 277.826 ms. No attribution or comparative speed claim. This does not clear the separate maximum-load failure.

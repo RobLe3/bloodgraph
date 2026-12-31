@@ -318,15 +318,39 @@ export class Worker extends Base {
                 db.execute("DROP TRIGGER keep_local")
             synced = canonical(self.root)
             targets = {s[0]: s[4] for s in synced["symbols"]}
-            # The resolver conservatively requires one target on the entire
-            # initializer line. Joining staged touch() must match a rebuild,
-            # even though its local create() input was not staged again.
+            # This independent method does not change create()'s result.
+            # Its resolution changes without restaging the local initializer.
             for i in range(40):
                 calls = sorted(targets[dst] for path, _, dst, kind, _, _ in synced["edges"]
                                if path == f"worker{i:02}.ts" and kind == "calls")
-                self.assertEqual(calls, ["Base::touch" if body else "Service::write", "create"])
+                expected = ["Service::write", "create"]
+                if body:
+                    expected.insert(0, "Base::touch")
+                self.assertEqual(calls, expected)
             cli(self.root, "index")
             self.assertEqual(synced, canonical(self.root))
+
+    def test_same_line_factory_needs_distinct_local_and_explicit_receiver(self):
+        self.put("entry.ts", """class Service { write() {} }
+function create(): Service { return new Service() }
+class Worker {
+  touch() {}
+  create() {}
+  run() {
+    const queue = create(); this.touch()
+    queue.write()
+    const doubled = create(); create()
+    doubled.write()
+    const collision = create(); this.create()
+    collision.write()
+  }
+}
+""")
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        targets = {s[0]: s[4] for s in graph["symbols"]}
+        self.assertEqual([line for _, _, dst, kind, line, _ in graph["edges"]
+                          if kind == "calls" and targets[dst] == "Service::write"], [8])
 
     def test_dense_bindings_preserve_unchanged_rows_but_retract_and_retarget(self):
         for file in ("lib", "alternate"):
