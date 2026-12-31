@@ -11,6 +11,10 @@
 - **M4 verified for the seven specified languages** at [319ffc2](benchmarks/LANGUAGES.md#m4-checks-on-index-v22).
 - **M5–M6 open.** Keep CodeGraph installed. No cutover, release or change to client registrations.
 
+### Linked edit recheck, 4bbd5b5
+
+[Both starting orders](benchmarks/EDITS.md#linked-eight-reader-follow-up-on-4bbd5b5) passed 120/120 per build against v55. Microsoft addition medians improved in both orders. Excalidraw deletion tails changed direction. #41 remains open. Two interrupted, overlapping timings were excluded before the clean series. The [checkout lock](benchmarks/EDITS.md#timing-isolation-incident) now rejects competing edit runners.
+
 ### Nested receiver resolution, format 60
 
 [Source-only compiler controls](benchmarks/preservation-v60.csv) retained 45,709/45,890 exact answers by identity, with no new competing destinations. [Workspace audit](benchmarks/WORKSPACES.md#nested-receiver-audit-on-format-60): 4,478 → 4,590 supported additions, zero lost. The broader oracle, not the implementation, explains the earlier 4,067 → 4,478 change. All three engines still found the same 1,540 positives with matched metadata. Keep 37 unconfirmed additions and #29 open.

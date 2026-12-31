@@ -49,4 +49,7 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    from timing_guard import exclusive
+
+    with exclusive(ROOT):
+        sys.exit(main())

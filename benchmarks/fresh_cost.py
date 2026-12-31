@@ -215,9 +215,12 @@ if __name__ == "__main__":
         parser.error("dense mode requires eight clients")
     if args.phases and args.linked:
         parser.error("phase capture requires dense mode")
-    rows = run(args)
-    writer = csv.DictWriter(sys.stdout, fieldnames=list(rows[0]), lineterminator="\n")
-    writer.writeheader()
-    writer.writerows(rows)
-    if any(row["candidate_passed"] != row["pairs"] for row in rows):
-        sys.exit("candidate missed edit deadline")
+    from timing_guard import exclusive
+
+    with exclusive(ROOT):
+        rows = run(args)
+        writer = csv.DictWriter(sys.stdout, fieldnames=list(rows[0]), lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+        if any(row["candidate_passed"] != row["pairs"] for row in rows):
+            sys.exit("candidate missed edit deadline")

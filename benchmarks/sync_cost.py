@@ -145,12 +145,15 @@ if __name__ == "__main__":
     )
     parser.add_argument("--raw", type=Path, help="retain per-trial samples in a new JSONL file")
     args = parser.parse_args()
-    if args.raw:
-        with args.raw.open("x") as raw:
-            rows = list(run(args, raw))
-            print(json.dumps({"complete": True}), file=raw)
-    else:
-        rows = list(run(args))
-    writer = csv.DictWriter(sys.stdout, fieldnames=list(rows[0]), lineterminator="\n")
-    writer.writeheader()
-    writer.writerows(rows)
+    from timing_guard import exclusive
+
+    with exclusive(ROOT):
+        if args.raw:
+            with args.raw.open("x") as raw:
+                rows = list(run(args, raw))
+                print(json.dumps({"complete": True}), file=raw)
+        else:
+            rows = list(run(args))
+        writer = csv.DictWriter(sys.stdout, fieldnames=list(rows[0]), lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)

@@ -576,3 +576,17 @@ Worker hashes: sparse `c2b5e6cacb8c5aa5cc783467f39243c03f73b2c0b92b7e684819d2f4a
 ## Standard replay on format 60
 
 [All nine cells](edits-v60.csv) passed on macOS ARM64. Each workload had 30/30 correct edits below two seconds and continued operation of all its clients. The three dense cells matched clean rebuilds after each first-cycle action (9/9). The standard maximum was **898.761 ms**, Microsoft TypeScript dense with eight readers. Blood binary SHA-256 `36f81a7644a59d842046812538c30d5bd0f995fcc3e8ca06ae6382d20f2d1001`, worker `c1a694a5448bf8218c76fd46d384e3117182caf999a07cf82c33b14d55c37b4b`. This was a serial development run without concurrent builds or indexers. Neither the staggered nor the maximum-load gate is cleared by these 270 edits.
+
+## Timing isolation incident
+
+During a format-60 follow-up to #41, a local shell wrapper reported an empty-array error but continued to the next command. A retry briefly overlapped the first Excalidraw timing attempt. Both partial series were interrupted and kept only as failed evidence. Neither is eligible for a score. The earlier standard matrix and loaded runs were separate.
+
+The command-line entry points for `fresh_cost.py`, `sync_cost.py`, `stress.py` and `edit_matrix.py` now require a [nonblocking OS lock](timing_guard.py) in the checkout's ignored build directory. A second process must fail before starting its workload. The [process test](test_timing_guard.py) also requires a successful acquisition after the holder raises an exception. Closing the descriptor releases the reservation. Do not remove the file while in use. This only coordinates those four commands in one checkout. Other programs, other clones, child processes after an abnormal parent exit and direct Python API calls still require explicit scheduling and inspection.
+
+## Linked eight-reader follow-up on 4bbd5b5
+
+[Two clean starting orders](linked-v60-v55.csv) against the original v55 pair, not CodeGraph. Use the linked recheck procedure above with the format-60 pair identified in the standard replay and `--clients 8`. All 120 edits per build passed, 30/30 separately per repository and starting order. Retain the tails: ten samples per action give a coarse p95.
+
+- Microsoft additions: elapsed medians fell 8.5% and 8.9%, CPU 10.3% and 9.7%. All four paired intervals excluded equality. Both p95 metrics also fell.
+- Excalidraw removals: median elapsed fell 0.8% and 4.6%, CPU 4.9% and 8.5%. Only the candidate-first intervals excluded equality. In the previous-first series p95 elapsed and CPU rose 5.8% and 6.9%; in the reverse series they fell 7.2% and 15.0%.
+- Excalidraw candidate-first renames regressed 2.2% in elapsed median and 2.5% in CPU, both inconclusive and opposite to the other order. Candidate-first additions had worse p95 (+1.7% elapsed, +6.9% CPU). Do not close #41 or attribute a stable improvement across all edits.

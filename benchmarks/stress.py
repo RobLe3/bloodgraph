@@ -197,4 +197,7 @@ if __name__ == "__main__":
         help="require two builds and two indexes spanning every timed edit",
     )
     parser.set_defaults(project="typescript", clients=8, cycles=10)
-    replay(parser.parse_args())
+    from timing_guard import exclusive
+
+    with exclusive(ROOT):
+        replay(parser.parse_args())
