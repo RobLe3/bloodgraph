@@ -382,6 +382,8 @@ fn decode(
             "instance_field"
         } else if r[4] == 214 {
             "default_parameter_call"
+        } else if r[4] == 215 {
+            "parameter_call"
         } else {
             *EDGE_KINDS.get(r[4] as usize).ok_or("bad ref")?
         };

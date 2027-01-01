@@ -38,6 +38,8 @@ The [lexical query](adr/067.md) retains the deepest eligible scope even when tha
 
 For dense JS/TS updates the [SQLite adapter](adr/063.md) still resolves all dependencies. It compares old and new relationship rows per file, including repeated calls, before writing changed groups in the same transaction. The query service never reads the staging table.
 
+[Plain callback parameters](adr/089.md) and [defaulted ones](adr/075.md) retain distinct extraction witnesses. Neither proves a runtime call target.
+
 [Ruby block scope](adr/088.md) belongs to extraction. It prevents bare parameter reads from entering the call graph without suppressing explicit calls.
 
 The [Ruby parser adapter](adr/064.md) owns bounded recovery before extraction. It can reparse a temporary copy, but locations and text refer to the unmodified source. Ruby’s Ripper parser belongs only to development evaluation.

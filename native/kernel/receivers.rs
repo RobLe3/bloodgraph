@@ -107,12 +107,12 @@ impl<'t> Walker<'t> {
         Some(format!("<host {ty}>.{}.{method}", self.text(field)))
     }
 
-    // A parameter initializer does not make the default an unconditional
-    // target. A bare call through that slot is not a call to a same-named
-    // module function either. Retain the site until argument flow is known.
-    fn default_parameter_call(&mut self, callee: Node<'t>) -> bool {
+    // A bare call through a parameter belongs to that binding, not to
+    // the same-named module declaration. A default is conditional, not
+    // evidence of the actual argument. Preserve the distinction.
+    fn parameter_call(&mut self, callee: Node<'t>) -> Option<u8> {
         if callee.kind() != "identifier" {
-            return false;
+            return None;
         }
         let name = self.text(callee);
         let mut current = callee;
@@ -121,15 +121,13 @@ impl<'t> Walker<'t> {
             if !super::is_function_type(owner.kind()) && owner.kind() != "method_definition" {
                 continue;
             }
-            if owner
+            let mut slot = owner
                 .child_by_field_name("parameter")
-                .is_some_and(|p| self.text(p) == name)
-            {
-                return false;
-            }
+                .filter(|p| p.kind() == "identifier" && self.text(*p) == name)
+                .map(|_| 215);
             if let Some(params) = owner.child_by_field_name("parameters") {
                 if params.has_error() {
-                    return false;
+                    return None;
                 }
                 if self.text(params).contains(name) {
                     for p in params.named_children(&mut params.walk()) {
@@ -145,41 +143,38 @@ impl<'t> Walker<'t> {
                             "identifier" => (Some(p), None),
                             _ => continue,
                         };
-                        if !key.is_some_and(|n| n.kind() == "identifier" && self.text(n) == name) {
-                            continue;
+                        if key.is_some_and(|n| n.kind() == "identifier" && self.text(n) == name) {
+                            slot = Some(if value.is_some() { 214 } else { 215 });
+                            break;
                         }
-                        if value.is_none() {
-                            return false;
-                        }
-                        // A closer block can introduce its own callable.
-                        let mut scope = callee;
-                        while let Some(block) = scope.parent() {
-                            if block == owner {
-                                return true;
-                            }
-                            if block.kind() == "statement_block" {
-                                if !self.bg_locals.contains_key(&block.id()) {
-                                    let locals = self.block_locals(block);
-                                    self.bg_locals.insert(block.id(), locals);
-                                }
-                                if self.bg_locals[&block.id()].contains_key(name) {
-                                    return false;
-                                }
-                            }
-                            scope = block;
-                        }
-                        return false;
                     }
                 }
             }
-            if owner
-                .child_by_field_name("name")
-                .is_some_and(|n| self.text(n) == name)
-            {
-                return false;
+            if slot.is_some() {
+                // A closer block can introduce its own callable.
+                let mut scope = callee;
+                while let Some(block) = scope.parent() {
+                    if block == owner {
+                        return slot;
+                    }
+                    if block.kind() == "statement_block" {
+                        if !self.bg_locals.contains_key(&block.id()) {
+                            let locals = self.block_locals(block);
+                            self.bg_locals.insert(block.id(), locals);
+                        }
+                        if self.bg_locals[&block.id()].contains_key(name) {
+                            return None;
+                        }
+                    }
+                    scope = block;
+                }
+                return None;
+            }
+            if owner.child_by_field_name("name").is_some_and(|n| self.text(n) == name) {
+                return None;
             }
         }
-        false
+        None
     }
 
     // A display signature does not establish that the declaration is

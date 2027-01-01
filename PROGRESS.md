@@ -2,7 +2,13 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
-## Latest development build — 2027-01-01, format 62
+## Latest development build — 2027-01-01, format 63
+
+[Plain parameters](benchmarks/RECEIVERS.md#plain-parameters-on-format-63): 51 incorrectly bound Microsoft TypeScript call occurrences removed on 50 lines. All 45,709 prior correct development sites retained by identity, no new competing targets. All four Excalidraw inventories matched. No inference of actual callback arguments. 111 contract tests, 20 compiler checks, 17 native tests, [reader controls](benchmarks/SDK.md#format-63-reader-controls) and an isolated 62 → 63 upgrade passed. Eight-reader Microsoft add, rename and removal each matched a clean build (570.287, 566.707, 575.715 ms). This is one cycle, not a current full-load qualification.
+
+Local staged pair: `.build/next61/param1/dist/`. The checkout's ordinary dist directory was not replaced. Do not mix workers, SDK versions or install over CodeGraph. The earlier edit and SDK speed evidence remains tied to 15466d2. Next: verify current linked tails, separate conditional callback evidence from direct calls and investigate binding-only workspace relationships.
+
+## Prior development build — 2027-01-01, format 62
 
 [Explicit Ruby block parameters](benchmarks/DEPTH.md#ruby-block-controls-on-format-62): 9/9 Ripper fixtures exact, 33 false calls removed, all 48 genuine calls retained. Also 18/18 append controls, 17 native tests, 110 contract tests, three append tests, four unchanged graph comparisons, SDK lifecycle, ownership, 492/492 opens and 984/984 live answers. [Upgrade control](docs/SUPPORT.md) passed on an isolated copy. No installation changes. The edit and latency results below remain format-61 evidence. Neither M5 nor M6 is complete.
 

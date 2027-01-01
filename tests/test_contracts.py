@@ -2587,6 +2587,42 @@ export function start(doc:Page) {doc.print();visit()}
             cli(self.root, "index")
             self.assertEqual(before, canonical(self.root))
 
+    def test_plain_parameter_calls_do_not_reach_global_or_imported_functions(self):
+        for suffix in ("ts", "js"):
+            annotation = ": () => void" if suffix == "ts" else ""
+            self.put("remote." + suffix, "export function consume(){}")
+            body = """import {consume} from './remote'
+function collect() {}
+function invoke(collectTYPE){collect()}
+function outer(collectTYPE){return () => collect()}
+function actual(){collect()}
+const inline = (collectTYPE) => collect()
+function forEach(items){items.map(collect=>collect())}
+function nested(collectTYPE){ function child(){function collect(){};collect()} }
+function imported(consumeTYPE){consume()}
+function use(){consume()}
+function replace(collectTYPE){ { function collect(){}; collect() } }
+""".replace("TYPE", annotation)
+            path = "app." + suffix
+            self.put(path, body)
+            cli(self.root, "index")
+            def calls():
+                graph = canonical(self.root)
+                return sorted(e[4] for e in graph["edges"] if e[0] == path
+                              and e[3] in ("calls", "callback_calls"))
+            self.assertEqual(calls(), [5, 8, 10, 11], suffix)
+            self.put(path, body.replace(f"invoke(collect{annotation})", "invoke()"))
+            cli(self.root, "sync")
+            self.assertEqual(calls(), [3, 5, 8, 10, 11], suffix)
+            changed = canonical(self.root)
+            cli(self.root, "index")
+            self.assertEqual(changed, canonical(self.root))
+            self.put(path, body)
+            cli(self.root, "sync")
+            self.assertEqual(calls(), [5, 8, 10, 11], suffix)
+            for name in (path, "remote." + suffix):
+                (self.root / name).unlink()
+
     def test_default_callback_parameter_hides_unrelated_global_and_import(self):
         for suffix in ("ts", "js"):
             source = """export function collect(){return 0}

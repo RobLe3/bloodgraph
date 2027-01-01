@@ -145,3 +145,7 @@ Reproduce locally from the retained kit and clean 15466d2 build using the archiv
 ### Rejected single-hit cache
 
 An experimental separate 64-entry map retained only successful single-hit identities, invalidated by the same data version as Blood's ranked results. No reader checks were removed. Repeated in-process lookups fell from about 31 to 23 µs. Six alternating 256-request pairs on the TypeScript ring cut the one-reader SDK median from 84.33 to 76.58 µs. But p99 rose from 190 to 201 µs; eight-reader p95 rose from 404 to 410 µs and p99 from 469 to 483 µs. At 32 readers median fell from 902 to 884 µs. Only the one-reader median had a paired interval excluding equality. The experiment passed the lifecycle and 1/8/32 controls. Do not add a second cache for an uncertain multi-reader gain. The adapter in 15466d2 remains unchanged.
+
+## Format 63 reader controls
+
+On macOS ARM64, Node 24.20.0: lifecycle and ownership passed, 492/492 open-query-close cycles at 1/8/32 readers and 984/984 correct live observations across uncommitted and committed states. Use `benchmarks/sdk-open.cjs BUILD` and repeat with `--live` under Node 24. These controls check synthetic indexes, not latency or daily use.

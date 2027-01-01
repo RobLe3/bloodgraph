@@ -88,3 +88,4 @@
 - [086 Skip imported-instance resolution only for an empty export set](086.md)
 - [087 Retain nonlexical calls after isolated declaration changes](087.md)
 - [088 Track Ruby block bindings during extraction](088.md)
+- [089 Keep plain parameter calls out of module resolution](089.md)

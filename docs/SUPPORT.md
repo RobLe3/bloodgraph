@@ -32,6 +32,8 @@ The local macOS ARM64 rehearsal from format 57 to 58 passed relocation, rollback
 
 On macOS ARM64, a local clean format-60 build and a separate format-60 worker passed all four cases, using 5a4fe62's format-59 source for the previous pair. Format 60 rebuilds nested receiver paths; switching back requires the old companion database as well as the old pair. This does not qualify distribution artifacts.
 
+**Format 63.** The same isolated 62 → 63 control refused a stale read, re-extracted the TypeScript parameter case on explicit sync, retained ownership, matched a clean build and rejected an old-writer sync. Do not upgrade a working index for a trial.
+
 **Format 62.** A disposable macOS ARM64 61 → 62 rehearsal rejected stale reads, rebuilt the Ruby calls on explicit sync without a source edit, preserved ownership, rejected a subsequent old-writer sync and matched a clean rebuild. This is not a distribution upgrade or rollback qualification. Use matching binaries and SDK. Restore the backup with the previous binaries to roll back.
 
 **Format 61 owner checks.** An index from format 59 onwards without an owner record is damaged. Both explicit sync and full indexing must refuse an in-place upgrade. Restore a consistent backup with the matching binaries in the original trusted project, or start with a separate clean source copy. Do not edit the database header or manufacture an owner. The [damaged-owner control](../tests/sync_contention.py) uses a synthetic database and restores its own original test record only.

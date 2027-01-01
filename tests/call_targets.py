@@ -72,6 +72,35 @@ export class Worker extends Base {
             self.assertCountEqual([[r["path"], r["name"], r["first"]] for r in rows],
                                   [answer[2] for answer in answers])
 
+    def test_plain_parameter_reads_and_concrete_calls_are_distinct(self):
+        for suffix in ("ts", "js"):
+            arg = "tick: () => void" if suffix == "ts" else "tick"
+            source = f"""function tick() {{}}
+function direct({arg}) {{
+  tick()
+  return () => tick()
+}}
+const pass = tick => tick()
+function genuine() {{tick()}}
+"""
+            name = "probe." + suffix
+            with TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                bindings = compiler_calls(root, {name: source}, name, [3, 4, 6, 7],
+                                          "call-parameters")
+                self.assertEqual(bindings, [
+                    [name, 3, [name, "tick", 2]], [name, 4, [name, "tick", 2]],
+                    [name, 6, [name, "tick", 6]], [name, 7, None],
+                ])
+                work = root / "probe"
+                cli(work, "index")
+                with closing(sqlite3.connect(work / ".bloodgraph/index.sqlite")) as db:
+                    refs = db.execute("SELECT line FROM refs WHERE kind='parameter_call' "
+                                      "AND name='tick' ORDER BY line").fetchall()
+                    self.assertEqual(refs, [(3,), (4,), (6,)])
+                    self.assertEqual(db.execute("SELECT line FROM edges WHERE kind "
+                                                "IN ('calls','callback_calls')").fetchall(), [(7,)])
+
     def test_default_parameter_symbol_is_not_the_selected_runtime_target(self):
         files = {
             "sample.ts": """function check() {return 1}

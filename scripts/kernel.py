@@ -407,9 +407,9 @@ if not marker.exists() or marker.read_text() != stamp:
     if original.count(bare) != 1:
         raise ValueError("unexpected call callee normalization")
     original = original.replace(bare, bare + """
-        if let Some(id) = func.filter(|f| self.default_parameter_call(*f)) {
+        if let Some((id, kind)) = func.and_then(|id| self.parameter_call(id).map(|kind| (id, kind))) {
             let name = self.text(id).to_owned();
-            self.push_ref(self.top_row(), &name, 214, id);
+            self.push_ref(self.top_row(), &name, kind, id);
             return;
         }""")
     original += "\n" + receivers.read_text()
