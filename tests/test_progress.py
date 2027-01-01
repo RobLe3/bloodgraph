@@ -115,7 +115,8 @@ class Monitor(unittest.TestCase):
         with self.assertRaises(ValueError):
             load_progress(rows, maximum=True)
         summary = recorded_edits(root)
-        self.assertIn("v61-leaf", summary[0])
+        self.assertIn("v63-replay", summary[0])
+        self.assertTrue(any("v63-parameters" in line for line in summary[1:]))
         self.assertTrue(any("v61-leaf" in line for line in summary[1:]))
         self.assertTrue(any("v61-instrumented" in line for line in summary))
 
