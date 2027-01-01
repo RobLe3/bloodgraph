@@ -621,3 +621,18 @@ on binding and manifest edits. [ADR 137](adr/137.md) now passes these
 checks. The original source-only cases still miss both calls. Track
 compiler file-list evidence separately from SwiftPM. Never guess module
 ownership to fill an empty caller list.
+
+**SWIFT-EXTENSION / SWIFT-OPTIONAL (#29, local):** On macOS ARM64,
+4c5a8ba emitted both the class and extension as class symbols, suppressing
+the unique owner. Optional result types also lacked a direct type fact.
+This hid dependencies even in a one-file project. The [compiler control](../benchmarks/DEPTH.md#swift-extension-ownership)
+now passes 4/4 and all nine edit states on format 107. Five ambiguous
+Session uses per pin still need module or recovery evidence.
+
+**SWIFT-SELECTOR (#29, local):** The same replay found no reference
+for broken-shapes.swift:76 on 106 or 107. The parser retains a function
+candidate, but the damaged file fails the value walk. The compiler
+rejects this selector while identifying the global function. Require a
+diagnostic and precise recovery without a call edge; verify an actual
+Objective-C method selector, name conflicts and repair/removal against
+rebuilds. Unsupported and open.

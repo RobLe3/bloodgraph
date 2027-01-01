@@ -2,6 +2,12 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Swift extensions and optional returns — format 107, local only
+
+[One-file compiler control](benchmarks/DEPTH.md#swift-extension-ownership): 0/4 → 4/4, no references to the extension itself. Nine incremental states matched rebuilds. The 7/7 package control remained exact. Isolated 106→107 sync added two references with no lost edge and refused downgrade. The 211-file comparison and Swift site replay were unchanged. Reviewed two differences per pin: an unbound call falsely linked to a field, and a damaged selector reference that remains unsupported. Strict review still fails at 716/706 unresolved plus six unsupported per pin. Evidence: `.build/extension107/` and `.build/swift106-recheck/`.
+
+Offline `make test` passed, including 134 benchmark tests. Verified 48 routes, 153 contracts, 19 native tests, 35/35 basic and 18/18 advanced controls, both 1,500-call Python sets, 492 SDK opens and 984 live responses. Full-suite and controlled workers differ in hash; not distribution qualification. Next: isolate competing Swift types by target, then tackle high-count Pascal, ArkTS and Kotlin call differences.
+
 ## Swift package receivers — format 106, local only
 
 [Compiler-backed SwiftPM calls](benchmarks/DEPTH.md#swift-package-receivers): 0/7 → 7/7, no extras. Each pin found 4/7 and added three wrong calls. Swift's typed AST caught two incorrect destinations in an early experiment. The final implementation passed 36 rebuild-equivalent states, including manifest selection, shadows and restoration. Isolated 105→106 sync added exactly seven calls and refused a downgrade. Evidence: `.build/swift106/`.

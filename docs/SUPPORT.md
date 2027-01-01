@@ -330,3 +330,7 @@ calls with no lost edge, preserved workspace identity and matched a
 clean index. The previous binary refused to sync the upgraded index.
 Use a matched SDK and worker. This is a local development check, not
 distribution qualification.
+
+**Format 107.** A disposable macOS ARM64 106→107 sync added two
+optional return references, removed no edges and matched a clean
+index. The old worker refused downgrade. This is not a release build.

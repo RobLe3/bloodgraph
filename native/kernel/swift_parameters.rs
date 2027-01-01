@@ -2,6 +2,20 @@
 // established later, using the complete transaction, not the directory alone.
 impl<'t> Walker<'t> {
     fn bg_target_function(&mut self, row: u32, kind: &str, func: Node<'t>) {
+        // The upstream walker keeps extensions as class symbols to
+        // preserve their members. They do not declare a second type.
+        if kind == "class"
+            && func.kind() == "class_declaration"
+            && func
+                .child_by_field_name("name")
+                .is_some_and(|id| id.kind() == "user_type")
+            && func
+                .children(&mut func.walk())
+                .any(|n| n.kind() == "extension")
+        {
+            self.push_ref_at(row, "extension", 196, func);
+            return;
+        }
         if !matches!(kind, "method" | "function")
             || self.tree_has_error
             || !self.file_path.split('/').any(|p| p == "Sources")

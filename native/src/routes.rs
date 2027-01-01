@@ -45,6 +45,8 @@ pub fn link(db: &Connection) -> Res<()> {
            AND (r.kind='swift_value' AND t.kind='function' AND t.q=t.name
              OR r.kind='swift_local' AND t.kind='function' AND t.q=a.q||'::'||t.name
              OR r.kind='swift_type' AND t.kind IN ('class','enum','struct') AND t.q=t.name
+                AND NOT EXISTS (SELECT 1 FROM refs e INDEXED BY refs_path
+                  WHERE e.path=t.path AND e.src=t.id AND e.kind='swift_extension')
              OR r.kind='swift_alias' AND t.kind='type_alias' AND t.q=a.q||'::'||t.name
              OR r.kind='swift_init' AND t.kind='struct' AND t.id=a.id
              OR a.kind='method' AND t.q=substr(a.q,1,length(a.q)-length(a.name))||t.name
@@ -55,7 +57,10 @@ pub fn link(db: &Connection) -> Res<()> {
              WHERE x.q=substr(a.q,1,length(a.q)-length(a.name))||r.name AND z.lang='swift'))
            AND NOT EXISTS (SELECT 1 FROM symbols x INDEXED BY sym_q JOIN files z ON z.path=x.path
              WHERE x.q=t.q AND z.lang='swift' AND x.id!=t.id
-               AND (r.kind!='swift_local' OR x.path=t.path))
+               AND (r.kind!='swift_local' OR x.path=t.path)
+               AND NOT (r.kind='swift_type' AND EXISTS (
+                 SELECT 1 FROM refs e INDEXED BY refs_path WHERE e.path=x.path
+                   AND e.src=x.id AND e.kind='swift_extension')))
          GROUP BY r.rowid HAVING count(*)=1;"
     )?;
     // A competing receiver, method, or shadowed framework attribute

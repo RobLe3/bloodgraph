@@ -338,3 +338,7 @@ to the source-only comparison.
 7/7 Swift calls with explicit target metadata and no extras. Each pin
 matched 4/7 and added three wrong targets. Do not pool this fixture
 with the source-only control or infer full SwiftPM support.
+
+[Format 107](../benchmarks/DEPTH.md#swift-extension-ownership) restored
+four isolated Swift references, not four corpus answers. Duplicate
+classes and damaged selector expressions remain open.

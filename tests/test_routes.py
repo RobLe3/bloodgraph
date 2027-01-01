@@ -344,6 +344,48 @@ func run(ready fn: () -> Bool) -> Bool { ready() }
             cli(self.root, "index")
             self.assertEqual(before, canonical(self.root))
 
+    def test_swift_extension_is_not_a_second_type(self):
+        src = """final class Session {
+    static let count = 1
+    func request() -> Int { Session.count }
+}
+extension Session { func current() -> Session? { self } }
+func wrapped() -> Session? { nil }
+func plain() -> Session { Session() }
+func nested() -> [Session]? { nil }
+func generic<Session>() -> Session? { nil }
+"""
+        self.put("Local.swift", src)
+        cli(self.root, "index")
+
+        def verify(want):
+            cli(self.root, "sync")
+            data = canonical(self.root)
+            q = {s[0]: (s[1], s[4], s[5]) for s in data["symbols"]}
+            got = [(q[x][1], line, *q[y]) for _, x, y, kind, line, _ in data["edges"]
+                   if kind == "references" and q[y][1] == "Session"]
+            self.assertCountEqual(got, [(name, line, "Local.swift", "Session", 1)
+                                        for name, line in want])
+            cli(self.root, "index")
+            self.assertEqual(data, canonical(self.root))
+
+        expected = [("Session::request", 3), ("Session::current", 5),
+                    ("wrapped", 6), ("plain", 7)]
+        verify(expected)
+        self.put("Extra.swift", "extension Session { func extra() {} }")
+        verify(expected)
+        for decoy in ["struct Session {}", "typealias Session = Int", "class Session {}"]:
+            self.put("Extra.swift", decoy)
+            verify([])
+        (self.root / "Extra.swift").unlink()
+        verify(expected)
+        self.put("Local.swift", src.replace("final class Session", "final class Other"))
+        verify([])
+        self.put("Local.swift", src)
+        verify(expected)
+        self.put("Local.swift", src.replace("extension Session { func current() -> Session? { self } }", ""))
+        verify([r for r in expected if r[1] != 5])
+
     def test_swift_values_and_types(self):
         src = (Path(__file__).parent / "fixtures/swift/Values.swift").read_text()
         self.put("Values.swift", src)

@@ -119,7 +119,17 @@ impl<'t> Walker<'t> {
                     }
                     continue;
                 }
-                if n.kind() == "user_type" && n.parent() == Some(f) {
+                // Unwrap one optional result, never a generic argument,
+                // collection element, parameter or qualified suffix.
+                let result = if n.kind() == "optional_type" && n.parent() == Some(f) {
+                    n.child_by_field_name("wrapped")
+                        .filter(|t| t.kind() == "user_type" && t.named_child_count() == 1)
+                } else if n.kind() == "user_type" && n.parent() == Some(f) {
+                    Some(n)
+                } else {
+                    None
+                };
+                if let Some(n) = result {
                     let name = self.text(n);
                     match local.get(name) {
                         Some(&"type") => candidates.push((n, 250)),

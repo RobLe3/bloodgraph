@@ -129,6 +129,26 @@ class EndpointReview(unittest.TestCase):
             [("rootQueue", "28", "1"), ("store", "20", "1"), ("store", "39", "1")],
         )
 
+    def test_swift_unbound_field_and_damaged_selector_are_distinct(self):
+        with Path(__file__).with_name("swift-uses-v91.csv").open() as f:
+            sites = list(csv.DictReader(f))
+        for peer in ("release", "development"):
+            decisions = [r for r in self.samples
+                         if r["reference"] == peer and "swift_type_scope.py" in r["evidence"]]
+            self.assertEqual(len(decisions), 2)
+            observed = set()
+            for item in decisions:
+                matched = [s for s in sites if s["source_id"] == item["source_id"]
+                           and s["target_id"] == item["target_id"] and s["engine"] in (peer, "bloodgraph")]
+                self.assertEqual(len(matched), 1)
+                site = matched[0]
+                self.assertEqual((site["engine"], site["occurrences"]), (peer, "1"))
+                observed.add((site["line"], site["name"], site["relation"], item["classification"]))
+            self.assertEqual(observed, {
+                ("87", "forced", "calls", "CodeGraph defect"),
+                ("76", "callback", "references", "Unsupported construct"),
+            })
+
     def test_reviewed_subset_is_not_the_inventory(self):
         with Path(__file__).with_name("depth-v48.csv").open() as matrix:
             with self.assertRaises(ValueError):

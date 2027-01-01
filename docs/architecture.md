@@ -287,3 +287,7 @@ The syntax adapter records literal target names, declared methods and
 scoped call sites. It does not choose providers or load package code.
 The linker rejects conflicting owners inside a target, not namesakes
 in other modules.
+
+[Swift extension ownership](adr/138.md) preserves the upstream class
+row and its members. Only the type-reference join distinguishes that
+row from a primary declaration. Method conflicts still matter.
