@@ -95,6 +95,15 @@ def apply(kernel: Path, adapter: Path):
 
     edit(
         "dart.rs",
+        ("    value_scopes: Vec<ValueScope<'t>>,", "    value_scopes: Vec<ValueScope<'t>>,\n    bg_classes: HashMap<String, Option<u32>>,"),
+        ("        value_scopes: Vec::new(),", "        value_scopes: Vec::new(),\n        bg_classes: HashMap::new(),"),
+        (
+            "self.node_ids.push(id.clone());",
+            """self.node_ids.push(id.clone());
+        if kind == "class" && node.kind() == "class_definition" {
+            self.bg_classes.entry(name.to_owned()).and_modify(|r| *r = None).or_insert(Some(row));
+        }""",
+        ),
         ("w.flush_fn_ref_candidates();", "w.bg_library(tree.root_node());\n    w.flush_fn_ref_candidates();"),
         (
             "fn extract_name(&self, node: Node<'t>) -> String {",
@@ -107,6 +116,7 @@ def apply(kernel: Path, adapter: Path):
     )
     with (kernel / "src/dart.rs").open("a") as out:
         out.write("\n" + (adapter.parent / "dart_library.rs").read_text())
+        out.write("\n" + (adapter.parent / "dart_members.rs").read_text())
 
     edit(
         "swift.rs",

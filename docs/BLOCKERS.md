@@ -485,3 +485,40 @@ Reject a masked prefix rather than navigating to the wrong file.
 The corrected worker passed five states including the two denied
 cases, two positive cases and reintroduction. Broader inheritance
 and method scope checks remain open.
+
+### DART-MEMBER · #29 · missing named and static calls
+
+On macOS ARM64, d5bbd2c returned none of 12 calls or their class
+references in the [member control](../benchmarks/DEPTH.md#dart-class-member-calls).
+The adapter did not join the class and method declarations for these
+sites. Format 101 matches all 24 without extras, including two calls
+on one line. Eight states cover renamed, ambiguous and incompatible
+declarations. Cross-library member resolution is not established.
+
+### DART-MASK · #29 · incorrect static targets
+
+The first format-101 worker assigned lines 9 and 16 of masked.dart
+to Parcel.count, ignoring a field and a getter. Independent declaration
+renames identify Receiver.count. An inherited field at line 12 does
+not mask the library class. Check lexical members before assigning
+static targets. The five-state test rejects both false positives and
+preserves the two static calls. Resolving the two actual instance
+targets remains open.
+
+### DART-STANDALONE · #29 · surrounding syntax dropped calls
+
+The scoped format-101 worker missed adjacent.dart lines 6, 7 and 11.
+The parser splits statement type arguments into a selector. A lambda
+also cleared unrelated calls from its owner. Accept the split form
+only for constructors and skip lambda bodies independently. The final
+worker preserved all three sites and rejected a generic static access
+across four states. Nested calls still require their own owner.
+
+### DART-STATIC-READ · #29 · shared pairs hide missing reads
+
+On format 101, inspect TortureCommentChains.dart:63,65,67 by site.
+Both pins have three ConfigT references. Bloodgraph has only line 65:
+the new selector handles calls but not field reads. Check the two
+reads with independent declarations, then require correct class and
+field targets, no invented calls, receiver shadow controls and rebuild
+equivalence after a declaration change. Pair counts cannot close this.

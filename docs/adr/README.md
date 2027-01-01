@@ -131,3 +131,4 @@
 - [129 Bind explicit Terraform provider selections by role](129.md)
 - [130 Keep Dart function values separate from calls](130.md)
 - [131 Resolve Dart typedefs within their own type scope](131.md)
+- [132 Resolve same-file Dart calls at the class and member tokens](132.md)

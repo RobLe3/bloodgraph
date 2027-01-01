@@ -304,5 +304,11 @@ differences per pin. Method values and part files remain open.
 [Format 100](../benchmarks/DEPTH.md#dart-typedef-scope) recovered six
 local and four prefixed Dart class references. Both pins pointed all
 four prefixed uses to the wrong file. The 211-file comparison still
-has 104 unexplained Dart differences per pin. Package configuration
+had 104 unexplained Dart differences per pin. Package configuration
 and broader type inference are not qualified.
+
+[Format 101](../benchmarks/DEPTH.md#dart-class-member-calls) resolved
+12 same-file Dart calls and 12 class references with no extra targets.
+Both pins found 11 calls and 10 references with two extras of each kind.
+There are still 83 unexplained Dart differences per pin. Shared endpoints
+can also hide missing reads of static fields.

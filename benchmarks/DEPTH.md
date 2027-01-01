@@ -12,7 +12,7 @@ python3 benchmarks/dispatch_sites.py --node "$NODE24" --diagnose
 
 All inputs live in disposable copies. No downloaded project is run. Read the CSV values: successful execution means the audit ran, not that parity passed.
 
-[Latest depth review (v100)](#dart-typedef-scope) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
+[Latest depth review (v101)](#dart-class-member-calls) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
 
 ## Three different questions
 
@@ -1076,3 +1076,59 @@ python3 benchmarks/test_dart_evidence.py
 
 Local evidence: `.build/typedef100/corrected/`. The directory named
 final contains the first worker, which failed the prefix test.
+
+## Dart class member calls
+
+[Matrix](depth-v101.csv) · [Changed endpoints by site](dart-members-v101.csv) ·
+[Analyzer control](dart_members.py) · [ADR 132](../docs/adr/132.md)
+
+Dart 3.14.5 accepted the [two-file fixture](../tests/fixtures/dart/members/main.dart).
+Renaming five declarations independently located the affected uses.
+Count one call to the member and one reference to the class per use,
+including two calls on line 18. Extra targets are incorrect edges to
+those declarations, not other relations like instantiation.
+
+| Engine | Calls | Class references | Extra calls / references |
+|---|---:|---:|---:|
+| Bloodgraph 100 | 0/12 | 0/12 | 0 / 0 |
+| Bloodgraph 101 | 12/12 | 12/12 | 0 / 0 |
+| CodeGraph release | 11/12 | 10/12 | 2 / 2 |
+| CodeGraph development | 11/12 | 10/12 | 2 / 2 |
+
+Both pins linked a parameter and a local variable to the library class.
+The first candidate passed this fixture but made the same kind of
+mistake for a field and getter in [a separate control](../tests/fixtures/dart/masked.dart).
+The initial test also incorrectly excluded line 12. Renaming each of the
+two count methods showed that the inherited field did not mask the
+class. The corrected test keeps lines 12 and 21 and excludes 9 and 16
+from static dispatch. This does not resolve those two instance calls.
+The next candidate missed two standalone generic constructions and a
+[call beside a closure](../tests/fixtures/dart/adjacent.dart). The final
+worker passed all three tests across 8 + 5 + 4 rebuild-equivalent states.
+
+On 211 files, 11 more call pairs and ten more reference pairs agree per
+pin. The site comparison added 15 calls and 15 class references with no
+earlier Dart occurrence lost. Two uses of ProviderT on line 41 are a
+return type and a constructor qualifier. The two FactoryT calls have
+class tokens on lines 44 and 46 and method tokens on 44 and 47. Pair
+agreement hides two missing ConfigT static field reads on lines 63
+and 67. No new directed differences appeared. Agreement on the pinned
+fixtures does not establish that all their source is valid Dart.
+
+Strict review still fails: 734 release and 724 development differences
+are unexplained, including 83 Dart differences per pin. Five unsupported
+relationships remain per pin. Graphs differ in 31/35 groups. The same
+22 files have diagnostics. No performance conclusion follows.
+
+Use the function-value setup with format 101 in AFTER and d5bbd2c for
+the expected failure. The analyzer needs a disposable home.
+
+```sh
+python3 benchmarks/dart_members.py --dart "$DART" --bin-dir "$AFTER" --builds "$BUILDS" --node "$NODE24"
+python3 tests/test_routes.py -k test_dart
+python3 benchmarks/test_dart_evidence.py
+```
+
+Local evidence: `.build/construct101/verified/`, macOS ARM64, worker
+SHA-256 `e327bf6e305a197e6f9bb88d0a76dd5850390dbd213d5fab522a65375a432ad0`.
+The first and scoped workers are failed experiments, not this binary.

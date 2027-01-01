@@ -118,6 +118,7 @@ impl<'t> Walker<'t> {
             }
         }
         self.bg_function_values(root);
+        self.bg_members(root);
         for scope in &self.value_scopes {
             let sig = scope.node;
             if sig.kind() != "function_signature" || sig.parent() != Some(root) {

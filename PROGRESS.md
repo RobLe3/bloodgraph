@@ -2,6 +2,12 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Dart class member calls — format 101, local only
+
+[Analyzer comparison](benchmarks/DEPTH.md#dart-class-member-calls): 0/12 → 12/12 calls and 0/12 → 12/12 references without extras. Both pins found 11 and 10 respectively with four extra edges each. The 211-file comparison gained 15 calls and 15 class references with no earlier Dart occurrence lost. Strict review remains open: 734/724 unexplained, including 83 Dart differences per pin, plus five unsupported relationships each.
+
+Offline `make test` passed, including 127 benchmark tests. Verified 43 routing tests, 153 contracts, 19 native tests, 17 rebuild-equivalent fixture states and an isolated 100→101 upgrade with downgrade refusal. Preserved 11/11 Dart library calls, 10/10 typedef sites, 8/8 function values, 5/5 Terraform provider sites, both Python controls at 1,500/1,500, 492 SDK opens and 984 live responses. The 35/35 basic and 18/18 dispatch controls were unchanged. Local evidence: `.build/construct101/verified/`. Next: distinguish static reads from instance dispatch. Language quality still precedes performance tuning.
+
 ## Dart typedef scope — format 100, local only
 
 [Analyzer comparison](benchmarks/DEPTH.md#dart-typedef-scope): 0/10 → 10/10 without extras. Both pins found 6/10 and linked four uses to local namesakes. The first fix accepted a shadowed import prefix. The corrected worker rejects both tested forms. Thirteen states matched clean rebuilds. The full audit recovered six occurrences without losing a Dart site. Strict review remains open: 755/745 unexplained, including 104 Dart differences per pin, plus five unsupported relationships each.

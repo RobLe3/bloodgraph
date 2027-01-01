@@ -258,3 +258,7 @@ owner. Import lookup remains a separate responsibility.
 [Dart typedefs](adr/131.md) use source positions for lexical scope.
 Prefixed types enter the library resolver separately from function
 calls. Changing the exporting file can invalidate a type reference.
+
+[Dart class member calls](adr/132.md) are file-local extraction facts.
+Resolve an unambiguous method or constructor only within its declaring
+class. The class reference and invocation have separate source positions.

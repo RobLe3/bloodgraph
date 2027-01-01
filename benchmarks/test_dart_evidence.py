@@ -1,4 +1,5 @@
 """Analyzer evidence must cover every possible expression in a pair."""
+from collections import Counter
 import csv
 from pathlib import Path
 import unittest
@@ -77,6 +78,34 @@ class DartEvidence(unittest.TestCase):
             self.assertCountEqual([(r["source_id"], r["target_id"]) for r in aliases],
                                   [(r["source_id"], r["target_id"]) for r in reviewed])
             self.assertTrue(all(r["classification"] == "CodeGraph defect" for r in reviewed))
+
+    def test_member_occurrences_not_just_distinct_edges(self):
+        with Path(__file__).with_name("dart-members-v101.csv").open() as f:
+            rows = list(csv.DictReader(f))
+
+        def sites(engine):
+            result = Counter()
+            for r in rows:
+                if r["engine"] == engine:
+                    key = (r["source_id"], r["target_id"], r["name"], r["relation"], int(r["line"]))
+                    result[key] += int(r["occurrences"])
+            return result
+
+        old, new = sites("format100"), sites("bloodgraph")
+        self.assertFalse(old - new)
+        self.assertEqual(list(old.values()), [1])
+        self.assertEqual([k[2:] for k, count in new.items() if count == 2],
+                         [("ProviderT", "references", 41)])
+        added = new - old
+        self.assertEqual(Counter(k[3] for k in added.elements()), {"calls": 15, "references": 15})
+        self.assertEqual(len({k[:2] for k in new} - {k[:2] for k in old}), 21)
+        self.assertCountEqual([k[4] for k in added if k[2] == "create"], [44, 47])
+        self.assertCountEqual([k[4] for k in added if k[2] == "FactoryT"], [44, 46])
+        for pin in ("release", "development"):
+            peer = sites(pin)
+            self.assertFalse(new - peer)
+            self.assertCountEqual([k[2:] for k in (peer - new).elements()],
+                                  [("ConfigT", "references", 63), ("ConfigT", "references", 67)])
 
     def test_decisions_match_both_pins_and_exclude_syntax_errors(self):
         with Path(__file__).with_name("dart-spans-v92.csv").open() as f:

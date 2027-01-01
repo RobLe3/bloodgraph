@@ -638,6 +638,71 @@ func raw() { ready() }
             cli(self.root, "index")
             self.assertEqual(before, canonical(self.root))
 
+    def test_dart_named_and_static_calls_have_declaration_owners(self):
+        fixture = Path(__file__).parent / "fixtures/dart/members"
+        self.put("other.dart", (fixture / "other.dart").read_text())
+        src = (fixture / "main.dart").read_text()
+        sites = [(5, 4), (10, 3), (11, 3), (12, 5), (13, 3), (14, 3), (15, 6),
+                 (18, 6), (18, 6), (19, 8), (21, 3), (22, 6)]
+        for i, (body, denied) in enumerate([
+            (src, set()),
+            (src.replace("const Parcel.named(", "const Parcel.gone("), {3}),
+            (src.replace("static int count()", "int count()"), {6}),
+            (src.replace("static int count()", "static int count(int n)"), {6}),
+            (src.replace("required T value", "required T first"), {8}),
+            (src.replace("Parcel<int>.value(value: 3)", "Parcel<int>.value(depth: 3)"), {8}),
+            (src + "class Parcel {}\n", {3, 4, 5, 6, 8}),
+            (src, set()),
+        ]):
+            self.put("main.dart", body)
+            cli(self.root, "index" if i == 0 else "sync")
+            before = canonical(self.root)
+            q = {s[0]: (s[1], s[5]) for s in before["symbols"]}
+            got = [(q[x], line, q[y]) for _, x, y, kind, line, _ in before["edges"]
+                   if kind == "calls"]
+            self.assertCountEqual(got, [(("main.dart", n), n, ("main.dart", target))
+                                        for n, target in sites if target not in denied], i)
+            if not denied:
+                self.assertCountEqual([(q[x], line, q[y]) for _, x, y, kind, line, _ in before["edges"]
+                                       if kind == "references"],
+                                      [(("main.dart", n), n, ("main.dart", 1)) for n, _ in sites], i)
+            cli(self.root, "index")
+            self.assertEqual(before, canonical(self.root))
+
+    def test_dart_class_spelling_can_name_an_instance(self):
+        src = (Path(__file__).parent / "fixtures/dart/masked.dart").read_text()
+        for i, (body, allowed) in enumerate([
+            (src, [12, 21]),
+            (src.replace("final Parcel =", "final field ="), [9, 12, 21]),
+            (src.replace("get Parcel", "get field"), [12, 16, 21]),
+            (src.replace("  int other()", "  final Parcel = Receiver(); int other()"), [21]),
+            (src, [12, 21]),
+        ]):
+            self.put("masked.dart", body)
+            cli(self.root, "index" if i == 0 else "sync")
+            before = canonical(self.root)
+            q = {s[0]: s[4] for s in before["symbols"]}
+            got = [(kind, line) for _, _, y, kind, line, _ in before["edges"]
+                   if q[y] in {"Parcel", "Parcel::count"} and kind in ("calls", "references")]
+            self.assertCountEqual(got, [(k, n) for k in ("calls", "references") for n in allowed], i)
+            cli(self.root, "index")
+            self.assertEqual(before, canonical(self.root))
+
+    def test_dart_standalone_generic_and_adjacent_closure(self):
+        src = (Path(__file__).parent / "fixtures/dart/adjacent.dart").read_text()
+        for i, body in enumerate((src, src.replace("Parcel<int>.named(3)", "Parcel<int>.count()"),
+                                  src.replace("(x) => x + n", "(Parcel) => Parcel + n"), src)):
+            self.put("sites.dart", body)
+            cli(self.root, "index" if i == 0 else "sync")
+            before = canonical(self.root)
+            q = {s[0]: s[4] for s in before["symbols"]}
+            got = [(q[x], q[y], line) for _, x, y, kind, line, _ in before["edges"]
+                   if kind == "calls" and q[y].startswith("Parcel::")]
+            self.assertCountEqual(got, [("create", "Parcel::named", 7), ("caller", "Parcel::count", 11)]
+                                  + ([] if i == 1 else [("create", "Parcel::named", 6)]), i)
+            cli(self.root, "index")
+            self.assertEqual(before, canonical(self.root))
+
     def test_dart_relative_imports(self):
         fixture = Path(__file__).parent / "fixtures/dart/imports"
         for file in fixture.rglob("*.dart"):

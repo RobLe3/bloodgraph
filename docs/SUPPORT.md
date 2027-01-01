@@ -293,3 +293,10 @@ Dart type references and preserved all previous edges and ownership.
 Status rejected the old index before sync. The older writer rejected
 the new format without changing the checked tables. A clean rebuild
 matched. Roll back with the original pair and consistent 99 backup.
+
+**Format 101.** An isolated 100→101 sync on macOS ARM64 added 12 Dart
+calls and 12 class references. The checked graph retained all prior edges
+and workspace identity and matched a clean rebuild. Status refused the
+old index before sync. The older writer refused the new format without
+changing the checked tables. Restore the consistent format-100 backup
+and matching binaries for rollback.
