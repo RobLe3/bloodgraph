@@ -175,3 +175,7 @@ reverse sync failed without changing the checked rows. Rebuild matched.
 **Format 80.** The 79→80 mixed sync rehearsal recovered a call after an
 unrelated module attribute write, preserved ownership and matched rebuild.
 The mismatched reader and writer both refused access as expected.
+
+**Format 81.** A disposable 80→81 mixed-language sync recovered the
+handler call, retained the workspace identity and matched a clean index.
+Mismatched reader and writer attempts did not change the checked rows.

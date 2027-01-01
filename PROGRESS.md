@@ -2,6 +2,12 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## TypeScript exception handlers — format 81, local only
+
+[Catch bindings](benchmarks/RECEIVERS.md#catch-bindings) recovered six exact sites, including the first three-peer miss, without losing any of the prior 45,721. Four more JS/TS pairs, all 107 exclusive pairs preserved. Eleven new calls and no edge removals on the development inputs. Five multi-expression lines remain subject to the span limitation. The two development samples retained 284/300 and 294/300 exact answers. The Python report matched format 80.
+
+Staged checks: 144 contracts, 27 compiler checks, 17 native tests, six typed-dispatch tests, both exact 1,500-call Python controls, 492 SDK opens, 984 live reads and 80→81 sync passed. No timing requalification. Evidence: `.build/catch81/`. Next: the remaining 34 three-peer misses and the six external Ruby/C/C++ probes. Public checkpoints remain 77 and 78.
+
 ## Python target expressions — format 80, local only
 
 [Eight more imported pairs](benchmarks/AGENT-REVIEW.md#python-targets), 1,021/1,022 on 683 matched files. Twelve calls and one callback reference added, no lost edges. Fourteen additional unresolved import calls now visible. The final import is a conditional fallback. Two local misses and four unavailable pairs remain. The kit still fails; do not infer safe deletion.

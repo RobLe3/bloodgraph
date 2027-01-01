@@ -82,3 +82,15 @@ checks. Retain all [path controls](../tests/sdk_paths.cjs), reader isolation,
 restoration, generation changes and ordered metadata. Require 2× per
 percentile and half the CPU on each matched path. Replay both starting
 orders and multi-reader tails before treating short-path cost as resolved.
+
+### TS-CATCH · P0 · #29
+
+Format 80 on macOS ARM64 both omitted legitimate handler calls and linked
+calls on exceptions to unrelated enclosing parameter types. A developer
+could miss a cleanup dependency or see an incorrect caller. The local
+[reproduction and verification](../benchmarks/RECEIVERS.md#catch-bindings)
+cover direct, constructed and destructured receivers. The first attempted
+fix left constructor shadowing unresolved. Format 81 passes both suites.
+Keep dynamic exceptions and unsupported binding patterns unresolved;
+recheck the exact candidate before closing. Of the 35 three-peer misses,
+34 remain open. No remote issue was changed.

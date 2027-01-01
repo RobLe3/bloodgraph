@@ -164,3 +164,7 @@ a binding. A compatible child still needs its own indexed declaration.
 The [Python write mask](adr/110.md) belongs to lexical extraction. The
 linker still requires an indexed module and a unique target. A write to
 a different member is not evidence that a call resolves.
+
+For [TypeScript catch scopes](adr/111.md), the walker checks exception
+bindings at both the receiver use and constructor origin. An explicit
+shadow blocks the signature fallback. The query layer does not guess.

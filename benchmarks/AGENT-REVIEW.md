@@ -337,3 +337,12 @@ Format 79 missed six calls and a callback reference. The candidate matched
 the expected calls and blocked replacement, deletion, capture and ambiguous
 fallback cases. See [ADR 110](../docs/adr/110.md). Logs and hashes are
 under `.build/targets80/`.
+
+### Catch scope on format 81
+
+[Compiler replay](RECEIVERS.md#catch-bindings) fixed the first priority
+pair, recreate → FileLock.release. The joined check now recovers
+37,480/37,624 pairs (+4), including all 107 previously exclusive pairs
+and 1/35 of the three-peer misses. The six exact site gains are not six
+new pairs: several sites can name the same endpoints. The Python report
+matched format 80. The full command still exits 1.

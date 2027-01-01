@@ -44,6 +44,37 @@ def compiler_calls(base, files, caller, lines, mode="call-targets"):
 
 
 class CallTargets(unittest.TestCase):
+    def test_exception_binding_and_construction_have_separate_scopes(self):
+        files = {
+            "ticket.ts": "export class Ticket { retire() {} }",
+            "entry.ts": """import { Ticket } from './ticket'
+export function close(existing: Ticket) {
+  const local = new Ticket()
+  try { throw 1 } catch (reason) { local.retire() }
+  try { throw 2 } catch (existing) { existing.retire() }
+  try { throw 3 } catch (Ticket) { local.retire() }
+  try { throw 4 } catch (Ticket) { const other = new Ticket(); other.retire() }
+  try { throw 5 } catch ({message: local}) { local.retire() }
+}
+""",
+        }
+        with TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            answers = compiler_calls(base, files, "entry.ts", list(range(4, 9)))
+            self.assertEqual(answers, [
+                ["entry.ts", n, ["ticket.ts", "retire", 1] if n in (4, 6) else None]
+                for n in range(4, 9)
+            ])
+            root = base / "probe"
+            cli(root, "index")
+            with closing(sqlite3.connect(root / ".bloodgraph/index.sqlite")) as db:
+                rows = db.execute("""
+                    SELECT e.line,s.path,s.name,s.start
+                    FROM edges e JOIN symbols s ON s.id=e.dst
+                    WHERE e.kind='calls' AND e.path='entry.ts' AND s.name='retire'
+                """).fetchall()
+            self.assertCountEqual(rows, [(n, *target) for _, n, target in answers if target])
+
     def test_local_factory_and_unrelated_inherited_call_share_a_line(self):
         files = {
             "base.ts": "export class Base { touch() {} }",

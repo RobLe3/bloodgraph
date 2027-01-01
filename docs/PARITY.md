@@ -202,3 +202,7 @@ parity with CBM's reported 1,024/1,024 on the complete corpus.
 [Format 80](../benchmarks/AGENT-REVIEW.md#python-targets) reaches 1,021
 of 1,022 imported pairs on the matched CPython subset. The remaining
 conditional provider is unresolved. The 684-file comparison stays open.
+
+[TypeScript exception handlers](../benchmarks/RECEIVERS.md#catch-bindings)
+recovered six development sites in format 81. This is separate from the
+18 language probes, the depth ledger and independent qualification.

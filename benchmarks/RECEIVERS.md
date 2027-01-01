@@ -487,3 +487,35 @@ python3 -B benchmarks/call_delta.py --node "$NODE24" --previous "$V67" --candida
 ```
 
 V67 and V68 point to the respective binary directories. The synthetic fixtures also checked type-only namespace imports, a same-named local class, generic and block masks, interfaces, unresolved names, union results and changed factory owners. Incremental results matched rebuilds. Type assertions are statements by the program author, not proof of runtime dispatch. The worker SHA-256 on macOS ARM64 was `3d95e093ac4ccf8ae09691c2b8f27c8b764580a67129783846db2d4d45a39a6b`, same launcher as format 67.
+
+## Catch bindings
+
+Format 81 vs 87ee66e (80), local macOS ARM64. The frozen CodeGraph
+`recreate` handler calls `lock.release()` at src/index.ts:583. TypeScript
+5.9.3 selects FileLock.release at src/utils.ts:660. The exception name
+is disjoint from lock. Conversely, an exception named like an enclosing
+parameter can invalidate a previously plausible method target.
+
+Run `python3 tests/test_contracts.py -k test_catch_receivers` and
+`python3 tests/call_targets.py --node "$NODE24"` after building the
+candidate and preparing the frozen compiler. The independent Ticket
+test went from two missed and two incorrect targets to all five outcomes
+matching the checker. A first change still linked through a catch binding
+shadowing the constructor. The final candidate passes that case, nested
+patterns, all three sync/rebuild states and all 27 compiler diagnostics.
+
+[Preservation](preservation-v81.csv) gained six exact identities with
+none lost or newly competing. CodeGraph TS 5,007→5,012/5,040, Microsoft
+TS 2,941→2,942/3,066. Other groups unchanged: **45,727/45,890** combined.
+[Full delta](call-delta-v81.csv): eleven added calls, no removals. Six
+lines had a single matching expression. Five had multiple expressions
+including one matching target; no one-to-one span claim. The other six
+non-reference graph tables matched across 1,444 earlier inputs. No edge
+changed in the 211-file matrix. The two compatibility development replays
+kept 284/300 and 294/300 exact, both 75/75 located, without endpoint losses.
+
+Use `benchmarks/call_delta.py` with `--previous`, `--candidate` and
+`--node` as above. Run separately with `--preservation` and `--spans`.
+The counts above group the latter by project and change. Exact compiler
+spans, graph differences, rejected attempts and replay logs are in
+`.build/catch81/`. [ADR 111](../docs/adr/111.md) explains the two scopes.

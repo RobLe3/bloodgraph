@@ -1812,6 +1812,49 @@ class Store {
         cli(self.root, "index")
         self.assertEqual(changed, canonical(self.root))
 
+    def test_catch_receivers_respect_exception_bindings(self):
+        self.put("service.ts", """export class Lease { close(){} }
+export class Other { close(){} }
+""")
+        source = """import {Lease} from './service'
+export class Task {
+  static run(){
+    const token = new Lease()
+    try {} catch (error) { token.close() }
+    try {} catch { token.close() }
+    try {} catch ({code: kind}) { token.close() }
+    try {} catch (token) { token.close() }
+    try {} catch ({code: token}) { token.close() }
+    try {} catch ([token]) { token.close() }
+    try {} catch (error) { const token = source(); token.close() }
+  }
+}
+function use(token: Lease) {
+  try {} catch (token) { token.close() }
+  try {} catch (other) { token.close() }
+}
+function create() {
+  try {} catch (Lease) { const t = new Lease(); t.close() }
+  try {} catch (Lease) { new Lease().close() }
+  try {} catch (err) { const v = new Lease(); v.close() }
+  try {} catch (err) { new Lease().close() }
+  try {} catch ({cause: Lease}) { if (ok) { const v = new Lease(); v.close() } }
+  const created = new Lease()
+  try {} catch (Lease) { created.close() }
+}
+"""
+        for i, binding in enumerate(("error", "token", "error")):
+            self.put("task.ts", source.replace("catch (error)", f"catch ({binding})", 1))
+            cli(self.root, "sync" if i else "index")
+            graph = canonical(self.root)
+            names = {s[0]: s[4] for s in graph["symbols"]}
+            self.assertCountEqual(
+                [(line, names[dst]) for path, _, dst, relation, line, _ in graph["edges"]
+                 if path == "task.ts" and relation == "calls" and names[dst].endswith("::close")],
+                [(n, "Lease::close") for n in ([5] if binding == "error" else []) + [6, 7, 16, 21, 22, 25]])
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root))
+
     def test_arrow_construction_crosses_only_disjoint_loop_bindings(self):
         self.put("items.ts", """class Store { add(){} }
 export const visit = (rows: any[]) => {

@@ -501,7 +501,25 @@ impl<'t> Walker<'t> {
                 let key = value.child_by_field_name("property")?;
                 (key.kind() == "property_identifier").then(|| Init::ThisField(self.text(key)))
             }
-            "new_expression" => Some(Init::New(ident("constructor")?)),
+            "new_expression" => {
+                let name = ident("constructor")?;
+                // Check the constructor where the value was created.
+                // A later catch binding can mask the class, but cannot
+                // change the constructor of an existing instance.
+                let mut scope = value;
+                while let Some(parent) = scope.parent() {
+                    if parent.kind() == "catch_clause"
+                        && (parent.has_error()
+                            || parent.child_by_field_name("parameter").is_some_and(|pattern| {
+                                !self.disjoint_pattern(pattern, name, 0)
+                            }))
+                    {
+                        return None;
+                    }
+                    scope = parent;
+                }
+                Some(Init::New(name))
+            }
             "call_expression" => {
                 let f = value.child_by_field_name("function")?;
                 let name = self.text(f);
@@ -1119,7 +1137,24 @@ impl<'t> Walker<'t> {
                     loop_scope = true;
                     continue;
                 }
-                "program" | "catch_clause" | "class_body" | "switch_body" => return None,
+                "catch_clause" => {
+                    // A missing exception parameter introduces no binding.
+                    // A shadow (or unknown pattern) must veto the fallback
+                    // to the enclosing function signature, not just stop
+                    // the local search.
+                    if p.has_error()
+                        || !p.child_by_field_name("body").is_some_and(|body| {
+                            body.start_byte() <= recv.start_byte() && recv.end_byte() <= body.end_byte()
+                        })
+                        || p.child_by_field_name("parameter").is_some_and(|pattern| {
+                            !self.disjoint_pattern(pattern, self.text(recv), 0)
+                        })
+                    {
+                        return Some(None);
+                    }
+                    continue;
+                }
+                "program" | "class_body" | "switch_body" => return None,
                 kind if super::is_function_type(kind) || kind == "method_definition" => {
                     if let Some(param) = self.captured_argument(p, self.text(recv)) {
                         let same = self.stored_signature(p);
