@@ -465,3 +465,25 @@ Run `python3 -B tests/test_contracts.py -k namespace_pattern` and `python3 -B te
 The development diagnostic `python3 -B benchmarks/member_gaps.py --node "$NODE24" --by-declaration` reproduced the [format-54 buckets](receiver-types-v54.csv). All 181 remaining lines lack the selected endpoint without a competing call in this control. Eight Microsoft TS receivers were parenthesized type assertions. Test their declared types separately from runtime dispatch. No retired holdout used.
 
 Worker SHA-256 `64c2cfe06bf32369f13dfd68d47b17c5d4cf612160cb3b1eed90b23862058fb9`; launcher `f117c62eec7e83bcab0f7509036fa55f4a7b8a60a564ee8c0820ee60eab2f3e9`.
+
+## Asserted selections and factory results on format 68
+
+[ADR 095](../docs/adr/095.md) · [Site preservation](preservation-v68.csv) · [Full change counts](call-delta-v68.csv).
+
+Microsoft TypeScript improved from **2,929 to 2,941/3,066** on the development control. Eight recoveries came from parenthesized type assertions; retaining non-null factory origins added four more. No previously exact answer was lost and no competing destination was added on the controls. The other seven groups were unchanged, including 33,359/33,359 named bindings. The combined result is 45,721/45,890, with 125 Microsoft, 33 CodeGraph and 11 Excalidraw TS misses. This is not independent evaluation.
+
+The first candidate added 11 Microsoft graph calls, all single compiler matches. The final candidate added 22 relative to 142cf1a: 19 single matches and three lines with multiple expressions. No other additions or removals. The compiler identified one compatible expression on each of the three lines in `src/server/session.ts`: the inner `getLanguageService` at 1570, and the outer `positionToLineOffset` at 2416 and 2512. These are not three more single-call lines. Graph edges still lack expression spans.
+
+The new JSONL diagnostic includes every compiler call beginning on a changed line, including unresolved and repeated targets. Offsets are absolute UTF-16 code units, end exclusive. This output is for review only. The regression test distinguishes two calls to the same target after a non-BMP character.
+
+Run in an isolated development checkout with both pairs and the frozen inputs:
+
+```sh
+python3 -B tests/test_contracts.py -k asserted_receiver -k non_null_factory
+python3 -B tests/call_targets.py --node "$NODE24" --oracle .build/oracle
+python3 -B benchmarks/call_delta.py --node "$NODE24" --previous "$V67" --candidate "$V68" --preservation
+python3 -B benchmarks/call_delta.py --node "$NODE24" --previous "$V67" --candidate "$V68"
+python3 -B benchmarks/call_delta.py --node "$NODE24" --previous "$V67" --candidate "$V68" --spans
+```
+
+V67 and V68 point to the respective binary directories. The synthetic fixtures also checked type-only namespace imports, a same-named local class, generic and block masks, interfaces, unresolved names, union results and changed factory owners. Incremental results matched rebuilds. Type assertions are statements by the program author, not proof of runtime dispatch. The worker SHA-256 on macOS ARM64 was `3d95e093ac4ccf8ae09691c2b8f27c8b764580a67129783846db2d4d45a39a6b`, same launcher as format 67.

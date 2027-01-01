@@ -103,3 +103,5 @@ The [optional SDK search boundary](adr/076.md) lets a session retrieve a single 
 [Lexical pattern witnesses](adr/093.md) are scoped to a block, loop or catch. The parser drops its block cache with the file. The graph retains an unresolved local reference rather than a guessed global or callback target.
 
 [Namespace pattern calls](adr/094.md) carry the original key from a local const binding to module resolution. They are neither file-level re-exports nor unconstrained receiver expressions.
+
+[TypeScript selections and factory results](adr/095.md) distinguish a use-site assertion from the origin of a value. The compiler diagnostic reports expression spans separately from the graph's line-level edges.

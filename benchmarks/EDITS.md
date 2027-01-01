@@ -698,3 +698,23 @@ Reproduce with `python3 -B benchmarks/fresh_cost.py --linked --clients 8 --proje
 [Load rows](stress-v66-locals.csv). Both TS/JS scope changes affect extraction, so we replayed the 213-importer Microsoft workload without instrumentation on macOS ARM64. Same launcher and [maximum-load command](#format-63-edit-replay), worker SHA-256 `2c150353cecd8b7766bb2f4065de6de81bb9765e57ce79b387a0ab5d6c20a15b`. All 30 edits were correct and timely. The audit verified job identity overlap for two builds and two indexing jobs across every edit, per-reader responses, binary hashes and 3/3 rebuilds. All eight readers remained connected.
 
 Median 768.918 ms, p95 1,044.177 ms and maximum 1,059.441 ms. Against the separate format-63 pass the median rose 39.803 ms while both tails fell. No paired speed claim. This check is neither sustained development nor the full standard or staggered matrix for the new build.
+
+## Format 68 edit replay
+
+The [receiver changes](RECEIVERS.md#asserted-selections-and-factory-results-on-format-68) affect extraction and resolution, so we replayed all nine cells on the uninstrumented macOS ARM64 pair. Use the [format-63 procedure](#format-63-edit-replay) with the matching binaries. The [standard matrix](edits-v68-replay.csv) passed 30/30 separately and 270/270 overall, plus 9/9 dense rebuilds. The slowest edit was a CodeGraph dense rename, 985.721 ms. Rescoring all nine raw streams reproduced the CSV byte for byte. All medians, p95s and maxima were higher than the unpaired format-63 matrix. The eight-reader linked medians rose by 66–100 ms, versus 3–6 ms with one reader.
+
+### Linked checks in both orders
+
+[Alternating comparisons](linked-v68-replay.csv) used the same format-63 and format-68 binary identities as those two matrices, eight readers, ten paired edits per action per order. All 120 edits per binary across Microsoft TS and Excalidraw were timely, correct and connected. The standard matrix's large eight-reader shifts did not reproduce as paired median differences. That does not clear #41:
+
+- Microsoft additions: candidate/previous median elapsed ratios 0.985 and 1.004; CPU 0.960 and 1.010. Both p95s rose for both metrics. Elapsed p95 went from 286.937 to 301.608 ms with 63 first and 293.113 to 321.149 ms with 68 first. Deletions improved on both elapsed medians, with only the first order excluding equality.
+- Excalidraw deletions: 1.031 elapsed and 1.100 CPU with 63 first, both paired intervals above equality. Reversing the start gave 0.997 and 1.017, both inconclusive. Both deletion tails rose. Excalidraw addition CPU increased 7.1% with 68 first, not confirmed in the other order. Its elapsed p95 rose in both orders, reaching 450.163 ms with 68 first.
+- Rename median intervals included equality. Elapsed p95 rose only when 63 ran first. Excalidraw rename CPU p95 rose in both orders. With ten observations, nearest-rank p95 is the maximum. These short comparisons flag risks, not stable production tails.
+
+Repeat [both starting orders](#linked-edit-check-on-15466d2) with the two versions above. The edited linked probe is a small synthetic dependency, not an asserted selection. Measure reader verification separately from changed-file extraction before attributing these differences to resolver work. The CPU metric covers the client group, not just the writer. These are internal comparisons, not evidence against either CodeGraph pin.
+
+### Maximum load failed on format 68
+
+[Failure retained](stress-v68-assertions.csv). On the same uninstrumented binary, with the offline copy of the pinned release CLI, 30/30 edits had two builds and two indexing jobs throughout. All eight readers stayed operational, all answers were correct and 3/3 rebuilds matched. Only **20/30** met the strict deadline. Median 1,613.218 ms, p95 2,822.049 ms, maximum 2,842.961 ms. The harness rejected this run. Rechecking binary hashes, job intersections, per-reader durations and the raw audit reproduced the failure.
+
+Three additions, four renames and three removals missed. On nine of the ten misses even the fastest reader crossed two seconds. On the other, seven of eight crossed it. The separate dependency check cost at most 68.923 ms across the run. Neither that check nor one slow reader explains the failures. Isolate shared writer time from contention during the eight content scans. The earlier format-66 pass was not a matched comparison. Do not attribute this to assertions, scheduling or SQLite without phase evidence. The staggered run was not repeated for this failing candidate.

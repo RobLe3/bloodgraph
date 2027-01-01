@@ -2,7 +2,17 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
-## Latest development build — 2027-01-01, format 67
+## Latest development build — 2027-01-01, format 68
+
+[TypeScript receiver fixes](benchmarks/RECEIVERS.md#asserted-selections-and-factory-results-on-format-68) recovered 12 Microsoft answers, reaching 2,941/3,066. All eight groups retained every prior exact identity. Combined: 45,721/45,890; 169 misses remain. A compiler expression review found one compatible target on each of three multi-call lines, not proof of edge coordinates.
+
+Isolated pair `.build/assertions68/cast2/dist/`: 116 contracts, 26 compiler tests including the new span diagnostic, 17 native tests, [reader controls](benchmarks/SDK.md#format-68-reader-controls), [workspace replay](benchmarks/WORKSPACES.md#asserted-receiver-replay) and a disposable upgrade passed. No change to installations, clients or release status.
+
+[Recorded edit matrix](benchmarks/edits-v68-replay.csv): 270/270 timely and correct, 30/30 separately and 9/9 rebuilds, slowest 985.721 ms. All nine medians and p95s rose against the unpaired format-63 sample. Keep #41 open.
+
+[Maximum load](benchmarks/stress-v68-assertions.csv) **failed**: 20/30 timely, 30/30 fully covered and correct, 3/3 rebuilds, slowest 2,842.961 ms. [Reader and matched-order analysis](benchmarks/EDITS.md#format-68-edit-replay). No cutover.
+
+## Prior development build — 2027-01-01, format 67
 
 [Namespace pattern calls](benchmarks/RECEIVERS.md#destructured-namespace-functions-on-format-67) now match 3/3 compiler targets in each of TS and JS. The development graph did not change: 45,709/45,890 exact answers, 1,540/1,540 enriched workspace positives. All 181 non-exact development sites still lack their endpoint. Next: parenthesized TS assertions, with negative controls for competing bindings.
 
@@ -40,7 +50,7 @@ Staged pair: `.build/next61/dart2/dist/`. Local `.build/next61/evidence-manifest
 
 [Plain parameters](benchmarks/RECEIVERS.md#plain-parameters-on-format-63): 51 incorrectly bound Microsoft TypeScript call occurrences removed on 50 lines. All 45,709 prior correct development sites retained by identity, no new competing targets. All four Excalidraw inventories matched. No inference of actual callback arguments. 111 contract tests, 20 compiler checks, 17 native tests, [reader controls](benchmarks/SDK.md#format-63-reader-controls) and an isolated 62 → 63 upgrade passed. Eight-reader Microsoft add, rename and removal each matched a clean build (570.287, 566.707, 575.715 ms). This was a separate one-cycle smoke test.
 
-[Recorded edit matrix](benchmarks/edits-v63-replay.csv): 270/270 correct and timely, all nine cells 30/30, 9/9 rebuilds, maximum 597.214 ms. [Maximum load](benchmarks/stress-v63-parameters.csv): 30/30 correct, timely and fully covered, 3/3 rebuilds, slowest 1,088.148 ms. [Staggered](benchmarks/stress-v63-staggered.csv): 30/30, 3/3 rebuilds, maximum 915.851 ms. All eight readers remained connected.
+[Earlier edit matrix](benchmarks/edits-v63-replay.csv): 270/270 correct and timely, all nine cells 30/30, 9/9 rebuilds, maximum 597.214 ms. [Maximum load](benchmarks/stress-v63-parameters.csv): 30/30 correct, timely and fully covered, 3/3 rebuilds, slowest 1,088.148 ms. [Staggered](benchmarks/stress-v63-staggered.csv): 30/30, 3/3 rebuilds, maximum 915.851 ms. All eight readers remained connected.
 
 Local evidence: `.build/next61/evidence-manifest-63.json`, 564 SHA-256 entries rechecked. Local staged pair: `.build/next61/param1/dist/`. The checkout's ordinary dist directory was not replaced. Do not mix workers, SDK versions or install over CodeGraph. The earlier paired linked edits and SDK speed evidence remain tied to 15466d2. Next: verify current linked tails, separate conditional callback evidence from direct calls and investigate binding-only workspace relationships.
 

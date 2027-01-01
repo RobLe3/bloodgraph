@@ -95,6 +95,7 @@ def compare(args, project, files):
     selected = defaultdict(set)
     for file, line, *_ in before ^ after:
         selected[file].add(line)
+    mode = "call-implementations" if args.implementations else "call-targets"
     rows = json.loads(
         sp.check_output(
             [
@@ -103,14 +104,26 @@ def compare(args, project, files):
                 args.oracle.resolve() / "node_modules/typescript/lib/typescript.js",
                 args.source.resolve(),
                 project,
-                "call-implementations" if args.implementations else "call-targets",
+                "call-spans" if args.spans else mode,
             ],
             input=json.dumps([(p, sorted(lines)) for p, lines in selected.items()]),
             text=True,
             timeout=180,
         )
     )
-    for label, sites in (("added", after - before), ("removed", before - after)):
+    changes = (("added", after - before), ("removed", before - after))
+    if args.spans:
+        # Keep every candidate, including unknown and repeated targets.
+        # A unique compatible expression is not an edge-to-span join.
+        expressions = defaultdict(list)
+        for file, line, target, start, end in rows:
+            expressions[file, line].append(dict(start=start, end=end, target=target))
+        for label, sites in changes:
+            for site in sorted(sites):
+                yield dict(project=project, change=label, site=site,
+                           expressions=expressions[site[:2]])
+        return
+    for label, sites in changes:
         yield dict(
             project=project,
             change=label,
@@ -138,9 +151,18 @@ def main():
         action="store_true",
         help="rescore compiler development controls and fail on lost answers or new extras",
     )
+    reports.add_argument(
+        "--spans",
+        action="store_true",
+        help="JSONL review of changed lines with compiler UTF-16 expression spans; not a score",
+    )
     args = parser.parse_args()
     manifest = check_inputs(args.source)
     rows = [r for p in PROJECTS for r in compare(args, p, manifest[p]["files"])]
+    if args.spans:
+        for row in rows:
+            print(json.dumps(row))
+        return
     writer = csv.DictWriter(sys.stdout, fieldnames=list(rows[0]), lineterminator="\n")
     writer.writeheader()
     writer.writerows(rows)

@@ -122,3 +122,7 @@ A single Excalidraw call occurrence disappeared in the format 65 → 66 source c
 ## Namespace pattern replay
 
 On [format 67](RECEIVERS.md#destructured-namespace-functions-on-format-67) the source, metadata addition, rebuild and removal inventories matched format 66 byte for byte. All 1,540 compiler positives remained present on both enriched builds. The 37 binding-only relationships remain unconfirmed. This is a preservation check, not a precision estimate.
+
+## Asserted receiver replay
+
+The [format-68 worker](RECEIVERS.md#asserted-selections-and-factory-results-on-format-68) matched all four stored inventories byte for byte against the format-66 baseline, as did format 67. Both enriched passes retained 1,540/1,540 compiler-backed positive sites. This does not resolve the 37 binding-only cases.

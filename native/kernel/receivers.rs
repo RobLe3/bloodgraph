@@ -457,6 +457,26 @@ impl<'t> Walker<'t> {
         }
     }
 
+    // A non-null assertion removes no competing runtime alternatives.
+    // Preserve the inner factory's own call site; do not use peel_receiver
+    // here, since it also crosses awaits, assertions and binary expressions.
+    fn const_initializer(&self, value: Node<'t>) -> Option<Init<'t>> {
+        if value.kind() != "non_null_expression" || !self.variant.is_ts() {
+            return self.initializer(value);
+        }
+        if value.has_error() || value.named_child_count() != 1 {
+            return None;
+        }
+        let mut inner = value.named_child(0)?;
+        while inner.kind() == "parenthesized_expression" && inner.named_child_count() == 1 {
+            inner = inner.named_child(0)?;
+        }
+        if inner.kind() != "call_expression" {
+            return None;
+        }
+        self.initializer(inner).filter(|init| matches!(init, Init::Factory(..)))
+    }
+
     fn initializer(&self, value: Node<'t>) -> Option<Init<'t>> {
         let ident = |field: &str| {
             value
@@ -546,6 +566,37 @@ impl<'t> Walker<'t> {
 
     fn typed_binding(&mut self, binding: Node<'t>, annotation: Node<'t>) -> Option<Init<'t>> {
         let ty = self.text(annotation).strip_prefix(':')?.trim();
+        self.visible_type(binding, ty)
+    }
+
+    // The pinned walker strips 'as' before inspecting the receiver. A
+    // field or indexed selection can have a narrower static type at this
+    // expression than the container exposes. Never infer a construction.
+    fn asserted_selection(&mut self, func: Node<'t>) -> Option<&'t str> {
+        if !self.variant.is_ts() {
+            return None;
+        }
+        let mut expr = func.child_by_field_name("object")?;
+        while expr.kind() == "parenthesized_expression" && expr.named_child_count() == 1 {
+            expr = expr.named_child(0)?;
+        }
+        if expr.kind() != "as_expression" || expr.has_error() || expr.named_child_count() != 2 {
+            return None;
+        }
+        let value = expr.named_child(0)?;
+        let ty = expr.named_child(1)?;
+        if !matches!(value.kind(), "member_expression" | "subscript_expression")
+            || !matches!(ty.kind(), "type_identifier" | "nested_type_identifier")
+        {
+            return None;
+        }
+        let Init::Declared(ty) = self.visible_type(expr, self.text(ty))? else {
+            return None;
+        };
+        Some(ty)
+    }
+
+    fn visible_type(&mut self, binding: Node<'t>, ty: &'t str) -> Option<Init<'t>> {
         if ty.len() > 256
             || !ty.chars().all(|c| {
                 c.is_alphanumeric()
@@ -964,7 +1015,7 @@ impl<'t> Walker<'t> {
                             binding
                                 .child_by_field_name("value")
                                 .filter(|_| stmt.child(0).is_some_and(|tok| tok.kind() == "const"))
-                                .and_then(|value| self.initializer(value))
+                                .and_then(|value| self.const_initializer(value))
                         }
                         .map(|init| (binding.end_byte(), init));
                         locals

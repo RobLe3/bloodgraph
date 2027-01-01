@@ -961,6 +961,7 @@ fn receivers(db: &Connection, mut types: modules::QualifiedTypes) -> Res<()> {
             }
         } else if let Some(annotation) = receiver
             .strip_prefix("<declared ")
+            .or_else(|| receiver.strip_prefix("<asserted "))
             .or_else(|| receiver.strip_prefix("<inline "))
             .and_then(|r| r.strip_suffix('>'))
         {

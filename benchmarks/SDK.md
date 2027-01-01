@@ -199,3 +199,7 @@ On the isolated macOS ARM64 pair, ownership, lifecycle, ranking, batch counts, l
 ## Format 67 reader controls
 
 On macOS ARM64 the matching reader passed 492/492 opens and queries at 1, 8 and 32 readers, plus 492 uncommitted and 492 committed live observations. Ownership, lifecycle, ordered ranking, lookup, traversal, context, source, cycle and reopen checks passed. Only the format check changed. This does not update the [timing comparison](#format-64-reader-tails-on-17bf866).
+
+## Format 68 reader controls
+
+On macOS ARM64 with the matching reader, the 1/8/32-reader controls passed all 492 opens and queries and all 984 observations around live commits. Ranking, ownership, lifecycle, traversal, context, source, cycle and reopen checks passed. These checks cover correctness, not tail latency.

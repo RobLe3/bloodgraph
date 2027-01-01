@@ -72,6 +72,75 @@ export class Worker extends Base {
             self.assertCountEqual([[r["path"], r["name"], r["first"]] for r in rows],
                                   [answer[2] for answer in answers])
 
+    def test_expression_spans_separate_repeated_endpoints_without_changing_scores(self):
+        source = """function tick() {}
+function run() { /* 🧭 */ tick(); tick(); }
+"""
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rows = compiler_calls(root, {"a.ts": source}, "a.ts", [2], "call-spans")
+            encoded = source.encode("utf-16-le")
+            self.assertEqual(len(rows), 2)
+            spans = []
+            for file, line, target, start, end in rows:
+                self.assertEqual((file, line, target), ("a.ts", 2, ["a.ts", "tick", 1]))
+                self.assertEqual(encoded[2 * start:2 * end].decode("utf-16-le"), "tick()")
+                spans.append((start, end))
+            self.assertLess(spans[0][1], spans[1][0])
+
+    def test_non_null_factory_receiver_matches_compiler_owner(self):
+        files = {
+            "factory.ts": """export class Worker { act() {} }
+export function make(): Worker | undefined { return new Worker() }
+""",
+            "entry.ts": """import {make} from './factory'
+class Worker { act() {} }
+function use() {
+  const result = make()!
+  result.act()
+}
+""",
+        }
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            answers = compiler_calls(root, files, "entry.ts", [5])
+            self.assertEqual(answers, [["entry.ts", 5, ["factory.ts", "act", 1]]])
+            work = root / "probe"
+            cli(work, "index")
+            hits = cli(work, "callees", "use")
+            self.assertEqual([[r["path"], r["name"], r["first"]] for r in hits
+                              if r["name"] == "act"], [answers[0][2]])
+
+    def test_parenthesized_receiver_targets_are_static_declarations(self):
+        files = {
+            "api.ts": "export class Sender { send() {} }",
+            "entry.ts": """import type * as api from './api'
+class Local { send() {} }
+class Dispatch {
+  value: unknown
+  sendAll(values: unknown[]) {
+    (this.value as api.Sender).send();
+    (values[0] as Local).send();
+  }
+}
+""",
+        }
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            answers = compiler_calls(root, files, "entry.ts", [6, 7])
+            self.assertCountEqual(answers, [
+                ["entry.ts", 6, ["api.ts", "send", 1]],
+                ["entry.ts", 7, ["entry.ts", "send", 2]],
+            ])
+            work = root / "probe"
+            cli(work, "index")
+            with closing(sqlite3.connect(work / ".bloodgraph/index.sqlite")) as db:
+                rows = db.execute(
+                    "SELECT e.path,e.line,s.path,s.name,s.start FROM edges e "
+                    "JOIN symbols s ON s.id=e.dst WHERE e.kind='calls'"
+                ).fetchall()
+                self.assertCountEqual(rows, [(f, n, *target) for f, n, target in answers])
+
     def test_namespace_pattern_calls_match_compiler_declarations(self):
         for suffix in ("ts", "js"):
             name, lib = "entry." + suffix, "lib." + suffix

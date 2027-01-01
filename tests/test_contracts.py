@@ -2587,6 +2587,99 @@ export function start(doc:Page) {doc.print();visit()}
             cli(self.root, "index")
             self.assertEqual(before, canonical(self.root))
 
+    def test_non_null_factory_calls_keep_the_origin_and_exclude_competing_returns(self):
+        library = """export class Worker { act() {} }
+export class Other { act() {} }
+export function make(): Worker | undefined {return new Worker()}
+export function either(): Worker | Other {return new Other()}
+"""
+        self.put("factory.ts", library)
+        self.put("main.ts", """import {make, either} from './factory'
+class Worker { act() {} }
+function use() {
+  const x = make()!
+  const y = (make())!
+  const z = either()!
+  x.act()
+  y.act()
+  z.act()
+}
+function shadow(make: () => unknown) {
+  const x = make()!
+  x.act()
+}
+function conditional(flag: boolean) {
+  const x = (flag ? make() : either())!
+  x.act()
+}
+""")
+
+        def check(owner):
+            graph = canonical(self.root)
+            targets = {s[0]: (s[1], s[4]) for s in graph["symbols"]}
+            self.assertCountEqual(
+                [(e[4], *targets[e[2]]) for e in graph["edges"]
+                 if e[0] == "main.ts" and e[3] == "calls" and targets[e[2]][1].endswith("::act")],
+                [(n, "factory.ts", owner + "::act") for n in (7, 8)] if owner else [],
+            )
+            return graph
+
+        cli(self.root, "index")
+        check("Worker")
+        for ty, owner in (("Other", "Other"), ("Worker | Other", None), ("Worker", "Worker")):
+            self.put("factory.ts", library.replace("Worker | undefined", ty + " | undefined")
+                     .replace("return new Worker()", f"return new {owner or 'Other'}()"))
+            cli(self.root, "sync")
+            before = check(owner)
+            cli(self.root, "index")
+            self.assertEqual(before, canonical(self.root))
+
+    def test_asserted_receiver_uses_a_visible_type_not_a_same_named_value(self):
+        self.put("types.ts", """export class Worker { ping() {} }
+export interface Channel { ping(): void }
+""")
+        source = """import type * as api from './types'
+class Worker { ping() {} }
+function ping() {}
+class Host {
+  source: unknown
+  items: unknown[] = []
+  send(index: number) {
+    (this.source as api.Worker).ping()
+    ;(this.items[index] as Worker).ping()
+    ;(this.items[index] as api.Channel).ping()
+  }
+}
+function generic<Worker>(values: unknown[]) { (values[0] as Worker).ping() }
+function masked(values: unknown[]) { type Worker = any; (values[0] as Worker).ping() }
+function union(values: unknown[]) { (values[0] as Worker | api.Worker).ping() }
+function missing(values: unknown[]) { (values[0] as api.Missing).ping() }
+function staticOnly(values: unknown[]) { (values[0] as typeof Worker).ping() }
+function unaffected() { ping() }
+"""
+        self.put("main.ts", source)
+
+        def check(available):
+            graph = canonical(self.root)
+            targets = {s[0]: (s[1], s[4]) for s in graph["symbols"]}
+            calls = [(e[4], *targets[e[2]]) for e in graph["edges"]
+                     if e[0] == "main.ts" and e[3] in ("calls", "callback_calls")]
+            expected = [(9, "main.ts", "Worker::ping"), (18, "main.ts", "ping")]
+            if available:
+                expected.extend([(8, "types.ts", "Worker::ping"),
+                                 (10, "types.ts", "Channel::ping")])
+            self.assertCountEqual(calls, expected)
+            return graph
+
+        cli(self.root, "index")
+        check(True)
+        for specifier in ("./missing", "./types"):
+            self.put("main.ts", source.replace("./types", specifier))
+            cli(self.root, "sync")
+            incremental = check(specifier == "./types")
+            cli(self.root, "index")
+            self.assertEqual(incremental, canonical(self.root))
+
     def test_namespace_pattern_calls_require_a_runtime_import_and_unique_export(self):
         for suffix in ("ts", "js"):
             path, lib = "main." + suffix, "lib." + suffix

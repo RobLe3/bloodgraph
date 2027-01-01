@@ -35,7 +35,7 @@ const program = ts.createProgram([...files.keys()], options, {
 });
 const checker = program.getTypeChecker();
 const mode = process.argv[5] ?? "imports";
-if (mode === "call-targets" || mode === "call-implementations" || mode === "call-fields" || mode === "call-bindings" || mode === "call-parameters" || mode === "call-parameter-patterns" || mode === "call-local-patterns") {
+if (mode === "call-spans" || mode === "call-targets" || mode === "call-implementations" || mode === "call-fields" || mode === "call-bindings" || mode === "call-parameters" || mode === "call-parameter-patterns" || mode === "call-local-patterns") {
   // Inspect the property symbol independently. A field can hold a wrapped
   // function or implement a contract without owning the selected signature.
   function fieldOrigin(expr) {
@@ -130,9 +130,12 @@ if (mode === "call-targets" || mode === "call-implementations" || mode === "call
             dest.fileName.slice(root.length), decl.name.text,
             dest.getLineAndCharacterOfPosition(decl.getStart(dest)).line + 1,
           ] : null;
-          rows.push(mode === "call-fields"
-            ? [file, row, target, ...fieldOrigin(node.expression)]
-            : [file, row, target]);
+          const record = [file, row, target];
+          if (mode === "call-fields") record.push(...fieldOrigin(node.expression));
+          // Absolute UTF-16 offsets, end exclusive. These describe compiler
+          // expressions only. The graph still stores line-level references.
+          if (mode === "call-spans") record.push(node.getStart(source), node.getEnd());
+          rows.push(record);
         }
       }
       ts.forEachChild(node, visit);

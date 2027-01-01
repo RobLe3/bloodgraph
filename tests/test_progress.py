@@ -115,7 +115,9 @@ class Monitor(unittest.TestCase):
         with self.assertRaises(ValueError):
             load_progress(rows, maximum=True)
         summary = recorded_edits(root)
-        self.assertIn("v63-replay", summary[0])
+        self.assertIn("v68-replay", summary[0])
+        self.assertTrue(any("v68-assertions" in line for line in summary[1:]))
+        self.assertTrue(any(line.endswith("20/30") for line in summary[1:]))
         self.assertTrue(any("v66-locals" in line for line in summary[1:]))
         self.assertTrue(any("v63-parameters" in line for line in summary[1:]))
         self.assertTrue(any("v61-leaf" in line for line in summary[1:]))
@@ -141,6 +143,20 @@ class Monitor(unittest.TestCase):
         reports = recorded_edits(root)
         self.assertIn("M5 edit workloads", reports[1])
         self.assertTrue(any(line.startswith("Stress workloads") for line in reports))
+
+    def test_recorded_exact_counts_do_not_replace_the_identity_gate(self):
+        with (root / "benchmarks/preservation-v67.csv").open(newline="") as stream:
+            rows = list(csv.DictReader(stream))
+        current = preservation_progress(rows)
+        self.assertIn("45709/45890", current[1])
+        self.assertIn("181 non-exact", current[2])
+        ms = next(r for r in rows if r["project"] == "typescript" and r["control"] == "members")
+        ms.update(candidate="2930", gained="2", lost="1")
+        changed = preservation_progress(rows)
+        self.assertTrue(changed[0].endswith("7/8"))
+        self.assertIn("45710/45890", changed[1])
+        self.assertIn("180 non-exact", changed[2])
+        self.assertIn("gained 2, lost 1", changed[2])
 
     def test_site_loss_cannot_hide_behind_a_balanced_total(self):
         with (root / "benchmarks/preservation-v57.csv").open(newline="") as stream:

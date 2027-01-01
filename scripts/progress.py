@@ -103,10 +103,12 @@ def release():
 
 
 def bar(name, values):
-    total = len(values)
+    return count_bar(name, sum(values), len(values))
+
+
+def count_bar(name, done, total):
     if not total:
         return f"{name:<21} unavailable"
-    done = sum(values)
     blocks = 20 * done // total
     return f"{name:<21} {'█' * blocks}{'░' * (20 - blocks)} {100 * done / total:5.1f}%  {done}/{total}"
 
@@ -262,6 +264,7 @@ def preservation_progress(rows):
         ("excalidraw", "members", ".tsx"): (1121, 1121),
     }
     cells, details = [], []
+    exact = total = gains = losses = 0
     for row in rows:
         key = (row["project"], row["control"], row["caller_extension"])
         if key not in baseline:
@@ -287,12 +290,21 @@ def preservation_progress(rows):
             or min(extras, removed) < 0
         ):
             raise ValueError("inconsistent site delta")
+        total += size
+        exact += after
+        gains += gained
+        losses += lost
         cells.append(lost == extras == 0)
         if not cells[-1]:
             details.append(f"  {' '.join(key)}: lost {lost}, new extras {extras}")
     if baseline:
         raise ValueError("missing site group")
-    return [bar("Groups without loss", cells), *details]
+    return [
+        bar("Groups without loss", cells),
+        count_bar("Development exact", exact, total),
+        f"  {total - exact} non-exact; gained {gains}, lost {losses} by identity",
+        *details,
+    ]
 
 
 def edit_progress(rows, label="M5 edit workloads"):
