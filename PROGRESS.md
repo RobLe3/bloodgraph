@@ -2,6 +2,14 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Lazy Python package attributes — format 79, local only
+
+[Eight more imported pairs](benchmarks/AGENT-REVIEW.md#lazy-python-packages) on the 683-file subset, 1,013/1,022 total. Eleven added call occurrences checked against CPython ASTs, no lost graph rows. Nine imported and two local misses remain; four identities cannot be tested. The full gate is open. Next: distinguish writes to individual module attributes from rebinding a module. Check the four multiprocessing misses separately.
+
+Staged checks: 19 edit states, 140 contracts, 17 native tests, six typed-dispatch tests, the kit's small CLI check, two 1,500-call generators, 492 SDK opens, 984 live reads and 78→79 mixed upgrade passed. Eight graph tables matched format 78 across the 1,444 earlier inputs. No freshness or timing requalification. Evidence: `.build/lazy79/`.
+
+GitHub checkpoint branches verified on January 1: `checkpoints/format-77` at 97da47b and `checkpoints/format-78` at d99f6ad. Public main remains at 2180164. The Python change is not part of either benchmark build.
+
 ## Package calls and improvement kit — format 78
 
 [Java and Go](benchmarks/AGENT-REVIEW.md#package-calls) raised both layouts from 8/18 to 12/18 external calls, without extra targets. The [kit replay](benchmarks/AGENT-REVIEW.md#improvement-kit) preserved 107 BG-only pairs and all 45,721 exact JS/TS sites. All 17 imported Python misses on the matched subset are module-qualified. Two local misses and four unavailable pairs remain separate. No performance requalification.

@@ -12,6 +12,7 @@ struct PyNames<'t> {
     stars: Vec<(&'t str, Node<'t>)>,
     exports: Vec<Node<'t>>,
     dynamic: bool,
+    directory_read: bool,
     wildcard: bool,
     malformed: bool,
 }
@@ -134,14 +135,21 @@ impl<'t> PyNames<'t> {
                 match &src[n.byte_range()] {
                     "globals" => {
                         // Iterating the dictionary view does not write names.
-                        let reads_items = n
+                        let view = n
                             .parent()
                             .and_then(|p| p.parent())
                             .and_then(|p| p.parent())
-                            .is_some_and(|p| {
-                                p.kind() == "call" && &src[p.byte_range()] == "globals().items()"
-                            });
-                        names.dynamic |= !reads_items;
+                            .filter(|p| p.kind() == "call")
+                            .map(|p| &src[p.byte_range()]);
+                        let reads_items = view == Some("globals().items()");
+                        // A __dir__ implementation can enumerate keys without
+                        // escaping the dictionary. Keep the old star guard.
+                        let read_only =
+                            matches!(view, Some("globals().keys()" | "list(globals())"))
+                                && matches!(names.module.get("__dir__"),
+                                Some((func, PyValue::Function)) if func.id() == scope);
+                        names.directory_read |= read_only;
+                        names.dynamic |= !reads_items && !read_only;
                     }
                     "exec" => executions.push((scope, n)),
                     "locals" | "vars" | "eval" => names.dynamic = true,
@@ -627,13 +635,113 @@ impl<'t> Walker<'t> {
         Some(format!("bound {}", keys.join(" ")))
     }
 
+    // A PEP 562 hook normally makes from-package child lookup uncertain.
+    // Prove only the negative branch: one literal name can be handled,
+    // every other lookup raises the builtin AttributeError. Never treat
+    // the positive branch as evidence of a concrete target.
+    fn lazy_exception(&self) -> Option<(&'t str, Node<'t>)> {
+        let names = &self.bg_names;
+        let &(function, PyValue::Function) = names.module.get("__getattr__")? else {
+            return None;
+        };
+        if names.directory_read
+            && ["list", "globals"].iter().any(|key| {
+                names.module.contains_key(*key)
+                    || names.local.values().any(|locals| locals.contains_key(*key))
+            })
+        {
+            return None;
+        }
+        if names.dynamic
+            || names.module.contains_key("AttributeError")
+            || names
+                .local
+                .get(&function.id())
+                .is_some_and(|s| s.contains_key("AttributeError"))
+            || function.child(0)?.kind() != "def"
+        {
+            return None;
+        }
+        let params = function.child_by_field_name("parameters")?;
+        let param = params.named_child(0)?;
+        if params.named_child_count() != 1 || param.kind() != "identifier" {
+            return None;
+        }
+        let body = function.child_by_field_name("body")?;
+        let branch = body.named_child(0)?;
+        if branch.kind() != "if_statement" {
+            return None;
+        }
+        let condition = branch.child_by_field_name("condition")?;
+        if condition.kind() != "comparison_operator"
+            || condition.child_count() != 3
+            || self.text(condition.child(0)?) != self.text(param)
+            || condition.child(1)?.kind() != "=="
+        {
+            return None;
+        }
+        let value = self.text(condition.child(2)?);
+        let key = value
+            .strip_prefix('"')
+            .and_then(|v| v.strip_suffix('"'))
+            .or_else(|| value.strip_prefix('\'')?.strip_suffix('\''))?;
+        if key.is_empty() || !key.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_') {
+            return None;
+        }
+        let fallback = match (
+            body.named_child_count(),
+            branch.child_by_field_name("alternative"),
+        ) {
+            (2, None) => body.named_child(1)?,
+            (1, Some(other)) if other.kind() == "else_clause" => {
+                let block = other.child_by_field_name("body")?;
+                if block.named_child_count() != 1 {
+                    return None;
+                }
+                block.named_child(0)?
+            }
+            _ => return None,
+        };
+        if fallback.kind() != "raise_statement" || fallback.named_child_count() != 1 {
+            return None;
+        }
+        let error = fallback.named_child(0)?;
+        if self.text(error) != "AttributeError"
+            && !(error.kind() == "call"
+                && self.text(error.child_by_field_name("function")?) == "AttributeError")
+        {
+            return None;
+        }
+        // Even a yield in the untaken branch makes this a generator.
+        // Do not assume arbitrary error formatting is side-effect free.
+        let mut todo = vec![body];
+        while let Some(node) = todo.pop() {
+            if node.kind() == "yield" {
+                return None;
+            }
+            if node.start_byte() > error.start_byte()
+                && matches!(
+                    node.kind(),
+                    "call" | "named_expression" | "attribute" | "subscript" | "await"
+                )
+            {
+                return None;
+            }
+            todo.extend(node.named_children(&mut node.walk()));
+        }
+        Some((key, function))
+    }
+
     fn emit_python_names(&mut self, root: Node<'t>) {
         if self.bg_names.malformed {
             self.push_ref_at(0, "*", 225, root);
             return;
         }
         if self.bg_names.wildcard {
-            if self.bg_names.dynamic || !self.file_path.ends_with("/__init__.py") {
+            if self.bg_names.dynamic
+                || self.bg_names.directory_read
+                || !self.file_path.ends_with("/__init__.py")
+            {
                 self.push_ref_at(0, "*", 220, root);
                 return;
             }
@@ -648,11 +756,17 @@ impl<'t> Walker<'t> {
             return;
         }
         if !self.bg_names.dynamic
+            && !self.bg_names.directory_read
             && self.file_path.contains('/')
             && !self.file_path.ends_with("__init__.py")
         {
             if let Some(bound) = self.export_bound(root) {
                 self.push_ref_at(0, &bound, 227, root);
+            }
+        }
+        if self.file_path.ends_with("/__init__.py") {
+            if let Some((key, hook)) = self.lazy_exception() {
+                self.push_ref_at(0, key, 228, hook);
             }
         }
         let names = std::mem::take(&mut self.bg_names);

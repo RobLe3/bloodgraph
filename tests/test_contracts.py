@@ -3132,6 +3132,62 @@ def changed():
         self.assertEqual(cli(self.root, "sync")["callCoverage"]["unresolvedPythonImportCalls"], 1)
         self.assertEqual(cli(self.root, "callees", "update"), [])
 
+    def test_python_package_lazy_attribute_excludes_only_proven_names(self):
+        import ast
+        import symtable
+
+        self.put("pkg/consumer.py", """from . import child
+from . import masked
+def run(): child.visit()
+def dynamic(): masked.visit()
+""")
+        self.put("pkg/child.py", "def visit(): pass\n")
+        self.put("pkg/masked.py", "def visit(): pass\n")
+        self.put("elsewhere/child.py", "def visit(): pass\n")
+        guard = """def __getattr__(key):
+    if key == 'masked':
+        return other
+    raise AttributeError(key)
+"""
+        # Verify the bound using CPython syntax and lexical ownership,
+        # without importing the package or invoking either hook.
+        branch, fallback = ast.parse(guard).body[0].body
+        self.assertEqual(ast.literal_eval(branch.test.comparators[0]), "masked")
+        self.assertEqual(fallback.exc.func.id, "AttributeError")
+        scope = symtable.symtable(guard, "fixture.py", "exec").get_children()[0]
+        self.assertEqual(scope.get_parameters(), ("key",))
+        self.assertTrue(scope.lookup("AttributeError").is_global())
+        for i, (body, expected) in enumerate([
+            (guard, True),
+            ("from . import child\n" + guard, True),
+            (guard.replace("    raise", "    else:\n        raise"), True),
+            (guard.replace("return other", "yield other"), False),
+            (guard.replace("==", "!="), False),
+            (guard.replace("    raise", "    elif key == 'child': return alias\n    else: raise"), False),
+            (guard.replace("AttributeError(key)", "AttributeError(change())"), False),
+            (guard.replace("'masked'", "anything"), False),
+            (guard.replace("raise AttributeError(key)", "return alternate"), False),
+            ("@decorate\n" + guard, False),
+            ("async " + guard, False),
+            ("AttributeError = Custom\n" + guard, False),
+            ("child = other\n" + guard, False),
+            ("globals().update(values)\n" + guard, False),
+            ("def __dir__(): return globals().keys()\n" + guard, True),
+            ("def __dir__(): return list(globals())\n" + guard, True),
+            ("list = mutate\ndef __dir__(): return list(globals())\n" + guard, False),
+            (guard + "__getattr__ = other\n", False),
+            (guard, True),
+        ]):
+            with self.subTest(body=body):
+                self.put("pkg/__init__.py", body)
+                cli(self.root, "sync" if i else "index")
+                graph = canonical(self.root)
+                self.assertEqual([x["path"] for x in cli(self.root, "callees", "run")],
+                                 ["pkg/child.py"] if expected else [])
+                self.assertEqual(cli(self.root, "callees", "dynamic"), [])
+                cli(self.root, "index")
+                self.assertEqual(graph, canonical(self.root))
+
     def test_python_package_self_import_requires_a_real_unmasked_child(self):
         self.put("entry.py", "from pkg import child\ndef run(): child.visit()\n")
         self.put("pkg/child.py", "def visit(): pass\n")

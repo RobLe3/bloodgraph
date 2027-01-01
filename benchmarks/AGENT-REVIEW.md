@@ -281,3 +281,29 @@ snapshot. The separate `call_delta.py --preservation` replay from format
 no added competing targets. The kit's Veins timings, storage and CLI
 targets are historical comparisons, not new release gates or reruns.
 Local evidence: `.build/lessons78/`.
+
+### Lazy Python packages
+
+Format 79, local macOS ARM64. The same [improvement kit](#improvement-kit)
+command still exits 1. On the 683 matched files, relative module-qualified
+calls improved from 129 to **137/142**. Absolute qualified calls stayed
+545/549 and bare calls stayed 331/331. Imported pairs rose from 1,005 to
+**1,013/1,022**. Nine still miss (four multiprocessing, three idlelib, one
+importlib and one turtle). Local pairs remain 2,502/2,504. Four identities
+still lack the exact source. The 7,816 unscored pairs are not a precision
+estimate. No change to JS/TS pair results, including the 107 exclusive hits.
+
+Two `py_lazy_key` facts permitted eleven new calls and no removals, including
+multiplicity. Each addition matched a CPython AST call, caller, relative
+import and sibling definition. Eight selected pairs account for nine call
+occurrences. The other two are `case.skip` in a decorator and
+`_common.load_tzdata` on a fallback path, not unconditional calls. Unresolved
+import-call occurrences fell from 5,931 to 5,920.
+
+Run `python3 -B tests/test_contracts.py -k test_python_package_lazy`.
+The original six positive states failed on format 78. All 19 final
+states matched clean rebuilds, with no decoy or masked-child targets.
+Two development builds produced different database bytes in distinct
+temporary roots. Their workspace identities differed as expected; all
+eight graph tables and coverage matched. This is not a binary reproducibility
+claim. See [ADR 109](../docs/adr/109.md) and `.build/lazy79/`.

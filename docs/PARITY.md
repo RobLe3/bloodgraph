@@ -194,3 +194,7 @@ imports, glob expansion or general Cargo configuration.
 [Format 78](../benchmarks/AGENT-REVIEW.md#package-calls) resolves Go and
 Java in both layouts: 12/18 external vs 18/18 on both pins, 9/9 local each.
 C, C++ and Ruby still miss six external targets per layout.
+
+[Format 79](../benchmarks/AGENT-REVIEW.md#lazy-python-packages) improves
+the Python subset to 1,013/1,022 imported pairs. It does not establish
+parity with CBM's reported 1,024/1,024 on the complete corpus.

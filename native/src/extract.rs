@@ -420,6 +420,8 @@ fn decode(
             "py_star"
         } else if r[4] == 227 {
             "py_export_bound"
+        } else if r[4] == 228 {
+            "py_lazy_key"
         } else if r[4] == 225 {
             diagnostic.get_or_insert_with(|| {
                 "Python syntax tree contains errors; partial results".into()

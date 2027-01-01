@@ -157,3 +157,6 @@ declaring Rust body, not the workspace import map.
 exports. Go functions and Java static methods are resolved on the ordinary
 cross-file pass. The worker streams package call sites, retains declaration
 identities during linking and republishes edges in the index transaction.
+
+[Python lazy exports](adr/109.md) supply a negative name constraint, not
+a binding. A compatible child still needs its own indexed declaration.

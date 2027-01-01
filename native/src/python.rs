@@ -16,6 +16,7 @@ struct Module {
     opaque: bool,
     stars: Vec<String>,
     bound: Option<String>,
+    lazy_key: Option<String>,
 }
 
 #[derive(Default)]
@@ -149,12 +150,14 @@ impl Modules {
                 _ => {
                     // from pkg import child: prefer a declared attribute.
                     // Only a missing attribute can name a package child.
-                    let names = &self.0.get(target)?.names;
+                    let package = self.0.get(target)?;
+                    let names = &package.names;
                     if (target.ends_with("/__init__.py") || target.ends_with('/'))
                         && (!names.contains_key(member)
                             || matches!(names.get(member), Some(Item::Import(base, child))
                                 if base == "." && child == member))
-                        && !names.contains_key("__getattr__")
+                        && (!names.contains_key("__getattr__")
+                            || package.lazy_key.as_deref().is_some_and(|key| key != member))
                     {
                         path = self.locate(target, &format!(".{member}"))?;
                         selector = tail.to_owned();
@@ -175,7 +178,7 @@ pub fn link(db: &Connection) -> Res<()> {
     let mut paths = db.prepare("SELECT path,error FROM files WHERE lang='python' ORDER BY path")?;
     let mut facts = db.prepare_cached(
         "SELECT name,kind,line FROM refs INDEXED BY refs_path
-         WHERE path=? AND kind IN ('py_import','py_function','py_blocked','py_star','py_export_bound')",
+         WHERE path=? AND kind IN ('py_import','py_function','py_blocked','py_star','py_export_bound','py_lazy_key')",
     )?;
     let mut definition = db.prepare_cached(
         "SELECT min(id) FROM symbols WHERE path=? AND name=? AND kind='function' AND start=?
@@ -201,6 +204,10 @@ pub fn link(db: &Connection) -> Res<()> {
             let (key, item) = match r.get_ref(1)?.as_str()? {
                 "py_star" => {
                     module.stars.push(name.into());
+                    continue;
+                }
+                "py_lazy_key" => {
+                    module.lazy_key = Some(name.into());
                     continue;
                 }
                 "py_export_bound" => {

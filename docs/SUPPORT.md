@@ -167,3 +167,7 @@ Both wrong-version checks rejected the graph and the rebuild agreed.
 preserved owner and Python coverage and matched a fresh build. The new
 reader rejected the old index and the old writer rejected the new one
 without changing the checked rows. No installed workspace was upgraded.
+
+**Format 79.** In a disposable four-language copy, explicit 78→79 sync
+recovered a sibling call and preserved the owner. Mismatched status and
+reverse sync failed without changing the checked rows. Rebuild matched.
