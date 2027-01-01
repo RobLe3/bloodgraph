@@ -1479,3 +1479,44 @@ All 14 sibling edit states matched clean rebuilds, including manifest
 removal, target changes, dependencies, alternate manifests, a nested
 package, an unowned file and a competing overload. The missing local
 references in the source-only corpus still lack target evidence.
+
+## Pascal implicit statements
+
+[Matrix](depth-v109.csv) · [Sites](pascal-uses-v109.csv) ·
+[Recovered pairs](pascal-resolved-v109.csv) · [ADR 140](../docs/adr/140.md)
+
+On macOS ARM64, Free Pascal 3.2.4 in Delphi mode emitted five direct
+calls for the [original fixture](../tests/fixtures/pascal/implicit/sample.lpr)
+and five for its nested-procedure variant. Two calls share one source
+line. A callback parameter produced an indirect branch in each variant,
+not a call to the method with the same name.
+
+| Selected direct calls | Format 108 | Format 109 | Release pin | Development pin |
+|---|---:|---:|---:|---:|
+| Class and free routines | 0/5 | 5/5 | 5/5 | 5/5 |
+| Nested routine shadows method | 0/5 | 5/5 | 5/5 | 5/5 |
+
+No extra calls on either compiler fixture. The first implementation
+misbound line 19 in the nested variant. A second withheld it. The final
+one matched the branch to line 16 instead of the method on line 23.
+All 13 edit states matched rebuilds. The direct helper, callback and
+inherited controls remained exact (4/4, 3/3 and 6/6).
+
+The separate corpus gained five call pairs per pin: DoChange, Fire and
+Value in Torture.pas, Area and Twice2 in TortureMore.pas. All five
+matched caller, destination, relation, site and count. No site vanished.
+The .pas group still has 36 reference-only calls per pin, plus two in
+.dpr. The five recovered pairs are source comparisons, not a claim that
+the entire corpus compiles. In particular all three graphs link a call
+with five arguments to a parameterless Area2. See [the issue register](../docs/BLOCKERS.md#pascal-arity--29--incompatible-direct-call).
+
+Use the [inherited-call prerequisites](#pascal-inherited-calls) and an
+unused assembly directory. The harness compiles our fixtures to assembly
+only. Repeat with format 108 for the expected failing baseline.
+
+```sh
+python3 -B benchmarks/pascal_types.py --compiler "$FPC/ppca64" --rtl "$FPC/units/aarch64-darwin/rtl" --bin-dir dist --builds "$BUILDS" --node "$NODE24" --assembly implicit109
+python3 -B tests/test_routes.py -k pascal_implicit
+python3 -B benchmarks/language_depth.py --node "$NODE24" --oracle "$CODEGRAPH_SRC" --release-dist "$BUILDS/release/dist" --pascal-uses > implicit109.csv
+cmp implicit109.csv benchmarks/pascal-uses-v109.csv
+```

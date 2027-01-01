@@ -2,6 +2,22 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Pascal statement calls — format 109
+
+[Compiler check](benchmarks/DEPTH.md#pascal-implicit-statements): 0/5 → 5/5 on
+each of two variants with no extra calls. The compiler exposed an incorrect
+nested destination in the first attempt. The corrected build preserves
+the callback as indirect. All 13 edit states matched clean indexes.
+The 211-file comparison recovered five pairs per pin, no losses.
+Strict review remains blocked: 711/701 unresolved, six unsupported per
+pin. Next: reject the [wrong-arity call](docs/BLOCKERS.md#pascal-arity--29--incompatible-direct-call)
+shared by both pins. Evidence: `.build/pascal109/`.
+
+Offline `make test` passed, including 136 benchmark tests. Verified 50 route
+tests, 153 contracts, 19 worker tests, 35/35 basic and 18/18 advanced controls,
+two 1,500-call Python sets, 492 SDK opens and 984 live responses. This is
+local development evidence, not release or performance qualification.
+
 ## Swift sibling targets — format 108
 
 [Compiler-backed control](benchmarks/DEPTH.md#swift-sibling-targets):

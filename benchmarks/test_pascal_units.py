@@ -67,6 +67,11 @@ class PascalUnits(unittest.TestCase):
                                   (190, 165, "calls"), (195, 170, "calls")},
                              [36, 184, 185, 192, 197])
 
+    def test_implicit_statements_match_both_pins_by_site(self):
+        self.assert_recovery(109, {(148, 141, "calls"), (182, 201, "calls"),
+                                   (240, 245, "calls"), (176, 146, "calls"),
+                                   (181, 151, "calls")}, [154, 187, 242, 178, 183])
+
     def test_pascal_site_filter_and_multiplicity(self):
         db = sqlite3.connect(":memory:")
         self.addCleanup(db.close)

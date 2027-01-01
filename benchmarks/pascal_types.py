@@ -68,6 +68,41 @@ def inherited(assembly):
     return observed
 
 
+def implicit(assembly, nested):
+    # Check the nested declaration against a distinct branch label, not
+    # just the same spelling as the outer method.
+    labels = {
+        "_P$SAMPLE$_$TLEFT_$__$$_APPLY": 15,
+        "_P$SAMPLE$_$TLEFT_$__$$_READY": 23,
+        "_P$SAMPLE$_$TLEFT_$_APPLY_$$_READY": 16,
+        "_P$SAMPLE$_$TLEFT_$__$$_SIZE$$LONGINT": 27,
+        "_P$SAMPLE$_$TLEFT_$__$$_SHADOW$TCALLBACK": 32,
+        "_P$SAMPLE$_$TRIGHT_$__$$_READY": 37,
+        "_P$SAMPLE$_$TRIGHT_$__$$_APPLY": 41,
+        "_P$SAMPLE_$$_SIZE$$LONGINT": 46,
+        "_P$SAMPLE_$$_WORK": 51,
+    }
+    observed, indirect = Counter(), []
+    caller = line = None
+    for row in assembly.splitlines():
+        if row.startswith("_") and row.endswith(":"):
+            caller, line = labels.get(row[:-1]), None
+        elif row.strip() == "ret":
+            caller = None
+        elif caller:
+            if site := re.match(r"# \[(\d+)\]", row):
+                line = int(site[1])
+            elif jump := re.match(r"\s*bl\s+(\S+)", row):
+                observed[caller, labels[jump[1]], line] += 1
+            elif re.match(r"\s*blr\s+", row):
+                indirect.append((caller, line))
+    expected = Counter([(15, 16 if nested else 23, 19), (15, 27, 20),
+                        (41, 37, 43), (41, 37, 43), (51, 46, 55)])
+    if observed != expected or indirect != [(32, 34)]:
+        raise ValueError(f"unexpected direct/indirect calls: {observed}, {indirect}")
+    return observed
+
+
 def observed(db, native, dispatch=False):
     table, path, start, src, dst = (("symbols", "path", "start", "src", "dst") if native else
                                     ("nodes", "file_path", "start_line", "source", "target"))
@@ -95,13 +130,17 @@ def run(args):
     print(json.dumps(dict(compiler=digest(args.compiler), rtl=digest(args.rtl / 'system.ppu'),
                           worker=digest(args.bin_dir / "bloodgraph-worker"), pins=PINS)))
     passed = True
-    for label in ("direct", "callback", "inherited"):
+    for label in ("direct", "callback", "inherited", "implicit", "nested"):
         with TemporaryDirectory() as tmp:
             base = Path(tmp).resolve()
             source = base / "source"
-            dispatch = label == "inherited"
-            shutil.copytree(FIXTURE.with_name("dispatch") if dispatch else FIXTURE, source)
+            dispatch = label in ("inherited", "implicit", "nested")
+            folder = "dispatch" if label == "inherited" else "implicit"
+            shutil.copytree(FIXTURE.with_name(folder) if dispatch else FIXTURE, source)
             main = source / "sample.lpr"
+            if label == "nested":
+                main.write_text(main.read_text().replace("var I: Integer;",
+                                "var I: Integer; procedure Ready; begin end;", 1))
             if label == "callback":
                 main.write_text(main.read_text().replace("type\n", "type\n  TProc = procedure;\n")
                                 .replace("procedure Step;", "procedure Step(Walk: TProc);")
@@ -112,8 +151,12 @@ def run(args):
                     "-Mdelphi", "-B", "-al", "-s", "sample.lpr"], cwd=compiler,
                    check=True, timeout=30)
             assembly = compiler / "sample.s"
-            expected = (inherited(assembly.read_text()) if dispatch else
-                        evidence(assembly.read_text(), label == "callback"))
+            if label == "inherited":
+                expected = inherited(assembly.read_text())
+            elif dispatch:
+                expected = implicit(assembly.read_text(), label == "nested")
+            else:
+                expected = evidence(assembly.read_text(), label == "callback")
             if args.assembly:
                 shutil.copy(assembly, args.assembly / (label + ".s"))
             print(json.dumps(dict(variant=label, expected=sorted(expected.elements()), source=digest(main))))

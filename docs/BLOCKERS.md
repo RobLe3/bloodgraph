@@ -647,3 +647,24 @@ sites without extra edges in the [matched fixture](../benchmarks/DEPTH.md#swift-
 The route and typed dispatch suites still reject unknown owners and
 competing overloads. Dependencies, custom target paths and missing
 manifests need separate visibility evidence.
+
+### PASCAL-IMPLICIT · #29 · missing statements without parentheses
+
+Format 108 (6e310b8, macOS ARM64) extracted bare-call markers without
+resolving either of two five-call [compiler fixtures](../benchmarks/DEPTH.md#pascal-implicit-statements).
+This omitted callers and understated impact. Format 109 matched all ten
+sites across both variants and preserved callback exclusions and repeated
+calls. The first two attempts failed nested ownership. Keep the 13-state
+rebuild check. Arbitrary receivers and overloads are not covered.
+
+### PASCAL-ARITY · #29 · incompatible direct call
+
+Open. In 6e310b8 on macOS ARM64, declare a parameterless Integer
+function Size and call Size(1,2,3,4,5) from Work. Free Pascal rejects it;
+Bloodgraph records Work → Size just as it does for valid Size(). The
+lexical lookup accepts a unique name without checking argument count.
+The pinned source comparison also contains a shared suspect call to
+Area2 at TortureMore.pas:184. A false caller can distort impact analysis.
+Require a compiler-backed regression covering wrong and correct counts,
+overloads, defaults, shadowing, duplicates on a single line and sync.
+Preserve unresolved syntax without publishing a false relationship.

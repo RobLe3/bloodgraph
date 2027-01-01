@@ -1075,6 +1075,38 @@ struct Blue {
             cli(self.root, "index")
             self.assertEqual(before, canonical(self.root))
 
+    def test_pascal_implicit_statement_ownership(self):
+        src = (Path(__file__).parent / "fixtures/pascal/implicit/sample.lpr").read_text()
+        expected = [(15, 23, 19), (15, 27, 20), (41, 37, 43), (41, 37, 43), (51, 46, 55)]
+        for stage, (text, calls) in enumerate([
+            (src, expected),
+            (src.replace("rEadY;", "Missing;"), expected[1:]),
+            (src.replace("  Size;", "  with other do Size;"), expected[:1]+expected[2:]),
+            (src.replace("var I: Integer;", "var I: Integer; procedure Ready; begin end;", 1),
+             [(15, 16, 19)]+expected[1:]),
+            (src.replace("var I: Integer;", "var I: Integer; procedure Ready(N: Integer); begin end;", 1),
+             expected[1:]),
+            (src.replace("    procedure Ready;", "    procedure Ready(N: Integer);", 1)
+                .replace("TLeft.Ready;", "TLeft.Ready(N: Integer);"), expected[1:]),
+            (src.replace("    procedure Ready;", "    procedure Ready; procedure Ready(N: Integer);", 1),
+             expected[1:]),
+            (src.replace("  Ready; Ready;", "  Ready;"), expected[:3]+expected[4:]),
+            (src.replace("var I: Integer;", "var I: Integer; Ready: TCallback;", 1), expected[1:]),
+            (src.replace("procedure Work;", "procedure Work(Size: TCallback);"), expected[:-1]),
+            (src.replace("  I := 0;", "  {$IFDEF MAYBE} I := 0; {$ENDIF}"), expected[:-1]),
+            (src.replace("var I: Integer;\nbegin\n  I := 0;\n  if I = 0 then Size;", "\nbegin\n\n  Size;"), expected),
+            (src, expected),
+        ]):
+            self.put("sample.lpr", text)
+            cli(self.root, "sync" if stage else "index")
+            before = canonical(self.root)
+            lines = {row[0]: row[5] for row in before["symbols"]}
+            got = [(lines[x], lines[y], line) for _, x, y, kind, line, _ in before["edges"]
+                   if kind == "calls"]
+            self.assertCountEqual(got, calls, stage)
+            cli(self.root, "index")
+            self.assertEqual(before, canonical(self.root))
+
     def test_pascal_inherited_overloads(self):
         source = (Path(__file__).parent / "fixtures/pascal/dispatch/sample.lpr").read_text()
         # Caller implementation, target implementation, expression line.

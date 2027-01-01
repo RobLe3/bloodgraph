@@ -339,3 +339,8 @@ index. The old worker refused downgrade. This is not a release build.
 one Swift reference with no lost edge, preserved workspace identity and
 matched a clean index. The old worker rejected the upgraded index. Use
 a fresh test copy for comparisons, not a production index.
+
+**Format 109.** An isolated 108→109 sync on macOS ARM64 added five
+Pascal calls, lost no edge, preserved workspace identity and matched
+a clean rebuild. The previous binary rejected downgrade. This does
+not qualify an installed upgrade or a distribution build.

@@ -84,7 +84,7 @@ def apply(kernel: Path, adapter: Path):
 
     edit(
         "pascal.rs",
-        ("w.visit_node(root, None);", "w.visit_node(root, None);\n    w.bg_units(root);"),
+        ("w.visit_node(root, None);", "w.visit_node(root, None);\n    w.bg_units(root);\n    w.bg_implicit_statements(root);"),
         (
             "if let Some(c) = decl_class {\n                    self.extract_inheritance(c, row);",
             "self.bg_type(row, node, body);\n                if let Some(c) = decl_class {\n                    self.extract_inheritance(c, row);",

@@ -346,3 +346,8 @@ classes and damaged selector expressions remain open.
 [Format 108](../benchmarks/DEPTH.md#swift-sibling-targets) matched both
 pins on six Swift target-local sites and preserved 7/7 parameter calls
 with an unrelated extension. Neither result closes the source-only gaps.
+
+[Format 109](../benchmarks/DEPTH.md#pascal-implicit-statements) matched
+both pins on two five-call Pascal programs and recovered five corpus
+pairs. Shared errors, including the suspect Area2 call, are not evidence
+of correctness.

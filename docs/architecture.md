@@ -293,3 +293,8 @@ row and its members. Both the type-reference join and the package
 linker distinguish that row from a primary declaration. Method conflicts
 still matter. [Target isolation](adr/139.md) uses transient membership
 evidence for the current graph, not cached project configuration.
+
+[Pascal bare calls](adr/140.md) use the local syntax tree and scope
+markers together. The adapter returns a same-file symbol row, which the
+worker validates and publishes with that file. Imported calls remain
+the responsibility of the unit linker.

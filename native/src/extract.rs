@@ -512,6 +512,15 @@ fn decode(
         let name = text(r, 16, arena)?;
         let line = word(r, 8)?;
         let column = word(r, 12)? as usize;
+        if kind == "pascal_unit" && language(path) == Some("pascal") {
+            if let Some(row) = name.strip_prefix("direct ") {
+                // A proven same-file statement uses the current kernel's
+                // symbol table, never an id from a previous generation.
+                let dst = ids.get(row.parse::<usize>()?).ok_or("bad Pascal target")?;
+                edges.execute(params![path, owner, dst, "calls", line])?;
+                continue;
+            }
+        }
         if kind == "pascal_unit" && name == "partial tree" {
             diagnostic.get_or_insert_with(|| {
                 "Pascal syntax tree contains errors; partial results".into()

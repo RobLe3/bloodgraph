@@ -408,3 +408,171 @@ impl<'t> Walker<'t> {
         }
     }
 }
+
+impl<'t> Walker<'t> {
+    // A Pascal statement may be a call without an argument list. Match
+    // both the syntax and the scope-aware reference; neither an expression
+    // read nor a matching method name in another class is sufficient.
+    fn bg_implicit_statements(&mut self, root: Node<'t>) {
+        if root.has_error() {
+            return;
+        }
+        let mut sites = HashMap::new();
+        let mut handled = HashSet::new();
+        for r in &self.refs {
+            let at = (r.from, r.line, r.col);
+            if r.kind == 253 && r.name.starts_with("bare ") {
+                // The ordinary unit pass owns this site, including imports.
+                handled.insert(at);
+            } else if r.kind == edge_kind_index("references").unwrap()
+                && (r.name.starts_with("{call@") || r.name.starts_with("{call}."))
+            {
+                sites.insert(at, r.name.as_str());
+            }
+        }
+        if sites.is_empty() {
+            return;
+        }
+
+        // Conditional sections may change ownership or the overload set.
+        // Preparse can change byte offsets; compare source rows instead.
+        let cutoff = |s: &str| {
+            s.lines()
+                .position(|line| line.contains("{$") || line.contains("(*$"))
+                .unwrap_or(usize::MAX)
+        };
+        let limit = cutoff(self.src).min(self.written.map_or(usize::MAX, cutoff));
+        let mut unique = HashMap::new();
+        for (row, sym) in self.nodes.iter().enumerate() {
+            unique
+                .entry(sym.qn.to_ascii_lowercase())
+                .and_modify(|v| *v = None)
+                .or_insert(Some(row));
+        }
+        let mut targets = HashSet::new();
+        let mut callers = Vec::new();
+        for cand in &self.cands {
+            let row = cand.node;
+            let sym = &self.nodes[row];
+            let Some(def) = cand.body else { continue };
+            let (Some(h), Some(body)) = (
+                def.child_by_field_name("header"),
+                def.child_by_field_name("body"),
+            ) else {
+                continue;
+            };
+            if def.end_position().row >= limit
+                || self.line_of(h) != sym.start_line
+                || self.col_of(h) != sym.start_col
+                || !sym.qn.is_ascii()
+                || !matches!(sym.kind, "function" | "method")
+                || !h
+                    .named_child(0)
+                    .is_some_and(|k| matches!(k.kind(), "kFunction" | "kProcedure"))
+            {
+                continue;
+            }
+            let Some(name) = h.child_by_field_name("name") else {
+                continue;
+            };
+            if !self
+                .text(name)
+                .replace('.', "::")
+                .eq_ignore_ascii_case(&sym.qn)
+            {
+                continue;
+            }
+            if cand.params.is_empty() && h.child_by_field_name("args").is_none() {
+                targets.insert(row);
+            }
+            callers.push((row, def, body));
+        }
+        let mut direct = Vec::new();
+        for (row, def, body) in callers {
+            let caller = &self.nodes[row];
+            let prefix = match caller.qn.rsplit_once("::") {
+                Some((owner, _)) if caller.kind == "method" => Some(owner),
+                None if caller.kind == "function" => None,
+                _ => continue,
+            };
+            // The upstream walker indexes nested routines as defProc
+            // symbols, outside its list of ordinary routine candidates.
+            let mut local_bodies = HashSet::new();
+            for child in def.named_children(&mut def.walk()) {
+                if child.kind() == "defProc"
+                    && child.child_by_field_name("body").is_some()
+                    && child.child_by_field_name("header").is_some_and(|h| {
+                        h.child_by_field_name("args").is_none()
+                            && h.child_by_field_name("name")
+                                .is_some_and(|n| n.kind() == "identifier")
+                    })
+                {
+                    local_bodies.insert((self.line_of(child), self.col_of(child)));
+                }
+            }
+            let mut todo = vec![body];
+            while let Some(node) = todo.pop() {
+                if matches!(
+                    node.kind(),
+                    "with" | "defProc" | "declProc" | "lambda" | "asm"
+                ) {
+                    continue;
+                }
+                todo.extend(node.named_children(&mut node.walk()));
+                if node.kind() != "statement" || node.named_child_count() != 1 {
+                    continue;
+                }
+                let Some(id) = node.named_child(0).filter(|n| n.kind() == "identifier") else {
+                    continue;
+                };
+                let at = (row, self.line_of(id), self.col_of(id));
+                let Some(marker) = sites.get(&at) else {
+                    continue;
+                };
+                if handled.contains(&at) {
+                    continue;
+                }
+                let name = self.text(id);
+                let (proof, key) = match prefix {
+                    Some(owner) => (
+                        format!("{{call@{owner}}}.{name}"),
+                        format!("{owner}::{name}"),
+                    ),
+                    None => (format!("{{call}}.{name}"), name.to_string()),
+                };
+                if !marker.eq_ignore_ascii_case(&proof) {
+                    continue;
+                }
+                // A local routine masks the member even when it takes
+                // arguments or has no usable implementation. Never fall
+                // back to a different owner after finding a local name.
+                let local = format!("{}::{name}", caller.qn).to_ascii_lowercase();
+                if let Some(binding) = unique.get(&local) {
+                    if let Some(&dst) = binding.as_ref() {
+                        let target = &self.nodes[dst];
+                        if target.kind == "function"
+                            && local_bodies.contains(&(target.start_line, target.start_col))
+                            && (target.start_line, target.start_col) < (at.1, at.2)
+                        {
+                            direct.push((row, id, dst));
+                        }
+                    }
+                    continue;
+                }
+                let Some(&Some(dst)) = unique.get(&key.to_ascii_lowercase()) else {
+                    continue;
+                };
+                let target = &self.nodes[dst];
+                if targets.contains(&dst)
+                    && caller.kind == target.kind
+                    && (prefix.is_some() || (target.start_line, target.start_col) <= (at.1, at.2))
+                {
+                    direct.push((row, id, dst));
+                }
+            }
+        }
+        for (row, id, dst) in direct {
+            self.bg_unit_ref(row, id, format!("direct {dst}"));
+        }
+    }
+}
