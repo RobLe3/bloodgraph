@@ -1438,3 +1438,44 @@ These are checks of reduced examples, not successful compilation of the
 damaged corpus. The ledger now has 716/706 unresolved differences plus
 six unsupported per pin. Strict review fails. Local evidence:
 `.build/swift106-recheck/` and `.build/extension107/`.
+
+## Swift sibling targets
+
+Two independent SwiftPM targets declare identical `Session` classes.
+An extension adds `Alpha.extra` without changing `Alpha.score`. SwiftPM
+reported the expected file membership. The Swift compiler identified
+both `ready` calls and seven `score` destinations. Each optional return
+names the only class in its module, not the extension.
+
+| Engine | [Local calls and type references](swift-siblings-v108.json) | [Parameter calls](swift-siblings-v108.csv) | Extra parameter calls |
+|---|---:|---:|---:|
+| Format 107 | 0/6 | 4/7 | 0 |
+| Format 108 | 6/6 | 7/7 | 0 |
+| CodeGraph release pin | 6/6 | 4/7 | 3 |
+| CodeGraph development pin | 6/6 | 4/7 | 3 |
+
+The six local sites are two calls and four references. The extra calls
+in each pin still select the outer parameter instead of the inner
+binding. The input hash differs from the original SwiftPM comparison.
+That comparison still matched the [format 106 table](swift-targets-v106.csv)
+byte for byte with the original format 105 baseline.
+
+On macOS with Swift, both pinned builds and matched Bloodgraph pairs,
+choose a new output directory. The harness evaluates only its own fixed
+manifest. It will not overwrite the local site JSON.
+
+```sh
+out=$(mktemp -d)
+python3 -B benchmarks/swift_targets.py --siblings "$out/local.json" \
+  --bin-dir dist --baseline-dir "$FORMAT107_DIST" --node "$NODE24" \
+  --builds "$K/builds" > "$out/targets.csv"
+cmp "$out/targets.csv" benchmarks/swift-siblings-v108.csv
+cmp "$out/local.json" benchmarks/swift-siblings-v108.json
+python3 -B tests/test_routes.py -k swift_sibling
+python3 -B tests/test_typed_dispatch.py -k swift_parameters
+```
+
+All 14 sibling edit states matched clean rebuilds, including manifest
+removal, target changes, dependencies, alternate manifests, a nested
+package, an unowned file and a competing overload. The missing local
+references in the source-only corpus still lack target evidence.

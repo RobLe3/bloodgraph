@@ -342,3 +342,7 @@ with the source-only control or infer full SwiftPM support.
 [Format 107](../benchmarks/DEPTH.md#swift-extension-ownership) restored
 four isolated Swift references, not four corpus answers. Duplicate
 classes and damaged selector expressions remain open.
+
+[Format 108](../benchmarks/DEPTH.md#swift-sibling-targets) matched both
+pins on six Swift target-local sites and preserved 7/7 parameter calls
+with an unrelated extension. Neither result closes the source-only gaps.

@@ -54,9 +54,11 @@ pub fn link(db: &Connection) -> Res<()> {
                   OR r.kind='swift_field' AND t.kind='field'))
            AND NOT (r.kind='swift_type' AND a.kind='method' AND EXISTS (
              SELECT 1 FROM symbols x INDEXED BY sym_q JOIN files z ON z.path=x.path
-             WHERE x.q=substr(a.q,1,length(a.q)-length(a.name))||r.name AND z.lang='swift'))
+             WHERE x.q=substr(a.q,1,length(a.q)-length(a.name))||r.name AND z.lang='swift'
+               AND NOT EXISTS (SELECT 1 FROM temp.swift_separate WHERE caller=r.path AND peer=x.path)))
            AND NOT EXISTS (SELECT 1 FROM symbols x INDEXED BY sym_q JOIN files z ON z.path=x.path
              WHERE x.q=t.q AND z.lang='swift' AND x.id!=t.id
+               AND NOT EXISTS (SELECT 1 FROM temp.swift_separate WHERE caller=r.path AND peer=x.path)
                AND (r.kind!='swift_local' OR x.path=t.path)
                AND NOT (r.kind='swift_type' AND EXISTS (
                  SELECT 1 FROM refs e INDEXED BY refs_path WHERE e.path=x.path
@@ -75,7 +77,8 @@ pub fn link(db: &Connection) -> Res<()> {
          WHERE f.lang='swift' AND r.kind='swift_stored'
            AND NOT EXISTS (SELECT 1 FROM symbols x INDEXED BY sym_q JOIN files z ON z.path=x.path
              WHERE x.q IN (t.q,c.q,'State','Observable',substr(a.q,1,instr(a.q,'::')+1)||c.name)
-               AND z.lang='swift' AND x.id NOT IN (t.id,c.id))
+               AND z.lang='swift' AND x.id NOT IN (t.id,c.id)
+               AND NOT EXISTS (SELECT 1 FROM temp.swift_separate WHERE caller=r.path AND peer=x.path))
          GROUP BY r.rowid HAVING count(*)=1;"
     )?;
     // Limit a bare call to the declaring owner. Overloads require a
@@ -89,7 +92,8 @@ pub fn link(db: &Connection) -> Res<()> {
          WHERE f.lang IN ('java','csharp','scala','solidity','vbnet','python','swift','dart') AND
            (r.kind='owner_call' OR (r.kind='swift_instance' AND f.lang='swift'
              AND NOT EXISTS (SELECT 1 FROM symbols x INDEXED BY sym_q JOIN files z ON z.path=x.path
-               WHERE x.q=t.q AND z.lang='swift' AND x.id!=t.id)))
+               WHERE x.q=t.q AND z.lang='swift' AND x.id!=t.id
+                 AND NOT EXISTS (SELECT 1 FROM temp.swift_separate WHERE caller=r.path AND peer=x.path))))
            AND a.kind='method' AND t.kind='method'
            AND substr(a.q,1,length(a.q)-length(a.name))=substr(t.q,1,length(t.q)-length(t.name))
            AND substr(a.q,-length(a.name)-2)='::'||a.name

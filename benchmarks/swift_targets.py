@@ -43,11 +43,20 @@ ENTRY = "Sources/Core/Caller.swift"
 PROVIDER = "Sources/Core/Models/Types.swift"
 DECOY = "Sources/Other/Types.swift"
 INPUTS = {"Package.swift": MANIFEST, ENTRY: CALLER, PROVIDER: TYPES, DECOY: TYPES}
+SIBLING = """final class Session {
+    func ready() -> Bool { true }
+    func update() -> Bool { !ready() }
+}
+extension Session { func current() -> Session? { self } }
+func wrapped() -> Session? { nil }
+"""
+SIBLINGS = {**INPUTS, PROVIDER: TYPES + SIBLING + "extension Alpha { func extra() {} }\n",
+            DECOY: TYPES + SIBLING}
 SITES = {2: ("query", 2), 3: ("query", 1), 7: ("guarded", 2), 10: ("loop", 2),
          11: ("loop", 1), 13: ("direct", 1), 14: ("second", 2)}
 
 
-def oracle(tree, tmp):
+def oracle(tree, tmp, siblings=False):
     # SwiftPM can run arbitrary code. Never accept a manifest or path argument
     # from an indexed repo. The only evaluated manifest is generated here.
     work = tmp / "compiler"
@@ -64,6 +73,18 @@ def oracle(tree, tmp):
     run = sp.run(["swiftc", "-module-cache-path", tmp / "cache", "-module-name", "Core",
                   "-dump-ast", *targets["Core"]], cwd=work, env=env,
                  timeout=60, check=True, capture_output=True, text=True)
+    if siblings:
+        for module, path in (("Core", PROVIDER), ("Other", DECOY)):
+            checked = run if module == "Core" else sp.run(
+                ["swiftc", "-module-cache-path", tmp / "cache", "-module-name", module,
+                 "-dump-ast", path], cwd=work, env=env, timeout=60, check=True,
+                capture_output=True, text=True)
+            refs = [line.strip() for line in (checked.stdout + checked.stderr).splitlines()
+                    if "declref_expr " in line and f"location={path}:5:" in line
+                    and f".ready()@{path}:4:" in line]
+            if len(refs) != 1:
+                raise ValueError(f"unverified {module} Session.ready binding: {refs}")
+            print(refs[0], file=sys.stderr)
     expected = Counter()
     for line in (run.stdout + run.stderr).splitlines():
         if "declref_expr " not in line or ".score()@" not in line:
@@ -96,7 +117,29 @@ def answers(db, native):
     return Counter((nodes[x][1], line, *nodes[y]) for x, y, line in calls if nodes[x][0] == ENTRY)
 
 
+def sibling_answers(db, native):
+    nodes = {i: (path, name, line) for i, path, name, line in db.execute(
+        "SELECT id,path,name,start FROM symbols" if native else
+        "SELECT id,file_path,name,start_line FROM nodes")}
+    rows = db.execute("SELECT src,dst,kind,line FROM edges" if native else
+                      "SELECT source,target,kind,line FROM edges")
+    return Counter((*nodes[x], kind, line, *nodes[y]) for x, y, kind, line in rows
+                   if nodes[x][0] in (PROVIDER, DECOY) and nodes[x][1] in
+                   ("update", "current", "wrapped") and kind in ("calls", "references"))
+
+
+def sibling_expected():
+    return Counter((path, src, line, kind, line, path, dst, start)
+                   for path in (PROVIDER, DECOY)
+                   for src, line, kind, dst, start in [
+                       ("update", 5, "calls", "ready", 4),
+                       ("current", 7, "references", "Session", 3),
+                       ("wrapped", 8, "references", "Session", 3)])
+
+
 def run(args):
+    inputs = SIBLINGS if args.siblings else INPUTS
+    sites = {}
     commands = {"bloodgraph": [args.bin_dir.resolve() / "bloodgraph"]}
     if args.baseline_dir:
         commands["baseline"] = [args.baseline_dir.resolve() / "bloodgraph"]
@@ -111,20 +154,31 @@ def run(args):
     with TemporaryDirectory() as work:
         tmp = Path(work).resolve()
         tree = tmp / "tree"
-        for name, body in INPUTS.items():
+        for name, body in inputs.items():
             (tree / name).parent.mkdir(exist_ok=True, parents=True)
             (tree / name).write_bytes(body.encode())
-        sha = hashlib.sha256(json.dumps(INPUTS, sort_keys=True).encode()).hexdigest()
-        expected = oracle(tree, tmp)
+        sha = hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
+        expected = oracle(tree, tmp, args.siblings)
         for label, cmd in commands.items():
             with indexed("bloodgraph" if label == "baseline" else label, cmd, tree, tmp / label) as (db, native):
                 observed = answers(db, native)
+                if args.siblings:
+                    local = sibling_answers(db, native)
+                    sites[label] = sorted(local.elements())
+                    print(label, "sibling sites", sorted(local.items()), file=sys.stderr)
+                    if label == "bloodgraph" and local != sibling_expected() and not args.diagnose:
+                        raise ValueError("Swift target-local call or reference mismatch")
             for key in sorted(expected.keys() | observed.keys()):
                 rows.writerow([sha, label, *key, expected[key], observed[key]])
             print(label, "correct", (expected & observed).total(), "missing",
                   (expected-observed).total(), "extra", (observed-expected).total(), file=sys.stderr)
             if label == "bloodgraph" and observed != expected and not args.diagnose:
                 raise ValueError("Swift target mismatch; use --diagnose for comparisons")
+
+        if args.siblings:
+            with args.siblings.open("x") as output:
+                json.dump({"input_sha256": sha, "observed": sites}, output, sort_keys=True, indent=2)
+                output.write("\n")
 
 
 if __name__ == "__main__":
@@ -133,5 +187,7 @@ if __name__ == "__main__":
     parser.add_argument("--baseline-dir", type=Path)
     parser.add_argument("--builds", type=Path, required=True)
     parser.add_argument("--node", required=True)
+    parser.add_argument("--siblings", type=Path, metavar="NEW_JSON",
+                        help="add duplicate local names in sibling targets and an unrelated extension")
     parser.add_argument("--diagnose", action="store_true")
     run(parser.parse_args())

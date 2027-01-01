@@ -289,5 +289,7 @@ The linker rejects conflicting owners inside a target, not namesakes
 in other modules.
 
 [Swift extension ownership](adr/138.md) preserves the upstream class
-row and its members. Only the type-reference join distinguishes that
-row from a primary declaration. Method conflicts still matter.
+row and its members. Both the type-reference join and the package
+linker distinguish that row from a primary declaration. Method conflicts
+still matter. [Target isolation](adr/139.md) uses transient membership
+evidence for the current graph, not cached project configuration.

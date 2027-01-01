@@ -146,6 +146,8 @@ struct Beta {
             provider.write_text(types)
             self.package_graph(expected)
         alias = core / "Conflict.swift"
+        alias.write_text("extension Alpha { func extra() {} }")
+        self.package_graph(a)
         for conflict in ["typealias Alpha = Beta", "extension Alpha { func score() -> Int { 2 } }"]:
             alias.write_text(conflict)
             self.package_graph([])

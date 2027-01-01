@@ -1,6 +1,6 @@
 # Local production blocker register
 
-[Release tracker #26](https://github.com/RobLe3/bloodgraph/issues/26) remains open. The read-only review on 2027-01-01 found 14 open children and one closed (#39). No remote updates are authorized. The IDs below are local drafts, not GitHub numbers. Check for duplicates and use the [production gap template](../.github/ISSUE_TEMPLATE/production-gap.md) after authorization. Keep CodeGraph primary. Do not start a live pilot on the strength of these diagnostics.
+[Release tracker #26](https://github.com/RobLe3/bloodgraph/issues/26) remains open. The read-only review on 2027-01-01 found 14 open children and one closed (#39). Only [verified development checkpoint pushes](../GOAL.md#make-each-verified-format-available-for-benchmarking) are authorized. Do not change remote issues. The IDs below are local drafts, not GitHub numbers. Check for duplicates and use the [production gap template](../.github/ISSUE_TEMPLATE/production-gap.md) after authorization. Keep CodeGraph primary. Do not start a live pilot on the strength of these diagnostics.
 
 ## Independent Linux review — 2027-01-01
 
@@ -636,3 +636,14 @@ rejects this selector while identifying the global function. Require a
 diagnostic and precise recovery without a call edge; verify an actual
 Objective-C method selector, name conflicts and repair/removal against
 rebuilds. Unsupported and open.
+
+**SWIFT-SIBLING / SWIFT-EXTRA (#29, local):** On macOS ARM64, f234d8a
+lost all six local relationships with duplicate names in two SwiftPM
+targets. An unrelated extension hid three valid calls. Both failures
+can leave a caller or reference query empty. The global conflict check
+ignored target ownership and the parameter lookup counted the extension
+as a second owner. [Format 108](adr/139.md) recovers all nine missed
+sites without extra edges in the [matched fixture](../benchmarks/DEPTH.md#swift-sibling-targets).
+The route and typed dispatch suites still reject unknown owners and
+competing overloads. Dependencies, custom target paths and missing
+manifests need separate visibility evidence.

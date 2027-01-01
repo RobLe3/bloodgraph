@@ -1793,10 +1793,10 @@ fn derive(db: &Connection, paths: &[String], staged: bool) -> Res<()> {
     ancestry::prepare(db)?;
     receivers(db, types)?;
     owner_calls(db, staged)?;
+    let packages = !staged
+        && (all.contains("Package.swift") || paths.iter().any(|p| p.ends_with("/Package.swift")));
+    dispatch::swift::link(db, packages)?;
     routes::link(db)?;
-    if !staged && (all.contains("Package.swift") || paths.iter().any(|p| p.ends_with("/Package.swift"))) {
-        dispatch::swift::link(db)?;
-    }
     if present("pascal")? {
         pascal::link(db)?;
     }

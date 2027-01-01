@@ -6,13 +6,13 @@ impl<'t> Walker<'t> {
             return;
         }
         if let Some(targets) = self.bg_literal_targets(root) {
-            for target in targets {
-                self.push_ref_at(0, target, 197, root);
+            for (target, independent) in targets {
+                self.push_ref_at(0, target, if independent { 195 } else { 197 }, root);
             }
         }
     }
 
-    fn bg_literal_targets(&self, root: Node<'t>) -> Option<Vec<&'t str>> {
+    fn bg_literal_targets(&self, root: Node<'t>) -> Option<Vec<(&'t str, bool)>> {
         let version = self
             .src
             .lines()
@@ -120,9 +120,10 @@ impl<'t> Walker<'t> {
             if !names.insert(name) {
                 return None;
             }
-            if let Some(deps) = args.remove("dependencies") {
-                strings(deps)?;
-            }
+            let independent = match args.remove("dependencies") {
+                Some(deps) => strings(deps)?.is_empty(),
+                None => true,
+            };
             if let Some(settings) = args.remove("swiftSettings") {
                 for setting in array(settings)? {
                     let (".enableUpcomingFeature", mut option) = call(setting)? else {
@@ -140,7 +141,7 @@ impl<'t> Walker<'t> {
                 return None;
             }
             match kind {
-                ".target" | ".executableTarget" => result.push(name),
+                ".target" | ".executableTarget" => result.push((name, independent)),
                 ".testTarget" => (),
                 _ => return None,
             }

@@ -344,6 +344,66 @@ func run(ready fn: () -> Bool) -> Bool { ready() }
             cli(self.root, "index")
             self.assertEqual(before, canonical(self.root))
 
+    def test_swift_sibling_targets_do_not_mask_local_symbols(self):
+        manifest = """// swift-tools-version: 5.9
+import PackageDescription
+let package = Package(name: "Store", targets: [
+    .target(name: "Core"),
+    .target(name: "Other")
+])
+"""
+        src = """final class Session {
+    func ready() -> Bool { true }
+    func update() -> Bool { !ready() }
+}
+extension Session { func current() -> Session? { self } }
+func wrapped() -> Session? { nil }
+"""
+        paths = ["Sources/Core/Local.swift", "Sources/Other/Peer.swift"]
+        for p in paths:
+            self.put(p, src)
+        cli(self.root, "index")
+
+        def verify(active, *, shadow=False):
+            cli(self.root, "sync")
+            data = canonical(self.root)
+            q = {s[0]: (s[1], s[4], s[5]) for s in data["symbols"]}
+            got = [(q[x], kind, q[y], line) for _, x, y, kind, line, _ in data["edges"]
+                   if kind in ("references", "calls") and q[x][0] in paths]
+            expected = []
+            for p in paths if active else []:
+                expected.extend([((p, "Session::current", 5), "references", (p, "Session", 1), 5),
+                                 ((p, "wrapped", 6), "references", (p, "Session", 1), 6)])
+                if not shadow or p != paths[0]:
+                    expected.append(((p, "Session::update", 3), "calls", (p, "Session::ready", 2), 3))
+            self.assertCountEqual(got, expected)
+            cli(self.root, "index")
+            self.assertEqual(data, canonical(self.root))
+
+        verify(False)
+        for text, active in [
+            (manifest, True),
+            (manifest.replace('"Other"', '"Missing"'), False),
+            (manifest.replace('"Other"', '"Other", dependencies: ["Core"]'), False),
+            (manifest + 'print("never run")\n', False),
+            (manifest, True),
+        ]:
+            self.put("Package.swift", text)
+            verify(active)
+        for extra, body in [
+            ("Package@swift-6.swift", manifest),
+            ("Sources/Other/Nested/Package.swift", manifest),
+            ("Unowned.swift", src),
+        ]:
+            self.put(extra, body)
+            verify(False)
+            (self.root / extra).unlink()
+            verify(True)
+        self.put("Sources/Core/Extra.swift", "extension Session { func ready(_ n: Int) {} }")
+        verify(True, shadow=True)
+        (self.root / "Package.swift").unlink()
+        verify(False)
+
     def test_swift_extension_is_not_a_second_type(self):
         src = """final class Session {
     static let count = 1

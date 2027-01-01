@@ -16,6 +16,26 @@ Use Blood for the application core and documented native adapters where justifie
 
 During active work, post inline progress bars every 15 minutes. Separate verified milestones from development accuracy and individual workload completion. Record the revision, checks and regressions in PROGRESS.md and #26. Recheck upstream documentation, source and behavior regularly. A timer or a completed benchmark does not close a gate.
 
+## Make each verified format available for benchmarking
+
+After each verified development format, push the **tested commit** to both
+`checkpoints/format-N` (fixed) and `checkpoints/latest` (fast-forward only).
+This is the owner's standing instruction for this checkout, not a release.
+Keep earlier format branches fixed. For a later verified revision of the
+same format, use a new suffix such as `format-N-r2` and advance `latest`.
+
+Before pushing, check the destination, previous checkpoint ancestry, diff,
+workflow triggers and open pull requests. Stop if a push could run Actions.
+Run the portable controls in [.github/workflows/controls.yml](.github/workflows/controls.yml)
+locally on a disposable Git archive, plus redacted Gitleaks scans of that tree
+and all new commits. Keep the results locally. Never push a failed candidate.
+
+Use one atomic push with explicit refs, no force and no automatic tags.
+Verify both full SHAs with `git ls-remote --heads origin` and report the
+format, commit and branch. If blocked, record the last verified remote SHA
+and local gap. Do not update `main`, issues, tags, releases or client settings
+or run hosted CI under this instruction.
+
 ## Production issue tracking
 
 While remote changes are restricted, keep [local issue drafts](docs/BLOCKERS.md) and evidence instead. Do not update GitHub, trigger hosted CI or publish without explicit owner approval.

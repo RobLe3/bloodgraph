@@ -138,3 +138,4 @@
 - [136 Preserve the Rust module on an explicit parameter type](136.md)
 - [137 Resolve Swift parameter calls inside proven package targets](137.md)
 - [138 Distinguish a Swift extension from a type declaration](138.md)
+- [139 Limit Swift name conflicts to possible peers](139.md)
