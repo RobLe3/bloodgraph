@@ -36,6 +36,57 @@ class TypedDispatch(unittest.TestCase):
         ]
         self.assertCountEqual(observed, expected)
 
+    def test_rust_parameter_receiver_in_declared_child(self):
+        caller = self.root / "lib.rs"
+        provider = self.root / "types.rs"
+        alt = self.root / "types/mod.rs"
+        alt.parent.mkdir()
+        entry = """mod types;
+pub fn query(item: types::Alpha) -> i32 { item.score() + item.score() }
+pub fn borrowed(item: &crate::types::Beta) -> i32 { item.score(1) }
+fn wrong(item: types::Alpha) -> i32 { item.score(1) }
+fn mask(item: types::Alpha) -> i32 { let item = other(); item.score() }
+"""
+        library = """pub struct Alpha;
+impl Alpha {
+ pub fn score(&self) -> i32 { 1 }
+}
+pub(crate) struct Beta;
+impl Beta {
+ pub(super) fn score(&self, n: i32) -> i32 { n }
+}
+"""
+        a = [("query", "types.rs", "Alpha::score", 3)] * 2
+        b = [("borrowed", "types.rs", "Beta::score", 7)]
+        (self.root / "unrelated.rs").write_text(library)
+        cli(self.root, "index")
+        for code, types, expected in [
+            (entry, library, a + b),
+            (entry.replace("mod types;", ""), library, []),
+            (entry.replace("mod types;", "#[cfg(unix)] mod types;"), library, []),
+            (entry.replace("types::Alpha", "unknown::Alpha"), library, b),
+            (entry.replace("types::Alpha", "types::Beta"), library,
+             b + [("wrong", "types.rs", "Beta::score", 7)]),
+            (entry, library.replace("pub struct", "struct"), b),
+            (entry, library.replace("pub fn", "fn"), b),
+            (entry, library.replace("pub fn", "#[cfg(unix)] pub fn"), b),
+            (entry, library.replace("impl Alpha", "#[cfg(unix)] impl Alpha"), b),
+            (entry, library.replace("impl Alpha", "impl Trait for Alpha"), b),
+            (entry, library.replace("pub fn score(&self)", "pub fn score()"), b),
+            (entry, library + "pub struct Alpha {}\n", b),
+            (entry, library + "impl Alpha { pub fn score(&self) {} }\n", b),
+            (entry, library, a + b),
+        ]:
+            caller.write_text(code)
+            provider.write_text(types)
+            self.package_graph(expected)
+        alt.write_text(library)
+        self.package_graph([])
+        provider.unlink()
+        self.package_graph([(q, "types/mod.rs", name, line) for q, _, name, line in a + b])
+        alt.unlink()
+        self.package_graph([])
+
     def test_go_package_scope(self):
         (self.root / "entry.go").write_text("""package demo
 func run() int { return load()+load() }

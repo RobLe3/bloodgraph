@@ -59,6 +59,7 @@ fn calls<'a>(
     fields: &mut Option<fields::Fields<'a>>,
     prelude_box: bool,
     modules: &HashSet<&str>,
+    direct_receivers: bool,
 ) -> Vec<CallFact> {
     let mut out = Vec::new();
     let Some(params) = node.child_by_field_name("parameters") else {
@@ -140,6 +141,11 @@ fn calls<'a>(
                 .filter(|n| n.kind() == "type_identifier")
             {
                 types.insert(text(pat), (text(inner), "rust_box"));
+            }
+        }
+        if direct_receivers && child_calls && projections && ty.kind() == "scoped_type_identifier" {
+            if let Some(path) = children::parameter(text(ty), modules) {
+                types.insert(text(pat), (path, "rust_child_receiver"));
             }
         }
         if ty.kind() == "type_identifier" {
@@ -224,8 +230,19 @@ fn calls<'a>(
                             f.child_by_field_name("field"),
                         ) {
                             if let Some(&(ty, relation)) = types.get(text(recv)) {
+                                let mut key = format!("{ty}::{}", text(method));
+                                if relation == "rust_child_receiver" {
+                                    let Some(args) = n.child_by_field_name("arguments") else {
+                                        continue;
+                                    };
+                                    let arity = args
+                                        .named_children(&mut args.walk())
+                                        .filter(|v| !v.is_extra())
+                                        .count();
+                                    key.push_str(&format!("/{arity}"));
+                                }
                                 out.push(CallFact::Deferred(
-                                    format!("{ty}::{}", text(method)),
+                                    key,
                                     f.start_position().row + 1,
                                     relation,
                                 ));
@@ -377,6 +394,19 @@ pub fn supplement(db: &Connection, path: &str, src: &str, sites: &[Site<'_>]) ->
     let root = tree.root_node();
     locals::capture(db, path, src, root, sites)?;
     let modules = children::declarations(db, path, src, root)?;
+    // A by-value trait method in scope can win before auto-borrowing
+    // for an inherent &self method. Do not guess through trait imports.
+    let direct_receivers = !modules.is_empty()
+        && !root.named_children(&mut root.walk()).any(|n| {
+            matches!(
+                n.kind(),
+                "trait_item"
+                    | "use_declaration"
+                    | "extern_crate_declaration"
+                    | "macro_invocation"
+                    | "macro_definition"
+            ) || n.kind() == "impl_item" && n.child_by_field_name("trait").is_some()
+        });
     let text = |n: Node| &src[n.byte_range()];
     let mut insert = db.prepare_cached("INSERT INTO refs VALUES(?,?,?,?,?)")?;
     let mut lookup = db.prepare_cached(
@@ -440,7 +470,7 @@ pub fn supplement(db: &Connection, path: &str, src: &str, sites: &[Site<'_>]) ->
                 let Some(name) = n.child_by_field_name("name") else {
                     continue;
                 };
-                let refs = calls(n, src, &mut fields, prelude_box, &modules);
+                let refs = calls(n, src, &mut fields, prelude_box, &modules, direct_receivers);
                 if refs.is_empty() {
                     continue;
                 }

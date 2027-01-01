@@ -135,3 +135,4 @@
 - [133 Separate static Dart reads from calls](133.md)
 - [134 Resolve Dart parameter calls through the imported class](134.md)
 - [135 Resolve direct parameter calls within Go and Java packages](135.md)
+- [136 Preserve the Rust module on an explicit parameter type](136.md)

@@ -185,6 +185,35 @@ fn chains(s: &Config) { s.inner.store().put("k"); }
             self.assertNotEqual(bad.returncode, 0)
             self.assertIn("E0609", bad.stderr)
 
+    def test_child_receiver_does_not_override_a_by_value_trait_method(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            work = root / "probe"
+            work.mkdir()
+            (work / "types.rs").write_text(
+                "pub struct Alpha;\nimpl Alpha { pub fn score(&self) -> i32 { 1 } }\n")
+            trait = ("pub trait Own { fn score(self) -> i32; }\n"
+                     "impl Own for types::Alpha { fn score(self) -> i32 { 3 } }\n")
+            for extra, target in [("", "Alpha::score"), (trait, "<Alpha as Own>::score"),
+                                  ("", "Alpha::score")]:
+                (work / "lib.rs").write_text(
+                    "mod types;\n" + extra +
+                    "pub fn query(item: types::Alpha) -> i32 { item.score() }\n")
+                out = root / "proof.mir"
+                sp.run(["rustc", "--edition=2021", "--crate-type=lib", "--emit=mir",
+                        "lib.rs", "-o", out], cwd=work, check=True, timeout=30)
+                mir = out.read_text().split("fn query(", 1)[1].split("\n}", 1)[0]
+                self.assertIn(f" = {target}(", mir)
+                op = "sync" if (work / ".bloodgraph").exists() else "index"
+                sp.run([APP, op], cwd=work, check=True, capture_output=True)
+                with closing(sqlite3.connect(
+                    (work / ".bloodgraph/index.sqlite").as_uri() + "?mode=ro&immutable=1", uri=True
+                )) as db:
+                    rows = db.execute("""SELECT b.q FROM edges e JOIN symbols a ON a.id=e.src
+                        JOIN symbols b ON b.id=e.dst WHERE e.kind='calls' AND a.name='query'
+                        AND b.path='types.rs'""").fetchall()
+                self.assertEqual(rows, [] if extra else [("Alpha::score",)])
+
     def test_external_module_calls_follow_rustc_not_a_public_decoy(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

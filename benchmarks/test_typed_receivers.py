@@ -35,3 +35,17 @@ class ReceiverAudit(unittest.TestCase):
                     gains.add((language, receiver))
         self.assertEqual(gains, {(lang, name) for lang in ("go", "java")
                                  for name in ("Alpha", "Beta")})
+
+    def test_child_receiver_only_changes_rust_answers(self):
+        old, new = results(104), results(105)
+        self.assertEqual(old.keys(), new.keys())
+        for key, row in new.items():
+            language, receiver, engine = key
+            if (language, engine) == ("rs", "bloodgraph"):
+                self.assertEqual(old[key]["exact"], "0")
+                self.assertEqual(row["exact"], "1")
+                self.assertEqual(row["input_sha256"], old[key]["input_sha256"])
+                for pin in ("release", "development"):
+                    self.assertEqual(row, dict(new[language, receiver, pin], engine=engine))
+            else:
+                self.assertEqual(row, old[key])

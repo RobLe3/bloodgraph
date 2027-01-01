@@ -319,3 +319,8 @@ format-102 backup and its binary pair for rollback.
 one Go and one Java call without removing a relationship. The result
 matched a clean index. The old worker refused the newer format. Upgrade
 the optional SDK with the worker; keep a separate old index for rollback.
+
+**Format 105.** On macOS ARM64, isolated 104→105 sync added the
+expected Rust call, removed no relationship, preserved workspace
+identity and matched a clean index. Format 104 refused a downgrade.
+This checks development builds only.

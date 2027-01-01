@@ -276,3 +276,8 @@ not the implementation selected at runtime.
 sites distinct from static and free-function calls. Extraction owns
 the declared parameter type; the package join checks unique owners
 and targets. It does not infer a runtime override.
+
+[Rust child receivers](adr/136.md) use the existing direct-module
+resolver. The caller supplies the path and arity; the provider supplies
+visibility, owner and receiver shape. Neither a matching name alone
+nor a nearby source file establishes a call.

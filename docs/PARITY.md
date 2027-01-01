@@ -328,3 +328,8 @@ functions and directly declared instance methods, not arbitrary dispatch.
 [Format 104](../benchmarks/DEPTH.md#package-parameter-calls) reached
 6/10 cross-file typed calls versus 10/10 for each pin. Go, Java and
 Dart passed these two cases each. Rust and Swift missed both.
+
+[Format 105](../benchmarks/DEPTH.md#rust-child-receivers) added the
+two Rust calls (8/10 overall). The original Swift inputs do not supply
+a module boundary; do not credit a metadata-enriched run as an answer
+to the source-only comparison.

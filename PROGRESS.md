@@ -2,6 +2,14 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Rust child-module calls — format 105, local only
+
+[Cross-file parameters](benchmarks/DEPTH.md#rust-child-receivers) improved from 6/10 to 8/10. The first worker linked the inherent method instead of a competing by-value trait method. Rustc MIR confirmed the wrong target. The corrected worker withholds that link and restores the inherent call when the trait is removed. Seventeen incremental states matched clean builds. Isolated 104→105 sync added one Rust call without losses and refused downgrade. Strict depth review remains blocked at 718/708 unexplained plus five unsupported per pin.
+
+Offline `make test` passed, including 132 benchmark tests. Verified 47 routing tests, 153 contracts, 19 native tests, 35/35 basic and 18/18 advanced controls, 9/9 package calls, both Python controls at 1,500/1,500, 492 SDK opens and 984 live responses. Trial scratch was removed. The rejected worker's source delta, hash, logs and reproduction were retained instead of its executable. The full-suite build and controlled worker have different hashes.
+
+Next: establish Swift module ownership without treating unrelated files as one target. Local logs and hashes: `.build/parameter105/`.
+
 ## Trial storage guard — development tools only
 
 [Disposable trials](docs/STORAGE.md) check free space before starting. Nine storage tests passed, including refusal below the configured threshold. The offline format-104 test workspace and Cargo outputs were removed automatically. The complete development evidence retained in `.build/package104/` occupies about 93 MiB logically, including one worker. The separate full-suite build and controlled worker have different hashes. This is not a reproducible-build result.

@@ -599,3 +599,13 @@ the correct format-104 edge as extra. Reproduce with the old
 control requires this destination, excludes the shadowed class and
 retains all five old sites. Both the compiler check and incremental
 fixture pass; they cover direct declarations only.
+
+**RUST-PARAM / RUST-AUTOBORROW, local:** format 104 did not retain
+a parameter's child module. The first format-105 worker on macOS ARM64
+then added an incorrect inherent call when a by-value trait method won.
+Reproduce with `python3 -B tests/rust_compiler.py`. Rustc MIR selects
+`<Alpha as Own>::score` rather than `Alpha::score`. An incorrect caller
+could misdirect impact analysis. [ADR 136](adr/136.md) excludes competing
+trait scopes. The corrected worker passed the add/remove trait check,
+including restoration of the valid call, and 17 incremental states.
+Resolving the actual trait target and imported aliases remains open.

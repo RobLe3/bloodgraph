@@ -12,7 +12,7 @@ python3 benchmarks/dispatch_sites.py --node "$NODE24" --diagnose
 
 All inputs live in disposable copies. No downloaded project is run. Read the CSV values: successful execution means the audit ran, not that parity passed.
 
-[Latest depth review (v104)](#package-parameter-calls) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
+[Latest depth review (v105)](#rust-child-receivers) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
 
 ## Three different questions
 
@@ -1335,3 +1335,23 @@ owner changes and removals. The 211-file matrix, differences, diagnostics,
 basic and advanced controls were unchanged from format 103. Strict review
 still fails with 718/708 unexplained and five unsupported per pin.
 Local logs and binary identities: `.build/package104/`. No performance claim.
+
+## Rust child receivers
+
+[Format 105](typed-receivers-v105.csv) recovered both Rust calls from
+[format 104](typed-receivers-v104.csv), reaching 8/10 on identical
+sources. Swift still misses both. Both pins remained at 10/10.
+Run the [five-compiler control](#cross-file-typed-receivers) and
+`python3 -B -m unittest benchmarks.test_typed_receivers`.
+
+The first attempt incorrectly linked an inherent method when a trait
+method took the receiver by value. Run `python3 -B tests/rust_compiler.py`
+for the MIR proof and add/remove transition. The corrected worker
+abstains from that inherent link. It does not claim general trait dispatch.
+[ADR 136](../docs/adr/136.md) describes the scope. Seventeen states in
+`python3 -B tests/test_typed_dispatch.py` matched clean rebuilds, including
+visibility changes, duplicate modules, shadowing and missing providers.
+
+The 211-file matrix, diagnostics and differences were unchanged.
+Strict review remains blocked: 718/708 unexplained, five unsupported
+per pin. Local measurements and failure evidence: `.build/parameter105/`.
