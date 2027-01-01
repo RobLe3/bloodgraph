@@ -134,3 +134,8 @@ rejected format 70 without changing the graph. Explicit sync restored
 the missing call and retained the owner. The old writer refused the
 new index. A clean rebuild matched the upgraded graph. This is a local
 development check, not distribution or rollback qualification.
+
+**Format 72.** Explicit sync of a disposable format-71 project recovered
+the missing outer import after a comprehension. The reader refused the
+old format before upgrade. Owner identity survived; the previous writer
+refused the upgraded graph. The new graph matched a clean rebuild.

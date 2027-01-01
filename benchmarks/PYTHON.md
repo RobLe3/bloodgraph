@@ -169,3 +169,33 @@ python3 -B tests/python_clients.py --node "$NODE24"
 Limit: one workspace root. Additional installed packages, source roots,
 loader hooks and side effects can change runtime results. Keep this
 separate from [the reviewer's fixture](#january-review-replay).
+
+## Python scope ownership
+
+**PY-SCOPE · #29, #31.** Three fresh synthetic controls on macOS ARM64,
+not part of the Linux review. On fdefc13, a comprehension hid outer
+imports. A nested write left a stale target in another closure, and
+`global` could select an enclosing import rather than the module. These
+errors distort callers and impact in opposite directions.
+
+| Initial graph | Format 71 correct / expected | Extra | Format 72 correct / expected | Extra |
+|---|---:|---:|---:|---:|
+| Comprehensions and captured imports | 0/4 | 0 | 4/4 | 0 |
+| Nonlocal read, write and global lookup | 0/3 | 2 | 3/3 | 0 |
+| Nested redirection and later module import | 1/2 | 1 | 2/2 | 0 |
+
+Run `python3 -B tests/test_contracts.py -k test_python_` on a matching
+build. The [fixtures](../tests/test_contracts.py) use CPython AST and
+symbol tables for scope evidence, not execution. Assertions compare a
+multiset of callers and destination files; the comprehension fixture
+also checks the destination name and source line. Three changes to a
+nested binding matched clean rebuilds, including deletion and switching
+from nonlocal to global assignment. The initial prototype missed the
+late import because it stopped before accounting for the enclosing
+function. [ADR 103](../docs/adr/103.md) explains the conservative rule.
+
+Both fixed 1,000-file inputs and their oracles matched the earlier
+digests. Each still scored 1,500/1,500 with no extras. Eight table
+multisets matched format 71 on 1,233 application and 211 language files.
+No new depth classifications or performance claims. Worker SHA-256:
+`aa0a7e963ab9affb87f933161768a4990401da441fd2187ca4c1b3b0be5b3e26`.

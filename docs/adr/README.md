@@ -102,3 +102,4 @@
 - [100 Resolve indexed Python namespace portions under one root](100.md)
 - [101 Read SDK endpoint batches in a single checked snapshot](101.md)
 - [102 Keep one bounded page of SDK endpoint rows](102.md)
+- [103 Resolve Python bindings in the owning scope](103.md)

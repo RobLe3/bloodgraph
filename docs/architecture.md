@@ -129,3 +129,7 @@ context still owns IDs; the adapter owns map assembly, not ranking.
 
 [Endpoint page reuse](adr/102.md) stays inside one SDK reader. Validation
 precedes lookup, including on hits. Public nodes never become cache entries.
+
+[Python scope ownership](adr/103.md) belongs to extraction. It records
+a static target only when the owning scope permits it. The module linker
+does not reconstruct a hidden binding from its spelling.

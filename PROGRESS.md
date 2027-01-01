@@ -2,6 +2,12 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Python scope ownership — 2027-01-01, format 72
+
+[PY-SCOPE](benchmarks/PYTHON.md#python-scope-ownership): three new controls improved from 1/9 with three extra relationships to 9/9 with no extras. All three binding changes matched clean rebuilds, and both 1,500-call controls remained exact. Eight graph table multisets matched format 71 on 1,444 earlier inputs. No new timing or peer qualification.
+
+Isolated pair `.build/scopes72/final/dist/`: 129 contracts, 17 native tests, Python clients and fresh recovery, SDK lifecycle, ranking, paths, 492 open cycles and 984 live reads passed. Explicit 71→72 upgrade preserved identity. Local evidence: `.build/scopes72/evidence.json`. Next: repeated package imports and dynamic binding limits. No installation changes.
+
 ## SDK disjoint batches — 2027-01-01, format 71 unchanged
 
 [Selective retention](benchmarks/SDK.md#format-71-disjoint-endpoints) improved disjoint timings versus abde31a in both orders. Repeated-page effects changed sign with order. Preserve SDK-CHURN, the 12 red peer cells and the separate multi-reader blocker. Lifecycle, ownership, 492 open cycles, 984 live reads, ranking, paths and Python clients passed. Evidence: `.build/churn71/evidence.json`. Next: cold requests and shared reader verification cost.

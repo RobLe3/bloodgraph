@@ -164,3 +164,7 @@ The local TypeScript #39 recheck used a fresh 40-importer project. TypeScript 5.
 explicit imports through a single workspace namespace portion. CLI, MCP
 and SDK controls cover provider removal and restoration. No assumption
 of parity for multi-root imports or dynamic loaders.
+
+[Format 72](../benchmarks/PYTHON.md#python-scope-ownership) distinguishes
+comprehension targets, explicit global reads and nonlocal writes. These
+are local correctness controls, not a peer precision comparison.

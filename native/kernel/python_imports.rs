@@ -20,6 +20,7 @@ enum PyValue<'t> {
     Receiver,
     Method,
     Import(&'t str, &'t str),
+    Global,
     Unknown,
 }
 
@@ -76,6 +77,7 @@ impl<'t> PyNames<'t> {
     fn collect(src: &'t str, root: Node<'t>) -> Self {
         let mut names = Self::default();
         names.malformed = root.has_error();
+        let mut directives = HashMap::new();
         let mut todo = vec![(root, 0usize)];
         while let Some((n, mut scope)) = todo.pop() {
             let decorated = n.parent().filter(|p| p.kind() == "decorated_definition");
@@ -125,21 +127,20 @@ impl<'t> PyNames<'t> {
                 }
                 "named_expression" => n.child_by_field_name("name"),
                 "as_pattern" => n.child_by_field_name("alias"),
-                // A global can be rebound from another function. Refuse
-                // module-wide evidence for that name, not just this scope.
-                "global_statement" => {
-                    for key in n
-                        .named_children(&mut n.walk())
-                        .filter(|n| n.kind() == "identifier")
-                    {
-                        names.bind(0, &src[key.byte_range()], n, PyValue::Unknown);
+                // A declaration redirects lookup. Only actual assignments
+                // invalidate positive evidence in the owning scope.
+                "global_statement" | "nonlocal_statement" => {
+                    if scope != 0 {
+                        for key in n
+                            .named_children(&mut n.walk())
+                            .filter(|n| n.kind() == "identifier")
+                        {
+                            directives.insert((scope, &src[key.byte_range()]), n);
+                        }
                     }
                     continue;
                 }
-                "nonlocal_statement"
-                | "delete_statement"
-                | "case_pattern"
-                | "type_alias_statement" => Some(n),
+                "delete_statement" | "case_pattern" | "type_alias_statement" => Some(n),
                 _ => None,
             };
             if let Some(pattern) = mask {
@@ -202,7 +203,14 @@ impl<'t> PyNames<'t> {
                             .split(|c: char| !c.is_alphanumeric() && c != '_')
                         {
                             if !word.is_empty() {
-                                names.bind(scope, word, n, PyValue::Unknown);
+                                // Iteration variables belong to the comprehension.
+                                // A walrus still binds in the containing scope.
+                                let owner = if n.kind() == "for_in_clause" {
+                                    n.parent().map_or(scope, |p| p.id())
+                                } else {
+                                    scope
+                                };
+                                names.bind(owner, word, n, PyValue::Unknown);
                             }
                         }
                     }
@@ -210,6 +218,52 @@ impl<'t> PyNames<'t> {
             }
             for child in n.named_children(&mut n.walk()) {
                 todo.push((child, scope));
+            }
+        }
+        // Remove redirected writes before searching ancestors, so a
+        // chain of nonlocal declarations cannot intercept a deeper write.
+        let mut captured = Vec::new();
+        for ((scope, key), stmt) in directives {
+            let wrote = names
+                .local
+                .get_mut(&scope)
+                .and_then(|s| s.remove(key))
+                .is_some();
+            if stmt.kind() == "global_statement" {
+                names.bind(scope, key, stmt, PyValue::Global);
+                if wrote {
+                    names.bind(0, key, stmt, PyValue::Unknown);
+                }
+            } else {
+                captured.push((scope, key, stmt, wrote));
+            }
+        }
+        for (scope, key, stmt, wrote) in captured {
+            let mut cursor = stmt;
+            let mut found = false;
+            while let Some(parent) = cursor.parent() {
+                cursor = parent;
+                if parent.id() == scope || parent.kind() != "function_definition" {
+                    continue;
+                }
+                if let Some((_, value)) = names
+                    .local
+                    .get_mut(&parent.id())
+                    .and_then(|s| s.get_mut(key))
+                {
+                    if !matches!(value, PyValue::Global) {
+                        if wrote {
+                            *value = PyValue::Unknown;
+                        }
+                        found = true;
+                    }
+                    break;
+                }
+            }
+            // No enclosing binding: never reinterpret an invalid nonlocal
+            // declaration as a module import.
+            if !found {
+                names.bind(scope, key, stmt, PyValue::Unknown);
             }
         }
         names
@@ -220,10 +274,35 @@ impl<'t> PyNames<'t> {
     fn binding(&self, mut call: Node<'t>, key: &str) -> Option<(Node<'t>, PyValue<'t>)> {
         let start = call.start_byte();
         let mut deferred = false;
+        let mut skip_class = false;
         while let Some(parent) = call.parent() {
-            if !(deferred && parent.kind() == "class_definition") {
+            let comprehension = matches!(
+                parent.kind(),
+                "list_comprehension"
+                    | "set_comprehension"
+                    | "dictionary_comprehension"
+                    | "generator_expression"
+            );
+            // Only the leftmost iterable executes outside the implicit scope.
+            if comprehension
+                && call.kind() == "for_in_clause"
+                && parent
+                    .named_children(&mut parent.walk())
+                    .find(|child| child.kind() == "for_in_clause")
+                    == Some(call)
+            {
+                call = parent;
+                continue;
+            }
+            skip_class |= comprehension;
+            if !((deferred || skip_class) && parent.kind() == "class_definition") {
                 if let Some(&(stmt, value)) = self.local.get(&parent.id()).and_then(|s| s.get(key))
                 {
+                    if matches!(value, PyValue::Global) {
+                        // A function can run after a later module import.
+                        deferred |= parent.kind() == "function_definition";
+                        break;
+                    }
                     // self is a parameter: its function body need not have ended.
                     return (stmt.end_byte() <= start
                         || deferred

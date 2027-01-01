@@ -2709,6 +2709,128 @@ def register():
         self.assertCountEqual([(*sym[e[1]], *sym[e[2]], e[4]) for e in graph["edges"]
                                if e[3] in ("calls", "callback_calls")], expected)
 
+    def test_python_comprehension_targets_do_not_escape_or_mask_first_iterable(self):
+        import ast
+        import symtable
+
+        self.put("lib.py", "def visit(): return []\n")
+        body = """from lib import visit
+def collect(xs):
+    before = visit()
+    values = [visit() for visit in visit() if visit()]
+    mapping = {key: visit() for key, visit in xs}
+    unique = {visit() for visit in xs}
+    deferred = (visit() for visit in xs)
+    nested = [visit() for visit in xs for item in visit()]
+    return visit()
+def assign(xs):
+    values = [(visit := other) for other in xs]
+    return visit()
+def local(xs):
+    from lib import visit
+    def inner():
+        return [visit() for visit in xs], visit()
+    return inner
+"""
+        tree = ast.parse(body)
+        comps = [node for node in ast.walk(tree) if isinstance(node, ast.ListComp)]
+        self.assertEqual(comps[0].generators[0].iter.func.id, "visit")
+        functions = {t.get_name(): t for t in symtable.symtable(body, "consumer.py", "exec").get_children()}
+        self.assertTrue(functions["collect"].lookup("visit").is_global())
+        self.assertTrue(functions["assign"].lookup("visit").is_local())
+        self.assertTrue(functions["local"].get_children()[0].lookup("visit").is_free())
+        self.put("consumer.py", body)
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+        self.assertCountEqual(
+            [(sym[e[1]][1], e[4], *sym[e[2]]) for e in graph["edges"] if e[3] == "calls"],
+            [(caller, line, "lib.py", "visit") for caller, line in
+             [("collect", 3), ("collect", 4), ("collect", 9), ("inner", 16)]],
+        )
+
+    def test_python_nonlocal_rebinding_invalidates_captured_import_not_siblings(self):
+        import symtable
+
+        self.put("lib.py", "def visit(): pass\n")
+        self.put("other.py", "def visit(): pass\n")
+        body = """from other import visit
+def original():
+    from lib import visit
+    def replace(callback):
+        nonlocal visit
+        visit = callback
+    def captured(): visit()
+    return replace, captured
+def sibling():
+    from lib import visit
+    def reader():
+        nonlocal visit
+        visit()
+    def explicit():
+        global visit
+        visit()
+    return reader, explicit
+def ordinary(): visit()
+"""
+        outer, sibling, _ = symtable.symtable(body, "consumer.py", "exec").get_children()
+        changed = outer.get_children()[0].lookup("visit")
+        self.assertTrue(changed.is_nonlocal() and changed.is_assigned())
+        reader, explicit = sibling.get_children()
+        self.assertTrue(reader.lookup("visit").is_nonlocal())
+        self.assertFalse(reader.lookup("visit").is_assigned())
+        self.assertTrue(explicit.lookup("visit").is_declared_global())
+
+        def verify(operation, text, expected):
+            self.put("consumer.py", text)
+            cli(self.root, operation)
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+            self.assertCountEqual(
+                [(sym[e[1]][1], sym[e[2]][0]) for e in graph["edges"]
+                 if e[3] == "calls" and sym[e[2]][1] == "visit"], expected)
+            if operation == "sync":
+                cli(self.root, "index")
+                self.assertEqual(graph, canonical(self.root))
+
+        stable = [("reader", "lib.py"), ("explicit", "other.py"), ("ordinary", "other.py")]
+        verify("index", body, stable)
+        verify("sync", body.replace("visit = callback", "pass"), stable + [("captured", "lib.py")])
+        verify("sync", body.replace("visit = callback", "del visit"), stable)
+        verify("sync", body.replace("nonlocal visit\n        visit = callback", "global visit\n        visit = callback"),
+               [("reader", "lib.py"), ("captured", "lib.py")])
+
+    def test_python_directives_follow_defining_scopes_not_declaration_order(self):
+        self.put("ops.py", "def visit(): pass\n")
+        self.put("backup.py", "def visit(): pass\n")
+        self.put("consumer.py", """def early():
+    global visit
+    visit()
+def outer():
+    from backup import visit
+    def middle():
+        nonlocal visit
+        def setter(new):
+            nonlocal visit
+            visit = new
+        return setter
+    def shadow():
+        from ops import visit
+        def deep(): visit()
+        return deep
+    def dynamic(): visit()
+    return dynamic, middle, shadow
+from ops import visit
+""")
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+        self.assertCountEqual(
+            [(sym[e[1]][1], sym[e[2]][0]) for e in graph["edges"]
+             if e[3] == "calls" and sym[e[2]][1] == "visit"],
+            [("early", "ops.py"), ("deep", "ops.py")],
+        )
+
     def test_python_namespace_imports_respect_file_precedence_and_rebuilds(self):
         # FileFinder checks exactly one search directory. Never load a provider.
         from importlib.machinery import FileFinder, SourceFileLoader
