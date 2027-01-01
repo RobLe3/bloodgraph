@@ -12,7 +12,7 @@ python3 benchmarks/dispatch_sites.py --node "$NODE24" --diagnose
 
 All inputs live in disposable copies. No downloaded project is run. Read the CSV values: successful execution means the audit ran, not that parity passed.
 
-[Latest depth review (v94)](#pascal-forward-classes-and-helpers) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
+[Latest depth review (v95)](#pascal-inherited-calls) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
 
 ## Three different questions
 
@@ -737,3 +737,46 @@ No other directed pairs changed. The 21-file warning count stayed
 unchanged. Of 1,970 total differences, **828 release and 818 development**
 remain unexplained. Five unsupported relationships per pin still block
 strict review. Evidence is under `.build/forward94/`.
+
+## Pascal inherited calls
+
+[Matrix](depth-v95.csv) · [Sites](pascal-uses-v95.csv) ·
+[Recovered pairs](pascal-resolved-v95.csv) · [ADR 126](../docs/adr/126.md)
+
+The [Delphi-mode program](../tests/fixtures/pascal/dispatch/sample.lpr)
+contains six direct calls to a parent implementation. The
+[harness](pascal_types.py) reads caller labels, source markers and
+branch destinations in Free Pascal 3.2.4 ARM64 assembly. No program
+was linked or executed. Format 94 missed all six. Format 95 and both
+CodeGraph pins matched **6/6 without extras**, including the distinct
+overloads on line 32. The earlier helper controls stayed 4/4 and 3/3.
+
+The first attempt skipped targets with local variables. It recovered
+two pairs in the 211-file comparison, but missed both Run overloads.
+The next attempt emitted six false calls after a duplicate child class
+was introduced. Requiring a unique complete class on **both** sides
+corrected that error. Fourteen states now match clean rebuilds, including
+an unknown argument, unsupported overload, default parameter, a missing
+base, a duplicate child, two identical calls on one line and repair.
+
+The final build recovered **four pairs and five occurrences** per pin.
+Torture.pas lines 184 and 185 both call the Integer method at 148.
+Line 192 calls the parameterless method at 165. Line 197 selects Area
+at 170. TortureChains.pas line 36 selects Run at 30. No other pair
+changed. The 21-file warning inventory stayed identical. Of 1,962
+differences, **824 release and 814 development** remain unexplained,
+including 48 Pascal differences per pin. Five unsupported relationships
+per pin also block strict review. No speed or memory claim follows.
+
+Repeat the unit and type commands above on the current pair, using a
+new assembly directory and comparing the site export with v95:
+
+```sh
+python3 benchmarks/pascal_types.py --compiler "$FPC/ppca64" --rtl "$FPC/units/aarch64-darwin/rtl" --bin-dir dist --builds "$BUILDS" --node "$NODE24" --assembly types95
+python3 tests/test_routes.py -k test_pascal_inherited
+python3 benchmarks/language_depth.py --node "$NODE24" --oracle "$CODEGRAPH_SRC" --release-dist "$BUILDS/release/dist" --pascal-uses > inherited.csv
+cmp inherited.csv benchmarks/pascal-uses-v95.csv
+```
+
+Local evidence: `.build/overload95/`, including the two failed attempts,
+compiler listings, comparison inputs, raw results and worker hashes.

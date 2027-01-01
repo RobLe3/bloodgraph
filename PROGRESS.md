@@ -2,6 +2,12 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Pascal inherited calls — format 95, local only
+
+[Compiler comparison](benchmarks/DEPTH.md#pascal-inherited-calls): 0/6 → 6/6 direct ancestor calls without extras. Both pins also found all six. Fourteen edit states match rebuilds. The 211-file audit recovered four pairs and five occurrences per pin. No other pairs changed. Strict review remains open: 824/814 unresolved, including 48 Pascal differences each, plus five unsupported relationships each.
+
+Offline `make test` passed, including 120 benchmark tests. Verified 29 routing tests, 153 contracts, 19 native tests, the 94→95 upgrade and downgrade refusal, both Python controls, 492 SDK opens and 984 live responses. Basic and advanced controls stayed 35/35 and 18/18. Local evidence: `.build/overload95/`. Next: check Terraform directory scope and preserve the Pascal overload controls. Performance and release gates remain open.
+
 ## Pascal forward classes and helpers — format 94, local only
 
 [Compiler and source checks](benchmarks/DEPTH.md#pascal-forward-classes-and-helpers): 0/4 → 4/4 direct and 0/3 → 3/3 with a callback shadow, matching both pins without extra links. The 211-file comparison now agrees on three more relationships per pin, including the missing forward-class parent. Strict review remains open: 828/818 unresolved differences, including 52 Pascal relationships per pin, plus five unsupported per pin.

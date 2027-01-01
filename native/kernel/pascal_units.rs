@@ -110,6 +110,9 @@ impl<'t> Walker<'t> {
                 format!("header {}", self.text(module).to_ascii_lowercase()),
             );
         }
+        if !root.has_error() {
+            self.bg_inherited();
+        }
         if root.has_error() || self.written.is_some() {
             return;
         }
@@ -241,5 +244,167 @@ impl<'t> Walker<'t> {
             line: self.line_of(decl),
             col: self.col_of(decl),
         });
+    }
+}
+
+// An inherited call bypasses virtual dispatch. Preserve the argument shape
+// before the ordinary reference walker drops it. Never infer a method body
+// from a declaration alone or treat an arbitrary expression as an Integer.
+impl<'t> Walker<'t> {
+    fn bg_ancestor_arity(
+        &self,
+        site: Node<'t>,
+        method: &str,
+        param: Option<&str>,
+        function: bool,
+    ) -> Option<u8> {
+        let parent = site.parent()?;
+        let bare = parent.kind() == "statement" && parent.named_child_count() == 1;
+        if site.named_child_count() == 1 {
+            // inherited; forwards the current arguments.
+            return bare.then_some(u8::from(param.is_some()));
+        }
+        let name = site.named_child(1)?;
+        if site.named_child_count() != 2
+            || name.kind() != "identifier"
+            || !self.text(name).eq_ignore_ascii_case(method)
+        {
+            return None;
+        }
+        if bare
+            || (function
+                && parent.kind() == "assignment"
+                && parent.child_by_field_name("rhs") == Some(site))
+        {
+            return Some(0);
+        }
+        if parent.kind() != "exprCall" || parent.child_by_field_name("entity") != Some(site) {
+            return None;
+        }
+        let args = parent.child_by_field_name("args")?;
+        match args.named_child_count() {
+            0 => Some(0),
+            1 => {
+                let arg = args.named_child(0)?;
+                let text = self.text(arg);
+                match arg.kind() {
+                    "identifier" if param.is_some_and(|p| p.eq_ignore_ascii_case(text)) => Some(1),
+                    "literalNumber" if text.parse::<i32>().is_ok() => Some(1),
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    }
+
+    fn bg_inherited(&mut self) {
+        let mut sites = Vec::new();
+        let mut methods = Vec::new();
+        // Preprocessor state before a declaration can alter either overload
+        // set. A directive after both bodies does not change those calls.
+        let cutoff = |s: &str| {
+            ["{$", "(*$"]
+                .iter()
+                .filter_map(|p| s.find(p))
+                .min()
+                .unwrap_or(s.len())
+        };
+        let limit = cutoff(self.src).min(self.written.map_or(usize::MAX, cutoff));
+        for cand in &self.cands {
+            let from = cand.node;
+            let sym = &self.nodes[from];
+            if sym.kind != "method" || !sym.name.is_ascii() {
+                continue;
+            }
+            let Some(def) = cand.body else { continue };
+            let (Some(h), Some(body)) = (
+                def.child_by_field_name("header"),
+                def.child_by_field_name("body"),
+            ) else {
+                continue;
+            };
+            if def.has_error()
+                || def.end_byte() > limit
+                || self.line_of(h) != sym.start_line
+                || self.col_of(h) != sym.start_col
+            {
+                continue;
+            }
+            let Some(id) = h.child_by_field_name("name") else {
+                continue;
+            };
+            if id.kind() != "genericDot"
+                || !self
+                    .text(id)
+                    .replace('.', "::")
+                    .eq_ignore_ascii_case(&sym.qn)
+            {
+                continue;
+            }
+            let param = match cand.signature.as_str() {
+                "" if h.child_by_field_name("args").is_none() => None,
+                ":integer" => {
+                    let Some(arg) = h.child_by_field_name("args").and_then(|a| a.named_child(0))
+                    else {
+                        continue;
+                    };
+                    let Some(name) = arg.child_by_field_name("name") else {
+                        continue;
+                    };
+                    if !arg
+                        .child_by_field_name("type")
+                        .is_some_and(|t| self.text(t).eq_ignore_ascii_case("integer"))
+                    {
+                        continue;
+                    }
+                    Some(self.text(name))
+                }
+                _ => continue,
+            };
+            let result = cand.result.as_str();
+            let function = !result.is_empty();
+            if result.len() > 64
+                || !result
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                || !h
+                    .named_child(0)
+                    .is_some_and(|k| k.kind() == if function { "kFunction" } else { "kProcedure" })
+                || !h
+                    .child_by_field_name("type")
+                    .map_or("", |t| self.text(t))
+                    .eq_ignore_ascii_case(result)
+            {
+                continue;
+            }
+            methods.push((from, h, param.is_some(), result.to_owned()));
+            if def.child_by_field_name("local").is_some() {
+                continue;
+            }
+            let mut todo = vec![body];
+            while let Some(node) = todo.pop() {
+                if matches!(
+                    node.kind(),
+                    "with" | "defProc" | "declProc" | "lambda" | "asm"
+                ) {
+                    continue;
+                }
+                todo.extend(node.named_children(&mut node.walk()));
+                if node.kind() == "inherited" {
+                    if let Some(arity) = self.bg_ancestor_arity(node, &sym.name, param, function) {
+                        sites.push((from, node, format!("ancestor {arity}:{result}")));
+                    }
+                }
+            }
+        }
+        if sites.is_empty() {
+            return;
+        }
+        for (row, node, one, result) in methods {
+            self.bg_unit_ref(row, node, format!("method {}:{result}", u8::from(one)));
+        }
+        for (row, node, shape) in sites {
+            self.bg_unit_ref(row, node, shape);
+        }
     }
 }

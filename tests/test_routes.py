@@ -710,6 +710,48 @@ struct Blue {
             cli(self.root, "index")
             self.assertEqual(before, canonical(self.root))
 
+    def test_pascal_inherited_overloads(self):
+        source = (Path(__file__).parent / "fixtures/pascal/dispatch/sample.lpr").read_text()
+        # Caller implementation, target implementation, expression line.
+        direct = [(23, 14, 25), (28, 18, 30), (28, 18, 31), (28, 14, 32), (28, 18, 32)]
+        size = [(40, 35, 42)]
+        self.put("other.pas", "unit Other; interface type TBase = class end; implementation end.")
+        for i, (body, expected) in enumerate([
+            (source, direct),
+            (source.replace("inherited Step(N)", "inherited sTEp(n)"), direct),
+            (source.replace("inherited Step(N)", "inherited Step(Unknown)"), direct[:1]+direct[2:]),
+            (source.replace("inherited Step(2)", "inherited Step(1,2)"), direct[:-1]),
+            (source.replace("inherited Step(2)", "inherited Step"), direct[:-1]+[direct[-2]]),
+            (source.replace("class(TBase)", "class(TMissing)"), []),
+            (source.replace("TChild = class(TBase)", "TChild = class end; TChild = class(TBase)"), []),
+            (source.replace("class(TBase)", "class"), []),
+            (source.replace("inherited Step(N)", "inherited Missing(N)"), direct[:1]+direct[2:]),
+            (source.replace("inherited Step(2)", "inherited Step('bad')"), direct[:-1]),
+            (source.replace("TBase = class", "TBase = class procedure Step(B: Byte); overload;"), []),
+            (source.replace("Step(N: Integer); overload; virtual", "Step(N: Integer=1); overload; virtual"), []),
+            (source.replace("TChild.Step(N: Integer);", "TChild.Step(N: Integer); var I: Integer;"), direct[:1]),
+            (source, direct),
+        ]):
+            self.put("sample.lpr", body)
+            cli(self.root, "index" if i == 0 else "sync")
+            before = canonical(self.root)
+            q = {s[0]: (s[1], s[4], s[5]) for s in before["symbols"]}
+            got = [(q[x], q[y], line) for path, x, y, kind, line, _ in before["edges"]
+                   if kind == "calls"]
+            if "class(TBase)" in body and "TChild = class end;" not in body:
+                expected = expected + size
+
+            def method(start):
+                return "Size" if start >= 35 else "Step"
+
+            self.assertCountEqual(got, [
+                (("sample.lpr", "TChild::" + method(caller), caller),
+                 ("sample.lpr", "TBase::" + method(target), target), line)
+                for caller, target, line in expected
+            ], i)
+            cli(self.root, "index")
+            self.assertEqual(before, canonical(self.root))
+
     def test_pascal_forward_and_helper_ownership(self):
         source = (Path(__file__).parent / "fixtures/pascal/forward/sample.lpr").read_text()
         decl = "  TBase = class;"

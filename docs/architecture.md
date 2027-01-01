@@ -234,3 +234,7 @@ call. The Free Pascal compiler is a development oracle only.
 [Pascal type evidence](adr/125.md) distinguishes a forward from the
 class body while the syntax tree is available. The worker resolves
 inheritance and helper ownership before considering implicit helper calls.
+
+[Pascal inherited calls](adr/126.md) use the immediate parent and
+per-expression argument facts. The worker preserves repeated sites
+on one line. This rule does not predict runtime virtual dispatch.

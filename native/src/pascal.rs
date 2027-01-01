@@ -116,6 +116,7 @@ pub(super) fn link(db: &Connection) -> Res<()> {
             .or_insert(Some(path.clone()));
     }
     let mut sites = Vec::new();
+    let mut inherited = false;
     let mut stmt = db.prepare(
         "SELECT r.path,r.src,r.name,r.line,r.kind FROM files f CROSS JOIN refs r INDEXED BY refs_path ON r.path=f.path
          WHERE f.lang='pascal' AND r.kind IN ('imports','pascal_unit') AND (coalesce(f.error,'')='' OR r.name GLOB 'header *')
@@ -137,6 +138,8 @@ pub(super) fn link(db: &Connection) -> Res<()> {
         let kind = parts.next().ok_or("missing Pascal tag")?;
         let name = parts.next().ok_or("missing Pascal name")?.to_owned();
         match kind {
+            "method" => {} // Signatures are joined after inheritance.
+            "ancestor" => inherited = true,
             "header" => file.declared = Some(name),
             "unit" => {
                 file.declared = Some(name);
@@ -208,15 +211,17 @@ pub(super) fn link(db: &Connection) -> Res<()> {
             insert.execute(params![site.path, site.owner, target, "calls", site.line])?;
         }
     }
-    type_links(db)
+    type_links(db)?;
+    if inherited {
+        ancestor_links(db)?;
+    }
+    Ok(())
 }
 
 // Keep the forward symbol for navigation, never as the implementation.
 // A single earlier forward can accompany one complete class in the same
 // type section. Additional declarations or different sections are ambiguous.
-fn type_links(db: &Connection) -> Res<()> {
-    db.execute_batch(
-        "WITH shapes AS MATERIALIZED (
+const TYPE_BODIES: &str = "WITH shapes AS MATERIALIZED (
            SELECT s.path,s.id,s.name,s.start,s.col,
                   substr(r.name,1,instr(r.name,' ')-1) role,
                   substr(r.name,instr(r.name,' ')+1) section
@@ -232,18 +237,24 @@ fn type_links(db: &Connection) -> Res<()> {
            LEFT JOIN shapes t ON t.id=s.id
            WHERE b.role IN ('class','record')
            GROUP BY b.id
-         )
+         ), complete AS (
+           SELECT * FROM bodies WHERE declarations=1
+             OR (role='class' AND declarations=2 AND forwards=1)
+         )";
+
+fn type_links(db: &Connection) -> Res<()> {
+    db.execute_batch(&format!(
+        "{TYPE_BODIES}
          INSERT INTO edges
          SELECT r.path,r.src,min(b.id),r.kind,r.line,1
          FROM shapes a JOIN refs r INDEXED BY refs_path ON r.path=a.path AND r.src=a.id
-         JOIN bodies b ON b.path=r.path AND b.name=r.name COLLATE NOCASE
+         JOIN complete b ON b.path=r.path AND b.name=r.name COLLATE NOCASE
          WHERE (b.start,b.col)<(a.start,a.col)
-           AND (b.declarations=1 OR (b.role='class' AND b.declarations=2 AND b.forwards=1))
            AND ((r.kind='references' AND a.role=b.role||'_helper')
                 OR (r.kind='extends' AND a.role='class' AND b.role='class'
                     AND (b.declarations=2 OR b.name!=r.name)))
          GROUP BY r.rowid HAVING count(*)=1;"
-    )?;
+    ))?;
     // A bare statement in a simple class helper may target a method on
     // the extended class. The walker excludes locals and with scopes.
     // Require one body, not a match against every method in the project.
@@ -263,7 +274,41 @@ fn type_links(db: &Connection) -> Res<()> {
            AND r.name=('{call@'||h.q||'}.'||m.name) COLLATE NOCASE
            AND NOT EXISTS (SELECT 1 FROM symbols x INDEXED BY sym_path
                WHERE x.path=r.path AND x.name=m.name COLLATE NOCASE AND x.id!=m.id)
-         GROUP BY r.rowid HAVING count(*)=1;"
+         GROUP BY r.rowid HAVING count(*)=1;",
     )?;
+    Ok(())
+}
+
+fn ancestor_links(db: &Connection) -> Res<()> {
+    // Explicit inherited calls bypass virtual dispatch. Follow only the
+    // resolved class edge. An unsupported overload (including defaults)
+    // can change the choice: require the entire parent family to be known.
+    db.execute_batch(&format!(
+        "{TYPE_BODIES}, signatures AS MATERIALIZED (
+           SELECT r.path,r.src,r.name
+           FROM files f CROSS JOIN refs r INDEXED BY refs_path ON r.path=f.path
+           WHERE f.lang='pascal' AND r.kind='pascal_unit' AND r.name GLOB 'method *'
+         ), methods AS MATERIALIZED (
+           SELECT s.path,s.id,s.q,
+                  CASE WHEN instr(s.sig,'=')=0 THEN substr(r.name,8) END shape
+           FROM files f CROSS JOIN symbols s INDEXED BY sym_path ON s.path=f.path
+           LEFT JOIN signatures r ON r.src=s.id AND r.path=s.path
+           WHERE f.lang='pascal' AND coalesce(f.error,'')='' AND s.kind='method'
+         ), matches AS (
+           SELECT r.rowid site,r.path,r.src,r.line,m.id,m.shape,substr(r.name,10) wanted
+           FROM files f CROSS JOIN refs r INDEXED BY refs_path ON r.path=f.path
+           JOIN symbols a ON a.id=r.src AND a.path=r.path AND a.kind='method'
+           JOIN complete c ON c.path=a.path AND c.role='class'
+             AND a.q=(c.name||'::'||a.name) COLLATE NOCASE
+           JOIN edges e ON e.path=c.path AND e.src=c.id AND e.kind='extends'
+           JOIN complete b ON b.id=e.dst AND b.path=c.path AND b.role='class'
+           JOIN methods m ON m.path=b.path AND m.q=(b.name||'::'||a.name) COLLATE NOCASE
+           WHERE f.lang='pascal' AND r.kind='pascal_unit' AND r.name GLOB 'ancestor *'
+             AND (b.start,b.col)<(c.start,c.col)
+         )
+         INSERT INTO edges
+         SELECT path,src,min(CASE WHEN shape=wanted THEN id END),'calls',line,1
+         FROM matches GROUP BY site HAVING count(shape)=count(*) AND sum(shape=wanted)=1;"
+    ))?;
     Ok(())
 }

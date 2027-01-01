@@ -372,3 +372,15 @@ resolved class-helper reference and a unique matching method. Seven
 edit states passed with rebuild comparisons. Free Pascal confirmed
 the direct call and an indirect call after adding a same-name callback.
 Keep overloads and dynamic dispatch open.
+
+### PASCAL-INHERITED · #29 · missing parent calls
+
+On macOS ARM64, index the [overload control](../tests/fixtures/pascal/dispatch/sample.lpr)
+and compare the call rows with the [compiler listing check](../benchmarks/DEPTH.md#pascal-inherited-calls).
+Format 94 missed six calls. Named inherited references lacked the argument
+shape needed to distinguish overloads. Parent methods could look unused.
+Format 95 follows the validated immediate parent and checks each site
+against implemented signatures. All six calls now match, without extra
+edges. A false positive on duplicate child declarations during development
+is covered by the 14-state rebuild test. Other overload sets, longer
+ancestor chains and ordinary virtual receivers remain open.

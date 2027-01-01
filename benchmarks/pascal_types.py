@@ -1,4 +1,4 @@
-"""Audit class and record helper sites, forward inheritance and callback shadowing."""
+"""Audit class and record helper sites, forward inheritance, callbacks and inherited calls."""
 import argparse
 from collections import Counter
 import json
@@ -42,12 +42,42 @@ def evidence(assembly, shadow):
     return wanted
 
 
-def observed(db, native):
+def inherited(assembly):
+    # The arm64 listing records a single source marker even for two
+    # branches on that line. Preserve both destinations and the caller.
+    methods = {"STEP": (23, 14), "STEP$LONGINT": (28, 18), "SIZE$$LONGINT": (40, 35)}
+    observed = Counter()
+    caller = line = None
+    for row in assembly.splitlines():
+        if row.startswith("_P$SAMPLE$_$TCHILD_$__$$_") and row.endswith(":"):
+            caller = methods[row.split("_$__$$_")[1][:-1]][0]
+            line = None
+        elif row.strip() == "ret":
+            caller = None
+        elif caller:
+            if site := re.match(r"# \[(\d+)\]", row):
+                line = int(site[1])
+            elif jump := re.match(r"\s*bl\s+_P\$SAMPLE\$_\$TBASE_\$__\$\$_(\S+)", row):
+                observed[caller, methods[jump[1]][1], line] += 1
+            elif re.match(r"\s*blr?\s+", row):
+                raise ValueError(f"unexpected branch in child: {row}")
+    expected = Counter([(23, 14, 25), (28, 18, 30), (28, 18, 31),
+                        (28, 14, 32), (28, 18, 32), (40, 35, 42)])
+    if observed != expected:
+        raise ValueError(f"unexpected inherited calls: {observed}")
+    return observed
+
+
+def observed(db, native, dispatch=False):
     table, path, start, src, dst = (("symbols", "path", "start", "src", "dst") if native else
                                     ("nodes", "file_path", "start_line", "source", "target"))
     paths = {r[0] for r in db.execute(f"SELECT DISTINCT {path} FROM {table}")}
     if paths != {"sample.lpr"}:
         raise ValueError(f"unequal files {paths}")
+    if dispatch:
+        return Counter(db.execute(f"""SELECT a.{start},b.{start},e.line
+            FROM edges e JOIN {table} a ON a.id=e.{src} JOIN {table} b ON b.id=e.{dst}
+            WHERE e.kind='calls'"""))
     return Counter(db.execute(f"""SELECT a.name,e.kind,b.name,b.{start},e.line
         FROM edges e JOIN {table} a ON a.id=e.{src} JOIN {table} b ON b.id=e.{dst}
         WHERE e.kind IN ('extends','references','calls')"""))
@@ -65,11 +95,12 @@ def run(args):
     print(json.dumps(dict(compiler=digest(args.compiler), rtl=digest(args.rtl / 'system.ppu'),
                           worker=digest(args.bin_dir / "bloodgraph-worker"), pins=PINS)))
     passed = True
-    for label in ("direct", "callback"):
+    for label in ("direct", "callback", "inherited"):
         with TemporaryDirectory() as tmp:
             base = Path(tmp).resolve()
             source = base / "source"
-            shutil.copytree(FIXTURE, source)
+            dispatch = label == "inherited"
+            shutil.copytree(FIXTURE.with_name("dispatch") if dispatch else FIXTURE, source)
             main = source / "sample.lpr"
             if label == "callback":
                 main.write_text(main.read_text().replace("type\n", "type\n  TProc = procedure;\n")
@@ -81,13 +112,14 @@ def run(args):
                     "-Mdelphi", "-B", "-al", "-s", "sample.lpr"], cwd=compiler,
                    check=True, timeout=30)
             assembly = compiler / "sample.s"
-            expected = evidence(assembly.read_text(), label == "callback")
+            expected = (inherited(assembly.read_text()) if dispatch else
+                        evidence(assembly.read_text(), label == "callback"))
             if args.assembly:
                 shutil.copy(assembly, args.assembly / (label + ".s"))
             print(json.dumps(dict(variant=label, expected=sorted(expected.elements()), source=digest(main))))
             for engine, cmd in commands.items():
                 with indexed(engine, cmd, source, base / engine) as (db, native):
-                    actual = observed(db, native)
+                    actual = observed(db, native, dispatch)
                 print(json.dumps(dict(engine=engine, variant=label, matched=sum((actual & expected).values()),
                                       missing=sorted((expected-actual).elements()),
                                       extra=sorted((actual-expected).elements()))))

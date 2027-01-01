@@ -274,3 +274,8 @@ and an unsupported package case.
 matches both references on a simple forward declaration and two helper
 controls, including a callback shadow. The Pascal inventory still has
 52 unexplained differences and one unsupported case per reference.
+
+[Format 95](../benchmarks/DEPTH.md#pascal-inherited-calls) matches both
+pins on six direct Pascal ancestor calls. Four more pairs agree on the
+larger corpus. There are still 48 unexplained Pascal differences and
+one unsupported package relationship per pin.

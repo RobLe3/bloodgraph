@@ -257,3 +257,9 @@ two helper references and one method call. The reader refused the old
 index before sync. The previous writer refused the upgraded one. The
 owner and checked graph tables matched a clean reindex. Use a matching
 pre-upgrade binary pair and consistent backup for rollback.
+
+**Format 95.** In a disposable macOS ARM64 workspace the 94→95 sync
+added six ancestor calls without removing an edge or changing ownership.
+Status refused the old format before sync. The older writer rejected
+the upgraded index without changing the checked tables. A clean reindex
+matched. Roll back with the original binary pair and consistent backup.
