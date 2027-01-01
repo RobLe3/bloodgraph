@@ -3417,6 +3417,100 @@ function prop($x) { return $x->bill(); }
             cli(self.root, "index")
             self.assertEqual(graph, canonical(self.root), stage)
 
+    def test_ocaml_compilation_unit_visibility_and_sync(self):
+        self.put("panel.ml", """let amber () = 11
+let nearcase () = amber ()
+let farcase () = Paints.cobalt ()
+let twincase () = Paints.violet () + Paints.violet ()
+let quietcase amber = amber
+let saved = Paints.violet
+let noise () = "Paints.violet ()" (* amber () *)
+""")
+        self.put("archive.ml", "let violet () = 19\n")
+        self.put("other/paints.ml", "let cobalt () = 0\n")
+        provider = "let cobalt () = 13\nlet violet () = 17\n"
+        public = "val cobalt : unit -> int\n"
+        for stage, (impl, interface, cobalt, violet) in enumerate([
+            (provider, None, 1, 2),
+            (provider, public, 1, 0),
+            (provider, public + "val violet : unit -> int\n", 1, 2),
+            (provider, "val cobalt : (", 0, 0),
+            (provider, None, 1, 2),
+            (provider.replace("violet", "other"), None, 1, 0),
+            (provider + "let violet = 1\n", None, 1, 0),
+            (None, public, 0, 0),
+            (provider, None, 1, 2),
+        ]):
+            for name, text in [("paints.ml", impl), ("paints.mli", interface)]:
+                if text is None:
+                    (self.root / name).unlink(missing_ok=True)
+                else:
+                    self.put(name, text)
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+            self.assertCountEqual(
+                [(sym[x][1], *sym[y], line) for _, x, y, kind, line, _ in graph["edges"]
+                 if kind == "calls"],
+                [("nearcase", "panel.ml", "amber", 2)] +
+                [("farcase", "paints.ml", "cobalt", 3)] * cobalt +
+                [("twincase", "paints.ml", "violet", 4)] * violet, stage)
+            self.assertEqual([r[0] for r in graph["files"] if r[3]],
+                             ["paints.mli"] if stage == 3 else [])
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_ocaml_local_scopes_and_unit_rename(self):
+        self.put("paints.ml", "let shade () = 5\n")
+        self.put("use.ml", """let shade () = 3
+let hidden () = let unused () = shade () in 0
+let masks arg = match arg with Some shade -> shade () | _ -> 0
+let local () = let open Paints in shade ()
+let via_parens () = (shade) ()
+module Art = Paints
+let via_alias () = Art.shade ()
+let direct () = Paints.shade ()
+module Paints = struct let shade () = 1 end
+let shadow () = Paints.shade ()
+let saved () = Art.shade ()
+""")
+        for stage in range(3):
+            if stage == 1:
+                (self.root / "paints.ml").rename(self.root / "other.ml")
+            if stage == 2:
+                (self.root / "other.ml").rename(self.root / "paints.ml")
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+            self.assertCountEqual(
+                [(sym[x][1], *sym[y]) for _, x, y, kind, _, _ in graph["edges"] if kind == "calls"],
+                [("via_parens", "use.ml", "shade")] + ([] if stage == 1 else [
+                    (name, "paints.ml", "shade") for name in ("via_alias", "direct", "saved")]))
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root))
+
+    def test_ocaml_lexical_identity_and_module_shadowing(self):
+        self.put("paints.ml", "let shade () = 5\n")
+        self.put("use.ml", """let shade () = 1
+let param shade = shade ()
+let local () = let shade () = 2 in shade ()
+let nested () = (fun shade -> shade ()) (fun () -> 5)
+let shade () = shade ()
+let alias = fun () -> shade ()
+let rec even n = if n then odd false else true
+and odd n = if n then even false else false
+let yes () = Paints.shade ()
+module Paints = struct let shade () = 8 end
+let no () = Paints.shade ()
+""")
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        sym = {s[0]: (s[1], s[5]) for s in graph["symbols"]}
+        self.assertCountEqual(
+            [(sym[x][1], *sym[y]) for _, x, y, kind, _, _ in graph["edges"] if kind == "calls"],
+            [(5, "use.ml", 1), (6, "use.ml", 5), (7, "use.ml", 8),
+             (8, "use.ml", 7), (9, "paints.ml", 1)])
+
     def test_objc_selector_preserves_unlabelled_argument_positions(self):
         self.put("Meter.h", """__attribute__((objc_root_class))
 @interface Meter

@@ -1796,3 +1796,45 @@ per pin. Strict review remains blocked. Recreate the matrix and
 differences with the pinned development fixtures, then run
 `python3 benchmarks/depth_review.py differences.csv --matrix benchmarks/depth-v116.csv --strict`.
 Use the ledger from the matching revision for previous matrices.
+
+## OCaml compilation units
+
+The [replay](ocaml-calls-v117.jsonl) checks every directed call in each
+three-file project. OCaml 5.5.2 identified one application of the local
+function and two of functions in `Paints`. The last function reads its
+parameter, not the same-named local function. The second provider has
+either a duplicate name or a distinct name.
+
+| Engine | Files per layout | Definitions | Duplicate calls | Distinct calls | Extra calls |
+|---|---:|---:|---:|---:|---:|
+| Bloodgraph 116 | 0/3 | 0/8 | N/A | N/A | N/A |
+| CodeGraph release | 0/3 | 0/8 | N/A | N/A | N/A |
+| CodeGraph development | 0/3 | 0/8 | N/A | N/A | N/A |
+| Bloodgraph 117 | 3/3 | 8/8 | 3/3 | 3/3 | 0 |
+
+No discovery is a coverage failure, not a measured zero false-positive
+rate or a comparable timing. In the [80 rows](breadth-v117.csv), only
+OCaml changed [since 116](breadth-v116.csv). Each layout improved from
+18 to 19 complete projects, 29 to 30 full symbol sets and 65 to 68
+exact calls. The CBM targets are 29 complete and 39 full symbol sets,
+not a claim of equivalent behavior on the other projects.
+
+Reproduce with Node 24, both pinned builds, matching Bloodgraph pairs,
+OCaml 5.5.2 and a fresh evidence directory. The harness verifies the
+archive hash and each source hash, reads literal data without running
+the archive scripts and typechecks copies outside the indexed trees.
+
+```sh
+python3 -B benchmarks/ocaml_calls.py --archive "$ARCHIVE" --node "$NODE24" \
+  --builds "$BUILDS" --baseline-dir "$V116" --bin-dir "$V117" \
+  --evidence "$OUT/typed" > "$OUT/ocaml.jsonl"
+python3 -B tests/test_contracts.py -k test_ocaml
+```
+
+The first working build passed both layouts but failed a new scope
+control. It attributed an uncalled nested function's call to its parent
+and missed four valid sites involving parentheses and module scope.
+The final worker passed the corrected control, including provider rename
+and restoration. This does not establish support for nested functions
+as independent callers. [ADR 148](../docs/adr/148.md) records the costs
+and boundaries.

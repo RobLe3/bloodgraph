@@ -14,6 +14,8 @@ For Python, `bloodgraph status --json` reports [unresolved import calls](benchma
 
 Ruby can follow [some same-file class relationships](benchmarks/DEPTH.md#ruby-class-resolution), including scoped superclasses and simple singleton calls. A call to `Worker.build` does not identify the target of a subsequent `.run`. Dynamic constant lookup and runtime method changes are not fully modeled.
 
+[Experimental OCaml](benchmarks/DEPTH.md#ocaml-compilation-units) follows direct applications of top-level functions and simple module aliases within one directory. A sibling `.mli` restricts visible names. It does not interpret Dune settings or infer arbitrary opens. No OCaml installation is needed for indexing.
+
 [Objective-C class messages](benchmarks/DEPTH.md#objective-c-class-messages) can link to a sibling implementation when both files import the same quoted header. The selector includes every colon. This does not cover framework search paths or runtime method replacement.
 
 [PHP function imports](benchmarks/DEPTH.md#php-function-imports) can follow an explicit `use function` alias to a file loaded with `require_once __DIR__ . '/fees.php'`. This does not resolve Composer autoloading or dynamic includes.
@@ -68,7 +70,7 @@ bg="$PWD/dist/bloodgraph"
 
 The example creates a temporary project and leaves your working index alone. Expect one indexed file, one call, no incomplete files and a path from `preview` on line 2 to `render` on line 1.
 
-The first build fetches pinned inputs into `.build/`, using `../codegraph` or `CODEGRAPH_SRC` if available. The Blood grammar generator uses npx at build time. Keep both `dist/` binaries together. Neither needs Node at runtime. See NOTICE for the kernel license. No binaries are distributed. A successful test run exits zero and leaves `dist/bloodgraph` and `dist/bloodgraph-worker`. These are development builds. The [local reproducibility check](scripts/repro.py) builds two clean exports of a committed revision, not the working tree. To test a rebuilt pair against earlier and same-format binaries, follow the [migration and graph replay](docs/SUPPORT.md#verify-migration-on-the-rebuilt-pair).
+The first build fetches pinned inputs into `.build/`, using `../codegraph` or `CODEGRAPH_SRC` if available. The Blood grammar generator uses npx at build time. Keep both `dist/` binaries together. Neither needs Node at runtime. See NOTICE for the kernel and OCaml grammar licenses. No binaries are distributed. A successful test run exits zero and leaves `dist/bloodgraph` and `dist/bloodgraph-worker`. These are development builds. The [local reproducibility check](scripts/repro.py) builds two clean exports of a committed revision, not the working tree. To test a rebuilt pair against earlier and same-format binaries, follow the [migration and graph replay](docs/SUPPORT.md#verify-migration-on-the-rebuilt-pair).
 
 Use [disposable trials](docs/STORAGE.md) for benchmark scratch files. `make storage` previews reclaimable Cargo outputs without deleting them. Keep raw measurements and failure evidence separate from build trees.
 
@@ -102,7 +104,7 @@ For nested TypeScript calls like `this.app.scene.select()`, the [receiver check]
 
 Close [SDK readers](sdk/node/README.md) before moving a workspace or replacing its index. Reopen them on the intended project afterward.
 
-This checkout writes a Bloodgraph index (format 116). To try it without migrating, index a separate copy of the source. Otherwise, keep the old binary pair and a consistent SQLite backup of the companion index before running `sync`. An upgrade rebuilds facts in a transaction. Format 59 and later must have the original workspace owner record. If it is missing, restore a consistent backup in the original root or index a fresh copy. Do not edit the owner record. Older binaries cannot read the upgraded index. Roll back by restoring the matching pair and backup, not by opening a CodeGraph database. See the [migration rehearsal](docs/SUPPORT.md#local-relocation-rehearsal).
+This checkout writes a Bloodgraph index (format 117). To try it without migrating, index a separate copy of the source. Otherwise, keep the old binary pair and a consistent SQLite backup of the companion index before running `sync`. An upgrade rebuilds facts in a transaction. Format 59 and later must have the original workspace owner record. If it is missing, restore a consistent backup in the original root or index a fresh copy. Do not edit the owner record. Older binaries cannot read the upgraded index. Roll back by restoring the matching pair and backup, not by opening a CodeGraph database. See the [migration rehearsal](docs/SUPPORT.md#local-relocation-rehearsal).
 
 **Workspace mismatch:** do not reuse a copied index in a different project. Restore it to the original root or start with a clean source copy and build a new index there. Close old readers before migration. [Ownership and compatibility](docs/adr/079.md) are local checks, not authentication.
 

@@ -847,3 +847,29 @@ read in each layout. Resolve compilation units, not global names.
 Check ambiguous units, nested scopes, recursion, interface visibility
 and invalidation on edits, renames and deletion. Keep unsupported
 build configurations visible. Do not execute project build scripts.
+
+**Format 117:** [Both layouts](../benchmarks/DEPTH.md#ocaml-compilation-units)
+pass discovery, 8/8 definitions, 3/3 calls and the noncall. The first
+working candidate misattributed a nested call and lost four sites after
+parenthesizing a callee or introducing a module. Reproduce with
+`test_ocaml_local_scopes_and_unit_rename`. The worker now isolates nested
+bodies, unwraps parenthesized callees and captures simple aliases when
+declared. The regression and an in-memory case-sensitive collision test
+pass. Nested callers, build-aware resolution and signature compatibility
+remain outside this evidence. Do not infer non-use from missing callers.
+
+### TCL-SOURCE · #31 · literal source and namespace calls not discovered
+
+On macOS ARM64, replay the two hash-checked Tcl projects from the
+format 108 packet. Format 117 and both pins index 0/3 files per layout.
+There is no Tcl discovery or parser route. The system Tcl parser
+(`Tcl_ParseCommand`, no evaluation) found command substitutions for
+`amber`, `::paints::cobalt` and `::paints::violet`; `$amber` is a variable,
+not a call. Local evidence: `.build/tcl118/probe/log`. A successful
+empty index cannot exclude dependencies.
+
+Add static parsing for literal procedure bodies, namespaces and source
+paths. Require 8/8 definitions, 3/3 exact calls, no variable-read or decoy
+edge, no execution of scripts, and sync/rebuild agreement after changing
+the provider. Test dynamic commands, quoting, comments and ambiguous paths
+separately. Open; these parser observations are not runtime dispatch proof.

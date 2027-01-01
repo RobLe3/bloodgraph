@@ -11,7 +11,7 @@ from edit_guards import ARCHIVE, digest
 from language_cells import indexed
 
 
-def compare(args, fixtures, verify, entry, expected_calls, versions):
+def compare(args, fixtures, verify, entry, expected_calls, versions, *, undiscovered=()):
     readers = {"baseline": args.baseline_dir, "bloodgraph": args.bin_dir}
     commands = {k: [p.resolve() / "bloodgraph"] for k, p in readers.items()}
     for label, rev in PINS.items():
@@ -34,7 +34,12 @@ def compare(args, fixtures, verify, entry, expected_calls, versions):
             for label, cmd in commands.items():
                 engine = "bloodgraph" if label in readers else label
                 with indexed(engine, cmd, tree, tmp / label) as (db, bg):
-                    if {p for p, in db.execute("SELECT path FROM files")} != set(files):
+                    seen = {p for p, in db.execute("SELECT path FROM files")}
+                    if not seen and label in undiscovered:
+                        print(json.dumps(dict(engine=label, variant=variant, indexed=0,
+                                              status="undiscovered")), flush=True)
+                        continue
+                    if seen != set(files):
                         raise ValueError("file coverage mismatch")
                     nodes = {i: (p, n) for i, p, n in db.execute(
                         "SELECT id,path,name FROM symbols" if bg else

@@ -378,3 +378,7 @@ Use the compiler destination rather than reproducing that choice.
 [116 Objective-C class messages](../benchmarks/DEPTH.md#objective-c-class-messages)
 match both pins on 3/3 calls per layout. The rule requires a shared
 quoted header. An instance message cannot establish a class-method call.
+
+[117 OCaml compilation units](../benchmarks/DEPTH.md#ocaml-compilation-units)
+are an extension. Both pins skipped these files. Compiler evidence, not
+agreement with an empty graph, determines correctness here.

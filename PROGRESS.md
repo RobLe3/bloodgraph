@@ -2,6 +2,29 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## OCaml compilation units — format 117
+
+[Compiler replay](benchmarks/DEPTH.md#ocaml-compilation-units): 116 and
+both pins skipped all three files. Format 117 found 8/8 definitions and
+3/3 calls without extras in each layout. Complete projects improved to
+19/40 and full symbol sets to 30/40, still 10 and 9 short respectively.
+The worker grew by 8,996,800 bytes. No new memory or latency claim.
+
+The scope regression exposed a false caller and four missed calls in
+the first working build. The corrected pair passed all three OCaml
+contracts, four isolated upgrades, CLI/MCP/live SDK removal and recovery,
+51 route checks, 35/35 direct and 18/18 dispatch controls, 492/492 SDK
+opens and 984/984 live answers. All six depth comparisons were unchanged
+from 116. Strict review remains blocked (709/699 unresolved and six
+unsupported per pin). Local evidence: `.build/ocaml117/evidence.json`.
+
+Both Python controls passed 1,500/1,500 each, including 500 imports
+and no extras. Offline `make test` passed (168 contracts, 20 worker
+tests, 151 benchmark tests). The full-suite development worker hash
+(`2aa6f83a…`) differs from the measured pair (`4364cc24…`); this was not
+a reproducibility run. A separate [Tcl probe](docs/BLOCKERS.md#tcl-source--31--literal-source-and-namespace-calls-not-discovered)
+found no files in either layout on 117 or either pin.
+
 ## Objective-C class messages — format 116
 
 [Clang replay](benchmarks/DEPTH.md#objective-c-class-messages): 1/3 → 3/3

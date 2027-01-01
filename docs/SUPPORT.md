@@ -384,3 +384,9 @@ preserved ownership. Older writers were refused without graph changes.
 Use the matching SDK and binary pair. Restore a consistent backup and
 the old pair together for rollback. Recheck stored selector names:
 `rate:` and `rate::` now have distinct identities.
+
+**Format 117.** Adds OCaml discovery. Four disposable 116→117 syncs
+(two layouts, both file creation orders) matched clean rebuilds, kept
+the owner and rejected the older writer without graph changes. Use
+the matching worker and SDK. For rollback restore the 116 index copy
+and matching binaries together. This does not qualify a live migration.

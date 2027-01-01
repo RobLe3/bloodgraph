@@ -324,3 +324,7 @@ transaction. It does not invoke PHP or a project autoloader.
 [Objective-C class messages](adr/147.md) require receiver scope,
 a shared visible declaration and a unique class-method body. The
 worker resolves these facts without loading any application code.
+
+[OCaml compilation units](adr/148.md) keep local calls in extraction.
+The worker resolves qualified applications at publication so an interface
+edit can change visibility without reparsing the caller.
