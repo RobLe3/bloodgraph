@@ -141,3 +141,4 @@
 - [139 Limit Swift name conflicts to possible peers](139.md)
 - [140 Resolve bare Pascal statements inside the declaring file](140.md)
 - [141 Check Pascal direct calls before lexical resolution](141.md)
+- [142 Scope import exclusions to the names they introduce](142.md)

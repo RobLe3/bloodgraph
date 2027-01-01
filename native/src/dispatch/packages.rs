@@ -120,6 +120,57 @@ fn go_declaration(db: &Connection, path: &str, src: &str, package: &str, item: N
     Ok(())
 }
 
+// Only imports with a known local binding can be subtracted from the
+// candidate set. In particular a Go package name need not match its path.
+fn import_names<'a>(n: Node, src: &'a str, go: bool, names: &mut HashSet<&'a str>) -> bool {
+    if n.has_error() {
+        return false;
+    }
+    if !go {
+        let children = n
+            .named_children(&mut n.walk())
+            .filter(|c| !c.is_extra())
+            .collect::<Vec<_>>();
+        let [item] = children.as_slice() else {
+            return false;
+        };
+        if item.kind() != "scoped_identifier" {
+            return false;
+        }
+        let Some(name) = item.child_by_field_name("name") else {
+            return false;
+        };
+        // Single static imports can also introduce a nested type or field.
+        names.insert(&src[name.byte_range()]);
+        return true;
+    }
+    let mut todo = vec![n];
+    while let Some(node) = todo.pop() {
+        match node.kind() {
+            "import_spec_list" | "import_declaration" => {
+                todo.extend(
+                    node.named_children(&mut node.walk())
+                        .filter(|x| !x.is_extra()),
+                );
+            }
+            "import_spec" => {
+                let Some(alias) = node.child_by_field_name("name") else {
+                    return false;
+                };
+                match alias.kind() {
+                    "blank_identifier" => (),
+                    "package_identifier" => {
+                        names.insert(&src[alias.byte_range()]);
+                    }
+                    _ => return false,
+                }
+            }
+            _ => return false,
+        }
+    }
+    true
+}
+
 pub(super) fn capture(db: &Connection, path: &str, lang: &str, src: &str, root: Node) -> Res<()> {
     let text = |n: Node| &src[n.byte_range()];
     let go = lang == "go";
@@ -128,7 +179,8 @@ pub(super) fn capture(db: &Connection, path: &str, lang: &str, src: &str, root: 
     }
     let mut package = "";
     let mut items = Vec::new();
-    let mut imports = false;
+    let mut unknown_imports = false;
+    let mut imports = HashSet::new();
     for n in root.named_children(&mut root.walk()) {
         match n.kind() {
             "package_clause" | "package_declaration" => {
@@ -147,7 +199,7 @@ pub(super) fn capture(db: &Connection, path: &str, lang: &str, src: &str, root: 
                 if go && (text(n).contains("\"C\"") || text(n).contains("`C`")) {
                     return Ok(());
                 }
-                imports = true;
+                unknown_imports |= !import_names(n, src, go, &mut imports);
             }
             "function_declaration" | "class_declaration" => items.push(n),
             "type_declaration" | "method_declaration" if go => items.push(n),
@@ -188,8 +240,8 @@ pub(super) fn capture(db: &Connection, path: &str, lang: &str, src: &str, root: 
                     item,
                 )?;
             }
-            if !imports {
-                sites(db, path, src, package, &id, item, None)?;
+            if !unknown_imports {
+                sites(db, path, src, package, &id, item, None, &imports)?;
             }
         } else {
             let qualified = if package.is_empty() {
@@ -213,7 +265,7 @@ pub(super) fn capture(db: &Connection, path: &str, lang: &str, src: &str, root: 
             };
             // No classpath: inherited fields, nested types and imports can
             // all change a simple qualifier's meaning.
-            let simple = !imports
+            let simple = !unknown_imports
                 && ["superclass", "interfaces", "type_parameters"]
                     .iter()
                     .all(|f| item.child_by_field_name(f).is_none());
@@ -265,7 +317,7 @@ pub(super) fn capture(db: &Connection, path: &str, lang: &str, src: &str, root: 
                     }
                 }
                 if simple {
-                    sites(db, path, src, package, &id, m, Some(&blocked))?;
+                    sites(db, path, src, package, &id, m, Some(&blocked), &imports)?;
                 }
             }
         }
@@ -290,6 +342,7 @@ fn sites(
     id: &str,
     item: Node,
     fields: Option<&HashSet<&str>>,
+    imports: &HashSet<&str>,
 ) -> Res<()> {
     let text = |n: Node| &src[n.byte_range()];
     let mut blocked = HashSet::new();
@@ -304,7 +357,10 @@ fn sites(
             }
             if let Some(ty) = receiver_type(p, src, fields.is_none()) {
                 for name in p.children_by_field_name("name", &mut p.walk()).map(text) {
-                    if name != "_" && !fields.is_some_and(|f| f.contains(ty)) {
+                    if name != "_"
+                        && !imports.contains(ty)
+                        && !fields.is_some_and(|f| f.contains(ty))
+                    {
                         receivers.insert(name, ty);
                     }
                 }
@@ -434,7 +490,10 @@ fn sites(
         }
     }
     for (name, key, call) in calls {
-        if !blocked.contains(name) && !fields.is_some_and(|f| f.contains(name)) {
+        if !blocked.contains(name)
+            && !imports.contains(name)
+            && !fields.is_some_and(|f| f.contains(name))
+        {
             record(db, path, id, &key, "pkg_site", call)?;
         }
     }

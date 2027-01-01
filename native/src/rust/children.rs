@@ -69,6 +69,32 @@ fn methods(db: &Connection, path: &str, src: &str, item: Node) -> Res<()> {
     Ok(())
 }
 
+// Lint levels do not change which child modules exist. Do not look
+// through cfg_attr, custom attributes, macros or non-list options.
+fn lint_only(node: Node, src: &str) -> bool {
+    let Some(attr) = node.named_child(0).filter(|n| n.kind() == "attribute") else {
+        return false;
+    };
+    let Some(name) = attr.named_child(0).filter(|n| n.kind() == "identifier") else {
+        return false;
+    };
+    if !matches!(
+        &src[name.byte_range()],
+        "allow" | "warn" | "deny" | "forbid"
+    ) {
+        return false;
+    }
+    let Some(args) = attr.child_by_field_name("arguments") else {
+        return false;
+    };
+    let text = &src[args.byte_range()];
+    let Some(list) = text.strip_prefix('(').and_then(|s| s.strip_suffix(')')) else {
+        return false;
+    };
+    list.split(',')
+        .all(|name| crate::resolve::identifier(name.trim()))
+}
+
 pub(super) fn declarations<'a>(
     db: &Connection,
     path: &str,
@@ -94,7 +120,7 @@ pub(super) fn declarations<'a>(
     }
     if root
         .named_children(&mut root.walk())
-        .any(|n| n.kind() == "inner_attribute_item")
+        .any(|n| n.kind() == "inner_attribute_item" && !lint_only(n, src))
     {
         return Ok(children);
     }

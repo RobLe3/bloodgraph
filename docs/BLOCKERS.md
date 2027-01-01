@@ -692,3 +692,18 @@ parser warnings. Narrow the exclusions, preserve decoys, conflicts,
 conditional modules and unknown attributes, and check exact endpoints,
 both directions, sync, rebuild and upgrade. Track imported targets and
 C/C++ header visibility separately.
+
+**Format 111:** [All six selected calls](../benchmarks/DEPTH.md#unrelated-edits)
+survived the edit on ARM64 macOS. Added separate regressions for mixed
+import groups, type and name conflicts, path overrides and conditional
+compilation. Confirm on Linux before treating the platform gap as closed.
+
+### PACKAGE-IMPORT · #29 · four imported calls missing
+
+Formats 108 (review) and 110–111 (local replay) miss the two imported
+targets per Java and Go project in the mixed-package control. Both pins
+and compiler mutations confirm them. The current directory join only
+connects siblings. An empty result understates downstream impact.
+Require 8/8 selected calls, no decoy, no duplicate on shadowing and
+upgrade, sync and rebuild agreement. Resolve class or module identity
+before method selection. Do not guess from the path suffix.

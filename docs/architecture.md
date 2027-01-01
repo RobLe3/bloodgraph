@@ -302,3 +302,6 @@ the responsibility of the unit linker.
 [Pascal argument checks](adr/141.md) use declaration signatures before
 the generic lexical pass. A rejected or ambiguous call retains reference
 evidence without authorizing the generic join to pick a destination.
+
+[Scoped import masks](adr/142.md) apply at extraction. The existing
+package and Rust module joins still require unique local ownership.

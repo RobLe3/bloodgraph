@@ -2,6 +2,17 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Unrelated edits — format 111
+
+[Replayed the review](benchmarks/DEPTH.md#unrelated-edits) on macOS ARM64:
+6/6 calls survived instead of 0/6. Both CLI directions stayed exact
+through addition and removal. Mixed packages improved from 0/8 to 4/8.
+Both pins find 8/8. Next: resolve the four imported destinations.
+All five upgrades matched rebuilds. The 211-file corpus was unchanged:
+709/699 unresolved, six unsupported per pin. Verified 15 typed-dispatch
+tests, 51 routes, 153 contracts, 19 worker tests, two Python sets,
+492 opens and 984 responses. Evidence: `.build/guards111/`.
+
 ## Pascal signatures and independent review — format 110
 
 [Compiler checks](benchmarks/DEPTH.md#pascal-explicit-calls) now match

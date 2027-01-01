@@ -350,3 +350,8 @@ An isolated 109→110 sync added four direct calls and removed a callback
 false positive. It preserved workspace ownership, matched a clean build
 and refused a 109 downgrade without changing the graph. Use a matching
 backup for rollback.
+
+**Format 111.** Five disposable 110→111 syncs on macOS ARM64 restored
+two calls apiece. All preserved ownership, matched clean builds and
+rejected older writers. Use the matching SDK and worker. Retain the
+previous binary pair and consistent backup for rollback.

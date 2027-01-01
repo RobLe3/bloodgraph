@@ -1575,3 +1575,36 @@ python3 benchmarks/pascal_arity.py --compiler "$FPC/ppca64" \
 
 The depth reviewer now selects the highest numbered matrix by default.
 Use `--matrix` for older inputs. Strict review remains blocked.
+
+## Unrelated edits
+
+[ADR 142](../docs/adr/142.md) · [Results and worker identities](edit-guards-v111.jsonl).
+On macOS ARM64, javac 27.0.1.1, Go 1.27.5 and rustc 1.101.0 accepted
+eight source sets. In 20 separate mutations, removing the intended name
+broke compilation at the caller despite decoys. Both pinned CodeGraph
+builds matched all selected calls. No extra selected destinations were
+observed for any engine.
+
+| Selected targets | 110 | 111 | Each pin |
+|---|---:|---:|---:|
+| Original Java, Go, Rust | 6/6 | 6/6 | 6/6 |
+| Unrelated import or lint added | 0/6 | 6/6 | 6/6 |
+| Mixed Java and Go, same package | 0/4 | 4/4 | 4/4 |
+| Mixed Java and Go, imported package | 0/4 | 0/4 | 4/4 |
+
+Separate CLI replay on the reviewer's input: 12/12 directions before,
+after and on removal, including clean rebuilds, versus 12 → 0 → 12
+on 110. These are six calls, not twelve independent targets. All five
+110→111 upgrades matched rebuilds. The 211-file comparison was unchanged
+from [110](depth-v110.csv), including diagnostics. These inputs do not
+establish an updated 40-project score.
+
+Run from the checkout with both pinned builds and the original local ZIP.
+The harness checks the reviewed archive digest, reads only the two JSON
+inputs and compiles the synthetic fixtures without executing them.
+
+```sh
+python3 benchmarks/edit_guards.py --archive "$HOME/Downloads/Bloodgraph-108-Evidence.zip" \
+  --baseline-dir "$V110" --bin-dir dist --builds "$BUILDS" --node "$NODE24"
+python3 tests/test_typed_dispatch.py -k unrelated
+```

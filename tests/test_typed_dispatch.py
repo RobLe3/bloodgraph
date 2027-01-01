@@ -246,6 +246,67 @@ let package = Package(
         manifest.write_text(package)
         self.package_graph(valid)
 
+    def test_unrelated_go_blank_imports(self):
+        (self.root / "other").mkdir()
+        (self.root / "other/same.go").write_text("package other\nfunc second() int { return 9 }\n")
+        (self.root / "same.go").write_text(
+            "package demo\nfunc first() int {return 1}\nfunc second() int {return 2}\n")
+        caller = self.root / "entry.go"
+        src = "package demo\n{}\nfunc run() int {{return first()+second()}}\n"
+        caller.write_text(src.format(""))
+        cli(self.root, "index")
+        both = [("run", "same.go", name, i) for i, name in enumerate(("first", "second"), 2)]
+        for decl, expected in [
+            ("", both), ('import _ "demo/other"', both),
+            ('import (\n _ "demo/other"\n _ `demo/one`\n)', both),
+            ('import ext "demo/other"', both), ('import first "demo/other"', both[1:]),
+            ('import . "demo/other"', []), ('import _ "C"', []),
+            ('import (\n _ "demo/one"\n . "demo/other"\n)', []),
+            ('import "demo/other"', []), ("", both),
+        ]:
+            caller.write_text(src.format(decl))
+            self.package_graph(expected)
+
+    def test_unrelated_java_single_type_import(self):
+        (self.root / "Same.java").write_text(
+            "package host; class Same {\nstatic int first(){return 1;}\n"
+            "static int second(){return 2;}\nint value(){return 3;} }")
+        caller = self.root / "Counter.java"
+        src = ("package host;\n{}\nclass Counter {{ static int run(Same x) "
+               "{{ return Same.first()+Same.second()+x.value(); }} }}")
+        caller.write_text(src.format(""))
+        cli(self.root, "index")
+        both = [("host::Counter::run", "Same.java", "host::Same::"+name, i)
+                for i, name in enumerate(("first", "second", "value"), 2)]
+        for decl, expected in [
+            ("", both), ("import rates.Remote;", both),
+            ("import rates.Remote; import other.Same;", []),
+            ("import rates.*;", []), ("import static rates.Remote.Same;", []),
+            ("import rates.Remote; import static rates.Remote.fourth;", both),
+            ("import rates.Same;", []), ("", both),
+        ]:
+            caller.write_text(src.format(decl))
+            self.package_graph(expected)
+
+    def test_unrelated_rust_lint_attribute(self):
+        (self.root / "quarry.rs").write_text(
+            "pub fn first() -> i32 {1}\npub fn second() -> i32 {2}\n")
+        (self.root / "other.rs").write_text("pub fn second() -> i32 {3}\n")
+        caller = self.root / "lib.rs"
+        src = "\nmod quarry; mod other;\npub fn run() -> i32 {quarry::first()+quarry::second()}\n"
+        caller.write_text(src)
+        cli(self.root, "index")
+        both = [("run", "quarry.rs", name, i) for i, name in enumerate(("first", "second"), 1)]
+        for attr, expected in [
+            ("", both), ("#![allow(non_snake_case)]", both),
+            ("#![warn(dead_code, unused_imports)]", both),
+            ("#![allow(dead_code)]\n#![cfg(test)]", []),
+            ("#![cfg_attr(test, allow(dead_code))]", []), ("#![custom]", []),
+            ('#[path = "other.rs"]', []), ("", both),
+        ]:
+            caller.write_text(attr + src)
+            self.package_graph(expected)
+
     def test_go_package_scope(self):
         (self.root / "entry.go").write_text("""package demo
 func run() int { return load()+load() }

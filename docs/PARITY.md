@@ -355,3 +355,6 @@ of correctness.
 [Format 110](../benchmarks/DEPTH.md#pascal-explicit-calls) checks a subset of
 Pascal signatures. Both pins also select an indirect callback as a direct
 call in the compiler fixture. Agreement alone is not the acceptance test.
+
+[111 package controls](../benchmarks/DEPTH.md#unrelated-edits) match both
+pins after unrelated edits but not on imported Java and Go destinations.
