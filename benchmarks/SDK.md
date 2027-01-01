@@ -195,3 +195,7 @@ Only the SDK format gate changed from 17bf866. On the staged pair, ownership, sc
 ## Format 66 reader controls
 
 On the isolated macOS ARM64 pair, ownership, lifecycle, ranking, batch counts, lookup, traversal, context, source, cycles and reopen passed. Initializations and queries: 492/492. Live responses: 984/984. The matching SDK changed the format gate only, with no speed claim.
+
+## Format 67 reader controls
+
+On macOS ARM64 the matching reader passed 492/492 opens and queries at 1, 8 and 32 readers, plus 492 uncommitted and 492 committed live observations. Ownership, lifecycle, ordered ranking, lookup, traversal, context, source, cycle and reopen checks passed. Only the format check changed. This does not update the [timing comparison](#format-64-reader-tails-on-17bf866).

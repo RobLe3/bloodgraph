@@ -2587,6 +2587,78 @@ export function start(doc:Page) {doc.print();visit()}
             cli(self.root, "index")
             self.assertEqual(before, canonical(self.root))
 
+    def test_namespace_pattern_calls_require_a_runtime_import_and_unique_export(self):
+        for suffix in ("ts", "js"):
+            path, lib = "main." + suffix, "lib." + suffix
+            source = """import * as other from './lib'
+function tick() {}
+function direct() {const {tick}=other; tick()}
+function alias() {const {tick: go}=other; go()}
+function captured() {const {tick: go}=other; return () => go()}
+function hide(other) {const {tick}=other; tick()}
+function block(input) {const other=input; const {tick}=other; tick()}
+function shadow() {const {tick: go}=other; return go=>go()}
+function rebound(input) {let {tick}=other; tick=input; tick()}
+function fallback() {const {tick=()=>{}}=other; tick()}
+function nested() {const {value:{tick}}=other; tick()}
+function missing() {const {absent: tick}=other; tick()}
+function loop(items) {for (const other of items) {const {tick}=other; tick()}}
+function local() {tick()}
+function inner() {function* other() {} const {tick}=other; tick()}
+function hoisted(input) {if (input) {var other=input} const {tick}=other; tick()}
+function classic(items) {const {tick}=other; for (let tick=items; items;) tick()}
+function variant(data) {const {tick}=other; tick()}
+function late() {tick(); const {tick}=other}
+function swapped() {const {tick}=other; return other => tick()}
+function two() {const {tick: go, missing}=other; go()}
+"""
+            exported = "export function tick() {}"
+            self.put(lib, exported)
+            self.put(path, source)
+
+            def check(positive):
+                graph = canonical(self.root)
+                targets = {s[0]: (s[1], s[4]) for s in graph["symbols"]}
+                calls = [(e[4], *targets[e[2]]) for e in graph["edges"]
+                         if e[0] == path and e[3] in ("calls", "callback_calls")]
+                expected = [(14, path, "tick")]
+                if positive:
+                    expected.extend((line, lib, "tick") for line in (3, 4, 5, 18, 20, 21))
+                self.assertCountEqual(calls, expected, suffix)
+                return graph
+
+            cli(self.root, "index")
+            check(True)
+            for file, text, positive in (
+                (lib, "export function missing() {}", False),
+                (lib, "export const tick=1", False),
+                (lib, exported + "\n" + exported, False),
+                (lib, exported, True),
+                (path, source.replace("import *", "import type *") if suffix == "ts"
+                 else source.replace("import * as other", "import other"), False),
+                (path, source, True),
+            ):
+                self.put(file, text)
+                cli(self.root, "sync")
+                incremental = check(positive)
+                cli(self.root, "index")
+                self.assertEqual(incremental, canonical(self.root))
+            barrel, second = "api." + suffix, "second." + suffix
+            self.put(path, source.replace("./lib", "./api"))
+            self.put(second, exported)
+            for exports, positive in (
+                ("export * from './lib'", True),
+                ("export * from './lib'\nexport * from './second'", False),
+                ("export {tick} from './lib'", True),
+            ):
+                self.put(barrel, exports)
+                cli(self.root, "sync")
+                incremental = check(positive)
+                cli(self.root, "index")
+                self.assertEqual(incremental, canonical(self.root))
+            for file in (lib, path, barrel, second):
+                (self.root / file).unlink()
+
     def test_scoped_calls_do_not_reach_a_global_through_local_patterns(self):
         for suffix in ("ts", "js"):
             path = "local." + suffix

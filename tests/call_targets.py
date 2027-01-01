@@ -72,6 +72,30 @@ export class Worker extends Base {
             self.assertCountEqual([[r["path"], r["name"], r["first"]] for r in rows],
                                   [answer[2] for answer in answers])
 
+    def test_namespace_pattern_calls_match_compiler_declarations(self):
+        for suffix in ("ts", "js"):
+            name, lib = "entry." + suffix, "lib." + suffix
+            files = {
+                lib: "export function tick() {}",
+                name: """import * as api from './lib'
+function direct() {const {tick}=api; tick()}
+function alias() {const {tick: go}=api; go()}
+function capture() {const {tick: go}=api; return () => go()}
+""",
+            }
+            with TemporaryDirectory() as tmp:
+                base = Path(tmp)
+                rows = compiler_calls(base, files, name, [2, 3, 4])
+                self.assertCountEqual(rows, [[name, n, [lib, "tick", 1]] for n in (2, 3, 4)])
+                work = base / "probe"
+                cli(work, "index")
+                with closing(sqlite3.connect(work / ".bloodgraph/index.sqlite")) as db:
+                    actual = db.execute(
+                        "SELECT e.path,e.line,s.path,s.name,s.start FROM edges e "
+                        "JOIN symbols s ON s.id=e.dst WHERE e.kind='calls'"
+                    ).fetchall()
+                    self.assertCountEqual(actual, [(f, n, *target) for f, n, target in rows])
+
     def test_block_loop_and_catch_symbols_are_not_module_calls(self):
         for suffix in ("ts", "js"):
             source = """function tick() {}

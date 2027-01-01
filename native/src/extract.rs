@@ -387,6 +387,8 @@ fn decode(
             "parameter_call"
         } else if r[4] == 216 {
             "local_pattern_call"
+        } else if r[4] == 217 {
+            "namespace_pattern_call"
         } else {
             *EDGE_KINDS.get(r[4] as usize).ok_or("bad ref")?
         };

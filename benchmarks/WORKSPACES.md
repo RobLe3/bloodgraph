@@ -118,3 +118,7 @@ Compared the source-only Excalidraw inventory with the retained format-63 output
 ## Local scope replay
 
 A single Excalidraw call occurrence disappeared in the format 65 → 66 source comparison. Checked the exact removed occurrence against all four inventories: source, enriched sync, enriched rebuild and removal. All four had the same removal and no additions relative to their previous counterparts. All 1,540 enriched compiler-backed sites remained; adding and removing metadata produced the expected clean graphs. The result does not adjudicate the 37 binding-only additions.
+
+## Namespace pattern replay
+
+On [format 67](RECEIVERS.md#destructured-namespace-functions-on-format-67) the source, metadata addition, rebuild and removal inventories matched format 66 byte for byte. All 1,540 compiler positives remained present on both enriched builds. The 37 binding-only relationships remain unconfirmed. This is a preservation check, not a precision estimate.

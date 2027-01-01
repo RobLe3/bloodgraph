@@ -139,7 +139,7 @@ impl<'t> Walker<'t> {
     // Cache only direct lexical pattern declarations per block. A
     // sibling block's names do not escape, and var needs its own
     // function-scope analysis. Never inspect a computed key for names.
-    fn local_pattern_call(&mut self, scope: Node<'t>, name: &str) -> bool {
+    fn local_pattern_call(&mut self, scope: Node<'t>, name: &str) -> Option<Node<'t>> {
         let pattern = match scope.kind() {
             "catch_clause" => scope.child_by_field_name("parameter"),
             "for_in_statement" if scope.child_by_field_name("kind")
@@ -165,23 +165,132 @@ impl<'t> Walker<'t> {
                     patterns
                 });
                 if patterns.is_empty() {
-                    return false;
+                    return None;
                 }
-                return self.bg_patterns[&scope.id()].iter().any(|&p| {
+                return self.bg_patterns[&scope.id()].iter().copied().find(|&p| {
                     self.text(p).contains(name) && self.parameter_pattern(p, name, false, 0).is_some()
                 });
             }
             _ => None,
         };
-        pattern.is_some_and(|p| {
+        pattern.filter(|&p| {
             !p.has_error() && self.parameter_pattern(p, name, false, 0).is_some()
         })
+    }
+
+    // Prove the source at the initializer, not at a later use inside a
+    // closure. Neither a type annotation nor a matching filename suffices.
+    fn imported_object_member(
+        &self,
+        pattern: Node<'t>,
+        callee: Node<'t>,
+    ) -> Option<String> {
+        let binding = pattern.parent()?;
+        let statement = binding.parent()?;
+        let value = binding.child_by_field_name("value")?;
+        if pattern.kind() != "object_pattern" || statement.has_error()
+            || statement.child(0)?.kind() != "const" || value.kind() != "identifier"
+            || binding.end_byte() > callee.start_byte()
+        {
+            return None;
+        }
+        let name = self.text(callee);
+        let mut member = None;
+        for part in pattern.named_children(&mut pattern.walk()) {
+            let (key, local) = match part.kind() {
+                "comment" => continue,
+                "shorthand_property_identifier_pattern" => (part, part),
+                "pair_pattern" => (
+                    part.child_by_field_name("key").filter(|n| n.kind() == "property_identifier")?,
+                    part.child_by_field_name("value").filter(|n| n.kind() == "identifier")?,
+                ),
+                _ => return None,
+            };
+            if self.text(local) == name && member.replace(self.text(key)).is_some() {
+                return None;
+            }
+        }
+        let member = member?;
+        let alias = self.text(value);
+        let block = statement.parent()?;
+        let mut node = callee;
+        let mut at_source = false;
+        while node.kind() != "program" {
+            at_source |= node == block;
+            // Inside a closure, prove the local name. From its declaration
+            // outwards, prove the namespace. A parameter in the closure
+            // cannot change the value already captured by destructuring.
+            let key = if at_source { alias } else { name };
+            match node.kind() {
+                "statement_block" if self.pattern_conflict(node, key) => return None,
+                "for_statement" | "for_in_statement" | "catch_clause" | "switch_body"
+                | "with_statement" | "internal_module" | "module" => return None,
+                _ => {}
+            }
+            if node.child_by_field_name("name").is_some_and(|n| self.text(n) == key)
+                || ["parameter", "parameters"].iter().any(|field| {
+                    node.child_by_field_name(field).is_some_and(|p| Self::contains_token(self.text(p), key))
+                })
+                || ((super::is_function_type(node.kind()) || node.kind() == "method_definition")
+                    && Self::contains_token(self.text(node), "var"))
+            {
+                return None;
+            }
+            node = node.parent()?;
+        }
+        if self.pattern_conflict(node, alias) {
+            return None;
+        }
+        let mut found = false;
+        for import in node.named_children(&mut node.walk()).filter(|n| n.kind() == "import_statement") {
+            let Some(clause) = import.named_child(0).filter(|n| n.kind() == "import_clause") else {
+                continue;
+            };
+            if !Self::contains_token(self.text(clause), alias) {
+                continue;
+            }
+            if found || import.has_error()
+                || import.children(&mut import.walk()).any(|n| n.kind() == "type")
+                || !clause.named_children(&mut clause.walk()).any(|n| {
+                    n.kind() == "namespace_import" && n.named_child(0).is_some_and(|i| self.text(i) == alias)
+                })
+            {
+                return None;
+            }
+            found = true;
+        }
+        found.then(|| format!("{alias}.{member}"))
+    }
+
+    fn contains_token(text: &str, name: &str) -> bool {
+        text.contains(name) && text.split(|c: char| !c.is_alphanumeric() && !matches!(c, '_' | '$'))
+            .any(|token| token == name)
+    }
+
+    // Only a veto: an unfamiliar binding must not establish a positive
+    // target. Include generators and TS declarations absent from Locals.
+    fn pattern_conflict(&self, block: Node<'t>, name: &str) -> bool {
+        for child in block.named_children(&mut block.walk()) {
+            let decl = child.child_by_field_name("declaration").unwrap_or(child);
+            if decl.child_by_field_name("name").is_some_and(|n| self.text(n) == name) {
+                return true;
+            }
+            if matches!(decl.kind(), "lexical_declaration" | "variable_declaration")
+                && decl.named_children(&mut decl.walk()).any(|n| {
+                    n.child_by_field_name("name")
+                        .is_some_and(|p| Self::contains_token(self.text(p), name))
+                })
+            {
+                return true;
+            }
+        }
+        false
     }
 
     // A bare call through a parameter belongs to that binding, not to
     // the same-named module declaration. A default is conditional, not
     // evidence of the actual argument. Preserve the distinction.
-    fn scoped_call(&mut self, callee: Node<'t>) -> Option<u8> {
+    fn scoped_call(&mut self, callee: Node<'t>) -> Option<(u8, String)> {
         if callee.kind() != "identifier" {
             return None;
         }
@@ -190,10 +299,10 @@ impl<'t> Walker<'t> {
         while let Some(owner) = current.parent() {
             current = owner;
             let lexical = self.local_pattern_call(owner, name);
-            if !lexical && !super::is_function_type(owner.kind()) && owner.kind() != "method_definition" {
+            if lexical.is_none() && !super::is_function_type(owner.kind()) && owner.kind() != "method_definition" {
                 continue;
             }
-            let mut slot = if lexical { Some(216) } else { owner
+            let mut slot = if lexical.is_some() { Some(216) } else { owner
                 .child_by_field_name("parameter")
                 .filter(|p| p.kind() == "identifier" && self.text(*p) == name)
                 .map(|_| 215) };
@@ -229,7 +338,13 @@ impl<'t> Walker<'t> {
                 let mut scope = callee;
                 while let Some(block) = scope.parent() {
                     if block == owner {
-                        return slot;
+                        if let Some(target) = lexical
+                            .filter(|_| owner.kind() == "statement_block")
+                            .and_then(|p| self.imported_object_member(p, callee))
+                        {
+                            return Some((217, target));
+                        }
+                        return Some((slot?, name.to_owned()));
                     }
                     if block.kind() == "statement_block" {
                         if !self.bg_locals.contains_key(&block.id()) {

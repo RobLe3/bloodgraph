@@ -453,3 +453,15 @@ The expanded regression fixture against format 65 returned thirteen direct relat
 On the public development inputs, one Microsoft and one Excalidraw occurrence were removed, no other site differences. Both callee identifiers resolve to local bindings in the compiler. This evidence rejects the old name-based target; it does not identify a runtime value. The same 45,709/45,890 identities remain exact. [Workspace replay](WORKSPACES.md#local-scope-replay) retained all 1,540 positives. The 181 non-exact development answers are still open.
 
 Run the [previous procedure](#destructured-parameters-on-format-65) with V65 → V66, substituting `--locals` for `--patterns`. Use `python3 -B tests/test_contracts.py -k scoped_calls` on a matching build. In separate import probes neither build linked bare calls after destructuring a namespace import or a require result. This limitation still needs module evidence.
+
+## Destructured namespace functions on format 67
+
+[ADR 094](../docs/adr/094.md) · [Identity comparison](preservation-v67.csv) · [Graph delta](call-delta-v67.csv).
+
+On macOS ARM64 the format-66 worker missed all three TypeScript compiler targets: shorthand, renamed and captured calls. In the first experiment a generator shadow produced a false link, while the substring `var` in a function name blocked a real one. Reject conflicting declarations and match a whole token. The revised pair matched 3/3 declarations separately in TS and JS. The extended contract checked six positive namespace calls per language, a real global, shadowing, mutable bindings, defaults, late declarations, absent, non-callable and duplicate exports. Changes to the import, target and barrel (including conflicting star exports) matched clean rebuilds after all nine transitions per language.
+
+Run `python3 -B tests/test_contracts.py -k namespace_pattern` and `python3 -B tests/call_targets.py --node "$NODE24" --oracle .build/oracle` against the matching build. Repeat the source-only procedure with format 66 as previous and 67 as candidate. No site changes on the three public development projects: 45,709/45,890 retained, not an accuracy gain. The [workspace replay](WORKSPACES.md#namespace-pattern-replay) was also unchanged.
+
+The development diagnostic `python3 -B benchmarks/member_gaps.py --node "$NODE24" --by-declaration` reproduced the [format-54 buckets](receiver-types-v54.csv). All 181 remaining lines lack the selected endpoint without a competing call in this control. Eight Microsoft TS receivers were parenthesized type assertions. Test their declared types separately from runtime dispatch. No retired holdout used.
+
+Worker SHA-256 `64c2cfe06bf32369f13dfd68d47b17c5d4cf612160cb3b1eed90b23862058fb9`; launcher `f117c62eec7e83bcab0f7509036fa55f4a7b8a60a564ee8c0820ee60eab2f3e9`.

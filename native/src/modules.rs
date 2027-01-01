@@ -287,10 +287,10 @@ fn namespace_calls(
         }
     }
     let mut calls=db.prepare_cached(
-        "SELECT name,src,line,kind FROM refs INDEXED BY refs_path WHERE path=? AND src IS NOT NULL AND kind IN ('calls','callback_calls') AND instr(name,'.')>0 ORDER BY rowid"
+        "SELECT name,src,line,kind FROM refs INDEXED BY refs_path WHERE path=? AND src IS NOT NULL AND kind IN ('calls','callback_calls','namespace_pattern_call') AND instr(name,'.')>0 ORDER BY rowid"
     )?;
     let mut owners = db.prepare_cached("SELECT sig,q FROM symbols WHERE id=?")?;
-    let mut insert = db.prepare_cached("INSERT INTO edges SELECT ?1,?2,min(id),?6,?3,1 FROM symbols WHERE path=?4 AND q=?5 AND exported=1 AND kind IN ('function','variable','constant') HAVING count(*)=1")?;
+    let mut insert = db.prepare_cached("INSERT INTO edges SELECT ?1,?2,min(id),?6,?3,1 FROM symbols WHERE path=?4 AND q=?5 AND exported=1 AND kind IN ('function','variable','constant') HAVING count(*)=1 AND (?7=0 OR min(kind)='function')")?;
     let mut static_call = db.prepare_cached(
         "INSERT INTO edges SELECT ?1,?2,min(m.id),?6,?3,1
          FROM symbols c CROSS JOIN symbols m INDEXED BY sym_q
@@ -312,12 +312,17 @@ fn namespace_calls(
             let Some(remote) = aliases.get(alias) else {
                 continue;
             };
+            let kind = row.get_ref(3)?.as_str()?;
+            let picked = kind == "namespace_pattern_call";
+            if picked && !matches!(remote, Space::Module(_)) {
+                continue;
+            }
             let source = row.get_ref(1)?.as_str()?;
             let mut caller_info = owners.query([source])?;
             let Some(owner) = caller_info.next()? else {
                 continue;
             };
-            if resolve::may_shadow(owner.get_ref(0)?.as_str()?, alias) {
+            if !picked && resolve::may_shadow(owner.get_ref(0)?.as_str()?, alias) {
                 continue;
             }
             if let Space::Namespace {
@@ -338,7 +343,7 @@ fn namespace_calls(
                 }
             }
             let line = row.get::<_, i64>(2)?;
-            let kind = row.get_ref(3)?.as_str()?;
+            let kind = if picked { "calls" } else { kind };
             if !emitted.insert((source.to_owned(), name.to_owned(), line, kind.to_owned())) {
                 continue;
             }
@@ -362,7 +367,7 @@ fn namespace_calls(
                 if let Some(method) = method.as_ref() {
                     static_call.execute(params![path, source, line, file, symbol, kind, method])?;
                 } else {
-                    insert.execute(params![path, source, line, file, symbol, kind])?;
+                    insert.execute(params![path, source, line, file, symbol, kind, picked])?;
                 }
             }
         }

@@ -2,7 +2,13 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
-## Latest development build — 2027-01-01, format 66
+## Latest development build — 2027-01-01, format 67
+
+[Namespace pattern calls](benchmarks/RECEIVERS.md#destructured-namespace-functions-on-format-67) now match 3/3 compiler targets in each of TS and JS. The development graph did not change: 45,709/45,890 exact answers, 1,540/1,540 enriched workspace positives. All 181 non-exact development sites still lack their endpoint. Next: parenthesized TS assertions, with negative controls for competing bindings.
+
+Isolated pair `.build/namespace67/pick2/dist/`: 114 contracts, 23 compiler tests, 17 native tests, [reader controls](benchmarks/SDK.md#format-67-reader-controls) and synthetic upgrade passed. No installation changes. Freshness and timing evidence below remains version-specific.
+
+## Prior development build — 2027-01-01, format 66
 
 [Local pattern scopes](benchmarks/RECEIVERS.md#local-pattern-scopes-on-format-66): two more compiler-supported corrections, one Microsoft and one Excalidraw. 45,709/45,890 identities retained; 1,540/1,540 enriched workspace positives. Local draft IMPORT-PATTERN records unresolved destructured namespace calls. No claim about runtime callback targets.
 

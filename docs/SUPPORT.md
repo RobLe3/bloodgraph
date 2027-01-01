@@ -120,3 +120,5 @@ A development build on macOS ARM64 exited with signal 9 from `dist`. The freshly
 **Format 65.** On macOS ARM64, an isolated 64 → 65 upgrade rejected a stale read, rebuilt the parameter facts on explicit sync without a source change, preserved ownership, refused the old writer and matched a clean reindex. Use a disposable copy for testing.
 
 **Format 66.** A synthetic format-65 loop fixture on macOS ARM64 rejected a stale read, re-extracted the file on explicit sync while retaining the workspace owner, refused the old writer and matched a clean build. It did not touch a live project.
+
+**Format 67.** On macOS ARM64 a format-66 synthetic namespace fixture rejected a mismatched status read. Explicit sync recovered the missing target and kept the workspace identity. The previous binary refused sync without changing the new graph. A clean rebuild matched. This was not an installation upgrade.
