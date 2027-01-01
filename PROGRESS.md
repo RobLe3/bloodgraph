@@ -2,6 +2,12 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Package calls and improvement kit — format 78
+
+[Java and Go](benchmarks/AGENT-REVIEW.md#package-calls) raised both layouts from 8/18 to 12/18 external calls, without extra targets. The [kit replay](benchmarks/AGENT-REVIEW.md#improvement-kit) preserved 107 BG-only pairs and all 45,721 exact JS/TS sites. All 17 imported Python misses on the matched subset are module-qualified. Two local misses and four unavailable pairs remain separate. No performance requalification.
+
+Staged checks: 17 native tests, 139 contracts, six typed-dispatch tests, both exact 1,500-call Python controls, 492 SDK opens, 984 live reads and 77→78 upgrade passed. Ten new package facts explain the failed strict equality check on language fixtures. No edges changed on the 1,444 earlier inputs. Evidence: `.build/packages78/`, `.build/lessons78/`. Next: Python lazy attribute masks and TS construction scope. Keep CodeGraph primary.
+
 ## Format 77 verification — dce240e
 
 A separate staged offline `make test` passed (139 contracts, 111 benchmark tests, 17 native worker tests and the compiler and integration suites). The pinned [module replay](benchmarks/AGENT-REVIEW.md#rust-child-modules) still fails the release gate: BG 8/18 vs both references 18/18 external, 9/9 local each. All 162 outcomes matched the earlier format-76 capture. Evidence: `.build/verify77/evidence.json`. This is a local development checkpoint, not a distribution build or pilot.

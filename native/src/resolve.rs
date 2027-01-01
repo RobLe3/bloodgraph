@@ -1758,6 +1758,9 @@ fn derive(db: &Connection, paths: &[String], staged: bool) -> Res<()> {
         rust::relations(db)?;
         rust::children::link(db, &all)?;
     }
+    if present("go")? || present("java")? {
+        dispatch::packages::link(db)?;
+    }
     if present("python")? {
         python::link(db)?;
     } else {

@@ -190,3 +190,7 @@ aliases and the other five external probe families remain open.
 Format 77 preserves [both Rust probe layouts](../benchmarks/AGENT-REVIEW.md#rust-child-modules)
 and resolves direct function-block aliases. This does not cover nested
 imports, glob expansion or general Cargo configuration.
+
+[Format 78](../benchmarks/AGENT-REVIEW.md#package-calls) resolves Go and
+Java in both layouts: 12/18 external vs 18/18 on both pins, 9/9 local each.
+C, C++ and Ruby still miss six external targets per layout.

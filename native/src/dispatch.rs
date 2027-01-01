@@ -1,5 +1,6 @@
 // Same-file facts: both declarations and the call are in the same parser
 // input, so normal file replacement invalidates the entire proof.
+pub(crate) mod packages;
 use crate::*;
 use std::collections::HashMap;
 use tree_sitter::Node;
@@ -15,20 +16,15 @@ pub fn capture(
     if lang == "dart" && sites.is_empty() {
         return Ok(());
     }
-    let probe = if lang == "java" {
-        "SELECT EXISTS(SELECT 1 FROM symbols WHERE path=? AND kind='method' GROUP BY q HAVING count(*)>1)"
-    } else {
-        "SELECT EXISTS(SELECT 1 FROM refs WHERE path=? AND kind='calls' AND instr(name,'.')>0)"
-    };
-    if sites.is_empty() && !db.query_row(probe, [path], |r| r.get::<_, bool>(0))? {
-        return Ok(());
-    }
     let mut parser = tree_sitter::Parser::new();
     parser.set_language(&codegraph_kernel::grammar_for(lang).ok_or("missing dispatch grammar")?)?;
     let tree = parser.parse(src, None).ok_or("dispatch parser stopped")?;
     let root = tree.root_node();
     if root.has_error() {
         return Ok(());
+    }
+    if matches!(lang, "java" | "go") {
+        packages::capture(db, path, lang, src, root)?;
     }
     if !sites.is_empty() {
         local_types(db, path, src, root, sites)?;

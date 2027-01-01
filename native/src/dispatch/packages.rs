@@ -1,0 +1,364 @@
+//! Package-private is not exported. Record file-local syntax proofs, then
+//! join within a language, directory and declared package on every relink.
+use super::{java_args, params, Connection, HashMap, Node, Res};
+use std::collections::HashSet;
+use std::path::Path;
+
+fn anchor(db: &Connection, path: &str, q: &str, kind: &str, item: Node) -> Res<Option<String>> {
+    Ok(db
+        .prepare_cached(
+            "SELECT CASE WHEN count(*)=1 THEN min(id) END FROM symbols
+         WHERE path=? AND q=? AND kind=? AND start=?",
+        )?
+        .query_row(params![path, q, kind, item.start_position().row + 1], |r| {
+            r.get(0)
+        })?)
+}
+
+fn record(db: &Connection, path: &str, id: &str, key: &str, kind: &str, n: Node) -> Res<()> {
+    db.prepare_cached("INSERT INTO refs VALUES(?,?,?,?,?)")?
+        .execute(params![path, id, key, kind, n.start_position().row + 1])?;
+    Ok(())
+}
+
+// No build context: omit test, platform, cgo and constraint-specific files.
+// GOOS/GOARCH suffixes follow Go's internal/syslist (including past targets).
+fn ordinary_go(path: &str, src: &str) -> bool {
+    let file = path.rsplit('/').next().unwrap_or(path);
+    let stem = file.split('.').next().unwrap_or("");
+    let targets = "aix android darwin dragonfly freebsd hurd illumos ios js linux nacl netbsd openbsd plan9 solaris wasip1 windows zos 386 amd64 amd64p32 arm armbe arm64 arm64be loong64 mips mipsle mips64 mips64le mips64p32 mips64p32le ppc ppc64 ppc64le riscv riscv64 s390 s390x sparc sparc64 wasm";
+    !file.starts_with(['.', '_'])
+        && !file.ends_with("_test.go")
+        && !stem
+            .rsplit_once('_')
+            .is_some_and(|(_, s)| targets.split_whitespace().any(|t| t == s))
+        && !src.contains("//go:build")
+        && !src.contains("+build")
+}
+
+pub(super) fn capture(db: &Connection, path: &str, lang: &str, src: &str, root: Node) -> Res<()> {
+    let text = |n: Node| &src[n.byte_range()];
+    let go = lang == "go";
+    if go && !ordinary_go(path, src) {
+        return Ok(());
+    }
+    let mut package = "";
+    let mut items = Vec::new();
+    let mut imports = false;
+    for n in root.named_children(&mut root.walk()) {
+        match n.kind() {
+            "package_clause" | "package_declaration" => {
+                let Some(name) = n.named_child(0) else {
+                    return Ok(());
+                };
+                if !matches!(
+                    name.kind(),
+                    "package_identifier" | "identifier" | "scoped_identifier"
+                ) {
+                    return Ok(());
+                }
+                package = text(name);
+            }
+            "import_declaration" => {
+                if go && (text(n).contains("\"C\"") || text(n).contains("`C`")) {
+                    return Ok(());
+                }
+                imports = true;
+            }
+            "function_declaration" | "class_declaration" => items.push(n),
+            _ => (),
+        }
+    }
+    if go && package.is_empty() {
+        return Ok(());
+    }
+    for item in items {
+        let Some(name) = item.child_by_field_name("name").map(text) else {
+            continue;
+        };
+        if go {
+            if matches!(name, "_" | "init") || item.child_by_field_name("type_parameters").is_some()
+            {
+                continue;
+            }
+            let Some(id) = anchor(db, path, name, "function", item)? else {
+                continue;
+            };
+            let Some(params) = item.child_by_field_name("parameters") else {
+                continue;
+            };
+            let mut arity = 0;
+            let mut simple = true;
+            for p in params.named_children(&mut params.walk()) {
+                if p.kind() != "parameter_declaration" {
+                    simple = false;
+                    break;
+                }
+                arity += p
+                    .children_by_field_name("name", &mut p.walk())
+                    .count()
+                    .max(1);
+            }
+            if simple && item.child_by_field_name("body").is_some() {
+                record(
+                    db,
+                    path,
+                    &id,
+                    &format!("{package} {name}/{arity}"),
+                    "pkg_member",
+                    item,
+                )?;
+            }
+            if !imports {
+                sites(db, path, src, package, &id, item, None)?;
+            }
+        } else {
+            let qualified = if package.is_empty() {
+                name.to_owned()
+            } else {
+                format!("{package}::{name}")
+            };
+            let Some(class) = anchor(db, path, &qualified, "class", item)? else {
+                continue;
+            };
+            record(
+                db,
+                path,
+                &class,
+                &format!("{package} {name}"),
+                "pkg_class",
+                item,
+            )?;
+            let Some(body) = item.child_by_field_name("body") else {
+                continue;
+            };
+            // No classpath: inherited fields, nested types and imports can
+            // all change a simple qualifier's meaning.
+            let simple = !imports
+                && ["superclass", "interfaces", "type_parameters"]
+                    .iter()
+                    .all(|f| item.child_by_field_name(f).is_none());
+            let mut blocked = HashSet::from([name]);
+            let mut methods = Vec::new();
+            for node in body.named_children(&mut body.walk()) {
+                if node.kind() == "method_declaration" {
+                    methods.push(node);
+                } else {
+                    let mut todo = vec![node];
+                    while let Some(n) = todo.pop() {
+                        if n.kind() == "identifier" {
+                            blocked.insert(text(n));
+                        }
+                        todo.extend(n.named_children(&mut n.walk()));
+                    }
+                }
+            }
+            for m in methods {
+                let Some(member) = m.child_by_field_name("name").map(text) else {
+                    continue;
+                };
+                let Some(id) = anchor(db, path, &format!("{qualified}::{member}"), "method", m)?
+                else {
+                    continue;
+                };
+                let modifiers = m.named_child(0).filter(|n| n.kind() == "modifiers");
+                let has = |kind: &str| {
+                    modifiers.is_some_and(|n| n.children(&mut n.walk()).any(|x| x.kind() == kind))
+                };
+                if has("static")
+                    && !has("private")
+                    && m.child_by_field_name("type_parameters").is_none()
+                {
+                    if let Some(sig) = m
+                        .child_by_field_name("parameters")
+                        .and_then(|a| signature(a, src, true))
+                    {
+                        record(
+                            db,
+                            path,
+                            &id,
+                            &format!("{package} {name}.{member}({sig})"),
+                            "pkg_member",
+                            m,
+                        )?;
+                    }
+                }
+                if simple {
+                    sites(db, path, src, package, &id, m, Some(&blocked))?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn signature(args: Node, src: &str, formal: bool) -> Option<String> {
+    if args.named_child_count() == 0 {
+        return Some(String::new());
+    }
+    // An unqualified String may denote a project type, not java.lang.String.
+    let types = java_args(args, src, formal)?;
+    (!types.contains(&"String")).then(|| types.join(","))
+}
+
+fn sites(
+    db: &Connection,
+    path: &str,
+    src: &str,
+    package: &str,
+    id: &str,
+    item: Node,
+    fields: Option<&HashSet<&str>>,
+) -> Res<()> {
+    let text = |n: Node| &src[n.byte_range()];
+    let mut blocked = HashSet::new();
+    let mut calls = Vec::new();
+    let mut todo = vec![item];
+    while let Some(n) = todo.pop() {
+        match n.kind() {
+            "func_literal" | "lambda_expression" | "class_body" => continue,
+            "call_expression" if fields.is_none() => {
+                let Some(f) = n
+                    .child_by_field_name("function")
+                    .filter(|x| x.kind() == "identifier")
+                else {
+                    todo.extend(n.named_children(&mut n.walk()));
+                    continue;
+                };
+                if let Some(args) = n.child_by_field_name("arguments") {
+                    let name = text(f);
+                    calls.push((
+                        name,
+                        format!(
+                            "{package} {name}/{}",
+                            args.named_children(&mut args.walk())
+                                .filter(|n| !n.is_extra())
+                                .count()
+                        ),
+                        n,
+                    ));
+                }
+            }
+            "method_invocation" if fields.is_some() => {
+                if let (Some(obj), Some(name), Some(sig)) = (
+                    n.child_by_field_name("object")
+                        .filter(|x| x.kind() == "identifier"),
+                    n.child_by_field_name("name"),
+                    n.child_by_field_name("arguments")
+                        .and_then(|a| signature(a, src, false)),
+                ) {
+                    let owner = text(obj);
+                    calls.push((owner, format!("{package} {owner}.{}({sig})", text(name)), n));
+                }
+            }
+            // Block throughout the containing function, even when the
+            // declaration shadows the name only for a smaller block.
+            "short_var_declaration"
+            | "range_clause"
+            | "receive_statement"
+            | "type_switch_statement" => {
+                if let Some(lhs) = n
+                    .child_by_field_name("left")
+                    .or_else(|| n.child_by_field_name("alias"))
+                {
+                    for ident in lhs.named_children(&mut lhs.walk()) {
+                        blocked.insert(text(ident));
+                    }
+                    blocked.insert(text(lhs));
+                }
+            }
+            "parameter_declaration"
+            | "variadic_parameter_declaration"
+            | "var_spec"
+            | "const_spec"
+            | "type_spec"
+            | "type_alias"
+            | "formal_parameter"
+            | "variable_declarator"
+            | "catch_formal_parameter"
+            | "enhanced_for_statement"
+            | "resource"
+            | "class_declaration"
+            | "record_declaration" => {
+                for name in n.children_by_field_name("name", &mut n.walk()) {
+                    blocked.insert(text(name));
+                }
+            }
+            "type_parameter" | "type_pattern" | "instanceof_expression" | "spread_parameter" => {
+                return Ok(())
+            }
+            _ => (),
+        }
+        todo.extend(n.named_children(&mut n.walk()));
+    }
+    for (name, key, call) in calls {
+        if !blocked.contains(name) && !fields.is_some_and(|f| f.contains(name)) {
+            record(db, path, id, &key, "pkg_site", call)?;
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn link(db: &Connection) -> Res<()> {
+    // Keep only declarations resident. Do not retain all call sites while
+    // building a package lookup, or read unrelated languages' references.
+    let mut declarations = HashMap::new();
+    let mut read = db.prepare(
+        "SELECT f.lang,r.path,r.src,r.name,r.line FROM files f
+         CROSS JOIN refs r INDEXED BY refs_path ON r.path=f.path
+         WHERE f.lang IN ('go','java') AND f.error='' AND r.kind IN (?1,?2)",
+    )?;
+    let mut insert = db.prepare_cached("INSERT INTO edges VALUES(?,?,?,'calls',?,1)")?;
+    for members in [true, false] {
+        let kinds = if members {
+            ["pkg_member", "pkg_class"]
+        } else {
+            ["pkg_site", "pkg_site"]
+        };
+        let mut rows = read.query(kinds)?;
+        while let Some(row) = rows.next()? {
+            let lang: String = row.get(0)?;
+            let path: String = row.get(1)?;
+            let key: String = row.get(3)?;
+            let dir = Path::new(&path)
+                .parent()
+                .unwrap_or(Path::new(""))
+                .to_owned();
+            let java = lang == "java";
+            let lookup = (lang, dir, key);
+            if members {
+                declarations
+                    .entry(lookup)
+                    .and_modify(|v| *v = None)
+                    .or_insert(Some((path, row.get::<_, String>(2)?)));
+                continue;
+            }
+            let Some(Some((file, dst))) = declarations.get(&lookup) else {
+                continue;
+            };
+            if file == &path {
+                continue;
+            }
+            if java {
+                let (lang, dir, key) = lookup;
+                let Some((class, _)) = key.rsplit_once('.') else {
+                    continue;
+                };
+                let Some(Some((owner, _))) = declarations.get(&(lang, dir, class.to_owned()))
+                else {
+                    continue;
+                };
+                if owner != file {
+                    continue;
+                }
+            }
+            insert.execute(params![
+                path,
+                row.get::<_, String>(2)?,
+                dst,
+                row.get::<_, i64>(4)?
+            ])?;
+        }
+    }
+    Ok(())
+}

@@ -215,3 +215,69 @@ both found all 18. The outputs in `.build/verify77/` include both entry point
 hashes, the two pins, all observed endpoints and the test log. The staged
 worker differs in hash from the performance-test worker; these builds
 do not establish reproducibility or a new competitive speed result.
+
+### Package calls
+
+Format 78, macOS ARM64. [Per-target results](modules-v78.csv) on the same
+two layouts improved from 8 to 12 of 18 external calls **per layout**.
+Both pinned CodeGraph builds still recovered 18. All three kept 9/9 local
+calls and returned no extra probe targets. Java and Go changed; C, C++ and
+Ruby still miss both external calls each. The module gate exited nonzero.
+No timing or general language-depth claim follows.
+
+With Go and a JDK on PATH, run
+`python3 -B benchmarks/package_compilers.py --bin-dir dist`. Go assembly
+and Java bytecode identified five direct calls across files, including
+repeated calls on one line. Format 77 got 0/5. An intermediate build
+missed Java's package prefix. Format 78 got 5/5, no extra cross-file
+calls. `python3 -B tests/test_typed_dispatch.py` checks name collisions,
+shadowing, changed signatures, malformed files, removals and rebuilds.
+
+The strict performance-only comparison rejected the new reference rows.
+All eight graph tables matched on the 1,233 JS/TS files. On 211 language
+fixtures, ten package facts were added, none removed; the other seven
+tables including all 5,299 edges matched. See [ADR 108](../docs/adr/108.md).
+Local logs, hashes and failed runs: `.build/packages78/`.
+
+### Improvement kit
+
+The kit's 32 manifest entries matched. The brief matched the standalone
+copy. The 684 source hashes and 3,530 CPython identities match the earlier
+packet. The original small check failed to open read-only SQLite on this
+Mac. In a separate copy, after the writer exited, we required no nonempty
+WAL before opening the checkpointed database immutable. No scoring edits.
+Format 68 returned 0/8 imported calls, 2/2 local. Both 77 and 78 returned
+8/8 imported, 2/2 local, no extras and exact CLI definitions, callers and
+callees. The large original check exited 2 before indexing on all three
+builds: missing exact `ssl.py`. Not a zero score or a full pass.
+
+Recheck the joined development positives without running packet code:
+
+```sh
+python3 -B benchmarks/improvement_kit.py --kit "$HOME/Downloads/Bloodgraph-Improvement-Kit.zip" \
+  --stdlib "$LIB" --bin-dir dist > improvement.json
+```
+
+Use the frozen M1 inputs and set `LIB` to the verified CPython Lib directory.
+Missing `ssl.py` permits a **partial** report only. A changed input aborts.
+The script exits 1 with any exclusion or missed positive. The matched
+683-file result, format 78:
+
+| Call form | Absolute | Relative |
+|---|---:|---:|
+| Bare | 170/170 | 161/161 |
+| Module-qualified | 545/549 | 129/142 |
+
+Total 1,005/1,022 imported (format 68: zero), 2,502/2,504 local (two
+pager misses). Four excluded identities, 7,814 other observed pairs
+unscored, not false positives. Do not treat this as precision evidence.
+
+All 37,476 previously correct JS/TS pairs out of 37,624 remained present,
+including 107 found only by BG in the joined comparison. All 35 pairs
+found by all three competitors but missing from format 68 still need
+review. Start with `recreate` → `FileLock.release` in the frozen CodeGraph
+snapshot. The separate `call_delta.py --preservation` replay from format
+68 retained 45,721/45,890 exact site identities across eight groups with
+no added competing targets. The kit's Veins timings, storage and CLI
+targets are historical comparisons, not new release gates or reruns.
+Local evidence: `.build/lessons78/`.

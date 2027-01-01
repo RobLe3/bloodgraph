@@ -107,3 +107,4 @@
 - [105 Use Python star imports only to exclude conflicts](105.md)
 - [106 Publish unresolved Python import counts with the graph](106.md)
 - [107 Require both sides of a Rust file module call](107.md)
+- [108 Keep package calls separate from exported bindings](108.md)

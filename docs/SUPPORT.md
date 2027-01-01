@@ -162,3 +162,8 @@ rebuild matched. No installed workspace was migrated.
 **Format 77.** Explicit 76→77 sync restored a Rust alias call in a
 disposable Python/Rust tree. The owner and Python summary survived.
 Both wrong-version checks rejected the graph and the rebuild agreed.
+
+**Format 78.** A disposable mixed 77→78 sync recovered Go and Java calls,
+preserved owner and Python coverage and matched a fresh build. The new
+reader rejected the old index and the old writer rejected the new one
+without changing the checked rows. No installed workspace was upgraded.

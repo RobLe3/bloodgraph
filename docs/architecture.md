@@ -152,3 +152,8 @@ solely because a same-named sibling file exists.
 
 [Block aliases](adr/107.md#local-aliases-in-format-77) belong to the
 declaring Rust body, not the workspace import map.
+
+[Package-scoped calls](adr/108.md) use syntax facts distinct from JS
+exports. Go functions and Java static methods are resolved on the ordinary
+cross-file pass. The worker streams package call sites, retains declaration
+identities during linking and republishes edges in the index transaction.
