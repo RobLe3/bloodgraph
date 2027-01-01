@@ -1935,6 +1935,55 @@ class Store {
         cli(self.root, "index")
         self.assertEqual(changed, canonical(self.root))
 
+    def test_namespace_parameter_uses_lexical_type_not_file_namesake(self):
+        src = """class Driver { open() {} }
+namespace Tasks {
+  class Driver { open() {} }
+  export function run(d: Driver) {
+    d.open(); d.open();
+    const later = () => d.open();
+    try {} catch (d) { d.open() }
+    return later;
+  }
+  function generic<Driver>(d: Driver) { d.open() }
+  function nested(d: Driver) { function hide(d: any) { d.open() } }
+}
+namespace Logs {
+  export interface Sink { open(): void }
+  export function send(s: Sink) { s.open() }
+}
+namespace Other {
+  export function start(d: Driver) { d.open() }
+}
+namespace Logs {
+  export function missing(s: Local) { s.open() }
+}
+namespace Logs {
+  class Local { open() {} }
+}
+namespace Queue {
+  class Item { open() {} }
+  function schedule(item: Item) { enqueue(() => item.open()) }
+}
+"""
+        for i, declaration in enumerate(["class Driver { open() {} }", "class Driver { static open() {} }",
+                                         "class Driver { open() {} }"]):
+            self.put("task.ts", src.replace("  class Driver { open() {} }", "  " + declaration))
+            cli(self.root, "sync" if i else "index")
+            graph = canonical(self.root)
+            names = {s[0]: s[4] for s in graph["symbols"]}
+            self.assertCountEqual(
+                [(line, names[dst]) for path, _, dst, relation, line, _ in graph["edges"]
+                 if path == "task.ts" and relation == "calls" and names[dst].endswith("::open")],
+                [(15, "Logs::Sink::open"), (18, "Driver::open")] +
+                ([(n, "Tasks::Driver::open") for n in (5, 5, 6)] if i != 1 else []), i)
+            self.assertEqual(
+                [(line, relation) for _, _, dst, relation, line, _ in graph["edges"]
+                 if names[dst] == "Queue::Item::open" and relation in ("calls", "callback_calls")],
+                [(28, "callback_calls")])
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root))
+
     def test_catch_receivers_respect_exception_bindings(self):
         self.put("service.ts", """export class Lease { close(){} }
 export class Other { close(){} }

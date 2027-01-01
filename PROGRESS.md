@@ -2,6 +2,12 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## TypeScript namespace parameters — format 84, local only
+
+[Preservation](benchmarks/RECEIVERS.md#namespace-parameter-types): 45,735/45,890 exact (+8 Microsoft TypeScript), no previously exact site lost. Of 15 additional edges, 14 were direct and one was a callback. [Improvement kit](benchmarks/AGENT-REVIEW.md#namespace-recovery-on-format-84): 37,489/37,624 JS/TS pairs, all 107 exclusive pairs retained, 25 three-peer misses left. Python unchanged.
+
+Staged checks: 147 contracts, 28 compiler checks, 17 native tests, six typed-dispatch tests, both 1,500-call Python controls, 492 SDK opens, 984 live reads and 83→84 sync passed. Offline `make test` passed, including 111 harness tests. The two development replays kept 284/300 and 294/300 exact. See `.build/tsnamespace84/`. No timing requalification or public update. Next: [module-level cache bindings](docs/BLOCKERS.md#ts-module-let--p0--29) and function-valued fields.
+
 ## C and C++ external linkage — format 83, local only
 
 [Module controls](benchmarks/AGENT-REVIEW.md#external-linkage): 14→18/18 external targets on each layout, 9/9 local, no extras. Both CodeGraph pins match. The first patch had two false C++ calls. The revision passed all six Clang sites and 55 edit/rebuild states. Real build targets and headers remain open.

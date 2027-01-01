@@ -44,6 +44,40 @@ def compiler_calls(base, files, caller, lines, mode="call-targets"):
 
 
 class CallTargets(unittest.TestCase):
+    def test_namespace_owns_parameter_type_at_its_declaration(self):
+        files = {"scope.ts": """class Ledger { post() {} }
+export namespace Work {
+    class Ledger { post() {} }
+    export function enter(book: Ledger) {
+        book.post();
+        const again = () => book.post();
+        return again;
+    }
+    function other<Ledger>(book: Ledger) { book.post() }
+    export interface Batch { post(): void }
+    export function submit(book: Batch) { book.post() }
+}
+namespace Unrelated {
+    function enter(book: Ledger) { book.post() }
+}
+"""}
+        with TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            answers = compiler_calls(base, files, "scope.ts", [5, 6, 9, 11, 14])
+            self.assertEqual(answers, [
+                ["scope.ts", line, ["scope.ts", "post", decl] if decl else None]
+                for line, decl in [(5, 3), (6, 3), (9, None), (11, 10), (14, 1)]
+            ])
+            root = base / "probe"
+            cli(root, "index")
+            with closing(sqlite3.connect(root / ".bloodgraph/index.sqlite")) as db:
+                rows = db.execute("""
+                    SELECT e.line,s.path,s.name,s.start
+                    FROM edges e JOIN symbols s ON s.id=e.dst
+                    WHERE e.kind='calls' AND e.path='scope.ts' AND s.name='post'
+                """).fetchall()
+            self.assertCountEqual(rows, [(n, *target) for _, n, target in answers if target])
+
     def test_exception_binding_and_construction_have_separate_scopes(self):
         files = {
             "ticket.ts": "export class Ticket { retire() {} }",

@@ -215,3 +215,8 @@ per layout are C and C++. Static same-name decoys must stay unlinked.
 pins on 18/18 external and 9/9 local targets per layout. Static namesakes
 are not selected. This covers simple sibling definitions, not headers,
 linker configuration or general C++ overload resolution.
+
+[Format 84](../benchmarks/RECEIVERS.md#namespace-parameter-types) recovers
+eight Microsoft TypeScript site answers, with 155 non-exact development
+answers remaining across the three repositories. The separate kit still
+has [25 three-peer misses](../benchmarks/AGENT-REVIEW.md#namespace-recovery-on-format-84).

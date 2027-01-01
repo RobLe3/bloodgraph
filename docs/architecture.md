@@ -176,3 +176,7 @@ paths. Instance lookup and singleton calls use different evidence.
 [C and C++ linkage](adr/113.md) uses declaration-order evidence from
 the existing parse tree and transaction-local candidate selection.
 The adapter never loads a build system or compiler at query time.
+
+[Namespace-local TypeScript annotations](adr/114.md) keep their
+declaration block during extraction. The existing method resolver
+checks the qualified owner and preserves callback provenance.

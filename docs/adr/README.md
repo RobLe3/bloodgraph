@@ -113,3 +113,4 @@
 - [111 Resolve TypeScript receivers across disjoint catch bindings](111.md)
 - [112 Link Ruby singleton calls through literal relative loads](112.md)
 - [113 Require C and C++ linkage evidence before connecting translation units](113.md)
+- [114 Resolve parameter types in their TypeScript namespace block](114.md)

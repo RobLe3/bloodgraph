@@ -399,3 +399,13 @@ These are nine isolated language fixtures, not a mixed-language link test.
 
 See [ADR 113](../docs/adr/113.md). Raw diagnostics: `.build/linkage83/`.
 No new timing or general language-depth claim.
+
+### Namespace recovery on format 84
+
+[TypeScript block ownership](RECEIVERS.md#namespace-parameter-types)
+recovered nine of the 34 remaining pairs found by all three peers.
+The kit now has 10/35 such recoveries, 107/107 previously exclusive
+pairs preserved and 37,489/37,624 total JS/TS pairs. No previously
+matched pair was lost. This endpoint-pair measure is distinct from
+the eight new exact site answers. The Python results did not change.
+The complete kit gate still fails. Raw comparison: `.build/tsnamespace84/kit84.json`.

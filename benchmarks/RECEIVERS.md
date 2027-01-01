@@ -519,3 +519,36 @@ Use `benchmarks/call_delta.py` with `--previous`, `--candidate` and
 The counts above group the latter by project and change. Exact compiler
 spans, graph differences, rejected attempts and replay logs are in
 `.build/catch81/`. [ADR 111](../docs/adr/111.md) explains the two scopes.
+
+### Namespace parameter types
+
+Format 83 could send a call to a file-level class instead of the class
+declared with its caller inside a namespace. A generic parameter with
+the same spelling could also reach that class. Format 84 uses the
+annotation's declaration block, including for captured parameters.
+[ADR 114](../docs/adr/114.md) describes the scope limits.
+
+Run `python3 -B tests/call_targets.py --node "$NODE24"` with the prepared
+TypeScript 5.9.3 oracle and `python3 -B tests/test_contracts.py -k test_namespace_parameter`
+on a built checkout. The compiler fixture changed from three missing
+targets and two incorrect ones to all five outcomes matching. The edit
+test compares three states with rebuilds and checks that an anonymous
+callback keeps its relationship kind.
+
+[Site preservation](preservation-v84.csv): Microsoft TypeScript
+2,942→2,950/3,066, no losses or new competing answers in any of eight
+groups. Combined: **45,735/45,890**. [Full delta](call-delta-v84.csv):
+15 additions, no removals. Eleven are the sole expression on the line;
+four have a matching expression among several. All are in
+`src/services/findAllReferences.ts`. The first audit assumed direct calls
+only and rejected line 2711. The source and format-83 references confirm
+one callback there. All 15 kinds match the prior references: 14 direct,
+one callback.
+
+Of 19 changed references, 18 now carry a namespace owner, including
+three calls through function-valued fields that remain unresolved.
+The nineteenth is an intersection alias in `harnessIO.ts`, not a class.
+The other six graph tables matched on 1,444 inputs. No graph rows
+changed in the depth sample. Repeat the two `call_delta.py` commands
+[above](#catch-bindings) with formats 83 and 84. Local evidence,
+including the failed assumption: `.build/tsnamespace84/`.

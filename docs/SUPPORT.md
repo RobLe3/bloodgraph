@@ -188,3 +188,7 @@ reader and writer both failed without changing checked rows.
 two external C and C++ calls and matched a clean index. Workspace identity
 stayed fixed. Incompatible read and downgrade attempts left the checked
 rows unchanged. This is not authorization to migrate a working index.
+
+**Format 84.** A disposable 83→84 sync recovered the namespace call and
+matched a clean rebuild. Both mismatched binaries refused access without
+changing the checked rows. Use a separate source copy for comparisons.

@@ -94,3 +94,28 @@ fix left constructor shadowing unresolved. Format 81 passes both suites.
 Keep dynamic exceptions and unsupported binding patterns unresolved;
 recheck the exact candidate before closing. Of the 35 three-peer misses,
 34 remain open. No remote issue was changed.
+
+### TS-NS-PARAM · P0 · #29
+
+Format 83 on macOS ARM64 used file-level type lookup for parameters
+inside TypeScript namespaces. This hid legitimate callers and linked
+some calls to an unrelated class, including through a generic shadow.
+[Fixture, compiler and edit checks](../benchmarks/RECEIVERS.md#namespace-parameter-types)
+now pass on format 84: select the declaring block, preserve callback
+kinds and reject the tested shadows. Require the same on the release
+candidate. Merged exports, aliases and nested namespaces still need
+independent controls. Of the original 35 three-peer misses, 25 remain.
+
+### TS-MODULE-LET · P0 · #29
+
+Format 84 on macOS ARM64 indexed a lazy module cache with zero incomplete
+files but no calls to its pool. Declare two module-level variables of type
+`Pool | undefined`, initialize the first inside an absence check and
+initialize the second from the first's `clone()`. Call `seal()` on each
+after assignment. TypeScript 5.9.3 selects three methods; Bloodgraph
+retains bare receiver references and empty variable signatures. Both
+negative controls (a parameter and a local namesake) stayed unlinked.
+See `.build/lazy-typed85/before.log`. Before using the module annotation,
+prove scope, reject ambiguous types and preserve closure shadows. Require
+all three selected sites, neither decoy, sync/rebuild equivalence and
+no lost development identities. Do not infer runtime construction.

@@ -6,6 +6,7 @@ pub(super) enum Init<'t> {
     CapturedNew(&'t str),
     Declared(&'t str),
     Inline(&'t str),
+    Scoped(&'t str, &'t str),
     ThisField(&'t str),
     Guarded(usize, &'t str, &'t str),
     FactoryField(usize, &'t str, &'t str),
@@ -1105,6 +1106,91 @@ impl<'t> Walker<'t> {
         seen
     }
 
+    // The file-level signature parser cannot see a type declared inside
+    // this namespace block. Resolve the annotation at its declaration,
+    // including when a closure captures the parameter. Never borrow a
+    // private type from another declaration of a merged namespace.
+    fn namespace_parameter(
+        &mut self,
+        owner: Node<'t>,
+        param: Node<'t>,
+    ) -> Option<Option<Init<'t>>> {
+        if owner.kind() != "function_declaration" {
+            return None;
+        }
+        let mut block = owner.parent()?;
+        if block.kind() == "export_statement" {
+            block = block.parent()?
+        }
+        if block.kind() != "statement_block" {
+            return None;
+        }
+        let ns = block.parent()?;
+        if ns.kind() != "internal_module" {
+            return None;
+        }
+        let space = ns.child_by_field_name("name")?;
+        let annotation = param.child_by_field_name("type")?;
+        let ty = annotation.named_child(0)?;
+        if annotation.named_child_count() != 1 || ty.kind() != "type_identifier" {
+            return None;
+        }
+        let name = self.text(ty);
+        if owner
+            .child_by_field_name("type_parameters")
+            .is_some_and(|args| {
+                args.has_error()
+                    || args.named_children(&mut args.walk()).any(|p| {
+                        p.child_by_field_name("name")
+                            .is_none_or(|key| self.text(key) == name)
+                    })
+            })
+        {
+            return Some(None);
+        }
+        let src = self.src;
+        let decls = self
+            .bg_namespace_types
+            .entry(block.id())
+            .or_insert_with(|| {
+                let mut types = std::collections::HashMap::new();
+                for mut stmt in block.named_children(&mut block.walk()) {
+                    if stmt.kind() == "export_statement" {
+                        let Some(decl) = stmt.child_by_field_name("declaration") else {
+                            continue;
+                        };
+                        stmt = decl;
+                    }
+                    let nominal = match stmt.kind() {
+                        "class_declaration"
+                        | "abstract_class_declaration"
+                        | "interface_declaration" => true,
+                        "enum_declaration" | "type_alias_declaration" | "import_alias" => false,
+                        _ => continue,
+                    };
+                    if let Some(key) = stmt.child_by_field_name("name") {
+                        types
+                            .entry(&src[key.byte_range()])
+                            .and_modify(|v| *v = false)
+                            .or_insert(nominal && !stmt.has_error());
+                    }
+                }
+                types
+            });
+        let eligible = *decls.get(name)?;
+        let mut parent = ns.parent()?;
+        if matches!(parent.kind(), "export_statement" | "expression_statement") {
+            parent = parent.parent()?
+        }
+        Some(
+            (eligible
+                && parent.kind() == "program"
+                && space.kind() == "identifier"
+                && !annotation.has_error())
+            .then(|| Init::Scoped(self.text(space), name)),
+        )
+    }
+
     // Callback calls may share the initializer's graph owner. Never
     // borrow a factory edge from a different stored signature.
     fn local_receiver(&mut self, recv: Node<'t>) -> Option<Option<Init<'t>>> {
@@ -1157,6 +1243,11 @@ impl<'t> Walker<'t> {
                 "program" | "class_body" | "switch_body" => return None,
                 kind if super::is_function_type(kind) || kind == "method_definition" => {
                     if let Some(param) = self.captured_argument(p, self.text(recv)) {
+                        if !chain {
+                            if let Some(result) = param.and_then(|arg| self.namespace_parameter(p, arg)) {
+                                return Some(result);
+                            }
+                        }
                         let same = self.stored_signature(p);
                         if param.is_none() {
                             if let Some(Init::Declared(ty)) =
@@ -1301,9 +1392,11 @@ impl<'t> Walker<'t> {
                         owner.kind() == "method_definition" && self.stored_signature(owner)
                     }),
                     Init::New(class) => !locals.contains_key(class),
-                    Init::CapturedNew(_) | Init::CapturedFactory(..) | Init::CapturedField(..) => {
-                        false
-                    } // Never stored in the block cache.
+                    // Never stored in the block cache.
+                    Init::Scoped(..)
+                    | Init::CapturedNew(_)
+                    | Init::CapturedFactory(..)
+                    | Init::CapturedField(..) => false,
                     Init::Awaited(_, name)
                     | Init::Factory(_, name)
                     | Init::FactoryStep(_, name, _) => {

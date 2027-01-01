@@ -959,6 +959,19 @@ fn receivers(db: &Connection, mut types: modules::QualifiedTypes) -> Res<()> {
                 };
                 ty
             }
+        } else if let Some(owner) = receiver
+            .strip_prefix("<scoped ")
+            .and_then(|v| v.strip_suffix('>'))
+        {
+            // Already anchored to a local namespace by the annotation AST.
+            // A qualified symbol key cannot be a source import alias.
+            if !owner
+                .split_once("::")
+                .is_some_and(|(ns, name)| identifier(ns) && identifier(name))
+            {
+                continue;
+            }
+            owner
         } else if let Some(annotation) = receiver
             .strip_prefix("<declared ")
             .or_else(|| receiver.strip_prefix("<asserted "))
