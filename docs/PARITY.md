@@ -399,3 +399,11 @@ regular and namespace packages. SDK traversal includes references.
 In the saved-before-reassignment case, a later function value remains
 a reference even while the imported call target is missing. Compare
 edge kinds, not just neighbor names. Empty results do not prove non-use.
+
+### Lua module calls
+
+The [Lua and Luau comparison](../benchmarks/DEPTH.md#lua-and-luau-tables)
+tests destinations, duplicate names and noncalls, not general loader
+parity. Only the indexed project tree informs resolution. Check the
+runtime configuration independently before modifying or removing a
+module.

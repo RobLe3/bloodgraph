@@ -14,6 +14,8 @@ For Python, `bloodgraph status --json` reports [unresolved import calls](benchma
 
 Ruby can follow [some same-file class relationships](benchmarks/DEPTH.md#ruby-class-resolution), including scoped superclasses and simple singleton calls. A call to `Worker.build` does not identify the target of a subsequent `.run`. Dynamic constant lookup and runtime method changes are not fully modeled.
 
+[Experimental Lua and Luau](benchmarks/DEPTH.md#lua-and-luau-tables) follow calls through simple returned tables. Lua assumes a project-root module such as `require("rates")`. Luau supports a sibling such as `require("./rates")`. Custom loaders and runtime changes can invalidate these assumptions.
+
 [Experimental Bash](benchmarks/DEPTH.md#bash-script-visibility) indexes `.sh` and `.bash` functions. It follows literal paths such as `source ./lib.sh` under the project-root assumption. It never runs project scripts or searches PATH. Dynamic commands and load order can leave callers unresolved.
 
 [Experimental Tcl](benchmarks/DEPTH.md#tcl-script-visibility) follows literal procedure calls and explicit sources relative to the project root. It does not execute scripts, resolve arbitrary dynamic commands or require Tcl at runtime. Variable reads do not count as calls.
@@ -108,7 +110,7 @@ For nested TypeScript calls like `this.app.scene.select()`, the [receiver check]
 
 Close [SDK readers](sdk/node/README.md) before moving a workspace or replacing its index. Reopen them on the intended project afterward.
 
-This checkout writes a Bloodgraph index (format 120). To try it without migrating, index a separate copy of the source. Otherwise, keep the old binary pair and a consistent SQLite backup of the companion index before running `sync`. An upgrade rebuilds facts in a transaction. Format 59 and later must have the original workspace owner record. If it is missing, restore a consistent backup in the original root or index a fresh copy. Do not edit the owner record. Older binaries cannot read the upgraded index. Roll back by restoring the matching pair and backup, not by opening a CodeGraph database. See the [migration rehearsal](docs/SUPPORT.md#local-relocation-rehearsal).
+This checkout writes a Bloodgraph index (format 121). To try it without migrating, index a separate copy of the source. Otherwise, keep the old binary pair and a consistent SQLite backup of the companion index before running `sync`. An upgrade rebuilds facts in a transaction. Format 59 and later must have the original workspace owner record. If it is missing, restore a consistent backup in the original root or index a fresh copy. Do not edit the owner record. Older binaries cannot read the upgraded index. Roll back by restoring the matching pair and backup, not by opening a CodeGraph database. See the [migration rehearsal](docs/SUPPORT.md#local-relocation-rehearsal).
 
 **Workspace mismatch:** do not reuse a copied index in a different project. Restore it to the original root or start with a clean source copy and build a new index there. Close old readers before migration. [Ownership and compatibility](docs/adr/079.md) are local checks, not authentication.
 

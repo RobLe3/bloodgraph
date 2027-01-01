@@ -18,6 +18,13 @@ name collision. It is not a second set of independent projects.
 | 118 | 20/40 | 71/120 | 31/40 | 7/12 | pass |
 | 119 | 21/40 | 74/120 | 32/40 | 7/12 | pass |
 | 120 | 21/40 | 74/120 | 32/40 | 12/12 | pass |
+| 121 | 23/40 | 78/120 | 32/40 | 12/12 | pass |
+
+Format 121 added [Lua and Luau](DEPTH.md#lua-and-luau-tables).
+Each layout gained four calls without losing a previous answer.
+The two scope orders, four assignment states and 22 edit comparisons
+still passed. Strict coverage remains open. See
+`.build/lua121/quick-final/121.json`.
 
 Format 120 recovered the two rebindings, two saved values and global
 alias in each of four states, with no extras or lost answers. All four
@@ -51,9 +58,9 @@ matching launcher/worker pair. Choose a new JSON filename. Use the
 duplicate layout for triage and both layouts before retaining a build.
 
 ```sh
-python3 -I -B "$QUICKCHECK" --bg "$V120/bloodgraph" --format 120 \
-  --jobs 1 --guard --both --out "$OUT/120.json"
-python3 -B benchmarks/quickcheck.py "$OUT/119.json" "$OUT/120.json"
+python3 -I -B "$QUICKCHECK" --bg "$V121/bloodgraph" --format 121 \
+  --jobs 1 --guard --both --out "$OUT/121.json"
+python3 -B benchmarks/quickcheck.py "$OUT/120.json" "$OUT/121.json"
 ```
 
 Generate the earlier file with its own pair and format number. The

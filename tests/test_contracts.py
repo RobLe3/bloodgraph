@@ -3566,6 +3566,123 @@ proc data {} {return {[amber]; data}}
         cli(self.root, "sync")
         self.assertEqual(canonical(self.root), graph)
 
+    def test_lua_conflicting_provider_retraction_and_recovery(self):
+        self.put("sub/check.lua", 'local m=require("rates")\nfunction use() return m.tax() end\n')
+        self.put("sub/check.luau", 'local m=require("./rates")\nlocal function use() return m.tax() end\n')
+        valid = "local function fee() return 1 end\nreturn {tax=fee}\n"
+        self.put("rates.lua", valid)
+        self.put("sub/rates.luau", valid)
+        for stage, conflicts, expected in [
+            ("initial", (), 2),
+            ("ambiguous", ("rates/init.lua", "sub/rates.lua"), 0),
+            ("other-init", ("sub/rates/init.luau",), 1),
+            ("remove-init", (), 2),
+            ("computed", (), 0),
+            ("repair", (), 2),
+        ]:
+            for path in ("rates/init.lua", "sub/rates.lua", "sub/rates/init.luau"):
+                if path in conflicts:
+                    self.put(path, valid)
+                else:
+                    (self.root / path).unlink(missing_ok=True)
+            for path in ("rates.lua", "sub/rates.luau"):
+                self.put(path, valid.replace("tax=", "[tax]=") if stage == "computed" else valid)
+            cli(self.root, "index" if stage == "initial" else "sync")
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+            edges = [(*sym[x], *sym[y]) for _, x, y, kind, _, _ in graph["edges"] if kind == "calls"]
+            self.assertCountEqual(edges, [
+                ("sub/check.lua", "use", "rates.lua", "fee"),
+                ("sub/check.luau", "use", "sub/rates.luau", "fee")][:expected], stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_lua_luau_reserved_init_and_directory_ambiguity(self):
+        module = "local function total() return 7 end\nreturn {fee=total}\n"
+        source = 'local m=require("./tax")\nlocal function use() return m.fee() end\n'
+        self.put("panel.luau", source)
+        self.put("tax.luau", module)
+        self.put("app/init.luau", source)
+        self.put("app/tax.luau", module)
+        self.put("lib/load.luau", source.replace("./tax", "./init"))
+        self.put("lib/init.luau", module)
+        for stage in ("conflict", "clear", "restore"):
+            if stage == "clear":
+                (self.root / "tax/detail.luau").unlink()
+                (self.root / "tax").rmdir()
+            else:
+                self.put("tax/detail.luau", "return 0\n")
+            cli(self.root, "index" if stage == "conflict" else "sync")
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+            self.assertEqual([(*sym[x], *sym[y]) for _, x, y, kind, _, _ in graph["edges"]
+                              if kind == "calls"],
+                             [("panel.luau", "use", "tax.luau", "total")] if stage == "clear" else [])
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_lua_returned_table_member_identity(self):
+        self.put("load.lua", """local m = require("tax")
+function charge() return m.fee(), m.fee() end
+function saved() return m.fee end
+""")
+        self.put("app/load.luau", """local m = require("./tax")
+local function charge(): number return m.fee() end
+local function saved() return m.fee end
+return {charge,saved}
+""")
+        provider = """local function first() return 7 end
+local function second() return 8 end
+return {fee=first}
+"""
+        self.put("decoy.lua", provider)
+        self.put("app/tax.luau", provider)
+        self.put("tax.luau", provider)
+        self.put("tax.lua", provider)
+        for stage, src, dest in [
+            ("initial", provider, "first"),
+            ("retarget", provider.replace("fee=first", "fee=second"), "second"),
+            ("broken", provider[:-2], None),
+            ("removed", None, None),
+            ("duplicate", provider.replace("fee=first", "fee=first,fee=second"), None),
+            ("restore", provider, "first"),
+        ]:
+            for path in ("tax.lua", "app/tax.luau"):
+                if src is None:
+                    (self.root / path).unlink()
+                else:
+                    self.put(path, src)
+            cli(self.root, "index" if stage == "initial" else "sync")
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+            expected = [] if not dest else [
+                ("load.lua", "charge", "tax.lua", dest),
+                ("load.lua", "charge", "tax.lua", dest),
+                ("app/load.luau", "charge", "app/tax.luau", dest)]
+            self.assertCountEqual([(*sym[x], *sym[y]) for _, x, y, kind, _, _ in graph["edges"]
+                                   if kind == "calls"], expected, stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_lua_dynamic_loaders_and_mutable_tables(self):
+        self.put("tax.lua", "local function cost() return 4 end\nreturn {fee=cost}\n")
+        for i, body in enumerate([
+            'local m = require("tax" .. suffix)',
+            'local m = require("tax")\nm.fee = alternate',
+            'local require = other\nlocal m = require("tax")',
+            'local m = require("tax")\nm = other',
+            'local m = require("tax")\nmodify(m)',
+            'local m = require("tax")\nlocal n = require("tax")\nn.fee = alternate',
+            'local m = require("tax")\npackage.loaded.tax = other',
+        ]):
+            self.put(f"use{i}.lua", body + "\nfunction charge() return m.fee() end\n")
+        self.put("shadow.lua", 'local m = require("tax")\nfunction calc(m) return m.fee() end\n')
+        self.put("before.lua", 'function calc() return m.fee() end\nlocal m=require("tax")\n')
+        self.put("foreign.luau", 'local m = require("./tax")\nfunction calc() return m.fee() end\n')
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        self.assertFalse([r for r in graph["edges"] if r[3] == "calls"])
+
     def test_tcl_literal_sources_namespaces_and_recovery(self):
         main = """source {lib/chain.tcl}
 proc amber {} {return 1}

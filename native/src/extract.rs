@@ -391,7 +391,9 @@ fn decode(
         {
             return Err("invalid reference flags".into());
         }
-        let kind = if (182..=187).contains(&r[4]) && (path.ends_with(".h") || path.ends_with(".m"))
+        let kind = if (180..=181).contains(&r[4]) && matches!(language(path), Some("lua" | "luau")) {
+            ["lua_loader", "lua_table"][(r[4] - 180) as usize]
+        } else if (182..=187).contains(&r[4]) && (path.ends_with(".h") || path.ends_with(".m"))
         {
             [
                 "objc_owner",

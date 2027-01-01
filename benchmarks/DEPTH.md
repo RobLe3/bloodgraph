@@ -1909,3 +1909,48 @@ The measured worker grew from 102,591,616 to 103,987,600 bytes.
 This measures executable size only. See [ADR 150](../docs/adr/150.md)
 for resolution limits and the [114 Quickcheck replay](QUICKCHECK.md)
 for a separate check on the same fixtures.
+
+## Lua and Luau tables
+
+Format 121, macOS ARM64. The [full call comparison](lua-calls-v121.jsonl)
+uses the same three files per language as each format-108 review
+layout. It checks caller and destination paths and names with
+multiplicity. Each row holds separately in both layouts.
+
+| Language | 120 | 121 | CodeGraph release pin | CodeGraph development pin |
+|---|---:|---:|---:|---:|
+| Lua | 1/3 | 3/3 | 1/3 | 1/3 |
+| Luau | 1/3 | 3/3 | 1/3 | 1/3 |
+
+No extra calls. All engines found the local call. Only 121 matched
+the two exported functions in each language, including the duplicate
+name with a different provider. A value read remained a noncall.
+The [breadth panel](breadth-v121.csv) gained two projects and four
+calls in each layout. All other rows matched 120, which matched 119.
+The [portable kit](QUICKCHECK.md) confirmed the same changes.
+
+The [harness](lua_calls.py) reads literal fixture data from the
+hash-checked ZIP and checks every file hash. It compiles, but does not
+execute, the samples. Lua 5.5.1 shows two field reads followed by
+`TAILCALL` and one without a call. [Luau 0.703](https://github.com/luau-lang/luau/tree/c33adf13ed76302c293c442ab13fc84874c53ea5)
+shows `GETTABLEKS` then `CALL` for the two calls and `RETURN` for the
+value. Provider listings store the two closures in table fields.
+This checks call syntax and exports. It does **not** prove which file
+a particular runtime loads. See [module assumptions](../docs/adr/152.md).
+
+With both compilers on PATH, Node 24, matching pairs and both built
+pins, use a fresh evidence directory. The first nine lines of JSONL
+are Lua and the next nine are Luau. Each group starts with its hashes.
+
+```sh
+python3 -B benchmarks/lua_calls.py --archive "$REVIEW108" \
+  --baseline-dir "$V120" --bin-dir "$V121" --builds "$BUILDS" \
+  --node "$NODE24" --evidence "$OUT/ir" > "$OUT/lua.jsonl"
+python3 -B tests/test_contracts.py -k test_lua_
+```
+
+Set `REVIEW108` to the 108 evidence ZIP. Run contracts from a checkout
+with the 121 pair in `dist/`. The initial worker passed these small
+projects but mislinked three additional Luau sites. [The regression
+record](../docs/BLOCKERS.md#luau-path--29--ambiguous-sibling-modules)
+covers the rejected worker. Retained local evidence: `.build/lua121/`.

@@ -151,3 +151,4 @@
 - [149 Resolve Tcl commands through literal sources](149.md)
 - [150 Share source visibility, not language semantics](150.md)
 - [151 Resolve Python aliases at the read](151.md)
+- [152 Join returned Lua table keys to local functions](152.md)

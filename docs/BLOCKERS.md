@@ -950,3 +950,30 @@ reader read-only. Determine the build or filesystem dependency before
 claiming portability. Require a positive format check, integrity check
 and wrong-format rejection on each supported diagnostic environment.
 Local evidence: `.build/bash119/reader.log`. Open.
+
+### LUA-TABLE · #29 · missing imported table calls
+
+On macOS ARM64, 120 and both reference pins saw one of three calls
+per Lua and Luau project. In [both layouts](../benchmarks/DEPTH.md#lua-and-luau-tables)
+the reader had dot calls and import strings, but no mapping between
+receiver, exported key and local function. A caller could disappear
+even without a name collision. Format 121 joins literal local loaders
+to explicit returned keys. Require 3/3 per project, no extra targets
+and a clear value read. These cases passed. The contracts also check
+repeated calls, key retargeting, deletion, syntax damage and recovery
+against rebuilds. Keep mixed loaders, runtime overrides and mutable
+exports outside this bounded result. Broader #29 verification is open.
+
+### LUAU-PATH · #29 · ambiguous sibling modules
+
+The first 121 worker on macOS ARM64 linked three calls incorrectly.
+Reproduce with `test_lua_luau_reserved_init_and_directory_ambiguity`.
+It treated an init caller as an ordinary file, accepted a literal
+`./init` file and missed an indexed directory competing with a sibling
+module. These edges could direct a developer to the wrong function.
+The [CLI resolver](adr/152.md) distinguishes all three. The second
+worker declines init paths and tests the indexed directory prefix.
+All three incorrect edges disappeared. Removing the conflict restored
+the ordinary call. Reintroducing it retracted the call. Each state
+matched a rebuild. Unindexed and empty directories remain invisible.
+Evidence: `.build/lua121/negative.log` and `.build/lua121/second/typed.log`.

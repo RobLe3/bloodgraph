@@ -341,3 +341,8 @@ requires executing project scripts to discover a provider.
 A saved name uses the provider visible at the assignment. The normal
 import resolver rechecks the destination when that provider changes.
 No Python interpreter is needed for indexing.
+
+[Lua and Luau](adr/152.md) share a returned-table matcher. Their
+module paths follow different rules. The resolver consumes existing
+dot calls and indexed files, not a live interpreter or a global
+function-name map.

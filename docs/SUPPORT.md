@@ -410,3 +410,10 @@ identity. A 120 status read refused 119 and the old writer refused
 120 without changing the tested graph. Use a matching SDK and binary
 pair. To roll back, restore the 119 pair and its consistent backup
 or rebuild separately from source. Do not edit the format number.
+
+**Format 121.** Adds Lua and Luau table facts. In four disposable
+120→121 upgrades, sync matched a clean build and retained every
+previous edge. The old writer refused 121 without changing the graph.
+Use a matching SDK and both binaries. Roll back with a consistent 120
+backup and the 120 pair, or rebuild separately. Neither Lua compiler
+is required for normal indexing.

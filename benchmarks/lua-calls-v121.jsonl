@@ -1,0 +1,18 @@
+{"archive": "5caa37e579a6c8cc9abc1690f03610f1d51b5edc0eb0136405bca9f15b0a3d42", "pins": {"release": "1dd70eb2f9987e2110f8962557f467f6107a94ae", "development": "84428f9836c126e8fff812c0e4bb592d0bc3f13f"}, "workers": {"baseline": "97b9f76909a3f72f01fdb2f078187f256c12c20f2e217e1bbb563c0954b51dc0", "bloodgraph": "3f56d053e6151ab1f94d2eb451f9351e56484308c98103e94667d5eedb871a38"}, "language": "lua", "compiler": "3be319288e558d18f8e06c7e12614133007ccf44b438ec38c3f4caf23f255ce6"}
+{"engine": "baseline", "variant": "duplicate", "matched": 1, "missing": [["entry.lua", "ask_shared", "tariff.lua", "zone_rate"], ["entry.lua", "ask_unique", "tariff.lua", "extra_rate"]], "extra": []}
+{"engine": "bloodgraph", "variant": "duplicate", "matched": 3, "missing": [], "extra": []}
+{"engine": "release", "variant": "duplicate", "matched": 1, "missing": [["entry.lua", "ask_shared", "tariff.lua", "zone_rate"], ["entry.lua", "ask_unique", "tariff.lua", "extra_rate"]], "extra": []}
+{"engine": "development", "variant": "duplicate", "matched": 1, "missing": [["entry.lua", "ask_shared", "tariff.lua", "zone_rate"], ["entry.lua", "ask_unique", "tariff.lua", "extra_rate"]], "extra": []}
+{"engine": "baseline", "variant": "distinct", "matched": 1, "missing": [["entry.lua", "ask_shared", "tariff.lua", "zone_rate"], ["entry.lua", "ask_unique", "tariff.lua", "extra_rate"]], "extra": []}
+{"engine": "bloodgraph", "variant": "distinct", "matched": 3, "missing": [], "extra": []}
+{"engine": "release", "variant": "distinct", "matched": 1, "missing": [["entry.lua", "ask_shared", "tariff.lua", "zone_rate"], ["entry.lua", "ask_unique", "tariff.lua", "extra_rate"]], "extra": []}
+{"engine": "development", "variant": "distinct", "matched": 1, "missing": [["entry.lua", "ask_shared", "tariff.lua", "zone_rate"], ["entry.lua", "ask_unique", "tariff.lua", "extra_rate"]], "extra": []}
+{"archive": "5caa37e579a6c8cc9abc1690f03610f1d51b5edc0eb0136405bca9f15b0a3d42", "pins": {"release": "1dd70eb2f9987e2110f8962557f467f6107a94ae", "development": "84428f9836c126e8fff812c0e4bb592d0bc3f13f"}, "workers": {"baseline": "97b9f76909a3f72f01fdb2f078187f256c12c20f2e217e1bbb563c0954b51dc0", "bloodgraph": "3f56d053e6151ab1f94d2eb451f9351e56484308c98103e94667d5eedb871a38"}, "language": "luau", "compiler": "40cef4c1cb99a74d911b6df0696bd3c4659edafc2a229682bec39ba5d9763c38"}
+{"engine": "baseline", "variant": "duplicate", "matched": 1, "missing": [["panel.luau", "showFee", "rates.luau", "readFee"], ["panel.luau", "showRate", "rates.luau", "readRate"]], "extra": []}
+{"engine": "bloodgraph", "variant": "duplicate", "matched": 3, "missing": [], "extra": []}
+{"engine": "release", "variant": "duplicate", "matched": 1, "missing": [["panel.luau", "showFee", "rates.luau", "readFee"], ["panel.luau", "showRate", "rates.luau", "readRate"]], "extra": []}
+{"engine": "development", "variant": "duplicate", "matched": 1, "missing": [["panel.luau", "showFee", "rates.luau", "readFee"], ["panel.luau", "showRate", "rates.luau", "readRate"]], "extra": []}
+{"engine": "baseline", "variant": "distinct", "matched": 1, "missing": [["panel.luau", "showFee", "rates.luau", "readFee"], ["panel.luau", "showRate", "rates.luau", "readRate"]], "extra": []}
+{"engine": "bloodgraph", "variant": "distinct", "matched": 3, "missing": [], "extra": []}
+{"engine": "release", "variant": "distinct", "matched": 1, "missing": [["panel.luau", "showFee", "rates.luau", "readFee"], ["panel.luau", "showRate", "rates.luau", "readRate"]], "extra": []}
+{"engine": "development", "variant": "distinct", "matched": 1, "missing": [["panel.luau", "showFee", "rates.luau", "readFee"], ["panel.luau", "showRate", "rates.luau", "readRate"]], "extra": []}

@@ -118,6 +118,7 @@ stamp = hashlib.sha256(
     + (adapter.parent / "c_linkage.rs").read_bytes()
     + (adapter.parent / "php_functions.rs").read_bytes()
     + (adapter.parent / "objc_messages.rs").read_bytes()
+    + (adapter.parent / "lua_tables.rs").read_bytes()
 ).hexdigest()
 if not marker.exists() or marker.read_text() != stamp:
     marker.unlink(missing_ok=True)
@@ -128,6 +129,13 @@ if not marker.exists() or marker.read_text() != stamp:
     if proc.wait():
         raise SystemExit("missing pinned CodeGraph revision")
     embedded_kernel.apply(out, adapter)
+    lua = out / "src/lua.rs"
+    source = lua.read_text()
+    visit = "    w.visit(tree.root_node());"
+    if source.count(visit) != 1:
+        raise SystemExit("unexpected Lua entry point")
+    source = source.replace(visit, "    w.bg_tables(tree.root_node());\n" + visit)
+    lua.write_text(source + "\n" + (adapter.parent / "lua_tables.rs").read_text())
     objc = out / "src/objc.rs"
     source = objc.read_text()
     for before, after in (

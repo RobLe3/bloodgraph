@@ -2,6 +2,28 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Returned Lua and Luau tables — format 121
+
+[Quickcheck](benchmarks/QUICKCHECK.md) rose from 21 to 23 complete
+projects and from 74 to 78 exact calls out of 120 per layout.
+Full symbol coverage stayed at 32/40. Both pinned CodeGraph builds
+and 120 had 1/3 calls per language. [Format 121](benchmarks/DEPTH.md#lua-and-luau-tables)
+had 3/3 with no extra calls. The first worker incorrectly linked
+three Luau path cases. The corrected worker rejected all three and
+retained the gains. The two Quickcheck comparison summaries differed
+only by worker hash. Python stayed at 12/12 with four clear negatives
+per state. The measured worker grew by 21,392 bytes, not a memory
+measurement. Local evidence: `.build/lua121/evidence.json`.
+
+Four upgrades, 182 contracts, 51 routing tests, 492 SDK opens
+and 984 live responses passed on the measured worker (`3f56d053`).
+Six depth exports matched 120. Strict review remains blocked on
+709/699 unresolved relationships plus six unsupported per pin.
+Offline `make test` passed on a separate development build
+(worker `48c261f7`), including 159 benchmark tests. Browser and
+Codex CLI integration were not exercised. This is not distribution
+reproducibility or a cutover recommendation.
+
 ## Python reassignment and saved imports — format 120
 
 [The 114 assignment cases](benchmarks/PYTHON.md#python-rebindings)

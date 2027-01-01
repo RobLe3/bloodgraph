@@ -13,6 +13,7 @@ mod extract;
 mod jsdoc;
 mod leaf;
 mod listing;
+mod lua;
 mod modules;
 mod namespace_alias;
 mod next;
@@ -35,7 +36,7 @@ use std::{
     path::{Component, Path},
 };
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
-const INDEX_VERSION: i32 = 120;
+const INDEX_VERSION: i32 = 121;
 const FIRST_OWNED_INDEX: i32 = 59;
 const SCHEMA: &str = concat!(
     include_str!("schema.sql"),
