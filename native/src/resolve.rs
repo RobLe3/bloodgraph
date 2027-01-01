@@ -774,20 +774,30 @@ fn receivers(db: &Connection, mut types: modules::QualifiedTypes) -> Res<()> {
     // Most dotted calls have no local construction or static member
     // anywhere in the graph. Use only necessary conditions as filters;
     // a name hit must still pass the original module and ambiguity checks.
-    let constructed_names = db
-        .prepare(
-            "SELECT s.q FROM temp.constructions c CROSS JOIN symbols s ON s.id=c.id
-         WHERE s.kind='constant'",
-        )?
-        .query_map([], |r| r.get(0))?
-        .collect::<Result<HashSet<String>, _>>()?;
+    let mut constructed_names = HashSet::<String>::new();
+    let mut has_exported_instance = false;
+    {
+        let mut constants = db.prepare(
+            "SELECT s.q, s.exported IS 1 FROM temp.constructions c CROSS JOIN symbols s ON s.id=c.id
+             WHERE s.kind='constant'",
+        )?;
+        let mut rows = constants.query([])?;
+        while let Some(row) = rows.next()? {
+            constructed_names.insert(row.get(0)?);
+            has_exported_instance |= row.get::<_, bool>(1)?;
+        }
+    }
     let mut imports = std::collections::HashMap::<
         String,
         std::collections::HashMap<String, (String, String)>,
     >::new();
     // Follow only exported, directly constructed constants through value
     // bindings. The class lives in the defining module, not the caller.
-    let mut imported = db.prepare(
+    // The join requires an exported constant in this transaction's
+    // constructions. If none exists, do not visit any import bindings.
+    // Local constants above remain eligible even without an export.
+    if has_exported_instance {
+        let mut imported = db.prepare(
         "SELECT b.path,b.alias,min(c.target),min(c.class)
          FROM bindings b CROSS JOIN symbols s INDEXED BY sym_q
           ON s.path=b.target AND s.q=b.name AND s.kind='constant' AND s.exported=1
@@ -797,12 +807,13 @@ fn receivers(db: &Connection, mut types: modules::QualifiedTypes) -> Res<()> {
          AND (SELECT count(*) FROM bindings t WHERE t.path=b.path AND t.alias=b.alias)=1
          GROUP BY b.path,b.alias HAVING count(*)=1"
     )?;
-    let mut imported_rows = imported.query([])?;
-    while let Some(row) = imported_rows.next()? {
-        imports
-            .entry(row.get(0)?)
-            .or_default()
-            .insert(row.get(1)?, (row.get(2)?, row.get(3)?));
+        let mut imported_rows = imported.query([])?;
+        while let Some(row) = imported_rows.next()? {
+            imports
+                .entry(row.get(0)?)
+                .or_default()
+                .insert(row.get(1)?, (row.get(2)?, row.get(3)?));
+        }
     }
     let mut static_names = HashSet::new();
     let mut statics =

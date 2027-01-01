@@ -2,11 +2,15 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
-## Paused by owner — 2026-12-31, format 61
+## Resumed from ed33c1b — 2027-01-01
+
+The [empty-export guard](benchmarks/EDITS.md#empty-exported-instance-set) cut median explicit sync by 5.1% and CPU by 5.6% on the dense Microsoft edit. All 105 contract tests, 17 native tests, four graph comparisons and four workspace inventories passed. #27 remains open. Next cut repeated work in the writer and recheck under full overlap. Keep #41 and #29 separate; #28 still needs owner approval.
+
+## Prior pause — 2026-12-31, format 61
 
 Local development checkpoint, not a release or cutover. [Recorded edit matrix](benchmarks/edits-v61-replay.csv): 270/270 timely, 9/9 rebuilds, maximum 848.016 ms. Clean local build passed the test suite, 19 compiler checks, [SDK controls](benchmarks/SDK.md#format-61-local-recheck) and 4/4 relocation checks. No independent platform qualification. Accuracy is workload-specific, not a verified overall win over CodeGraph.
 
-Resume only on request. Start with #27: profile receiver preparation versus per-call processing and module binding. Keep both source checks. Then investigate #41 linked tails and #29 unconfirmed workspace destinations. Keep #28 on hold pending explicit authorization. Retained local evidence: `.build/m5-next/evidence-manifest.json`; tested pair: `.build/m5-next/verified61/dist/`. Existing installations and client registrations remain unchanged. No background work scheduled.
+Retained local evidence: `.build/m5-next/evidence-manifest.json`; tested pair: `.build/m5-next/verified61/dist/`. Existing installations and client registrations remain unchanged. No background work scheduled.
 
 ## Current evidence and next work
 

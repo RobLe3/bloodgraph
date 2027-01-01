@@ -1442,6 +1442,23 @@ function wrong(w: Worker = new Other(new Context())){w.execute()}
         self.assertTrue({"Worker::spawn","Worker::execute"} <= hits, hits)
         self.assertFalse([row for row in cli(self.root, "callees", "wrong") if row["name"]=="execute"])
 
+    def test_dense_first_and_last_exported_instance_keep_local_calls(self):
+        clients = {f"reader{i}.ts" for i in range(40)}
+        for path in clients:
+            self.put(path, "import {active as queue} from './lib'; function read(){queue.act()}")
+        for step, exported in enumerate((False, True, False, True)):
+            self.put("lib.ts", "class Queue { act() {} }\n"
+                     + ("export " if exported else "")
+                     + "const active = new Queue()\nexport function local(){active.act()}")
+            cli(self.root, "sync" if step else "index")
+            actual = canonical(self.root)
+            targets = [s[0] for s in actual["symbols"] if s[3] == "act"]
+            self.assertEqual(len(targets), 1)
+            callers = [e[0] for e in actual["edges"] if e[2] == targets[0] and e[3] == "calls"]
+            self.assertCountEqual(callers, {"lib.ts"} | (clients if exported else set()))
+            cli(self.root, "index")
+            self.assertEqual(actual, canonical(self.root))
+
     def test_imported_constant_needs_single_exported_construction(self):
         self.put("lib.ts", """export class Worker { act() {} }
 export const defaultWorker = new Worker()
