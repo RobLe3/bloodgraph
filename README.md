@@ -62,6 +62,8 @@ The example creates a temporary project and leaves your working index alone. Exp
 
 The first build fetches pinned inputs into `.build/`, using `../codegraph` or `CODEGRAPH_SRC` if available. The Blood grammar generator uses npx at build time. Keep both `dist/` binaries together. Neither needs Node at runtime. See NOTICE for the kernel license. No binaries are distributed. A successful test run exits zero and leaves `dist/bloodgraph` and `dist/bloodgraph-worker`. These are development builds. The [local reproducibility check](scripts/repro.py) builds two clean exports of a committed revision, not the working tree. To test a rebuilt pair against earlier and same-format binaries, follow the [migration and graph replay](docs/SUPPORT.md#verify-migration-on-the-rebuilt-pair).
 
+Use [disposable trials](docs/STORAGE.md) for benchmark scratch files. `make storage` previews reclaimable Cargo outputs without deleting them. Keep raw measurements and failure evidence separate from build trees.
+
 See [production blockers](docs/BLOCKERS.md) before relying on the graph. The current reader and incremental writer checks are development diagnostics, not release or migration approval.
 
 ## Query a workspace

@@ -51,6 +51,7 @@ test: all
 	python3 tests/test_focus.py
 	python3 tests/test_progress.py
 	python3 tests/test_index_format.py
+	python3 tests/test_storage.py
 	python3 tests/test_repro.py
 	python3 -m unittest discover -s benchmarks -p "test_*.py"
 
@@ -83,3 +84,8 @@ test-sdk:
 	"$(NODE24)" benchmarks/sdk-open.cjs . --live > .build/sdk-live.jsonl
 	python3 tests/python_clients.py --node "$(NODE24)"
 	python3 tests/sdk.py --node "$(NODE24)" --peers
+
+# Read-only report. Cleanup always requires a separate explicit --apply.
+.PHONY: storage
+storage:
+	python3 -B scripts/storage.py

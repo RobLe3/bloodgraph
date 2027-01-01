@@ -2,6 +2,10 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Storage hygiene — development tools only
+
+[Disposable trials and cache cleanup](docs/STORAGE.md) separate retained evidence from scratch. On macOS ARM64, two identical 1-hour previews selected 312 old Cargo output groups. Removing 25.98 GiB of logical outputs increased observed filesystem free space by 25.70 GiB. No benchmark or index was pruned. The active worker and retained format 101–103 binaries matched their checksums. The immediate repeat preview selected nothing. Seven tests passed, including failure cleanup, locks, symlinks, age and backup checks. A separate disposable Cargo test regenerated its retired test binary. Local logs: `.build/storage103/`. These savings are not a change in Bloodgraph index size or memory use.
+
 ## Cross-file typed receiver audit — format 103
 
 [Five-language controls](benchmarks/DEPTH.md#cross-file-typed-receivers) found four new #29 blockers. Both pins passed 10/10; Bloodgraph passed 2/10 (Dart only). Java, Go, Rust and Swift each missed both calls. All ten compiler-positive controls passed and renaming the selected method invalidated every call. Do not treat 18/18 same-file controls as evidence of cross-file parity.
