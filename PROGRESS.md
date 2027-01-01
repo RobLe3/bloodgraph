@@ -8,6 +8,8 @@
 
 Staged pair: `.build/next61/dart2/dist/`. Local `.build/next61/evidence-manifest-64.json`: 712 SHA-256 entries rechecked. 17 native, 111 contract and 16 route/heritage tests passed. [Reader checks](benchmarks/SDK.md#format-64-reader-controls) and [isolated upgrade](docs/SUPPORT.md) passed. Keep the edit and TypeScript preservation evidence attributed to format 63. Keep #27, #29 and #41 open. No live upgrade, pilot or publication.
 
+[Linked reader profile](benchmarks/EDITS.md#linked-reader-path-probe-on-format-64): rejected an absolute-path experiment. All 60 paired edit observations passed but none of the six timing or CPU intervals excluded equality. The worker remains de87965. Next isolate shared file verification costs without dropping root identity or either content check.
+
 ## Prior development build — 2027-01-01, format 63
 
 [Plain parameters](benchmarks/RECEIVERS.md#plain-parameters-on-format-63): 51 incorrectly bound Microsoft TypeScript call occurrences removed on 50 lines. All 45,709 prior correct development sites retained by identity, no new competing targets. All four Excalidraw inventories matched. No inference of actual callback arguments. 111 contract tests, 20 compiler checks, 17 native tests, [reader controls](benchmarks/SDK.md#format-63-reader-controls) and an isolated 62 → 63 upgrade passed. Eight-reader Microsoft add, rename and removal each matched a clean build (570.287, 566.707, 575.715 ms). This was a separate one-cycle smoke test.
