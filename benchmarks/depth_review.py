@@ -92,7 +92,7 @@ def main():
         "--strict", action="store_true", help="reject unresolved evidence, Bloodgraph defects and unsupported constructs"
     )
     parser.add_argument(
-        "--matrix", type=Path, default=Path(__file__).with_name("depth-v101.csv")
+        "--matrix", type=Path, default=Path(__file__).with_name("depth-v102.csv")
     )
     args = parser.parse_args()
     with args.differences.open() as data, args.reviews.open() as notes:

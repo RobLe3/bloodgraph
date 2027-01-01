@@ -1,16 +1,17 @@
-// Link a class-qualified invocation only when the declaration and its
-// argument shape are known in this unit. Instance methods are not targets.
-struct BgMember<'t> {
-    row: u32,
-    constructor: bool,
-    constant: bool,
-    params: Node<'t>,
+// Only unique declarations in the same class and compilation unit.
+// An implicit getter on a field is a read, not a declared function body.
+#[derive(Clone, Copy)]
+enum BgMember<'t> {
+    Constructor { params: Node<'t>, constant: bool },
+    Method(Node<'t>),
+    Getter,
+    Field,
 }
 
 struct BgSelection<'t> {
     class: Node<'t>,
     member: Node<'t>,
-    args: Node<'t>,
+    args: Option<Node<'t>>,
     constructor: bool,
     constant: bool,
 }
@@ -77,6 +78,31 @@ impl<'t> Walker<'t> {
         let (class, member, args, constructor) = match n.kind() {
             "selector" => {
                 let part = n.named_child(0)?;
+                if part.kind() == "unconditional_assignable_selector" {
+                    // In a call the following argument selector owns this site.
+                    // A second dot instead reads this value before chaining.
+                    let class = prev_named(n)?;
+                    let member = part.named_child(0)?;
+                    if class.kind() != "identifier"
+                        || member.kind() != "identifier"
+                        || !self.text(n).starts_with('.')
+                        || next_named(n).is_some_and(|next| {
+                            next.kind() == "selector"
+                                && next.named_child(0).is_some_and(|c| {
+                                    matches!(c.kind(), "argument_part" | "type_arguments")
+                                })
+                        })
+                    {
+                        return None;
+                    }
+                    return Some(BgSelection {
+                        class,
+                        member,
+                        args: None,
+                        constructor: false,
+                        constant: false,
+                    });
+                }
                 if part.kind() != "argument_part" || part.named_child_count() != 1 {
                     return None;
                 }
@@ -132,7 +158,7 @@ impl<'t> Walker<'t> {
         Some(BgSelection {
             class,
             member,
-            args,
+            args: Some(args),
             constructor,
             constant: n.kind() == "const_object_expression",
         })
@@ -179,6 +205,42 @@ impl<'t> Walker<'t> {
         masks
     }
 
+    fn bg_member(&self, node: Node<'t>, name: &str, class: &str) -> Option<BgMember<'t>> {
+        if node.kind() == "static_final_declaration" {
+            let decl = node.parent()?.parent()?;
+            return (decl.kind() == "declaration"
+                && decl
+                    .children(&mut decl.walk())
+                    .any(|child| child.kind() == "static"))
+            .then_some(BgMember::Field);
+        }
+        let params = |sig: Node<'t>| {
+            let mut cursor = sig.walk();
+            let found = sig
+                .named_children(&mut cursor)
+                .find(|p| p.kind() == "formal_parameter_list");
+            found
+        };
+        if let Some(sig) = self.constructor_signature(node) {
+            if name == class || self.ctor_info(node).is_none() {
+                return None;
+            }
+            return Some(BgMember::Constructor {
+                params: params(sig)?,
+                constant: self.text(sig).starts_with("const "),
+            });
+        }
+        if !self.is_static_of(node) {
+            return None;
+        }
+        let sig = self.inner_signature(node);
+        match sig.kind() {
+            "function_signature" => Some(BgMember::Method(params(sig)?)),
+            "getter_signature" => Some(BgMember::Getter),
+            _ => None,
+        }
+    }
+
     fn bg_members(&mut self, root: Node<'t>) {
         if self.bg_classes.is_empty() {
             return;
@@ -192,39 +254,13 @@ impl<'t> Walker<'t> {
             if !matches!(self.bg_classes.get(class), Some(Some(_))) {
                 continue;
             }
-            let ctor = self.constructor_signature(node);
-            let sig = if let Some(c) = ctor {
-                if scope.name == class || self.ctor_info(node).is_none() {
-                    continue;
-                }
-                c
-            } else if self.is_static_of(node) {
-                let Some(f) = node
-                    .named_children(&mut node.walk())
-                    .find(|c| c.kind() == "function_signature")
-                else {
-                    continue;
-                };
-                f
-            } else {
+            let Some(member) = self.bg_member(node, &scope.name, class) else {
                 continue;
-            };
-            let Some(params) = sig
-                .named_children(&mut sig.walk())
-                .find(|p| p.kind() == "formal_parameter_list")
-            else {
-                continue;
-            };
-            let target = BgMember {
-                row: scope.row,
-                constructor: ctor.is_some(),
-                constant: self.text(sig).starts_with("const "),
-                params,
             };
             targets
                 .entry((class, scope.name.as_str()))
                 .and_modify(|t| *t = None)
-                .or_insert(Some(target));
+                .or_insert(Some((scope.row, member)));
         }
         if targets.is_empty() {
             return;
@@ -251,14 +287,25 @@ impl<'t> Walker<'t> {
             let mut blocked = HashSet::new();
             let mut budget = MAX_VALUE_REF_NODES;
             while let Some(n) = work.pop() {
-                if budget == 0
-                    || matches!(n.kind(), "local_function_declaration" | "catch_clause")
-                    || n.kind().ends_with("_pattern")
-                {
+                if budget == 0 || n.kind() == "catch_clause" || n.kind().ends_with("_pattern") {
                     sites.clear();
                     break;
                 }
                 budget -= 1;
+                // A named local can shadow a class in this scope. Bind only
+                // its declared name, never its parameters or nested calls.
+                if n.kind() == "local_function_declaration" {
+                    let Some(name) = n
+                        .named_child(0)
+                        .and_then(|f| f.child_by_field_name("parameters"))
+                        .and_then(|sig| sig.child_by_field_name("name"))
+                    else {
+                        sites.clear();
+                        break;
+                    };
+                    blocked.insert(self.text(name));
+                    continue;
+                }
                 // A lambda owns its own bindings; do not discard adjacent calls.
                 if matches!(n.kind(), "function_expression" | "function_expression_body") {
                     continue;
@@ -286,20 +333,30 @@ impl<'t> Walker<'t> {
                 if blocked.contains(class) || members.is_some_and(|names| names.contains(class)) {
                     continue;
                 }
-                let Some(Some(target)) = targets.get(&(class, self.text(site.member))) else {
+                let Some(&Some((target, member))) = targets.get(&(class, self.text(site.member)))
+                else {
                     continue;
                 };
-                if (site.constructor && !target.constructor)
-                    || (site.constant && !target.constant)
-                    || !self.bg_fits(target.params, site.args)
-                {
-                    continue;
-                }
+                let relation = match (member, site.args) {
+                    (BgMember::Constructor { params, constant }, Some(args))
+                        if (!site.constant || constant) && self.bg_fits(params, args) =>
+                    {
+                        calls
+                    }
+                    (BgMember::Method(params), Some(args))
+                        if !site.constructor && self.bg_fits(params, args) =>
+                    {
+                        calls
+                    }
+                    (BgMember::Getter, None) => calls,
+                    (BgMember::Field | BgMember::Method(_), None) => refs,
+                    _ => continue,
+                };
                 let Some(&Some(row)) = self.bg_classes.get(class) else {
                     continue;
                 };
                 for (target_idx, kind, token) in
-                    [(target.row, calls, site.member), (row, refs, site.class)]
+                    [(target, relation, site.member), (row, refs, site.class)]
                 {
                     self.tables.push_edge(&EdgeRow {
                         source_idx: scope.row,

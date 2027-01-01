@@ -300,3 +300,10 @@ and workspace identity and matched a clean rebuild. Status refused the
 old index before sync. The older writer refused the new format without
 changing the checked tables. Restore the consistent format-100 backup
 and matching binaries for rollback.
+
+**Format 102.** On macOS ARM64, a disposable 101→102 sync added two
+getter calls and 14 references without removing an edge from the upgrade
+fixture. Workspace identity and clean rebuild equality held. Status
+refused the old format before sync. The old writer refused the new
+format without changing the checked tables. Restore the matching
+format-101 binaries and consistent backup for rollback.

@@ -522,3 +522,27 @@ the new selector handles calls but not field reads. Check the two
 reads with independent declarations, then require correct class and
 field targets, no invented calls, receiver shadow controls and rebuild
 equivalence after a declaration change. Pair counts cannot close this.
+
+Format 102 on macOS ARM64 restored both missing class occurrences
+and linked the field tokens on lines 64 and 67 to the declaration at
+line 7. The [static control](../benchmarks/DEPTH.md#dart-static-reads)
+improved from 2/18 to 18/18 with no extras. Nine incremental states
+matched rebuilds. Mutable fields and instance receivers remain open.
+
+### DART-QUALIFIED-CONSTANT · #29 · duplicate and misbound reads
+
+On macOS ARM64, the first format-102 worker emitted three references
+for two uses of Config.LIMIT and one each for an unrelated object and
+a parameter named Config. The legacy bare-name scan ran after precise
+member lookup. Exclude dotted member tokens from that scan. The
+caps.dart test verifies two occurrences on
+line 5, no unrelated targets, one surviving bare read and a two→one→two
+edit sequence. Broader bare-name lookup is not verified by this test.
+
+### DART-LOCAL-SCOPE · #29 · function declaration discarded surrounding sites
+
+On macOS ARM64, a named local in nested.dart made the first format-102
+worker discard both Flags.size and Flags.age() in the enclosing function.
+Register the local name as a possible mask and skip its body. Three
+states restored both calls, rejected both when shadowed and matched
+clean rebuilds. Captured references inside the local still need review.

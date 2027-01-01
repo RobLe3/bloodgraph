@@ -95,6 +95,15 @@ def apply(kernel: Path, adapter: Path):
 
     edit(
         "dart.rs",
+        (
+            "let ref_name = self.text(n);",
+            """// A qualified selector isn't a bare constant. bg_members
+                    // already handled the class and its lexical masks.
+                    if n.parent().is_some_and(|p| p.kind() == "unconditional_assignable_selector") {
+                        continue;
+                    }
+                    let ref_name = self.text(n);""",
+        ),
         ("    value_scopes: Vec<ValueScope<'t>>,", "    value_scopes: Vec<ValueScope<'t>>,\n    bg_classes: HashMap<String, Option<u32>>,"),
         ("        value_scopes: Vec::new(),", "        value_scopes: Vec::new(),\n        bg_classes: HashMap::new(),"),
         (

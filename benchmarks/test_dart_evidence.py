@@ -107,6 +107,39 @@ class DartEvidence(unittest.TestCase):
             self.assertCountEqual([k[2:] for k in (peer - new).elements()],
                                   [("ConfigT", "references", 63), ("ConfigT", "references", 67)])
 
+    def test_static_reads_match_analyzer_positions_without_legacy_duplicates(self):
+        with Path(__file__).with_name("dart-reads-v102.csv").open() as f:
+            sites = list(csv.DictReader(f))
+        with Path(__file__).with_name("depth-reviews.csv").open() as f:
+            decisions = [r for r in csv.DictReader(f) if "dart-reads-v102.csv" in r["evidence"]]
+
+        def items(engine):
+            return Counter((r["source_id"], r["target_id"], r["name"], r["relation"],
+                            r["line"] if r["name"] != "COL_LIMIT" else "normalized")
+                           for r in sites if r["engine"] == engine
+                           for _ in range(int(r["occurrences"])))
+
+        new = items("bloodgraph")
+        self.assertFalse(items("format101") - new)
+        self.assertEqual(sum(new.values()), 15)
+        self.assertEqual([r["line"] for r in sites if r["engine"] == "bloodgraph"
+                          and r["name"] == "COL_LIMIT"], ["13"])
+        self.assertCountEqual([k[4] for k in new.elements() if k[3] == "calls"], ["87", "92"])
+        self.assertCountEqual([k[4] for k in new.elements() if k[2] == "ConfigT"],
+                              ["23", "63", "65", "67"])
+        for pin in ("release", "development"):
+            peer = items(pin)
+            self.assertFalse(peer - new)
+            extra = new - peer
+            self.assertCountEqual([(k[2], k[3], k[4]) for k in extra.elements()],
+                                  [(name, "references", line) for name, line in (
+                                      ("instance", "24"), ("instance", "64"),
+                                      ("instance", "67"), ("retries", "65"))])
+            self.assertCountEqual([(r["source_id"], r["target_id"]) for r in decisions
+                                   if r["reference"] == pin], {k[:2] for k in extra})
+        self.assertEqual(len(decisions), 6)
+        self.assertTrue(all(r["classification"] == "Legitimate semantic difference" for r in decisions))
+
     def test_decisions_match_both_pins_and_exclude_syntax_errors(self):
         with Path(__file__).with_name("dart-spans-v92.csv").open() as f:
             spans = list(csv.DictReader(f))

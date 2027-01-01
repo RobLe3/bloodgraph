@@ -2,6 +2,12 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Dart static reads — format 102, local only
+
+[Static read control](benchmarks/DEPTH.md#dart-static-reads): 2/18 → 18/18, no extras. Both pins matched 12/18 with three extras each. Two extra fixtures caught an uppercase constant double count, two false links and two omitted calls beside a local function. The corrected worker passed 15 rebuild-equivalent states. Across 211 files, five more pairs match each pin. Three new differences per pin are analyzer-confirmed field references. Strict review remains open: 729/719 unexplained, including 78 Dart differences per pin, plus five unsupported relationships each.
+
+Offline `make test` passed, including 128 benchmark tests. Verified 46 routing tests, 153 contracts, 19 native tests, an isolated 101→102 upgrade and downgrade refusal. Preserved 12/12 Dart member calls and 12/12 class references, 11/11 library calls, 10/10 typedef sites, 8/8 function values, 5/5 Terraform provider sites, both Python controls at 1,500/1,500, 492 SDK opens and 984 live responses. Basic and advanced controls stayed 35/35 and 18/18. Local evidence: `.build/reads102/corrected/`. Next: audit receiver ownership and remaining cross-file language differences before performance tuning.
+
 ## Dart class member calls — format 101, local only
 
 [Analyzer comparison](benchmarks/DEPTH.md#dart-class-member-calls): 0/12 → 12/12 calls and 0/12 → 12/12 references without extras. Both pins found 11 and 10 respectively with four extra edges each. The 211-file comparison gained 15 calls and 15 class references with no earlier Dart occurrence lost. Strict review remains open: 734/724 unexplained, including 83 Dart differences per pin, plus five unsupported relationships each.

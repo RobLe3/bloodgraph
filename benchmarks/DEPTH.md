@@ -12,7 +12,7 @@ python3 benchmarks/dispatch_sites.py --node "$NODE24" --diagnose
 
 All inputs live in disposable copies. No downloaded project is run. Read the CSV values: successful execution means the audit ran, not that parity passed.
 
-[Latest depth review (v101)](#dart-class-member-calls) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
+[Latest depth review (v102)](#dart-static-reads) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
 
 ## Three different questions
 
@@ -1132,3 +1132,61 @@ python3 benchmarks/test_dart_evidence.py
 Local evidence: `.build/construct101/verified/`, macOS ARM64, worker
 SHA-256 `e327bf6e305a197e6f9bb88d0a76dd5850390dbd213d5fab522a65375a432ad0`.
 The first and scoped workers are failed experiments, not this binary.
+
+## Dart static reads
+
+[Matrix](depth-v102.csv) · [Changed endpoints by site](dart-reads-v102.csv) ·
+[Analyzer control](dart_reads.py) · [ADR 133](../docs/adr/133.md)
+
+The [fixture](../tests/fixtures/dart/reads/reads.dart) has nine qualified
+uses. Five are field reads, two execute declared getters, one takes a
+method as a value and one invokes it. Each also refers to the class.
+Dart 3.14.5 accepted the input. Four independent declaration renames
+identified the source positions. Two shadowed uses must not link to
+the class. This is a development control, not a held-out score.
+
+| Engine | Calls | References | Extra calls / references |
+|---|---:|---:|---:|
+| Bloodgraph 101 | 1/3 | 1/15 | 0 / 0 |
+| Bloodgraph 102 | 3/3 | 15/15 | 0 / 0 |
+| CodeGraph release | 3/3 | 9/15 | 1 / 2 |
+| CodeGraph development | 3/3 | 9/15 | 1 / 2 |
+
+The first worker passed this control but duplicated a qualified
+uppercase constant through a locationless fallback. It also linked two
+unrelated receivers to that constant and dropped a getter and a call
+next to a local function. The corrected worker passed the [constant](../tests/fixtures/dart/caps.dart)
+and [local function](../tests/fixtures/dart/nested.dart) tests. Across
+the three tests, 9 + 3 + 3 incremental states matched clean rebuilds.
+
+The 211-file comparison gained 14 positioned occurrences and removed
+one locationless row. The same owner and COL_LIMIT target are now at
+line 13 instead of the unsigned missing-line sentinel. No endpoint was
+lost. ConfigT now has references at 63, 65 and 67 in the reads method.
+Five additional pairs match each pin. Both pins exclude lowercase
+field names without underscores in captureValueRefScope in
+src/extraction/tree-sitter.ts. Three additional pairs per pin point
+to two such declarations. The four corresponding reads produced new
+UNDEFINED_GETTER diagnostics when the declarations were renamed.
+The [ledger](depth-reviews.csv) records the granularity difference.
+Renaming the explicit getter in TortureReadsTypes also confirmed both
+calls. These checks isolate diagnostic changes, not whole-file validity.
+
+Strict review still fails: 729 release and 719 development differences
+are unexplained, including 78 Dart differences per pin. Five unsupported
+relationships remain per pin, 31/35 graphs differ and 22 files still
+have diagnostics. Results do not establish instance receiver inference,
+write analysis or performance superiority.
+
+Use the function-value setup with format 102 in AFTER and b08c331
+for the expected failure:
+
+```sh
+python3 benchmarks/dart_reads.py --dart "$DART" --bin-dir "$AFTER" --builds "$BUILDS" --node "$NODE24"
+python3 tests/test_routes.py -k test_dart
+python3 benchmarks/test_dart_evidence.py
+```
+
+Local evidence: `.build/reads102/corrected/`, macOS ARM64, worker
+SHA-256 `0739eb7d1a4cc41e44d762ab9ffb47ef2ee7073aed1ad3eb108fdf6be81b4475`.
+The directory named verified is the rejected first worker.

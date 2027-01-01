@@ -262,3 +262,7 @@ calls. Changing the exporting file can invalidate a type reference.
 [Dart class member calls](adr/132.md) are file-local extraction facts.
 Resolve an unambiguous method or constructor only within its declaring
 class. The class reference and invocation have separate source positions.
+
+[Static Dart reads](adr/133.md) use the declaration to distinguish
+a getter invocation from a field read or method value. The bare-name
+constant pass no longer owns qualified member tokens.

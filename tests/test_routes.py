@@ -703,6 +703,68 @@ func raw() { ready() }
             cli(self.root, "index")
             self.assertEqual(before, canonical(self.root))
 
+    def test_dart_static_reads_keep_fields_getters_and_tearoffs_distinct(self):
+        src = (Path(__file__).parent / "fixtures/dart/reads/reads.dart").read_text()
+        # Owner, qualifier line, member line, declaration and edge kind.
+        sites = [(8, 8, 8, 2, "references"), (9, 9, 9, 2, "references"),
+                 (10, 10, 10, 4, "calls"), (11, 11, 11, 3, "references"),
+                 (11, 11, 11, 3, "references"), (12, 12, 12, 5, "references"),
+                 (15, 15, 15, 5, "calls"), (16, 16, 17, 2, "references"),
+                 (19, 19, 19, 4, "calls")]
+        for i, (body, denied) in enumerate([
+            (src, set()),
+            (src.replace("static final instance", "final instance"), {2}),
+            (src.replace("static int get shared", "int get shared"), {4}),
+            (src.replace("static int run()", "int run()"), {5}),
+            (src.replace("static const int limit", "static const int other"), {3}),
+            (src.replace("Config.instance;", "Config.instance();"), {8}),
+            (src.replace("Config.shared;", "Config.shared = 2;"), {4}),
+            (src.replace("Config.run;", "Config.run(4);"), {12}),
+            (src, set()),
+        ]):
+            self.put("reads.dart", body)
+            cli(self.root, "index" if i == 0 else "sync")
+            before = canonical(self.root)
+            q = {s[0]: s[5] for s in before["symbols"]}
+            got = [(q[x], line, q[y], kind) for _, x, y, kind, line, _ in before["edges"]
+                   if kind in {"calls", "references"}]
+            expected = []
+            for owner, qualifier, line, target, kind in sites:
+                if target not in denied and owner not in denied:
+                    expected.extend([(owner, qualifier, 1, "references"), (owner, line, target, kind)])
+            self.assertCountEqual(got, expected, i)
+            cli(self.root, "index")
+            self.assertEqual(before, canonical(self.root))
+
+    def test_dart_qualified_constants_do_not_fall_back_to_bare_names(self):
+        src = (Path(__file__).parent / "fixtures/dart/caps.dart").read_text()
+        for i, body in enumerate((src, src.replace("Config.LIMIT + ", ""), src)):
+            self.put("caps.dart", body)
+            cli(self.root, "index" if i == 0 else "sync")
+            before = canonical(self.root)
+            q = {s[0]: s[4] for s in before["symbols"]}
+            got = [(q[x], line) for _, x, y, kind, line, _ in before["edges"]
+                   if kind == "references" and q[y] == "Config::LIMIT"]
+            self.assertCountEqual([owner for owner, _ in got],
+                                  ["Config::own"] + ["safe"] * (1 if i == 1 else 2))
+            self.assertTrue(all(line == 5 for owner, line in got if owner == "safe"))
+            cli(self.root, "index")
+            self.assertEqual(before, canonical(self.root))
+
+    def test_dart_local_function_masks_only_its_name(self):
+        src = (Path(__file__).parent / "fixtures/dart/nested.dart").read_text()
+        for i, body in enumerate((src, src.replace("plus", "Flags"), src)):
+            self.put("nested.dart", body)
+            cli(self.root, "index" if i == 0 else "sync")
+            before = canonical(self.root)
+            q = {s[0]: s[4] for s in before["symbols"]}
+            got = [(q[x], q[y], line) for _, x, y, kind, line, _ in before["edges"]
+                   if kind == "calls" and q[y].startswith("Flags::")]
+            self.assertCountEqual(got, [] if i == 1 else [
+                ("outside", "Flags::size", 7), ("outside", "Flags::age", 7)])
+            cli(self.root, "index")
+            self.assertEqual(before, canonical(self.root))
+
     def test_dart_relative_imports(self):
         fixture = Path(__file__).parent / "fixtures/dart/imports"
         for file in fixture.rglob("*.dart"):
