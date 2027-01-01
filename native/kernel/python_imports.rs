@@ -6,6 +6,9 @@ type PyScope<'t> = std::collections::BTreeMap<&'t str, (Node<'t>, PyValue<'t>)>;
 struct PyNames<'t> {
     module: PyScope<'t>,
     local: HashMap<usize, PyScope<'t>>,
+    // Allocate a timeline only for names with multiple unconditional
+    // function-body writes. Collection order is not execution order.
+    timelines: Vec<Vec<Node<'t>>>,
     values: HashSet<(u32, usize)>,
     import_writes: HashMap<(usize, &'t str), HashSet<&'t str>>,
     // A module may have multiple local aliases. Member names alone
@@ -28,6 +31,7 @@ enum PyValue<'t> {
     Class,
     LocalDict,
     Alias,
+    Timeline(usize),
     Receiver,
     Method,
     Import(&'t str, &'t str),
@@ -50,6 +54,15 @@ impl<'t> PyNames<'t> {
                 // two competing aliases. Keep the actual statement for
                 // each prefix: imports later in a function are not live yet.
                 let (group, module) = match (*item, value) {
+                    (PyValue::Alias, PyValue::Alias) if scope != 0 => {
+                        *item = PyValue::Timeline(self.timelines.len());
+                        self.timelines.push(vec![*prior, n]);
+                        return;
+                    }
+                    (PyValue::Timeline(index), PyValue::Alias) => {
+                        self.timelines[index].push(n);
+                        return;
+                    }
                     (PyValue::Import(first, "-"), PyValue::Import(next, "-")) => {
                         let group = self.packages.len();
                         self.packages.push(HashMap::from([(first, *prior)]));
@@ -339,21 +352,25 @@ impl<'t> PyNames<'t> {
                         }
                     }
                 } else {
-                    if scope != 0
-                        && pattern.kind() == "identifier"
+                    if pattern.kind() == "identifier"
                         && n.kind() == "assignment"
                         && n.parent()
                             .is_some_and(|p| p.kind() == "expression_statement")
-                        && n.parent()
-                            .and_then(|p| p.parent())
-                            .and_then(|p| p.parent())
-                            .is_some_and(|p| p.id() == scope && p.kind() == "function_definition")
+                        && n.parent().and_then(|p| p.parent()).is_some_and(|owner| {
+                            (scope == 0 && owner.kind() == "module")
+                                || (owner.kind() == "block"
+                                    && owner.parent().is_some_and(|p| {
+                                        p.id() == scope && p.kind() == "function_definition"
+                                    }))
+                        })
                     {
-                        // A direct function-body assignment can save a callable
-                        // or a module. Only plain dotted reads carry provenance.
-                        // bind() merges any competing write into Unknown.
+                        // Only direct, simple reads carry import provenance.
+                        // Module aliases must remain single-write. A module
+                        // dictionary is not an isolated function-local dict.
                         let value = match n.child_by_field_name("right") {
-                            Some(rhs) if rhs.kind() == "dictionary" => PyValue::LocalDict,
+                            Some(rhs) if scope != 0 && rhs.kind() == "dictionary" => {
+                                PyValue::LocalDict
+                            }
                             Some(rhs)
                                 if matches!(rhs.kind(), "identifier" | "attribute")
                                     && src[rhs.byte_range()].split('.').all(|word| {
@@ -466,6 +483,9 @@ impl<'t> PyNames<'t> {
             for child in n.named_children(&mut n.walk()) {
                 todo.push((child, scope));
             }
+        }
+        for writes in &mut names.timelines {
+            writes.sort_unstable_by_key(|n| n.end_byte());
         }
         for (scope, key, member, stmt) in attributes {
             let item = if scope == 0 {
@@ -602,6 +622,16 @@ impl<'t> PyNames<'t> {
             if !((deferred || skip_class) && parent.kind() == "class_definition") {
                 if let Some(&(stmt, value)) = self.local.get(&parent.id()).and_then(|s| s.get(key))
                 {
+                    if let PyValue::Timeline(index) = value {
+                        // A nested function can run after a later assignment.
+                        // For eager reads, select the last completed write.
+                        if self.dynamic || deferred || skip_class {
+                            return None;
+                        }
+                        let writes = &self.timelines[index];
+                        let count = writes.partition_point(|n| n.end_byte() <= start);
+                        return Some((writes[count.checked_sub(1)?], PyValue::Alias));
+                    }
                     if let PyValue::Package(group) = value {
                         return package(group, deferred);
                     }
@@ -624,6 +654,11 @@ impl<'t> PyNames<'t> {
             call = parent;
         }
         let &(stmt, value) = self.module.get(key)?;
+        // globals().update(...) or an escaping namespace can replace a
+        // module alias without producing a syntactic write to its name.
+        if self.dynamic && matches!(value, PyValue::Alias) {
+            return None;
+        }
         if let PyValue::Package(group) = value {
             return package(group, deferred);
         }
@@ -675,7 +710,7 @@ impl<'t> Walker<'t> {
         self.push_ref_at(from, &format!("{kind} {line} {key}"), 224, node);
     }
 
-    // Chase only single-write locals. Resolve each RHS where it was read,
+    // Resolve each RHS at the point where it was read,
     // not in a closure or comprehension that later calls the saved value.
     // The strictly decreasing position also rules out alias cycles.
     fn assigned_import(
@@ -1000,7 +1035,11 @@ impl<'t> Walker<'t> {
                 PyValue::Import(module, member) => {
                     self.push_ref_at(0, &format!("{local} {module} {member}"), 218, *n);
                 }
-                PyValue::Unknown | PyValue::Class | PyValue::Decorated | PyValue::Package(_)
+                PyValue::Unknown
+                | PyValue::Alias
+                | PyValue::Class
+                | PyValue::Decorated
+                | PyValue::Package(_)
                     if self.file_path.ends_with("__init__.py") =>
                 {
                     self.push_ref_at(0, local, 220, *n);

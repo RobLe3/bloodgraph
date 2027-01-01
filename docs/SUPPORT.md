@@ -403,3 +403,10 @@ writer without graph changes. Use the same-format SDK. Roll back with
 the complete previous pair and a consistent copy of the earlier index.
 See [Quickcheck reader compatibility](../benchmarks/QUICKCHECK.md)
 if a development check fails before it can read the index format.
+
+**Format 120.** Re-extracts Python aliases. In both file creation
+orders a 119→120 sync matched a clean build and preserved workspace
+identity. A 120 status read refused 119 and the old writer refused
+120 without changing the tested graph. Use a matching SDK and binary
+pair. To roll back, restore the 119 pair and its consistent backup
+or rebuild separately from source. Do not edit the format number.

@@ -14,7 +14,7 @@ def main():
     parser.add_argument("--node", required=True, type=Path)
     node = parser.parse_args().node.resolve()
     for namespace in (False, True):
-        for saved in (False, True):
+        for saved in ("direct", "saved", "rebound"):
             exercise(node, namespace, saved)
 
 
@@ -25,9 +25,13 @@ def exercise(node, namespace, saved):
         module = "acme.jobs.lib" if namespace else "lib"
         provider = root.joinpath(*module.split(".")).with_suffix(".py")
         provider.parent.mkdir(parents=True, exist_ok=True)
-        body = "    dispatch = push\n    return dispatch()" if saved else "    return push()"
+        body = "    dispatch = push\n    return dispatch()" if saved == "saved" else "    return push()"
+        if saved == "rebound":
+            body = ("    dispatch = initial\n    keep = dispatch\n"
+                    "    dispatch = dynamic\n    return keep()")
+        setup = "initial = push\n" if saved == "rebound" else ""
         (root / "app.py").write_text(
-            f"from {module} import tick as push\ndef use():\n{body}\n"
+            f"from {module} import tick as push\n{setup}def use():\n{body}\n"
             "def dynamic(obj): return getattr(obj, 'tick')()\n"
         )
         provider.write_text("def tick(): return 42\ndef unused(): pass\n")
@@ -57,7 +61,7 @@ def exercise(node, namespace, saved):
             assert "non-use" in next(t["description"] for t in send("tools/list", {}, 8)["tools"]
                                      if t["name"] == "bloodgraph_callers")
             mode = "namespace" if namespace else "module"
-            sp.run([node, "--no-warnings", Path(__file__).with_suffix(".cjs"), mode],
+            sp.run([node, "--no-warnings", Path(__file__).with_suffix(".cjs"), mode, saved],
                    cwd=root, env=env, check=True, timeout=20)
             assert "function use" in read(9, "callers", symbol="tick")
             assert read(10, "callees", symbol="dynamic").strip() == "No matches."

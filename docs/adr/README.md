@@ -150,3 +150,4 @@
 - [148 Resolve OCaml applications by compilation unit](148.md)
 - [149 Resolve Tcl commands through literal sources](149.md)
 - [150 Share source visibility, not language semantics](150.md)
+- [151 Resolve Python aliases at the read](151.md)

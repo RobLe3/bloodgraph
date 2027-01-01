@@ -15,7 +15,13 @@ try {
   const callerNames = id => graph.getCallers(id).map(r => r.node.name);
   assert.deepEqual(callerNames(target.id), ["use"]);
   assert.deepEqual(callerNames(graph.getNodesByName("unused")[0].id), []);
-  assert.deepEqual(graph.getCallees(use.id).map(r => r.node.id), [target.id]);
+  // CodeGraph-compatible neighbors include references: assigning dynamic
+  // is a value read. Only the earlier value captured by keep is called.
+  const references = process.argv[3] === "rebound"
+    ? [[graph.getNodesByName("dynamic")[0].id, "references"]] : [];
+  const neighbors = () => graph.getCallees(use.id).map(r => [r.node.id, r.edge.kind]).sort();
+  const linked = [...references, [target.id, "calls"]].sort();
+  assert.deepEqual(neighbors(), linked);
   assert.ok(graph.getImpactRadius(target.id).nodes.has(use.id));
   const route = () => graph.findPath(use.id, target.id, ["calls"])?.map(s => s.node.id);
   assert.deepEqual(route(), [use.id, target.id]);
@@ -25,13 +31,14 @@ try {
   const body = fs.readFileSync(provider);
   fs.unlinkSync(provider);
   execFileSync(binary, ["sync", "--json"]);
-  assert.deepEqual(graph.getCallees(use.id), []);
+  assert.deepEqual(neighbors(), references);
   assert.equal(route(), undefined);
   assert.equal(graph.getCallCoverage().unresolvedPythonImportCalls, 1);
   fs.writeFileSync(provider, body);
   execFileSync(binary, ["sync", "--json"]);
   assert.deepEqual(callerNames(target.id), ["use"]);
   assert.equal(graph.getCallCoverage().unresolvedPythonImportCalls, 0);
+  assert.deepEqual(neighbors(), linked);
   assert.deepEqual(route(), [use.id, target.id]);
 } finally {
   graph.close();

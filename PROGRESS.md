@@ -2,6 +2,30 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Python reassignment and saved imports — format 120
+
+[The 114 assignment cases](benchmarks/PYTHON.md#python-rebindings)
+improved from 7/12 to 12/12 per state with four clear negatives.
+Both pinned CodeGraph builds matched 2/12 in each fresh comparison.
+The 683-file CPython replay added seven calls without losing any.
+The first candidate guessed a destination after dynamic mutation;
+the retained worker rejects that case. Two upgrade orders, six live
+client variants, both 1,500-call controls, 178 contracts, 51 routing
+tests, 492 SDK opens and 984 live responses passed. The first client
+assertion treated all SDK neighbors as calls. The corrected test
+checks both the saved call and the distinct value reference.
+
+Offline `make test` passed, including 157 benchmark harness tests.
+The launcher hashes matched. The development workers in the full
+suite and the comparison differed (`7588a979` vs `97b9f769`).
+The latter ran the controls above. Neither is a verified distribution.
+
+[Quickcheck](benchmarks/QUICKCHECK.md) still measures 21/40 complete
+projects and 32/40 full symbol sets per layout. Six depth exports
+matched 119. Strict review remains blocked: 709/699 unresolved and
+six unsupported per pin. Keep CodeGraph installed. Local evidence:
+`.build/pyrebind120/evidence.json`. This is not release qualification.
+
 ## Bash function visibility and the 114 review — format 119
 
 [Bash](benchmarks/DEPTH.md#bash-script-visibility) improved from zero

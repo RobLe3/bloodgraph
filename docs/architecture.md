@@ -336,3 +336,8 @@ from variable reads. The installed pair does not require Tcl.
 [Bash and Tcl](adr/150.md) share a per-caller source dependency traversal.
 They retain separate syntax, lookup and shadowing rules. Neither language
 requires executing project scripts to discover a provider.
+
+[Python alias history](adr/151.md) lives only in the extraction worker.
+A saved name uses the provider visible at the assignment. The normal
+import resolver rechecks the destination when that provider changes.
+No Python interpreter is needed for indexing.

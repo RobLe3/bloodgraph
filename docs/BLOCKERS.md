@@ -926,7 +926,18 @@ fall outside [ADR 145](adr/145.md). Trace the most recent proven write
 at each read, not the last write in the function. Reject conditional
 or ambiguous values and preserve mutation vetoes. Require 12/12 and
 4/4 with no extras on initial, swap, clean and restore; preserve all
-earlier answers. Open. Local evidence: `.build/bash119/quick-brew/`.
+earlier answers. Baseline: `.build/bash119/quick-brew/`.
+
+**120:** [All four states passed](../benchmarks/PYTHON.md#python-rebindings).
+The first macOS ARM64 candidate incorrectly linked `alias = a.find`
+after `globals().update(alias=b.find)`. The timeline missed a namespace
+write that does not name its target syntactically. The second candidate
+rejects detected dynamic namespace mutation instead of asserting A.
+`test_python_rebinding_does_not_override_dynamic_or_captured_writes`
+failed before the fix and passed afterward. No broad dynamic resolution
+claim. Retain the guard and verify independently on Linux. Investigate
+the additional 17 unresolved import sites separately under #29.
+Local evidence: `.build/pyrebind120/`.
 
 ### QUICKCHECK-RO · diagnostic reader compatibility
 

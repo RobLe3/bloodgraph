@@ -279,3 +279,48 @@ python3 -B tests/python_clients.py --node "$NODE24"
 
 The first command reports observations for all builds, including failures.
 The second tests the current checkout's built pair and matching SDK.
+
+## Python rebindings
+
+[Format 120](../docs/adr/151.md) resolves the saved value before a
+reassignment separately from the value called after it. The [114
+Quickcheck](QUICKCHECK.md) supplies runtime destinations. A separate
+[fresh-index comparison](python_rebindings.py) reads only literal
+fixture data and trace JSON from the verified ZIP. It checks all four
+files, caller path and function, destination path, function and
+declaration line, preserving multiplicity. There is at most one call
+per function. Count calls and Bloodgraph callback calls, not references.
+
+| Engine | Initial matches | Swapped matches | Other destinations per build |
+|---|---:|---:|---:|
+| Bloodgraph 119 | 7/12 | 7/12 | 0 |
+| Bloodgraph 120 | 12/12 | 12/12 | 0 |
+| CodeGraph release pin | 2/12 | 2/12 | 2 |
+| CodeGraph development pin | 2/12 | 2/12 | 2 |
+
+All four noncalls stayed clear. Both pins point one call at the alias
+declaration instead of the function and one at the shadowed import.
+This is a destination test, not a general Python ranking. [Raw rows
+and hashes](python-rebindings-v120.jsonl). With Node 24, built pinned
+references and matching binary pairs, run offline in disposable storage:
+
+```sh
+python3 -B benchmarks/python_rebindings.py --archive "$REVIEW114" \
+  --baseline-dir "$V119" --bin-dir "$V120" --builds "$BUILDS" --node "$NODE24"
+```
+
+Set `REVIEW114` to the evidence ZIP, not the standalone Quickcheck ZIP.
+The two fresh builds do not test incremental invalidation. The separate
+contracts switch providers, compare rebuilds, restore bindings and reject
+unproven dynamic, deferred and conditional writes.
+
+On the same 683 verified CPython files, call rows rose from 13,797 to
+13,804 with no losses. AST and symbol-table checks support six calls
+through `asyncio.futures.isfuture` and one through
+`multiprocessing.dummy.current_process`. These are static checks.
+Selected pairs stayed at 1,021/1,022 imported and 2,502/2,504 local.
+The missing matching `ssl.py` prevents a full-corpus claim. There were
+24 newly recognized import-call sites. Seven resolved; the other 17
+raised the unresolved count from 5,950 to 5,967. Examples include
+`Charset` construction and `ForkingPickler` methods. No old import-call
+site disappeared. Local replay: `.build/pyrebind120/{refs,identity-final}/`.

@@ -3906,6 +3906,157 @@ int local(void) { id Ledger = 0; return [Ledger fee:3]; }
             cli(self.root, "index")
             self.assertEqual(graph, canonical(self.root), stage)
 
+    def test_python_aliases_resolve_at_each_read(self):
+        import ast
+        import symtable
+
+        self.put("pkg/__init__.py", "")
+        self.put("pkg/east.py", "def find(): return 1\n")
+        self.put("pkg/west.py", "def find(): return 2\n")
+        code = """from . import east, west
+from .east import find
+global_find = west.find
+
+def direct():
+    return global_find()
+
+def series():
+    f = find
+    f()
+    keep = f
+    f = west.find
+    f()
+    return keep()
+
+def modules():
+    mod = east
+    original = mod
+    mod = west
+    return mod.find(), original.find()
+
+def many():
+    f = east.find
+    f = west.find
+    f = east.find
+    return f()
+
+def inert():
+    f = east.find
+    f = west.find
+    return f
+"""
+        tree = ast.parse(code)
+        scopes = symtable.symtable(code, "use.py", "exec").get_children()
+        self.assertTrue(scopes[0].lookup("global_find").is_global())
+        self.assertTrue(scopes[1].lookup("f").is_local())
+        expected = {"direct": ["west"], "series": ["east", "west", "east"],
+                    "modules": ["west", "east"], "many": ["east"], "inert": []}
+        sites = []
+        for fn in (node for node in tree.body if isinstance(node, ast.FunctionDef)):
+            calls = sorted((n.lineno, n.col_offset) for n in ast.walk(fn) if isinstance(n, ast.Call))
+            for (line, _), target in zip(calls, expected[fn.name], strict=True):
+                sites.append((fn.name, line, target))
+        for stage, swap in enumerate([False, True, False]):
+            text = code.replace("west", "x").replace("east", "west").replace("x", "east") if swap else code
+            self.put("pkg/use.py", text)
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+            other = {"west": "east", "east": "west"}
+            self.assertCountEqual(
+                [(sym[x][1], line, *sym[y]) for _, x, y, kind, line, _ in graph["edges"]
+                 if kind == "calls"],
+                [(fn, line, "pkg/" + (other[t] if swap else t) + ".py", "find")
+                 for fn, line, t in sites], stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root))
+
+    def test_python_rebinding_does_not_override_dynamic_or_captured_writes(self):
+        self.put("a.py", "def find(): pass\n")
+        self.put("b.py", "def find(): pass\n")
+        self.put("dynamic.py", """import a, b
+alias = a.find
+globals().update(alias=b.find)
+def run():
+    return alias()
+""")
+        self.put("member.py", """import a, b
+saved_module = a
+def ask():
+    saved_module.find = b.find
+    return saved_module.find()
+""")
+        self.put("nonlocal_case.py", """import a, b
+def outer():
+    alias = a.find
+    alias = b.find
+    def inner():
+        nonlocal alias
+        alias = a.find
+    inner()
+    return alias()
+""")
+        self.put("branch.py", """import a, b
+def choice(flag):
+    f = a.find
+    if flag:
+        f = b.find
+    saved = f
+    return saved()
+""")
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+        self.assertEqual([(sym[x], sym[y]) for _, x, y, kind, _, _ in graph["edges"]
+                          if kind == "calls" and sym[y][1] == "find"], [])
+
+    def test_python_alias_history_rejects_unproven_targets(self):
+        self.put("provider.py", "def find(): pass\n")
+        self.put("other.py", "def find(): pass\n")
+        self.put("app.py", """import provider, other
+alias = provider.find
+def conflict():
+    global alias
+    alias = other.find
+def call_global():
+    return alias()
+def conditional(flag):
+    f = provider.find
+    if flag:
+        f = other.find
+    return f()
+def deferred():
+    f = provider.find
+    def callback():
+        return f()
+    f = other.find
+    return callback
+def deleted():
+    f = provider.find
+    f = other.find
+    del f
+    return f()
+def dynamic(unknown):
+    f = provider.find
+    f = unknown
+    return f()
+def before():
+    chosen = f
+    f = provider.find
+    f = other.find
+    return chosen()
+def loop(items):
+    f = provider.find
+    for f in items:
+        pass
+    return f()
+""")
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        sym = {s[0]: s[3] for s in graph["symbols"]}
+        self.assertEqual([(sym[x], sym[y]) for _, x, y, kind, _, _ in graph["edges"]
+                          if kind == "calls"], [])
+
     def test_python_assigned_import_scope_and_rebinding(self):
         import ast
         import symtable

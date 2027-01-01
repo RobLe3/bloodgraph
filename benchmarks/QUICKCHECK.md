@@ -17,8 +17,15 @@ name collision. It is not a second set of independent projects.
 | 114 | 16/40 | 61/120 | 29/40 | 7/12 | pass |
 | 118 | 20/40 | 71/120 | 31/40 | 7/12 | pass |
 | 119 | 21/40 | 74/120 | 32/40 | 7/12 | pass |
+| 120 | 21/40 | 74/120 | 32/40 | 12/12 | pass |
 
-All three passed the original 12 Python scope checks in each file
+Format 120 recovered the two rebindings, two saved values and global
+alias in each of four states, with no extras or lost answers. All four
+noncalls, both 12-case scope orders and 22 edit comparisons passed.
+[Separate pin comparison](PYTHON.md#python-rebindings). Strict breadth
+still fails. Local report: `.build/pyrebind120/quick-final/120.json`.
+
+Formats 114, 118 and 119 passed the original 12 Python scope checks in each file
 creation order, 4/4 inert expressions, and 22/22 cross-language edit
 comparisons. No unexpected assignment targets. The full assignment
 states matched the reviewer’s 114 observations, including provider swap,
@@ -44,9 +51,9 @@ matching launcher/worker pair. Choose a new JSON filename. Use the
 duplicate layout for triage and both layouts before retaining a build.
 
 ```sh
-python3 -I -B "$QUICKCHECK" --bg "$V119/bloodgraph" --format 119 \
-  --jobs 1 --guard --both --out "$OUT/119.json"
-python3 -B benchmarks/quickcheck.py "$OUT/118.json" "$OUT/119.json"
+python3 -I -B "$QUICKCHECK" --bg "$V120/bloodgraph" --format 120 \
+  --jobs 1 --guard --both --out "$OUT/120.json"
+python3 -B benchmarks/quickcheck.py "$OUT/119.json" "$OUT/120.json"
 ```
 
 Generate the earlier file with its own pair and format number. The

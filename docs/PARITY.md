@@ -390,3 +390,12 @@ literal Tcl commands and sources, not runtime execution.
 [119 Bash function calls](../benchmarks/DEPTH.md#bash-script-visibility)
 are an extension. Both pins skipped the fixtures. Bare PATH-dependent
 sources and dynamically generated commands are not resolved.
+
+### Python saved imports
+
+[Format 120](../benchmarks/PYTHON.md#python-rebindings) passed the
+CLI, MCP and live SDK provider removal and restoration controls in
+regular and namespace packages. SDK traversal includes references.
+In the saved-before-reassignment case, a later function value remains
+a reference even while the imported call target is missing. Compare
+edge kinds, not just neighbor names. Empty results do not prove non-use.

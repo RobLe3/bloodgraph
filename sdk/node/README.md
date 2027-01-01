@@ -1,6 +1,6 @@
 # Node reader for Bloodgraph
 
-Experimental, not a drop-in replacement. Use Node 24, a local build of this checkout and an existing **Bloodgraph** index (format 119). Run `dist/bloodgraph index` in a disposable project before opening it. This adapter does not open CodeGraph databases. It is not required by the Blood executable or MCP server.
+Experimental, not a drop-in replacement. Use Node 24, a local build of this checkout and an existing **Bloodgraph** index (format 120). Run `dist/bloodgraph index` in a disposable project before opening it. This adapter does not open CodeGraph databases. It is not required by the Blood executable or MCP server.
 
 **Workspace mismatch:** do not reuse a copied index in a different project. Restore it to the original root or start with a clean source copy and build a new index there. Close old readers before migration. [Ownership and compatibility](../../docs/adr/079.md) are local checks, not authentication.
 
@@ -79,3 +79,8 @@ admission. Even the second request can still query SQLite.
 read. If a parent is replaced by a symlink, close the reader and verify
 the intended workspace before reopening it. Moving a database alone does
 not transfer ownership. [Design and limits](../../docs/adr/116.md).
+
+For Python saved imports, check the edge kind on `getCallees()` results.
+Traversal can include a `references` edge for a function value assigned
+but never called. Do not count it as a `calls` edge. The [live reader
+control](../../tests/python_clients.cjs) checks both kinds independently.
