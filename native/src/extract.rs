@@ -422,6 +422,14 @@ fn decode(
             "py_export_bound"
         } else if r[4] == 228 {
             "py_lazy_key"
+        } else if r[4] == 229 {
+            "rb_load"
+        } else if r[4] == 230 {
+            "rb_owner"
+        } else if r[4] == 231 {
+            "rb_singleton"
+        } else if r[4] == 232 {
+            "rb_site"
         } else if r[4] == 225 {
             diagnostic.get_or_insert_with(|| {
                 "Python syntax tree contains errors; partial results".into()

@@ -2,6 +2,12 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Ruby relative loads — format 82, local only
+
+[Module probes](benchmarks/AGENT-REVIEW.md#ruby-relative-loads) now pass 14/18 external targets on each layout vs 18/18 on both pins. All kept 9/9 local with no extra targets. The four C/C++ targets remain open. No broad language or timing qualification.
+
+Staged checks: 145 contracts, 17 native tests, six typed-dispatch tests, 14 Ruby edit states, 18 append and nine block controls, both 1,500-call Python controls, 492 SDK opens, 984 live reads and 81→82 upgrade passed. Eight graph tables matched on 1,444 prior inputs. A separate offline `make test` passed, including 111 benchmark harness tests. Evidence: `.build/ruby82/` and `.build/verify82/`. Next: separate external linkage from file-local symbols and declarations. Keep CodeGraph primary. No new public checkpoint.
+
 ## TypeScript exception handlers — format 81, local only
 
 [Catch bindings](benchmarks/RECEIVERS.md#catch-bindings) recovered six exact sites, including the first three-peer miss, without losing any of the prior 45,721. Four more JS/TS pairs, all 107 exclusive pairs preserved. Eleven new calls and no edge removals on the development inputs. Five multi-expression lines remain subject to the span limitation. The two development samples retained 284/300 and 294/300 exact answers. The Python report matched format 80.

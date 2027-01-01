@@ -94,3 +94,85 @@ pub fn lookup(
         },
     )
 }
+
+// Require a unique constant across the explicitly loaded files. A second
+// definition (even with different methods) may reopen the first module.
+pub fn relative(db: &Connection) -> Res<()> {
+    use std::collections::HashMap;
+    let mut owners = HashMap::<String, Vec<String>>::new();
+    let mut loads = HashMap::<String, HashSet<String>>::new();
+    let mut members = HashMap::new();
+    let mut sites = Vec::new();
+    let mut read=db.prepare(
+        "SELECT r.path,r.kind,r.name,r.line FROM files f CROSS JOIN refs r INDEXED BY refs_path
+         ON r.path=f.path WHERE f.lang='ruby' AND f.error='' AND r.kind IN ('rb_load','rb_owner','rb_singleton','rb_site')")?;
+    let mut rows = read.query([])?;
+    while let Some(row) = rows.next()? {
+        let path: String = row.get(0)?;
+        let name: String = row.get(2)?;
+        let line: i64 = row.get(3)?;
+        match row.get_ref(1)?.as_str()? {
+            "rb_load" => {
+                loads.entry(path).or_default().insert(name);
+            }
+            "rb_owner" => owners.entry(path).or_default().push(name),
+            "rb_singleton" => {
+                members.insert((path, name), line);
+            }
+            _ => sites.push((path, name, line)),
+        }
+    }
+    let mut visible = HashMap::new();
+    for (path, files) in loads {
+        let mut classes = HashMap::new();
+        if files.iter().all(|file| owners.contains_key(file)) {
+            for file in files {
+                for owner in &owners[&file] {
+                    classes
+                        .entry(owner.as_str())
+                        .and_modify(|v| *v = None)
+                        .or_insert(Some(file.clone()));
+                }
+            }
+            visible.insert(path, classes);
+        }
+    }
+    let mut insert = db.prepare_cached(
+        "INSERT INTO edges SELECT ?1,min(a.id),min(b.id),'calls',?7,1
+         FROM symbols a CROSS JOIN symbols b INDEXED BY sym_q
+         JOIN static_members st ON st.id=b.id AND st.path=b.path
+         WHERE a.path=?1 AND a.kind='function' AND a.q=?2 AND a.start=?3
+          AND b.path=?4 AND b.kind='method' AND b.q=?5 AND b.start=?6
+         HAVING count(*)=1",
+    )?;
+    for (path, site, line) in sites {
+        let Some((start, rest)) = site.split_once(' ') else {
+            continue;
+        };
+        let Some((caller, key)) = rest.split_once(' ') else {
+            continue;
+        };
+        let Some((qualified, _)) = key.rsplit_once('/') else {
+            continue;
+        };
+        let Some((owner, _)) = qualified.split_once("::") else {
+            continue;
+        };
+        let Some(Some(provider)) = visible.get(&path).and_then(|classes| classes.get(owner)) else {
+            continue;
+        };
+        let Some(target) = members.get(&(provider.clone(), key.to_owned())) else {
+            continue;
+        };
+        insert.execute(params![
+            path,
+            caller,
+            start.parse::<i64>()?,
+            provider,
+            qualified,
+            target,
+            line
+        ])?;
+    }
+    Ok(())
+}

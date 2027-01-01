@@ -53,6 +53,10 @@ def apply(kernel: Path, adapter: Path):
     edit(
         "ruby.rs",
         (
+            "    w.visit_node(tree.root_node());",
+            "    w.visit_node(tree.root_node());\n    w.bg_relative(tree.root_node());",
+        ),
+        (
             "    fs_values: HashMap<String, u32>,",
             "    bg_locals: HashMap<&'t str, usize>,\n    fs_values: HashMap<String, u32>,",
         ),
@@ -82,7 +86,7 @@ def apply(kernel: Path, adapter: Path):
         ),
     )
     with (kernel / "src/ruby.rs").open("a") as out:
-        for source in ("ruby_append.rs", "ruby_scope.rs"):
+        for source in ("ruby_append.rs", "ruby_scope.rs", "ruby_relative.rs"):
             out.write("\n" + (adapter.parent / source).read_text())
     (kernel / "src/doc/embedded.rs").write_bytes(adapter.read_bytes())
     edit("doc/mod.rs", ("pub mod astro;", "mod embedded;\npub mod astro;"))

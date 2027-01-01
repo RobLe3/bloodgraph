@@ -206,3 +206,7 @@ conditional provider is unresolved. The 684-file comparison stays open.
 [TypeScript exception handlers](../benchmarks/RECEIVERS.md#catch-bindings)
 recovered six development sites in format 81. This is separate from the
 18 language probes, the depth ledger and independent qualification.
+
+[Format 82](../benchmarks/AGENT-REVIEW.md#ruby-relative-loads) recovers the
+Ruby singleton calls in both layouts. The remaining four external targets
+per layout are C and C++. Static same-name decoys must stay unlinked.

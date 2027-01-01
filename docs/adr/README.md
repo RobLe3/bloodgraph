@@ -111,3 +111,4 @@
 - [109 Exclude one lazy package attribute from child lookup](109.md)
 - [110 Separate writes to Python attributes from name bindings](110.md)
 - [111 Resolve TypeScript receivers across disjoint catch bindings](111.md)
+- [112 Link Ruby singleton calls through literal relative loads](112.md)

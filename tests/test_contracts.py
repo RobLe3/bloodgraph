@@ -582,6 +582,59 @@ class Worker {
         check("    queue.each { |route| if queue then route; route() end }\n    route\n",
               [4, 5])
 
+    def test_ruby_relative_singleton_uses_only_loaded_constants(self):
+        consumer = """require_relative '../lib/store'
+def fetch
+  Store.load(2)
+  Store.load(4)
+end
+def wrong
+  Store.load()
+  Alternative.load(3)
+end
+"""
+        provider = """module Store
+  def self.load(value)
+    value
+  end
+end
+"""
+        self.put("app/task.rb", consumer)
+        self.put("lib/store.rb", provider)
+        self.put("lib/alternate.rb", provider.replace("Store", "Alternative"))
+        self.put("lib/decoy.rb", provider)
+        self.put("lib/other.rb", "module Store\nend\n")
+        for i, (entry, source, expected) in enumerate([
+            (consumer, provider, True),
+            (consumer.replace("store'", "store.rb'"), provider, True),
+            (consumer.replace("require_relative", "require"), provider, False),
+            (consumer.replace("../lib/store", "../missing"), provider, False),
+            (consumer.replace("'../lib/store'", '"../lib/#{name}"'), provider, False),
+            (consumer.replace("require_relative", "loader.require_relative"), provider, False),
+            (consumer.replace("require_relative", "if ok then require_relative").replace("store'", "store' end"), provider, False),
+            (consumer.replace("def fetch", "require_relative '../lib/other'\ndef fetch"), provider, False),
+            (consumer, provider.replace("self.", ""), False),
+            (consumer, provider.replace("value)", "a,b)"), False),
+            (consumer, provider.replace("end\nend", "end\n  private_class_method :load\nend"), False),
+            (consumer, provider[:-4], False),
+            (consumer, None, False),
+            (consumer, provider, True),
+        ]):
+            self.put("app/task.rb", entry)
+            if source is None:
+                (self.root / "lib/store.rb").unlink()
+            else:
+                self.put("lib/store.rb", source)
+            cli(self.root, "sync" if i else "index")
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[4]) for s in graph["symbols"]}
+            self.assertCountEqual(
+                [(sym[a][1], line, *sym[b]) for path, a, b, k, line, _ in graph["edges"]
+                 if k == "calls" and path == "app/task.rb"],
+                [("fetch", n, "lib/store.rb", "Store::load") for n in (3, 4)] if expected else [], i)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root))
+
     def test_ruby(self):
         self.put(
             "example.rb",

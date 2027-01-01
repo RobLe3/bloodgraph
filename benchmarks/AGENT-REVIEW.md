@@ -346,3 +346,26 @@ pair, recreate → FileLock.release. The joined check now recovers
 and 1/35 of the three-peer misses. The six exact site gains are not six
 new pairs: several sites can name the same endpoints. The Python report
 matched format 80. The full command still exits 1.
+
+### Ruby relative loads
+
+Format 82, macOS ARM64. [Same 54-file packet](modules-v82.csv), both
+filename layouts: **14/18** external targets, up from 12. Both pinned
+CodeGraph builds get 18. All three kept 9/9 local targets and had no
+extra probe endpoints. The gate still exits 1: the two C and two C++
+external calls in each layout need linkage evidence.
+
+Run `python3 -B benchmarks/ruby_relative.py --bin-dir dist`. Ripper checked
+the relative path, declaration, receiver and argument count without
+loading the fixture. The repeated same-line call went from 0/2 on
+format 81 to 2/2 on 82. The earlier-sorting decoy stayed unlinked.
+This is a syntax check, not an independent Ruby execution trace.
+
+Run `python3 -B tests/test_contracts.py -k test_ruby_relative` for 14
+states including relative paths, decoys, wrong arity, changed visibility,
+interpolation, conditional loads, damage, deletion and restoration.
+The first attempt mistook Store.load for the implicit loader and missed
+both calls. The final candidate passed all states against clean rebuilds.
+Ruby append controls stayed 18/18 and block controls 9/9. Eight graph
+tables matched on 1,444 earlier inputs. No timing requalification.
+[ADR 112](../docs/adr/112.md). Local evidence: `.build/ruby82/`.

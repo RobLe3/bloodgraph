@@ -168,3 +168,7 @@ a different member is not evidence that a call resolves.
 For [TypeScript catch scopes](adr/111.md), the walker checks exception
 bindings at both the receiver use and constructor origin. An explicit
 shadow blocks the signature fallback. The query layer does not guess.
+
+[Explicit Ruby relative loads](adr/112.md) produce file-local proof facts
+during extraction. The ordinary resolver joins those facts across loaded
+paths. Instance lookup and singleton calls use different evidence.
