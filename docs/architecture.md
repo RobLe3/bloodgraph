@@ -118,3 +118,7 @@ verified snapshot. The installed Blood CLI does not load this adapter.
 targets. Only the proven lexical refresh can omit annotation lookups.
 The resolver still recomputes value imports against the current exports,
 and the storage transaction retains the previous nonlexical edges.
+
+[Python namespace portions](adr/100.md) are temporary directory keys
+derived from indexed Python files, not new symbols, search roots or
+public exports. The resolver discards them with the transaction.

@@ -19,12 +19,14 @@ try {
   const route = () => graph.findPath(use.id, target.id, ["calls"])?.map(s => s.node.id);
   assert.deepEqual(route(), [use.id, target.id]);
   assert.deepEqual(graph.getCallees(graph.getNodesByName("dynamic")[0].id), []);
-  const body = fs.readFileSync("lib.py");
-  fs.unlinkSync("lib.py");
+  const provider = process.argv[2] === "namespace" ? "acme/jobs/lib.py" : "lib.py";
+  assert.equal(target.filePath, provider);
+  const body = fs.readFileSync(provider);
+  fs.unlinkSync(provider);
   execFileSync(binary, ["sync", "--json"]);
   assert.deepEqual(graph.getCallees(use.id), []);
   assert.equal(route(), undefined);
-  fs.writeFileSync("lib.py", body);
+  fs.writeFileSync(provider, body);
   execFileSync(binary, ["sync", "--json"]);
   assert.deepEqual(callerNames(target.id), ["use"]);
   assert.deepEqual(route(), [use.id, target.id]);

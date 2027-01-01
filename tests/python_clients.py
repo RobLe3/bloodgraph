@@ -1,4 +1,4 @@
-"""One disposable Python graph, read through CLI, MCP and a live Node SDK."""
+"""Two disposable Python graphs, read through CLI, MCP and a live Node SDK."""
 import argparse
 import json
 import os
@@ -13,14 +13,22 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--node", required=True, type=Path)
     node = parser.parse_args().node.resolve()
+    for namespace in (False, True):
+        exercise(node, namespace)
+
+
+def exercise(node, namespace):
     with TemporaryDirectory() as tmp:
         root = Path(tmp).resolve() / "project"
         root.mkdir()
+        module = "acme.jobs.lib" if namespace else "lib"
+        provider = root.joinpath(*module.split(".")).with_suffix(".py")
+        provider.parent.mkdir(parents=True, exist_ok=True)
         (root / "app.py").write_text(
-            "from lib import tick as push\ndef use(): return push()\n"
+            f"from {module} import tick as push\ndef use(): return push()\n"
             "def dynamic(obj): return getattr(obj, 'tick')()\n"
         )
-        (root / "lib.py").write_text("def tick(): return 42\ndef unused(): pass\n")
+        provider.write_text("def tick(): return 42\ndef unused(): pass\n")
         env = dict(os.environ, HOME=tmp, PATH="")
 
         def cli(*args):
@@ -45,11 +53,11 @@ def main():
             assert "function use" in read(7, "impact", symbol="tick")
             assert "non-use" in next(t["description"] for t in send("tools/list", {}, 8)["tools"]
                                      if t["name"] == "bloodgraph_callers")
-            sp.run([node, "--no-warnings", Path(__file__).with_suffix(".cjs")],
+            mode = "namespace" if namespace else "module"
+            sp.run([node, "--no-warnings", Path(__file__).with_suffix(".cjs"), mode],
                    cwd=root, env=env, check=True, timeout=20)
             assert "function use" in read(9, "callers", symbol="tick")
             assert read(10, "callees", symbol="dynamic").strip() == "No matches."
-            provider = root / "lib.py"
             provider.rename(root / "renamed.py")
             assert cli("sync")["callCoverage"]["exhaustive"] is False
             assert read(11, "callees", symbol="use").strip() == "No matches."
@@ -57,7 +65,7 @@ def main():
             (root / "renamed.py").rename(provider)
             cli("sync")
             assert "function use" in read(13, "callers", symbol="tick")
-        print("Python CLI, MCP and live SDK controls passed")
+        print(f"Python {mode}: CLI, MCP and live SDK controls passed")
 
 
 if __name__ == "__main__":

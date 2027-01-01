@@ -10,6 +10,7 @@
 |---|---|---|
 | P0 [PY-IMPORT](REVIEW-2027-01-01.md#p0-py-import--python-imports-lose-caller-and-callee-edges) | #29, #31 | Format 69 passed the [review replay](../benchmarks/PYTHON.md); broader package and runtime dispatch coverage is open. |
 | P0 [EMPTY-CALLERS](REVIEW-2027-01-01.md#p0-empty-callers--distinguish-no-recorded-callers-from-proven-non-use) | #28, #29, #34 | Warnings and live client controls passed. Check agent behavior before pilot. |
+| P0 [PY-NS](../benchmarks/PYTHON.md#single-root-namespace-packages) | #29, #31 | Format 70 missed 5/5 explicit namespace calls. Format 71 recovered all five and passed four sync/rebuild transitions. Additional roots and dynamic path changes remain open. |
 | P0 [PY-REF](../benchmarks/PYTHON.md#failures-and-remaining-work) | #29, #31 | [Format 70](../benchmarks/PYTHON.md#value-references-and-syntax-recovery) recovered four exact references per pin without adding calls. Check broader receiver and scope cases. |
 | P1 [PY-PARSE](../benchmarks/PYTHON.md#failures-and-remaining-work) | #31 | Format 70 warns on all three known damaged trees. Repair and rollback passed. An unfinished import can still hide a following declaration. |
 | P1 [SDK-WARM](REVIEW-2027-01-01.md#p1-sdk-warm--explain-the-linux-sdk-losses-by-operation) | #34, #35 | Profile the archived hot-ID and sweep-ID losses. Keep separate from SDK-TAIL and initialization. |

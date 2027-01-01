@@ -128,3 +128,9 @@ A development build on macOS ARM64 exited with signal 9 from `dist`. The freshly
 **Format 69.** A disposable two-file Python project on macOS ARM64 reproduced the missing edge on format 68. The new reader rejected the old index without mutation. Explicit `sync` rebuilt the owned index, retained workspace identity and restored the call. A format-68 writer rejected the newer index. A clean index reproduced the same graph. This is not a distribution upgrade or a CodeGraph migration test.
 
 **Format 70.** The new reader rejected an older owned format-69 index. Explicit sync restored a local function-value reference, retained workspace identity and matched a clean index. The old writer refused the new database. If a Python file reports partial syntax, repair it and run `bloodgraph sync` explicitly. A fresh request refuses an incomplete automatic update; do not treat a prior snapshot as current.
+
+**Format 71.** In a disposable namespace-package project, the new reader
+rejected format 70 without changing the graph. Explicit sync restored
+the missing call and retained the owner. The old writer refused the
+new index. A clean rebuild matched the upgraded graph. This is a local
+development check, not distribution or rollback qualification.

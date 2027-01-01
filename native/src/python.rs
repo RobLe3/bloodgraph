@@ -20,8 +20,9 @@ struct Module {
 struct Modules(HashMap<String, Module>);
 
 impl Modules {
-    // A dotted path requires regular intermediate packages. A package
-    // and a same-named file are deliberately treated as a conflict.
+    // One workspace import root. Directory keys end in '/' and have no
+    // bindings. Only consider them after excluding both a concrete file
+    // and a regular package, including opaque or conflicting ones.
     fn locate(&self, caller: &str, name: &str) -> Option<&str> {
         let rest = name.trim_start_matches('.');
         let dots = name.len() - rest.len();
@@ -59,6 +60,12 @@ impl Modules {
                     }
                 }
                 (None, Some((p, m))) if path == prefix && !m.opaque => return Some(p),
+                (None, None) => {
+                    let (directory, _) = self.0.get_key_value(&format!("{prefix}/"))?;
+                    if path == prefix {
+                        return Some(directory);
+                    }
+                }
                 _ => return None,
             }
         }
@@ -98,7 +105,7 @@ impl Modules {
                     // from pkg import child: prefer a declared attribute.
                     // Only a missing attribute can name a package child.
                     let names = &self.0.get(target)?.names;
-                    if target.ends_with("/__init__.py")
+                    if (target.ends_with("/__init__.py") || target.ends_with('/'))
                         && !names.contains_key(member)
                         && !names.contains_key("__getattr__")
                     {
@@ -130,6 +137,15 @@ pub fn link(db: &Connection) -> Res<()> {
     let mut rows = paths.query([])?;
     while let Some(row) = rows.next()? {
         let path = row.get_ref(0)?.as_str()?;
+        // Record only ancestors of indexed Python files, never directories
+        // found on the host search path. These keys stay out of SQLite.
+        for (i, _) in path.rmatch_indices('/') {
+            let directory = &path[..=i];
+            if files.0.contains_key(directory) {
+                break;
+            }
+            files.0.insert(directory.into(), Module::default());
+        }
         let module = files.0.entry(path.into()).or_default();
         module.opaque = !row.get_ref(1)?.as_str()?.is_empty();
         let mut refs = facts.query([path])?;

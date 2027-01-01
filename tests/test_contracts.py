@@ -2709,6 +2709,69 @@ def register():
         self.assertCountEqual([(*sym[e[1]], *sym[e[2]], e[4]) for e in graph["edges"]
                                if e[3] in ("calls", "callback_calls")], expected)
 
+    def test_python_namespace_imports_respect_file_precedence_and_rebuilds(self):
+        # FileFinder checks exactly one search directory. Never load a provider.
+        from importlib.machinery import FileFinder, SourceFileLoader
+
+        def spec(directory, name):
+            return FileFinder(str(directory), (SourceFileLoader, [".py"])).find_spec(name)
+
+        body = "def serve(): pass\n"
+        self.put("acme/jobs/tasks.py", body)
+        self.put("flat.py", "from acme import serve\ndef single(): serve()\n")
+        self.put("acme/jobs/app.py", """from . import tasks as local
+from ..jobs.tasks import serve as invoke
+def relative(): local.serve(); invoke()
+""")
+        self.put("outer.py", """import acme.jobs.tasks as t
+def direct(): t.serve()
+def via_package():
+    from acme.jobs import tasks
+    tasks.serve()
+def shadow(t): t.serve()
+""")
+        self.put("bare.py", "import acme.jobs.tasks\ndef bare(): acme.jobs.tasks.serve()\n")
+        self.put("unknown.py", "from tasks import serve\ndef missing(): serve()\n")
+        self.put("implicit.py", "import acme.jobs\ndef implicit(): acme.jobs.tasks.serve()\n")
+        self.put("other/jobs/tasks.py", body)
+        self.put("acme/jobs/wrong.py", "from ...jobs.tasks import serve\ndef wrong(): serve()\n")
+
+        def verify(operation, kind):
+            target = spec(self.root, "acme")
+            if kind == "file":
+                self.assertIsNone(target.submodule_search_locations)
+            else:
+                self.assertEqual(target.loader is None, kind == "namespace")
+                jobs = spec(self.root / "acme", "jobs")
+                self.assertIsNone(jobs.loader)
+                tasks = spec(self.root / "acme/jobs", "tasks")
+                self.assertEqual(tasks.origin, str(self.root / "acme/jobs/tasks.py"))
+            cli(self.root, operation)
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+            expected = [
+                ("relative", 3), ("relative", 3), ("direct", 2),
+                ("via_package", 5), ("bare", 2),
+            ]
+            self.assertCountEqual(
+                [(sym[e[1]][1], e[4], *sym[e[2]]) for e in graph["edges"] if e[3] == "calls"],
+                [("single", 2, "acme.py", "serve")] if kind == "file" else
+                [(caller, line, "acme/jobs/tasks.py", "serve") for caller, line in expected],
+            )
+            if operation == "sync":
+                cli(self.root, "index")
+                self.assertEqual(graph, canonical(self.root))
+
+        verify("index", "namespace")
+        self.put("acme.py", body)
+        verify("sync", "file")
+        (self.root / "acme.py").unlink()
+        verify("sync", "namespace")
+        self.put("acme/__init__.py", "")
+        verify("sync", "package")
+        (self.root / "acme/__init__.py").unlink()
+        verify("sync", "namespace")
+
     def test_python_imports_bind_only_selected_module_and_member(self):
         forms = [
             ("from lib import tick", "tick"),

@@ -2,6 +2,12 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Python namespace packages — 2027-01-01, format 71
+
+[PY-NS](benchmarks/PYTHON.md#single-root-namespace-packages): 0/5 → 5/5 explicit calls, four sync/rebuild transitions and positive file precedence. CLI, MCP and live SDK controls passed on both layouts. Both 1,000-file Python controls retained all 1,500 calls with no extras. No multi-root or general runtime claim.
+
+Local pair `.build/pep420-71/first/dist/`: 126 contracts, 17 native tests, 492 SDK opens, 984 live responses, path and ranking controls, synthetic 70→71 upgrade. All eight graph tables matched df4a057 on the three application inputs and the depth matrix. The timings below belong to format 70, not 71. Local manifest: `.build/pep420-71/evidence.json`. Next: reader overhead, linked tails and additional Python binding evidence.
+
 ## Value-only leaf refresh — 2027-01-01, format 70 unchanged
 
 [Paired sync](benchmarks/EDITS.md#value-only-leaf-binding): on a dense Microsoft TypeScript edit, skipping unused annotation targets reduced median elapsed time by 6.5% and CPU by 6.4% versus the preceding worker. That result does not explain the much larger unpaired differences under load.

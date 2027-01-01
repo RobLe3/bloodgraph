@@ -137,3 +137,35 @@ python3 -B benchmarks/diagnostic_recovery.py --node "$NODE24"
 
 These results do not settle namespace roots, inherited or dynamic members,
 all partial-tree bindings or framework-managed registrations.
+
+## Single-root namespace packages
+
+**PY-NS · #29, #31.** On macOS ARM64, df4a057 indexed
+`acme/jobs/tasks.py` but recorded **0/5** calls to `serve` without
+package initializers. Neither the reviewer's flat modules nor the
+earlier regular-package examples exposed this. Treating every
+intermediate directory as a regular package hid valid callers.
+
+[Format 71](../docs/adr/100.md) recovered **5/5** with exact caller,
+destination, line and multiplicity. Python's standard `FileFinder` checked
+the source-only search locations without importing any project code.
+The test rejects guesses from a same-named provider, parameter shadow,
+missing module, excess relative level and parent-only import. Adding
+`acme.py` eliminated the five nested calls and resolved the one direct
+file import. Removing the file restored the five. Adding and removing a
+regular initializer preserved them. All four syncs matched clean rebuilds.
+
+The CLI, MCP and live SDK controls now run on both layouts. The two
+1,000-file fixtures still produced 1,500/1,500 with no extras apiece
+and unchanged input and oracle files. All eight graph tables matched
+df4a057 across the 1,233 application and 211 language files. That leaves
+the language ledger unchanged. No timing or peer namespace claim.
+
+```sh
+python3 -B tests/test_contracts.py -k test_python_namespace
+python3 -B tests/python_clients.py --node "$NODE24"
+```
+
+Limit: one workspace root. Additional installed packages, source roots,
+loader hooks and side effects can change runtime results. Keep this
+separate from [the reviewer's fixture](#january-review-replay).

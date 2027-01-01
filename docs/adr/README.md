@@ -99,3 +99,4 @@
 - [097 Keep Python value references distinct from calls](097.md)
 - [098 Hydrate only the selected SDK path](098.md)
 - [099 Skip unused annotation targets during proven lexical refresh](099.md)
+- [100 Resolve indexed Python namespace portions under one root](100.md)
