@@ -1645,3 +1645,40 @@ This gain comes from the lint fix in 111. Neither layout exercises the
 new package paths. Do not pool the two layouts or count this as an
 independent release evaluation. Run `cd benchmarks && python3 -m unittest
 test_edit_guards` to check the retained score identities.
+
+## Header visibility
+
+[Decision](../docs/adr/144.md) · [Per-case comparison](header-calls-v113.jsonl)
+· [Breadth results](breadth-v113.csv).
+
+We compiled and linked the 12 synthetic review cases on ARM64 macOS
+with Apple Clang 21.0.0. LLVM IR confirmed the callee of each direct call.
+The local test did not run the executables. The reviewer's Linux execution
+is separate evidence. We checked every caller's destination name, path
+and multiplicity, including the competing static function.
+
+| Two targets per program | 112 | 113 | Each pinned CG |
+|---|---:|---:|---:|
+| Global inline prototypes | 8/8 | 8/8 | 8/8 |
+| Global declarations in a header | 0/8 | 8/8 | 8/8 |
+| Explicit C++ namespace, both placements | 0/8 | 8/8 | 8/8 |
+
+No extra selected destinations. All 12 upgrades matched clean builds.
+The first candidate missed cases where the provider included the header.
+A qualified name inside sizeof also incorrectly suppressed two evaluated
+calls. The final candidate passed 64 edit states across C, C++ and a
+named namespace, including header removal, conflicting signatures,
+shadowing, repeated calls, mismatched includes and duplicate providers.
+The 211-file comparison and diagnostics remain unchanged.
+
+On the same 80 manifests as the [112 replay](#breadth-against-the-independent-development-set),
+each layout rose from 14 to **16/40** complete projects and from 57 to
+**61/120** exact calls. Only C and C++ changed. Symbol coverage is
+still 29/40. The improvement does not establish parity with CBM.
+
+```sh
+python3 benchmarks/header_calls.py --archive "$HOME/Downloads/Bloodgraph-108-Evidence.zip" \
+  --baseline-dir "$V112" --bin-dir dist --builds "$BUILDS" --node "$NODE24" \
+  --evidence "$OUT/ir"
+python3 tests/test_contracts.py -k header_linkage
+```

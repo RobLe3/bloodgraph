@@ -378,7 +378,11 @@ fn decode(
         {
             return Err("invalid reference flags".into());
         }
-        let kind = if r[4] == 194 && language(path) == Some("pascal") {
+        let kind = if r[4] == 192 && matches!(language(path), Some("c" | "cpp")) {
+            "c_header_site"
+        } else if r[4] == 193 && matches!(language(path), Some("c" | "cpp")) {
+            "c_prototype"
+        } else if r[4] == 194 && language(path) == Some("pascal") {
             "pascal_checked"
         } else if r[4] == 195 && path.rsplit('/').next() == Some("Package.swift") {
             "swift_independent_target"

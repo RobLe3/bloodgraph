@@ -582,6 +582,70 @@ class Worker {
         check("    queue.each { |route| if queue then route; route() end }\n    route\n",
               [4, 5])
 
+    def test_header_linkage(self):
+        for ext, namespace in [("c", ""), ("cpp", ""), ("cpp", "tools")]:
+            with self.subTest(ext=ext, namespace=namespace):
+                self.check_header_linkage(ext, namespace)
+
+    def check_header_linkage(self, ext, namespace):
+        folder = ext + namespace
+        caller = f"{folder}/main.{ext}"
+        lib = f"{folder}/calc.{ext}"
+        other = f"{folder}/other.{ext}"
+        header = f"{folder}/ops.h"
+
+        def wrap(code):
+            return "namespace tools { " + code + " }" if namespace else code
+
+        name = "tools::rate" if namespace else "rate"
+        target = wrap("int rate(void){return 1;}")
+        hidden = "static int rate(void){return 2;}"
+        decl = wrap("extern int rate(void);")
+        src = '#include "ops.h"\nint query(void){return '+name+'() + '+name+'();}'
+        self.put("elsewhere/ops.h", decl)
+        states = [
+            (src, decl, target, hidden, 2),
+            (src, decl, '#include "ops.h"\n'+target, hidden, 2),
+            (src, decl, '#include "wrong.h"\n'+target, hidden, 0),
+            (src, decl, '#include "ops.h"\n'+target.replace("int rate", "double rate"), hidden, 0),
+            (src.replace("ops.h", "ops.hpp"), decl, target, hidden, 0),
+            (src, None, target, hidden, 0),
+            (src, decl.replace("int", "double"), target, hidden, 0),
+            (src, decl.replace("void", "int"), target, hidden, 0),
+            (src, decl.replace("extern", "static"), target, hidden, 0),
+            (src, "#if FEATURE\n"+decl+"\n#endif", target, hidden, 0),
+            (src, decl, target, target, 0),
+            (src, decl, target, hidden, 2),
+            (src.replace("ops.h", "other.h"), decl, target, hidden, 0),
+            (src.replace('"ops.h"', '<ops.h>'), decl, target, hidden, 0),
+            (src.replace("return ", "return sizeof("+name+"()) + "), decl, target, hidden, 2),
+            (src.replace(name+"()", name+"(1)"), decl, target, hidden, 0),
+            (src, decl, None, hidden, 0),
+            (src, decl.replace("extern ", ""), target, hidden, 2),
+            (src.replace('#include "ops.h"', decl), None, target, hidden, 2),
+            (src, decl, target, hidden, 2),
+        ]
+        if namespace:
+            states.extend([(src.replace("tools::", "aux::"), decl, target, hidden, 0),
+                           (src, decl, target.replace("tools", "aux"), hidden, 0)])
+        else:
+            states.append((src.replace("query(void)", "query(int (*rate)(void))"),
+                           decl, target, hidden, 0))
+        for stage, (text, proto, definition, alt, count) in enumerate(states):
+            for path, body in [(caller, text), (header, proto), (lib, definition), (other, alt)]:
+                if body is None:
+                    (self.root / path).unlink(missing_ok=True)
+                else:
+                    self.put(path, body)
+            cli(self.root, "sync" if stage or folder != "c" else "index")
+            graph = canonical(self.root)
+            symbols = {r[0]: (r[1], r[4]) for r in graph["symbols"]}
+            got = [(symbols[x][1], line, *symbols[y]) for path, x, y, kind, line, _ in graph["edges"]
+                   if kind == "calls" and path == caller]
+            self.assertCountEqual(got, [("query", 2, lib, name)] * count, stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root))
+
     def test_external_linkage_requires_visible_prototype_and_unique_definition(self):
         for ext in ("c", "cpp"):
             with self.subTest(ext=ext):

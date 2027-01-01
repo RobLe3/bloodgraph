@@ -362,3 +362,8 @@ Use a root-level simple go.mod. A nested module, go.work or more complex
 directives disable the new Go path. Java requires the package directory
 under the indexed root. Back up before syncing and restore matching
 binaries and data together.
+
+**Format 113.** Twelve isolated 112→113 syncs matched rebuilds and
+preserved ownership. Older writers were refused without graph changes.
+Use the matching SDK and binary pair. Restore a matching backup to roll
+back. A header can change the graph even if no implementation changed.

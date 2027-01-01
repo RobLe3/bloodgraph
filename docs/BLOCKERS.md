@@ -724,6 +724,11 @@ programs in the review, verify all 24 targets, keep static decoys out,
 reject conflicting signatures and check header changes against rebuilds.
 Do not infer visibility from filenames alone.
 
+**Format 113:** [24/24 calls](../benchmarks/DEPTH.md#header-visibility)
+without extras. The first attempt failed shared includes and qualified
+names in sizeof. All 64 edit states now match rebuilds. Keep conditional
+headers and arbitrary build settings out of this claim.
+
 ### BREADTH-40 · #31 · definitions missing in eleven projects
 
 The [108 and 112 matrices](../benchmarks/DEPTH.md#breadth-against-the-independent-development-set)
@@ -732,3 +737,23 @@ Fortran, F#, Tcl, Perl, Elixir or Bash. This set extends beyond the
 35-family comparison. Check discovery and parser coverage per language
 before assigning causes. Require at least 39/40 complete symbol sets and
 29/40 complete projects per layout, including the negative controls.
+
+### PY-ALIAS-WRITE · #29 · assigned imports disappear
+
+Confirmed on format 113, macOS ARM64, against the Linux 108 review's
+12 runtime expectations in `testnext/extra_scope.py`. In either file
+creation order 9/12 calls link, none to a wrong target. Three are
+absent: `use = ping; use()`, `ping = left.ping; ping()` and
+`mod = pair.right; mod.ping()`. The latter two override another
+import. The index reports no incomplete files and zero unresolved
+import calls, but correctly warns that coverage is not exhaustive.
+The count does not cover these indirect bindings. Do not infer non-use.
+
+The Python walker binds ordinary assignment targets as unknown for the
+whole function. This prevents a false fallback to the original import,
+but also loses the value on the right. Trace assignment provenance
+through lexical scope. Require 12/12 in
+both orders without new speculative calls. Test conditional writes,
+later reassignments, closures, alias cycles, source edits and provider
+removal. Preserve prior Python targets by identity. Retain the warning.
+Local replay: `.build/header113/python.log`.

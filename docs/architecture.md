@@ -309,3 +309,6 @@ package and Rust module joins still require unique local ownership.
 [Cross-package calls](adr/143.md) depend on the verified root Go module
 or a unique public Java class. Metadata changes invalidate the join
 without executing project code.
+
+[Header visibility](adr/144.md) joins file-owned prototypes to source
+calls at relink time. No preprocessor runs in the installed core.

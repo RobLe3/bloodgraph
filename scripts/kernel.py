@@ -144,7 +144,7 @@ if not marker.exists() or marker.read_text() != stamp:
     visit = "    w.visit_node(tree.root_node());"
     if source.count(visit) != 1:
         raise SystemExit("C/C++ walk anchor changed")
-    source = source.replace(visit, "    w.bg_facts = w.bg_linkage(tree.root_node());\n" + visit)
+    source = source.replace(visit, "    w.bg_facts = w.bg_visible(tree.root_node());\n" + visit)
     ccpp.write_text(source + "\n" + (adapter.parent / "c_linkage.rs").read_text())
     manifest = out / "Cargo.toml"
     s = manifest.read_text()

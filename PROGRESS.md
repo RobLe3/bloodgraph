@@ -2,6 +2,19 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## C and C++ visibility — format 113
+
+[Clang-backed review](benchmarks/DEPTH.md#header-visibility): 8/24 → 24/24
+without extras, matching both pins. All 12 upgrade comparisons and 64
+edit states matched clean builds. Both 40-project layouts rose from
+14 to 16 complete projects, with 61/120 exact calls and no other score
+changes. Still 13 complete projects and 10 full symbol sets short of
+the CBM breadth thresholds. Strict depth remains blocked at 709/699
+unresolved and six unsupported per pin. Verified 154 contracts, 51
+routes, 19 worker tests, both Python controls, 492 SDK opens and 984
+live responses. Evidence: `.build/header113/`. Next: Python assignment
+and rebinding, then remaining cross-file and symbol gaps.
+
 ## Imported packages — format 112
 
 [Mixed Java and Go](benchmarks/DEPTH.md#package-imports): 4/8 → 8/8 with

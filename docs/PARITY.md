@@ -362,3 +362,7 @@ pins after unrelated edits but not on imported Java and Go destinations.
 [112](../benchmarks/DEPTH.md#package-imports) matches both pins on the
 eight selected package calls. Only 14/40 complete review projects pass
 in each layout. These are separate controls.
+
+[113 header cases](../benchmarks/DEPTH.md#header-visibility) match both
+pins on 24 selected calls. This does not cover conditional compilation
+or arbitrary include paths.

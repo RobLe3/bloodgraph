@@ -143,3 +143,4 @@
 - [141 Check Pascal direct calls before lexical resolution](141.md)
 - [142 Scope import exclusions to the names they introduce](142.md)
 - [143 Require source ownership for imported package calls](143.md)
+- [144 Join simple C and C++ calls through a visible declaration](144.md)

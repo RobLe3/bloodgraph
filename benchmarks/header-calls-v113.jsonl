@@ -1,0 +1,49 @@
+{"archive": "5caa37e579a6c8cc9abc1690f03610f1d51b5edc0eb0136405bca9f15b0a3d42", "pins": {"release": "1dd70eb2f9987e2110f8962557f467f6107a94ae", "development": "84428f9836c126e8fff812c0e4bb592d0bc3f13f"}, "workers": {"baseline": "6e103a47e6328d5e735e0e769dfafedc6c44c48c0b897cef1fe725e01c9ecfa8", "bloodgraph": "45d0a8b9ad3da06c2fadd4f3d37cb2c53535f9bafa30743c14e8693b0f64f1ec"}}
+{"language": "C", "namespace": false, "style": "inline_extern", "engine": "baseline", "matched": 2, "missing": [], "extra": []}
+{"language": "C", "namespace": false, "style": "inline_extern", "engine": "bloodgraph", "matched": 2, "missing": [], "extra": []}
+{"language": "C", "namespace": false, "style": "inline_extern", "engine": "release", "matched": 2, "missing": [], "extra": []}
+{"language": "C", "namespace": false, "style": "inline_extern", "engine": "development", "matched": 2, "missing": [], "extra": []}
+{"language": "C", "namespace": false, "style": "header_extern", "engine": "baseline", "matched": 0, "missing": [["mintFresh", "quarry.c", "freshStone"], ["mintNamed", "quarry.c", "commonStone"]], "extra": []}
+{"language": "C", "namespace": false, "style": "header_extern", "engine": "bloodgraph", "matched": 2, "missing": [], "extra": []}
+{"language": "C", "namespace": false, "style": "header_extern", "engine": "release", "matched": 2, "missing": [], "extra": []}
+{"language": "C", "namespace": false, "style": "header_extern", "engine": "development", "matched": 2, "missing": [], "extra": []}
+{"language": "C", "namespace": false, "style": "inline_plain", "engine": "baseline", "matched": 2, "missing": [], "extra": []}
+{"language": "C", "namespace": false, "style": "inline_plain", "engine": "bloodgraph", "matched": 2, "missing": [], "extra": []}
+{"language": "C", "namespace": false, "style": "inline_plain", "engine": "release", "matched": 2, "missing": [], "extra": []}
+{"language": "C", "namespace": false, "style": "inline_plain", "engine": "development", "matched": 2, "missing": [], "extra": []}
+{"language": "C", "namespace": false, "style": "header_plain", "engine": "baseline", "matched": 0, "missing": [["mintFresh", "quarry.c", "freshStone"], ["mintNamed", "quarry.c", "commonStone"]], "extra": []}
+{"language": "C", "namespace": false, "style": "header_plain", "engine": "bloodgraph", "matched": 2, "missing": [], "extra": []}
+{"language": "C", "namespace": false, "style": "header_plain", "engine": "release", "matched": 2, "missing": [], "extra": []}
+{"language": "C", "namespace": false, "style": "header_plain", "engine": "development", "matched": 2, "missing": [], "extra": []}
+{"language": "C++", "namespace": false, "style": "inline_extern", "engine": "baseline", "matched": 2, "missing": [], "extra": []}
+{"language": "C++", "namespace": false, "style": "inline_extern", "engine": "bloodgraph", "matched": 2, "missing": [], "extra": []}
+{"language": "C++", "namespace": false, "style": "inline_extern", "engine": "release", "matched": 2, "missing": [], "extra": []}
+{"language": "C++", "namespace": false, "style": "inline_extern", "engine": "development", "matched": 2, "missing": [], "extra": []}
+{"language": "C++", "namespace": false, "style": "header_extern", "engine": "baseline", "matched": 0, "missing": [["mintFresh", "quarry.cpp", "freshStone"], ["mintNamed", "quarry.cpp", "commonStone"]], "extra": []}
+{"language": "C++", "namespace": false, "style": "header_extern", "engine": "bloodgraph", "matched": 2, "missing": [], "extra": []}
+{"language": "C++", "namespace": false, "style": "header_extern", "engine": "release", "matched": 2, "missing": [], "extra": []}
+{"language": "C++", "namespace": false, "style": "header_extern", "engine": "development", "matched": 2, "missing": [], "extra": []}
+{"language": "C++", "namespace": false, "style": "inline_plain", "engine": "baseline", "matched": 2, "missing": [], "extra": []}
+{"language": "C++", "namespace": false, "style": "inline_plain", "engine": "bloodgraph", "matched": 2, "missing": [], "extra": []}
+{"language": "C++", "namespace": false, "style": "inline_plain", "engine": "release", "matched": 2, "missing": [], "extra": []}
+{"language": "C++", "namespace": false, "style": "inline_plain", "engine": "development", "matched": 2, "missing": [], "extra": []}
+{"language": "C++", "namespace": false, "style": "header_plain", "engine": "baseline", "matched": 0, "missing": [["mintFresh", "quarry.cpp", "freshStone"], ["mintNamed", "quarry.cpp", "commonStone"]], "extra": []}
+{"language": "C++", "namespace": false, "style": "header_plain", "engine": "bloodgraph", "matched": 2, "missing": [], "extra": []}
+{"language": "C++", "namespace": false, "style": "header_plain", "engine": "release", "matched": 2, "missing": [], "extra": []}
+{"language": "C++", "namespace": false, "style": "header_plain", "engine": "development", "matched": 2, "missing": [], "extra": []}
+{"language": "C++", "namespace": true, "style": "inline_extern", "engine": "baseline", "matched": 0, "missing": [["mintFresh", "quarry.cpp", "freshStone"], ["mintNamed", "quarry.cpp", "commonStone"]], "extra": []}
+{"language": "C++", "namespace": true, "style": "inline_extern", "engine": "bloodgraph", "matched": 2, "missing": [], "extra": []}
+{"language": "C++", "namespace": true, "style": "inline_extern", "engine": "release", "matched": 2, "missing": [], "extra": []}
+{"language": "C++", "namespace": true, "style": "inline_extern", "engine": "development", "matched": 2, "missing": [], "extra": []}
+{"language": "C++", "namespace": true, "style": "header_extern", "engine": "baseline", "matched": 0, "missing": [["mintFresh", "quarry.cpp", "freshStone"], ["mintNamed", "quarry.cpp", "commonStone"]], "extra": []}
+{"language": "C++", "namespace": true, "style": "header_extern", "engine": "bloodgraph", "matched": 2, "missing": [], "extra": []}
+{"language": "C++", "namespace": true, "style": "header_extern", "engine": "release", "matched": 2, "missing": [], "extra": []}
+{"language": "C++", "namespace": true, "style": "header_extern", "engine": "development", "matched": 2, "missing": [], "extra": []}
+{"language": "C++", "namespace": true, "style": "inline_plain", "engine": "baseline", "matched": 0, "missing": [["mintFresh", "quarry.cpp", "freshStone"], ["mintNamed", "quarry.cpp", "commonStone"]], "extra": []}
+{"language": "C++", "namespace": true, "style": "inline_plain", "engine": "bloodgraph", "matched": 2, "missing": [], "extra": []}
+{"language": "C++", "namespace": true, "style": "inline_plain", "engine": "release", "matched": 2, "missing": [], "extra": []}
+{"language": "C++", "namespace": true, "style": "inline_plain", "engine": "development", "matched": 2, "missing": [], "extra": []}
+{"language": "C++", "namespace": true, "style": "header_plain", "engine": "baseline", "matched": 0, "missing": [["mintFresh", "quarry.cpp", "freshStone"], ["mintNamed", "quarry.cpp", "commonStone"]], "extra": []}
+{"language": "C++", "namespace": true, "style": "header_plain", "engine": "bloodgraph", "matched": 2, "missing": [], "extra": []}
+{"language": "C++", "namespace": true, "style": "header_plain", "engine": "release", "matched": 2, "missing": [], "extra": []}
+{"language": "C++", "namespace": true, "style": "header_plain", "engine": "development", "matched": 2, "missing": [], "extra": []}

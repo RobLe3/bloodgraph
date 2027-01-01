@@ -3,6 +3,169 @@
 type LinkFacts<'t> = HashMap<usize, Vec<(u8, String, Node<'t>)>>;
 
 impl<'t> Walker<'t> {
+    // One literal local include or a single C++ namespace block. Never
+    // expand a directive or read another file during extraction.
+    fn bg_visible(&mut self, root: Node<'t>) -> LinkFacts<'t> {
+        let empty = HashMap::new();
+        if root.has_error() {
+            return empty;
+        }
+        let header = self.file_path.ends_with(".h") || self.file_path.ends_with(".hpp");
+        let mut nodes = root
+            .named_children(&mut root.walk())
+            .filter(|n| !n.is_extra())
+            .collect::<Vec<_>>()
+            .into_iter()
+            .peekable();
+        let Some(first) = nodes.peek().copied() else {
+            return empty;
+        };
+        let mut include = None;
+        let mut scope = "";
+        let mut declarations = Vec::new();
+        if first.kind() == "preproc_include" && !header {
+            let Some(path) = first.child_by_field_name("path") else {
+                return empty;
+            };
+            let Some(file) = self
+                .text(path)
+                .strip_prefix('"')
+                .and_then(|s| s.strip_suffix('"'))
+            else {
+                return empty;
+            };
+            if !file.ends_with(".h") && !file.ends_with(".hpp")
+                || !file
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || b"-_.".contains(&c))
+                || self.src.matches('#').count() != 1
+                || self.src.contains('\\')
+            {
+                return empty;
+            }
+            include = Some(file);
+            nodes.next();
+        } else if self.src.contains('#') {
+            return empty;
+        }
+        let Some(first) = nodes.peek().copied() else {
+            return empty;
+        };
+        if first.kind() == "namespace_definition" && self.variant == Variant::Cpp {
+            let (Some(name), Some(body)) = (
+                first.child_by_field_name("name"),
+                first.child_by_field_name("body"),
+            ) else {
+                return empty;
+            };
+            if name.kind() != "namespace_identifier"
+                || self.text(first).trim_start().starts_with("inline")
+            {
+                return empty;
+            }
+            scope = self.text(name);
+            declarations.extend(
+                body.named_children(&mut body.walk())
+                    .filter(|n| !n.is_extra()),
+            );
+            nodes.next();
+        } else if header {
+            declarations.extend(nodes.by_ref());
+        } else if include.is_none() {
+            return self.bg_linkage(root);
+        }
+        let mut symbols = HashMap::new();
+        let mut facts = HashMap::new();
+        for n in declarations {
+            let Some((name, sig, arity, internal)) = self.bg_signature(n) else {
+                return empty;
+            };
+            if internal || arity != 0 || symbols.insert(name, (sig.clone(), n)).is_some() {
+                return empty;
+            }
+            if n.kind() == "function_definition" {
+                if header {
+                    return empty;
+                }
+                let key = include.map_or_else(|| sig.clone(), |file| format!("{sig} {file}"));
+                facts.insert(n.id(), vec![(233, key, n)]);
+            }
+        }
+        if !facts.is_empty() {
+            return if nodes.peek().is_none() && facts.len() == symbols.len() {
+                facts
+            } else {
+                empty
+            };
+        }
+        if header {
+            if nodes.peek().is_some() {
+                return empty;
+            }
+            for (name, (sig, n)) in symbols {
+                let key = if scope.is_empty() {
+                    format!("{name} {sig}")
+                } else {
+                    format!("{scope}::{name} {sig}")
+                };
+                self.push_ref_at(0, &key, 193, n);
+            }
+            return empty;
+        }
+        let mut definitions = Vec::new();
+        let mut defined = HashSet::new();
+        for n in nodes {
+            let Some((name, sig, arity, internal)) = self.bg_signature(n) else {
+                return empty;
+            };
+            if n.kind() != "function_definition" || !defined.insert(name) {
+                return empty;
+            }
+            if let Some(file) = include {
+                if !internal && arity == 0 {
+                    facts.insert(n.id(), vec![(233, format!("{sig} {file}"), n)]);
+                }
+            }
+            definitions.push(n);
+        }
+        for n in definitions {
+            let mut candidates = HashMap::new();
+            let mut todo = vec![n];
+            while let Some(part) = todo.pop() {
+                if part.kind() == "call_expression" {
+                    if let Some(f) = part
+                        .child_by_field_name("function")
+                        .filter(|f| matches!(f.kind(), "identifier" | "qualified_identifier"))
+                    {
+                        let name = self.text(f);
+                        if !defined.contains(name) {
+                            if let Some(file) = include {
+                                candidates.insert(name, (file.to_owned(), 0));
+                            } else if let Some(leaf) =
+                                name.strip_prefix(scope).and_then(|s| s.strip_prefix("::"))
+                            {
+                                if let Some((sig, _)) = symbols.get(leaf) {
+                                    candidates.insert(name, (sig.clone(), 0));
+                                }
+                            }
+                        }
+                    }
+                }
+                todo.extend(part.named_children(&mut part.walk()));
+            }
+            if !candidates.is_empty() {
+                let mut sites = self.bg_direct_sites(n, &candidates);
+                if include.is_some() {
+                    for row in &mut sites {
+                        row.0 = 192;
+                    }
+                }
+                facts.entry(n.id()).or_default().extend(sites);
+            }
+        }
+        facts
+    }
+
     fn bg_linkage(&self, root: Node<'t>) -> LinkFacts<'t> {
         let mut facts = HashMap::new();
         if root.has_error() || self.src.contains('#') {
@@ -156,7 +319,14 @@ impl<'t> Walker<'t> {
                 | "requires_expression"
                 | "typeid_expression"
                 | "generic_expression" => evaluated = false,
-                "identifier" if prototypes.contains_key(self.text(part)) => {
+                "identifier" | "qualified_identifier"
+                    if prototypes.contains_key(self.text(part)) =>
+                {
+                    // sizeof(ns::fn()) may be parsed as a type, not a call.
+                    // It cannot declare or shadow that namespace member.
+                    if !evaluated && part.kind() == "qualified_identifier" {
+                        continue;
+                    }
                     let name = self.text(part);
                     let Some(call) = part.parent().filter(|n| {
                         n.kind() == "call_expression"
