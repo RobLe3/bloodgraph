@@ -50,6 +50,10 @@ def apply(kernel: Path, adapter: Path):
 
     readers(kernel, "cfml", CFML_PIN, CFML_FILES)
     readers(kernel, "ruby", RUBY_PIN, RUBY_FILES)
+    edit("pascal.rs", ("w.visit_node(root, None);", "w.visit_node(root, None);\n    w.bg_units(root);"))
+    with (kernel / "src/pascal.rs").open("a") as out:
+        out.write("\n" + (adapter.parent / "pascal_units.rs").read_text())
+
     edit(
         "dart.rs",
         ("w.flush_fn_ref_candidates();", "w.bg_library(tree.root_node());\n    w.flush_fn_ref_candidates();"),

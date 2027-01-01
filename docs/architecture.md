@@ -225,3 +225,8 @@ their current declaration paths at publication, not by global spelling.
 The walker stores imports, exports and per-expression facts. At publication
 the worker walks only visible export paths inside the indexed manifest.
 The Dart analyzer runs separately on test data, never in the installed core.
+
+[Pascal unit resolution](adr/124.md) retains interface and implementation
+facts in the syntax adapter. The worker applies ordered visibility to the
+indexed manifest. Finding a unit is weaker evidence than resolving a
+call. The Free Pascal compiler is a development oracle only.

@@ -123,3 +123,4 @@
 - [121 Resolve implicit Swift receivers before global lookup](121.md)
 - [122 Resolve Swift value sites separately from invocations](122.md)
 - [123 Resolve Dart library calls through explicit directives](123.md)
+- [124 Separate Pascal unit identity from routine visibility](124.md)

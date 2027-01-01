@@ -320,3 +320,38 @@ names. Four edit states passed: no false classes or constructor edge,
 all three methods retained, named extensions preserved, sync equal to
 rebuild. The pinned Map case also passed. This does not resolve general
 extension-member dispatch.
+
+### PASCAL-UNITS · #29 · missing unit and bare calls
+
+Run the [compiler comparison](../benchmarks/DEPTH.md#pascal-unit-visibility)
+on macOS ARM64. Format 92 recovered none of 16 calls per layout.
+It lacked unit visibility evidence and treated bare statements as
+references. The first resolver still lost four visible calls when a
+later unit had a private homonym. Format 93 distinguishes public and
+private routines and passed all three 16-call layouts, three rejected
+sites and 19 scope and edit states with rebuild checks. Keep project
+search paths, overloads, methods and conditional builds open. Do not
+infer non-use from incomplete callers.
+
+### PASCAL-PARTIAL · #31 · silent syntax damage
+
+The first format-93 resolver returned zero incomplete files for a unit
+whose procedure body contained `x := ;`. The kernel warned only if it
+recovered no declarations. This concealed incomplete dependency data.
+Run `python3 tests/test_routes.py -k test_pascal_broken`. Four states
+now verify warning and recovery, preserving the import but withholding
+the call during damage. The 211-file comparison also reports
+preparse-pascal.pas as partial. Its declarations and outgoing pairs
+still match both pins. Investigate the remaining parse error separately
+before claiming full recovery.
+
+### PASCAL-FORWARD · #29 · missing inheritance through a forward class
+
+On macOS ARM64, index Torture.pas. Format 93 records TBase twice (a
+forward at 22 and its body at 31). The uniqueness guard in routes.rs
+drops TDerived's extends edge at 57. Both pins target line 31. A smaller
+Delphi-mode Free Pascal control emits a child VMT pointing at the base,
+but the graph has no parent. This can hide derived types from impact
+analysis. Distinguish a same-section forward from two full bodies. Require
+the definition as the only target, no fallback to another file, and
+rebuild-equivalent updates after removal, conflicting bodies and repair.

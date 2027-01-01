@@ -12,7 +12,7 @@ python3 benchmarks/dispatch_sites.py --node "$NODE24" --diagnose
 
 All inputs live in disposable copies. No downloaded project is run. Read the CSV values: successful execution means the audit ran, not that parity passed.
 
-[Latest depth review (v92)](#dart-library-calls) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
+[Latest depth review (v93)](#pascal-unit-visibility) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
 
 ## Three different questions
 
@@ -634,3 +634,63 @@ lack evidence, including 132 Dart differences per pin. Five unsupported
 relationships per pin remain. Local measurements, failed trials and
 binary identities: `.build/dart92/`, final worker under `extension/`.
 No speed, memory or language-wide parity claim follows from these checks.
+
+## Pascal unit visibility
+
+[Matrix](depth-v93.csv) · [Sites](pascal-uses-v93.csv) ·
+[Recovered pairs](pascal-resolved-v93.csv) · [ADR 124](../docs/adr/124.md)
+
+On macOS ARM64, Free Pascal 3.2.4 compiled a [program and three units](../tests/fixtures/pascal/units)
+to annotated assembly in Delphi mode. The [harness](pascal_units.py)
+compares file, caller, line, destination file, routine and multiplicity.
+It counts calls to fixture routines, not runtime helpers. The compiler
+does not link or run a program. No project configuration is loaded.
+
+| Layout | Format 92 | Format 93 | CodeGraph release | CodeGraph development |
+|---|---:|---:|---:|---:|
+| Original | 0/16 | 16/16 | 11/16 | 11/16 |
+| Swap two units | 0/16 | 16/16 | 11/16 | 11/16 |
+| Later unit has a private namesake | 0/16 | 16/16 | 11/16 | 11/16 |
+
+There were no extra calls on these valid programs. Each reference missed
+five explicitly qualified calls per layout. Swapping the units changed
+four destinations. The first resolver stopped at an implementation-only
+routine and scored 12/16 in the third layout. The [unit scope rules](https://docs.freepascal.org/docs-html/current/ref/refsu102.html)
+and assembly agree: that routine is local, not an export. The final
+resolver follows the [reverse uses order](https://downloads.freepascal.org/fpc/docs-pdf/ref.pdf#page=247)
+among visible declarations.
+
+Three independent negative controls changed just one relevant line or
+import. The compiler rejected private access, an absent qualifier and a
+wrong argument count. Format 93 emitted no calls on those lines. Both
+pins linked the wrong-arity call. Format 92 also emitted none, but it
+failed every positive control.
+
+To reproduce, use the macOS ARM64 Free Pascal backend and matching RTL,
+a new output directory, and the [pinned builds](LOOKUPS.md). The test
+compiler came from the [Homebrew fpc](https://formulae.brew.sh/formula/fpc)
+3.2.4 arm64_tahoe bottle, SHA-256
+`05b283f10fab1a483b54430cc92c706291dba8cf9e84a1921f7cc129457cb668`.
+Only the backend and RTL were unpacked into temporary project storage.
+
+```sh
+python3 benchmarks/pascal_units.py --compiler "$FPC/ppca64" --rtl "$FPC/units/aarch64-darwin/rtl" --bin-dir dist --builds "$BUILDS" --node "$NODE24" --assembly asm93
+python3 tests/test_routes.py -k test_pascal
+export CODEGRAPH_SRC="$BUILDS/development"
+python3 benchmarks/language_depth.py --node "$NODE24" --oracle "$CODEGRAPH_SRC" --release-dist "$BUILDS/release/dist" --pascal-uses > uses.csv
+cmp uses.csv benchmarks/pascal-uses-v93.csv
+```
+
+With the same reference CLI on PATH, repeat the difference and strict
+review commands above. Four pairs per pin now match, including lines
+and counts: two imports in TortureProgram.dpr, its Local call and
+RunExample in Example.lpr. No other pairs changed. The warning count
+rose from 20 to 21 because preparse-pascal.pas was previously silent.
+Its 19 nodes and 20 outgoing relationships still match each reference.
+
+Of 1,976 total differences, **830 release and 820 development** remain
+unexplained. Pascal accounts for 54 per pin, including the MakeBase and
+Run calls in TortureProgram.dpr. A confirmed [forward-class defect](../docs/BLOCKERS.md#pascal-forward--29--missing-inheritance-through-a-forward-class) and five unsupported relationships per pin
+also block strict review. The development evidence under
+`.build/pascal93/` includes assembly, failed attempts, both baselines
+and the final worker under `candidate/`. No timing comparison was made.

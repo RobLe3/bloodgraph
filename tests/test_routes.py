@@ -654,6 +654,104 @@ struct Blue {
             (("a.py", "Red::paint"), ("a.py", "color"), "calls"), self.edges()
         )
 
+    def test_pascal_unit_calls(self):
+        for file in (Path(__file__).parent / "fixtures/pascal/units").iterdir():
+            self.put(file.name, file.read_text())
+        cli(self.root, "index")
+        data = canonical(self.root)
+        sym = {s[0]: (s[1], s[4]) for s in data["symbols"]}
+
+        def uses(kind):
+            return sorted((sym[x], line, sym[y]) for _, x, y, k, line, _ in data["edges"] if k == kind)
+
+        tick = ("mathops.pas", "Tick")
+        other = ("other.pas", "Tick")
+        gain = ("mathops.pas", "Gain")
+        relay = ("adapter.pas", "Relay")
+        main = ("sample.lpr", "sample.lpr")
+        work = ("sample.lpr", "Work")
+        self.assertEqual(uses("calls"), sorted([
+            (relay, 9, other), (relay, 10, tick), (relay, 11, other), (relay, 12, gain),
+            (gain, 10, ("mathops.pas", "Local")),
+            (work, 5, tick), (work, 6, gain), (work, 7, tick), (work, 8, gain),
+            (work, 9, other), (work, 10, relay), (main, 13, work), (main, 14, tick),
+            (main, 15, gain), (main, 16, tick), (main, 16, tick),
+        ]))
+        adapter = ("adapter.pas", "adapter.pas")
+        math = ("mathops.pas", "MathOps")
+        unit = ("other.pas", "Other")
+        self.assertEqual(uses("imports"), sorted([
+            (adapter, 3, math), (adapter, 6, unit), (main, 2, math), (main, 2, unit),
+            (main, 2, ("adapter.pas", "Adapter")),
+        ]))
+
+    def test_pascal_broken_body_preserves_unit_not_dispatch(self):
+        self.put("demo.dpr", "program Demo; uses One; begin Tick; end.")
+        valid = "unit One; interface procedure Tick; implementation procedure Tick; begin end; end."
+        broken = valid.replace("begin end", "begin x := ; end")
+        for i, body in enumerate([broken, valid, broken, valid]):
+            self.put("one.pas", body)
+            result = cli(self.root, "sync" if i else "index")
+            self.assertEqual(result["incomplete"], int(body == broken))
+            data = canonical(self.root)
+            q = {s[0]: s[4] for s in data["symbols"]}
+            got = [(k, q[y]) for p, _, y, k, _, _ in data["edges"]
+                   if p == "demo.dpr" and k in ("calls", "imports")]
+            expected = [("imports", "One")]
+            if body == valid:
+                expected.append(("calls", "Tick"))
+            self.assertCountEqual(got, expected)
+            cli(self.root, "index")
+            self.assertEqual(data, canonical(self.root))
+
+    def test_pascal_unit_scope_and_invalidation(self):
+        origin = "unit One; interface procedure Tick; implementation procedure Tick; begin end; end."
+        other = origin.replace("One", "Two")
+        self.put("one.pas", origin)
+        self.put("other/one.pas", origin)
+        self.put("two.pas", other)
+        self.put("decoy.ts", "function Tick() {}")
+
+        def verify(units, body, expected, local="", initial=False):
+            self.put("demo.dpr", f"program Demo; uses {units}; {local} begin {body} end.")
+            cli(self.root, "index" if initial else "sync")
+            before = canonical(self.root)
+            q = {s[0]: (s[1], s[4]) for s in before["symbols"]}
+            seen = sorted(q[y] for p, _, y, k, _, _ in before["edges"]
+                          if p == "demo.dpr" and k == "calls")
+            self.assertEqual(seen, sorted((f, "Tick") for f in expected))
+            cli(self.root, "index")
+            self.assertEqual(before, canonical(self.root))
+
+        one, two = "one.pas", "two.pas"
+        verify("One, Two", "Tick;", [two], initial=True)
+        verify("Two, One", "Tick; TWO.tick; oNE.Tick;", [one, two, one])
+        verify("One", "Two.Tick;", [])
+        verify("One", "Tick(1);", [])
+        verify("One", "with obj do Tick;", [])
+        verify("One", "", [], "procedure Work(Tick: TProc); begin Tick; end;")
+        verify("One", "", [], "procedure Work(One: TObject); begin One.Tick; end;")
+        verify("One", "Tick;", ["demo.dpr"], "procedure Tick; begin end;")
+        verify("One, Two", "Tick;", [two])
+        self.put("two.pas", other.replace("interface procedure Tick;", "interface"))
+        verify("One, Two", "Two.Tick;", [])
+        verify("One, Two", "Tick;", [one])
+        self.put("two.pas", other.replace("procedure Tick;", "procedure Tick(x: integer);"))
+        verify("One, Two", "Tick;", [])
+        self.put("two.pas", other.replace("interface", "interface {$IFDEF X}"))
+        verify("One, Two", "Tick;", [])
+        self.put("two.pas", "unit Two; interface procedure Tick; implementation")
+        verify("One, Two", "Tick;", [])
+        (self.root / two).rename(self.root / "missing.pas")
+        verify("One, Two", "Tick;", [])
+        verify("One, Two", "One.Tick;", [one])
+        self.put("two.pas", other)
+        verify("One, Two", "Tick;", [two])
+        self.put("two.pas", other.replace("unit Two", "unit Three"))
+        verify("One, Two", "Tick;", [])
+        self.put("two.pas", other)
+        verify("One, Two", "Tick;", [two])
+
     def test_ark_component_and_pascal_result(self):
         self.put(
             "a.ets",

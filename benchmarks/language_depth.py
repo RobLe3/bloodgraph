@@ -283,7 +283,20 @@ def invocation_sites(db, native, swift, values=False):
         )
 
 
-def extract_graph(label, cmd, tree, base, files, *, sites=None, swift=False, values=False):
+def pascal_sites(db, native):
+    """Include program entry points and unit imports as well as procedures."""
+    table, path, src, dst = (("symbols", "path", "src", "dst") if native else
+                             ("nodes", "file_path", "source", "target"))
+    rows = db.execute(f"""SELECT s.{path},e.{src},e.{dst},t.name,e.kind,e.line FROM edges e
+        JOIN {table} s ON s.id=e.{src} JOIN {table} t ON t.id=e.{dst}
+        WHERE lower(substr(s.{path},-4)) IN ('.pas','.lpr','.dpr','.dpk')
+        AND e.kind IN ('calls','imports','references','extends','implements')""")
+    for (file, owner, target, name, kind, line), count in sorted(Counter(rows).items()):
+        yield dict(path=file, source_id=owner, target_id=target, name=name,
+                   relation=kind, line=line, occurrences=count)
+
+
+def extract_graph(label, cmd, tree, base, files, *, sites=None, swift=False, values=False, pascal=False):
     work = base / label
     home = base / (label + "-home")
     home.mkdir()
@@ -301,7 +314,8 @@ def extract_graph(label, cmd, tree, base, files, *, sites=None, swift=False, val
         raise RuntimeError("uncheckpointed index")
     with closing(sqlite3.connect(path.as_uri() + "?immutable=1", uri=True)) as db:
         if sites is not None:
-            sites.extend(dict(engine=label, **row) for row in invocation_sites(db, bg, swift, values))
+            selected = pascal_sites(db, bg) if pascal else invocation_sites(db, bg, swift, values)
+            sites.extend(dict(engine=label, **row) for row in selected)
         return snapshot(db, bg, files)
 
 
@@ -321,6 +335,11 @@ def main():
         "--differences",
         action="store_true",
         help="emit one record per unshared directed relationship",
+    )
+    reports.add_argument(
+        "--pascal-uses",
+        action="store_true",
+        help="retain Pascal calls, unit imports, references and inheritance by site",
     )
     reports.add_argument(
         "--dart-sites",
@@ -350,10 +369,11 @@ def main():
         files = corpus(repo, tree)
         graphs = {}
         swift = args.swift_sites or args.swift_uses
-        sites = [] if args.dart_sites or args.dart_uses or swift else None
+        sites = [] if args.dart_sites or args.dart_uses or swift or args.pascal_uses else None
         for label, cmd in references(args).items():
             graph = extract_graph(
-                label, cmd, tree, base, files, sites=sites, swift=swift, values=args.swift_uses or args.dart_uses
+                label, cmd, tree, base, files, sites=sites, swift=swift,
+                values=args.swift_uses or args.dart_uses, pascal=args.pascal_uses,
             )
             graphs[label] = graph
             if label == "bloodgraph":

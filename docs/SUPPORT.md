@@ -244,3 +244,10 @@ rejected format 91. Explicit sync retained the workspace identity, added
 The old writer refused the upgraded database. Reindexing matched the
 checked tables. Restore the matching old pair and consistent backup
 to roll back. This rehearsal did not touch a live client or installer.
+
+**Format 93.** The macOS ARM64 rehearsal rejected reads before the
+92→93 upgrade. Explicit sync retained the workspace owner, added 16
+Pascal calls and five imports, and matched clean reindexing. The older
+writer refused the upgraded database without changing the checked
+tables. Restore the matching pair and pre-upgrade backup to roll back.
+This was a disposable source workspace, not a distribution test.

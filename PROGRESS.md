@@ -2,6 +2,12 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Pascal unit visibility — format 93, local only
+
+[Free Pascal assembly check](benchmarks/DEPTH.md#pascal-unit-visibility): 0/16 → 16/16 in each of three layouts, no extras. Both CodeGraph pins found 11/16 in each. Three rejected calls stayed absent. The broader comparison recovered two calls and two imports per pin. A previously silent Pascal error raised the warning count to 21. Strict review remains open with 830/820 unexplained differences, including 54 Pascal relationships per pin, plus a confirmed forward-class defect and five unsupported relationships per pin.
+
+Offline `make test` passed, including 118 benchmark harness tests. Verified 25 routing tests, including 19 Pascal scope states and four damage/repair states, 153 contracts, 19 native tests, 92→93 sync and downgrade refusal, both Python controls, 492 SDK opens and 984 live responses. Basic and dispatch controls remain 35/35 and 18/18. Local evidence: `.build/pascal93/candidate/`. Next: Pascal receivers, overloads and missing cross-file evidence. Performance and release gates are unchanged.
+
 ## Dart libraries and unnamed extensions — format 92, local only
 
 [Analyzer comparison](benchmarks/DEPTH.md#dart-library-calls): 0/11 → 11/11 imported calls, no extras. Both CodeGraph pins found 4/11 with eight extras. An unrelated Map construction no longer points at an unnamed extension. The 211-file comparison now has 1,984 differences, including changed containment identities. Strict review remains open: 835/825 unexplained differences, including 132 Dart pairs per pin, plus five unsupported relationships per pin.

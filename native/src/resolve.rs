@@ -1794,6 +1794,9 @@ fn derive(db: &Connection, paths: &[String], staged: bool) -> Res<()> {
     receivers(db, types)?;
     owner_calls(db, staged)?;
     routes::link(db)?;
+    if present("pascal")? {
+        pascal::link(db)?;
+    }
     if present("dart")? {
         dart::link(db)?;
     }

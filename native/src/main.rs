@@ -6,6 +6,7 @@ mod component;
 mod context;
 mod dart;
 mod delphi;
+mod pascal;
 mod dispatch;
 mod evidence;
 mod extract;
@@ -32,7 +33,7 @@ use std::{
     path::{Component, Path},
 };
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
-const INDEX_VERSION: i32 = 92;
+const INDEX_VERSION: i32 = 93;
 const FIRST_OWNED_INDEX: i32 = 59;
 const SCHEMA: &str = concat!(
     include_str!("schema.sql"),

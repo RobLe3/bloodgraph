@@ -262,3 +262,10 @@ Dart cross-library call occurrences without extras. Both pins found
 4/11 with eight extras. This narrow control does not cover package
 resolution or receiver dispatch. The separate 211-file comparison
 still has 132 unexplained Dart differences per pin.
+
+[Pascal units, format 93](../benchmarks/DEPTH.md#pascal-unit-visibility):
+16/16 compiler calls in each of three layouts versus 11/16 for each
+reference. Precedence, private declarations and explicit qualification
+are covered for the selected forms. The wider audit still has 54
+unexplained Pascal relationships per pin, a missing inheritance edge
+and an unsupported package case.

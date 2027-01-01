@@ -473,6 +473,8 @@ fn decode(
             "swift_field"
         } else if r[4] == 252 {
             "dart_library"
+        } else if r[4] == 253 {
+            "pascal_unit"
         } else if r[4] == 225 {
             diagnostic.get_or_insert_with(|| {
                 "Python syntax tree contains errors; partial results".into()
@@ -485,6 +487,10 @@ fn decode(
         let name = text(r, 16, arena)?;
         let line = word(r, 8)?;
         let column = word(r, 12)? as usize;
+        if kind == "pascal_unit" && name == "partial tree" {
+            diagnostic.get_or_insert_with(|| "Pascal syntax tree contains errors; partial results".into());
+            continue;
+        }
         if kind == "py_value" {
             // All symbols in this file are present. Publish a file-local edge
             // in the same savepoint, never a global name match or call.
