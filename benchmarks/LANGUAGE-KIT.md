@@ -86,3 +86,7 @@ python3 -B "$K/dashboard3.py" ac-recheck ac-recheck-report
 ```
 
 Use a new label for each repeat. See the archive README for preflight, smoke and trace commands. In `evidence/`, use `battery-report/` and `ac-report/` for smoke only, `ac-report2/` for scans, `trace-b-1000.jsonl` for routes, and `sdk-open.jsonl` and `minimal.jsonl` for contention. The reports include per-cell denominators, p50/p95/p99, label mappings, raw checks and hashes. Response lengths are not equivalent-content savings. Do not extrapolate generated inputs to application or vendor projects.
+
+### Targeted SDK follow-up
+
+The [15466d2 read-only diagnostic](SDK.md#warm-sdk-diagnostic-on-15466d2) reuses the TS ring and TS/Rust substitution without rerunning the whole kit. It measures 512 warm calls per engine and cell. Keep it separate from the stock scan, the live freshness matrix and the cold-index campaign.

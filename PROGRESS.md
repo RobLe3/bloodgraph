@@ -8,6 +8,8 @@
 
 Ten matched Microsoft edits cut median explicit sync 27.4% and CPU 28.7% vs 8bc5392. [Open costs](docs/BLOCKERS.md): +3.2% sampled RSS and +16 KiB index directory. The [#39 recheck](docs/PARITY.md#upstream-drift-on-2027-01-01) passed. New [Ruby block parameter defect](benchmarks/DEPTH.md#ruby-block-parameter-development-control) and 29 upstream commits need follow-up. Keep #27 open for sustained sessions, #41 for matched linked edits and #29 for semantic correctness.
 
+[Warm SDK](benchmarks/SDK.md#warm-sdk-diagnostic-on-15466d2): all four medians lower than both references, none at 2×. Only two of 12 percentile cells met the target. Rejected the second cache after mixed tails. The [linked comparisons](benchmarks/EDITS.md#linked-edit-check-on-15466d2) did not establish a stable win or regression on the two priority actions. Keep #41 open.
+
 ## Resumed from ed33c1b — 2027-01-01
 
 The [empty-export guard](benchmarks/EDITS.md#empty-exported-instance-set) cut median explicit sync by 5.1% and CPU by 5.6% on the dense Microsoft edit. All 105 contract tests, 17 native tests, four graph comparisons and four workspace inventories passed. #27 remains open. The follow-up above tests a narrow incremental path. Keep #41 and #29 separate; #28 still needs owner approval.

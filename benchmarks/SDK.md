@@ -126,3 +126,22 @@ macOS ARM64, Node 24.20.0, [retained worker](EDITS.md#keep-clean-lexical-calls-i
 ## Format 61 local recheck
 
 The matching Node 24.20.0 adapter (SHA-256 `7080ad7ef34555ba098dd512d6206dc2a24f893fb8c1c51a8098b3e56d6c5b36`) and clean macOS ARM64 development build passed ownership and schema recovery, lifecycle, ranking, lookup, traversal, context, cycles and reopen. A fresh run at 1/8/32 readers passed all 492 opens and searches and 984 live observations. These one-file controls do not establish throughput, tail latency, durability under prolonged load or cross-platform compatibility. The [format-60 checks](#format-60-reader-projections) describe what the reader validates.
+
+## Warm SDK diagnostic on 15466d2
+
+[Latency by case, engine, concurrency and percentile](sdk-v61-leaf.csv), macOS ARM64, Node 24.20.0. Four batches of 128 searches per engine and cell, reversing the engine order on alternate batches. Both pinned 1.6.7 builds, the reader bridge and Node matched the retained kit hashes. The 1,000-file synthetic graphs passed the kit assertions and did not change during reads. All 6,144 measured top names and paths matched. These are warm JSONL round trips, not in-process calls. The kit's eight questions rotate on one client; at eight clients each repeats one question. Do not compare the absolute times with the older 16-observation scan or infer general tail superiority.
+
+| Case | Clients | Bloodgraph p50 µs | Best peer µs | 2× threshold µs |
+|---|---:|---:|---:|---:|
+| TS ring | 1 | 94.292 | 127.459 | 63.730 |
+| TS ring | 8 | 288.667 | 312.459 | 156.230 |
+| TS ring plus Rust | 1 | 91.791 | 124.791 | 62.396 |
+| TS ring plus Rust | 8 | 283.875 | 306.042 | 153.021 |
+
+All four medians and all eight tail measurements were lower than both peers. Only the two single-client p99s reached 2×. Percentiles use the nearest rank; the numerical targets are descriptive, not confidence bounds. The single-client p99s represent very few tail observations. The tests do not compare whole response contracts or qualify missing, ambiguous or vendor queries.
+
+Reproduce locally from the retained kit and clean 15466d2 build using the archived `sdkprobe.py` and `sdk-start.sh` in `.build/next61/`. The diagnostic uses kit `workloads.generate`, `bench.fresh` and `readers.measure` with the scan questions, no application code and no other timed jobs. Rescore using `python3 -B benchmarks/sdk_diagnostic.py .build/next61/sdk-baseline.jsonl`. Ownership and lifecycle tests passed; the 1/8/32-reader controls again passed 492/492 opens and 984/984 live answers. [Linked edits](EDITS.md#linked-edit-check-on-15466d2) are a different workload.
+
+### Rejected single-hit cache
+
+An experimental separate 64-entry map retained only successful single-hit identities, invalidated by the same data version as Blood's ranked results. No reader checks were removed. Repeated in-process lookups fell from about 31 to 23 µs. Six alternating 256-request pairs on the TypeScript ring cut the one-reader SDK median from 84.33 to 76.58 µs. But p99 rose from 190 to 201 µs; eight-reader p95 rose from 404 to 410 µs and p99 from 469 to 483 µs. At 32 readers median fell from 902 to 884 µs. Only the one-reader median had a paired interval excluding equality. The experiment passed the lifecycle and 1/8/32 controls. Do not add a second cache for an uncertain multi-reader gain. The adapter in 15466d2 remains unchanged.

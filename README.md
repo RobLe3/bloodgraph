@@ -104,6 +104,8 @@ Run `python3 scripts/progress.py` for a live GitHub issue summary. Add `--watch`
 
 The [declaration-only refresh](benchmarks/EDITS.md#declaration-only-refresh) passed 270/270 standard edits and 30/30 edits under full load on a local macOS ARM64 development build. That result covers specific workloads, not arbitrary edits or a production rollout.
 
+The [warm SDK diagnostic](benchmarks/SDK.md#warm-sdk-diagnostic-on-15466d2) beat both pinned medians on four synthetic workloads. None reached the 2× target. This does not establish a general advantage for real projects.
+
 The [empty-export guard](benchmarks/EDITS.md#empty-exported-instance-set) reduced explicit sync time on Microsoft TypeScript. This is a comparison with an earlier Bloodgraph build, not a loaded freshness pass or a win over CodeGraph.
 
 The monitor separates the nine-cell edit matrix, earlier development stress matrix and individual load trials. For [maximum load](benchmarks/EDITS.md#format-61-maximum-load-profile), read three numbers: deadlines met, edits fully covered by two builds and two indexing jobs, and edits meeting both conditions. All three must reach 30/30. A timely answer without full overlap is not a pass. Instrumented runs diagnose delays; they do not qualify release binaries.
