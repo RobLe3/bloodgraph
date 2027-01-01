@@ -2,6 +2,12 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## C and C++ external linkage — format 83, local only
+
+[Module controls](benchmarks/AGENT-REVIEW.md#external-linkage): 14→18/18 external targets on each layout, 9/9 local, no extras. Both CodeGraph pins match. The first patch had two false C++ calls. The revision passed all six Clang sites and 55 edit/rebuild states. Real build targets and headers remain open.
+
+Staged checks passed: 146 contracts, 17 native tests, six typed-dispatch tests, both 1,500-call Python controls, 492 SDK opens, 984 live reads and 82→83 sync. Strict replay found three new definition facts in depth fixtures, no lost rows or changed edges. JS/TS graphs matched format 82 exactly. No timing requalification. Offline `make test` passed, including 111 benchmark harness tests. Local evidence: `.build/linkage83/`. Next: verify type ownership inside TypeScript namespaces. No public checkpoint or cutover.
+
 ## Ruby relative loads — format 82, local only
 
 [Module probes](benchmarks/AGENT-REVIEW.md#ruby-relative-loads) now pass 14/18 external targets on each layout vs 18/18 on both pins. All kept 9/9 local with no extra targets. The four C/C++ targets remain open. No broad language or timing qualification.

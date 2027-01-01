@@ -172,3 +172,7 @@ shadow blocks the signature fallback. The query layer does not guess.
 [Explicit Ruby relative loads](adr/112.md) produce file-local proof facts
 during extraction. The ordinary resolver joins those facts across loaded
 paths. Instance lookup and singleton calls use different evidence.
+
+[C and C++ linkage](adr/113.md) uses declaration-order evidence from
+the existing parse tree and transaction-local candidate selection.
+The adapter never loads a build system or compiler at query time.

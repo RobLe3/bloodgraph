@@ -1,6 +1,7 @@
 // SQLite and kernel adapter. Query policy and presentation belong to the Blood client.
 mod ancestry;
 mod bridge;
+mod c_linkage;
 mod component;
 mod context;
 mod delphi;
@@ -30,7 +31,7 @@ use std::{
     path::{Component, Path},
 };
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
-const INDEX_VERSION: i32 = 82;
+const INDEX_VERSION: i32 = 83;
 const FIRST_OWNED_INDEX: i32 = 59;
 const SCHEMA: &str = concat!(
     include_str!("schema.sql"),

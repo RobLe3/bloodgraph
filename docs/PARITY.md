@@ -210,3 +210,8 @@ recovered six development sites in format 81. This is separate from the
 [Format 82](../benchmarks/AGENT-REVIEW.md#ruby-relative-loads) recovers the
 Ruby singleton calls in both layouts. The remaining four external targets
 per layout are C and C++. Static same-name decoys must stay unlinked.
+
+[Format 83](../benchmarks/AGENT-REVIEW.md#external-linkage) matches both
+pins on 18/18 external and 9/9 local targets per layout. Static namesakes
+are not selected. This covers simple sibling definitions, not headers,
+linker configuration or general C++ overload resolution.

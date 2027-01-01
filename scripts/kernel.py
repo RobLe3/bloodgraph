@@ -103,6 +103,7 @@ stamp = hashlib.sha256(
     + (adapter.parent / "ruby_append.rs").read_bytes()
     + (adapter.parent / "ruby_scope.rs").read_bytes()
     + (adapter.parent / "ruby_relative.rs").read_bytes()
+    + (adapter.parent / "c_linkage.rs").read_bytes()
 ).hexdigest()
 if not marker.exists() or marker.read_text() != stamp:
     marker.unlink(missing_ok=True)
@@ -113,6 +114,26 @@ if not marker.exists() or marker.read_text() != stamp:
     if proc.wait():
         raise SystemExit("missing pinned CodeGraph revision")
     embedded_kernel.apply(out, adapter)
+    ccpp = out / "src/ccpp/mod.rs"
+    source = ccpp.read_text()
+    for before, after in (
+        ("pub struct Walker<'t> {", "    bg_facts: LinkFacts<'t>,"),
+        ("    let mut w = Walker {", "        bg_facts: HashMap::new(),"),
+        ('        let Some(row) = self.create_node("function", &name, node, extra) else { return };',
+         """        if let Some(facts) = self.bg_facts.remove(&node.id()) {
+            for (code, key, site) in facts {
+                self.push_ref_at(row, &key, code, site);
+            }
+        }"""),
+    ):
+        if source.count(before) != 1:
+            raise SystemExit("C/C++ linkage anchor changed")
+        source = source.replace(before, before + "\n" + after)
+    visit = "    w.visit_node(tree.root_node());"
+    if source.count(visit) != 1:
+        raise SystemExit("C/C++ walk anchor changed")
+    source = source.replace(visit, "    w.bg_facts = w.bg_linkage(tree.root_node());\n" + visit)
+    ccpp.write_text(source + "\n" + (adapter.parent / "c_linkage.rs").read_text())
     manifest = out / "Cargo.toml"
     s = manifest.read_text()
     s = re.sub(r"(?m)^napi[^\n]*\n", "", s).replace(

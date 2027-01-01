@@ -369,3 +369,33 @@ both calls. The final candidate passed all states against clean rebuilds.
 Ruby append controls stayed 18/18 and block controls 9/9. Eight graph
 tables matched on 1,444 earlier inputs. No timing requalification.
 [ADR 112](../docs/adr/112.md). Local evidence: `.build/ruby82/`.
+
+### External linkage
+
+Format 83, macOS ARM64. The [same module replay](#rust-child-modules)
+now exits zero. [Per-target results](modules-v83.csv) on both the original
+and renamed layouts: **18/18 external and 9/9 local** for Bloodgraph and
+both pinned CodeGraph builds. Versus [format 82](modules-v82.csv), only
+the two C and two C++ external answers changed on each layout. All
+eight changes recovered the intended provider, with no extra endpoints.
+These are nine isolated language fixtures, not a mixed-language link test.
+
+- `python3 -B benchmarks/linkage_compilers.py --bin-dir dist` compares
+  repeated calls and source lines against Clang 21 LLVM IR, including
+  a private namesake. No fixture executable runs. Format 82 missed all
+  six. The first patch found six but added two false C++ calls inside
+  `noexcept` and a discarded `if constexpr` branch. The revised patch
+  matched 3/3 in C and 3/3 in C++, with no extras.
+- `python3 -B tests/test_contracts.py -k test_external_linkage` compares
+  incremental graphs with rebuilds across 24 C and 31 C++ states.
+  Controls cover aliases of function pointers, conflicting definitions,
+  repeated prototypes, arity, malformed input, removal and restoration.
+- Strict graph equality with format 82 passed across all eight tables
+  on the 1,233 JS/TS inputs. It failed on the 211-file depth corpus:
+  references increased by three, none removed. All three are definition
+  facts at line 1 of `plain.h`, `extension.cc` and `device.cuh` under
+  `supplement/`. The other seven tables, including all 5,299 edges,
+  matched. Neither header is an eligible provider.
+
+See [ADR 113](../docs/adr/113.md). Raw diagnostics: `.build/linkage83/`.
+No new timing or general language-depth claim.

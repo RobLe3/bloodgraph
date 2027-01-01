@@ -1758,6 +1758,9 @@ fn derive(db: &Connection, paths: &[String], staged: bool) -> Res<()> {
         rust::relations(db)?;
         rust::children::link(db, &all)?;
     }
+    if present("c")? || present("cpp")? {
+        c_linkage::link(db)?;
+    }
     if present("ruby")? {
         ruby::relative(db)?;
     }

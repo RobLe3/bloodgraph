@@ -430,6 +430,12 @@ fn decode(
             "rb_singleton"
         } else if r[4] == 232 {
             "rb_site"
+        } else if r[4] == 233 {
+            "c_external"
+        } else if r[4] == 234 {
+            "c_site"
+        } else if r[4] == 235 {
+            "c_internal"
         } else if r[4] == 225 {
             diagnostic.get_or_insert_with(|| {
                 "Python syntax tree contains errors; partial results".into()

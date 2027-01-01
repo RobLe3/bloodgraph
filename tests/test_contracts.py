@@ -582,6 +582,76 @@ class Worker {
         check("    queue.each { |route| if queue then route; route() end }\n    route\n",
               [4, 5])
 
+    def test_external_linkage_requires_visible_prototype_and_unique_definition(self):
+        for ext in ("c", "cpp"):
+            with self.subTest(ext=ext):
+                self.check_external_linkage(ext)
+
+    def check_external_linkage(self, ext):
+        entry = f"{ext}/client.{ext}"
+        lib = f"{ext}/math.{ext}"
+        alt = f"{ext}/alt.{ext}"
+        consumer = """extern int score(int);
+int total(int x) { return score(x) + score(3); }
+"""
+        provider = "int score(int value) { return value; }"
+        hidden = "static " + provider
+        # The directory also has an unrelated translation unit in the other language.
+        self.put(f"{ext}/unused." + ("c" if ext == "cpp" else "cpp"), provider)
+        self.put(f"other/alt.{ext}", hidden)
+        states = [
+            (consumer, provider, hidden, 2),
+            (consumer, provider, provider, 0),
+            (consumer, "int score(int);\n" + provider, hidden, 2),
+            (consumer.replace("int total", "extern int score(int); int total"), provider, hidden, 2),
+            (consumer.replace("score(int)", "score(int, ...)"), provider, hidden, 0),
+            (consumer, provider, "extern int score(int);\n" + provider, 0),
+            (consumer, provider, "static int score(int x);\n" + provider, 0),
+            (consumer, provider, hidden, 2),
+            (consumer, hidden, hidden, 0),
+            (consumer, provider.replace("int value", "char value"), hidden, 0),
+            (consumer, provider.replace("int score", "double score"), hidden, 0),
+            (consumer, provider[:-1], hidden, 0),
+            (consumer, None, hidden, 0),
+            (consumer, provider, hidden, 2),
+            (consumer.split("\n", 1)[1], provider, hidden, 0),
+            (consumer.replace("extern ", "static "), provider, hidden, 0),
+            (consumer.replace("score(x)", "score()"), provider, hidden, 1),
+            (consumer.replace("int x", "int (*score)(int), int x"), provider, hidden, 0),
+            (consumer.replace("return", "int (*score)(int) = 0; return"), provider, hidden, 0),
+            (consumer.replace("return", "return sizeof(score(x)) +"), provider, hidden, 2),
+            ("#define score(x) 1\n" + consumer, provider, hidden, 0),
+            (consumer, "#if FEATURE\n" + provider + "\n#endif", hidden, 0),
+            (consumer, provider, None, 2),
+            (consumer.replace("extern ", ""), provider, hidden, 2),
+        ]
+        if ext == "cpp":
+            states.extend([
+                ("int score(double);\n" + consumer, provider, hidden, 0),
+                (consumer.replace("return", "return noexcept(score(x)) +"), provider, hidden, 2),
+                (consumer.replace("return", "if constexpr(false) score(x); return"), provider, hidden, 2),
+                (consumer.replace("return", "typeid(score(x)); return"), provider, hidden, 2),
+                (consumer, "namespace { " + provider + " }", hidden, 0),
+                (consumer, 'extern "C" ' + provider, hidden, 0),
+                (consumer.replace("score(int)", "score()").replace("score(x)", "score()"),
+                 "int score() { return 4; }", hidden, 1),
+            ])
+        for i, (src, target, decoy, count) in enumerate(states):
+            for path, body in [(entry, src), (lib, target), (alt, decoy)]:
+                if body is None:
+                    (self.root / path).unlink()
+                else:
+                    self.put(path, body)
+            cli(self.root, "sync" if i else "index")
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[4]) for s in graph["symbols"]}
+            self.assertCountEqual(
+                [(sym[a][1], line, *sym[b]) for path, a, b, k, line, _ in graph["edges"]
+                 if k == "calls" and path == entry and sym[b][0] != entry],
+                [("total", 2, lib, "score")] * count, i)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), i)
+
     def test_ruby_relative_singleton_uses_only_loaded_constants(self):
         consumer = """require_relative '../lib/store'
 def fetch

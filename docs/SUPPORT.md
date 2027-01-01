@@ -183,3 +183,8 @@ Mismatched reader and writer attempts did not change the checked rows.
 **Format 82.** Explicit 81→82 sync on a disposable mixed copy recovered
 the Ruby call, retained ownership and matched rebuild. The incompatible
 reader and writer both failed without changing checked rows.
+
+**Format 83.** On a disposable mixed copy, explicit 82→83 sync added the
+two external C and C++ calls and matched a clean index. Workspace identity
+stayed fixed. Incompatible read and downgrade attempts left the checked
+rows unchanged. This is not authorization to migrate a working index.
