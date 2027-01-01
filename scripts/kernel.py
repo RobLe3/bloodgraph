@@ -108,6 +108,7 @@ stamp = hashlib.sha256(
     + (adapter.parent / "dart_library.rs").read_bytes()
     + (adapter.parent / "pascal_units.rs").read_bytes()
     + (adapter.parent / "terraform_scope.rs").read_bytes()
+    + (adapter.parent / "terraform_provider.rs").read_bytes()
     + (adapter.parent / "swift_values.rs").read_bytes()
     + (adapter.parent / "swift_stored.rs").read_bytes()
     + (adapter.parent / "c_linkage.rs").read_bytes()

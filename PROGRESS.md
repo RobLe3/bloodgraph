@@ -2,6 +2,12 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Explicit Terraform provider selection — format 98, local only
+
+[HCL control](benchmarks/DEPTH.md#terraform-provider-selections): 0/5 → 5/5, no extras, matching both pins. All 24 edit and validation states matched clean builds. The 211-file comparison did not change. Review of eight differences per pin found six conflicting or repeated declarations and two invalid defaults, not eight recovered links. Strict review remains open: 783/773 unexplained plus five unsupported per pin. Next: invalid alias display and Dart reference ownership.
+
+Offline `make test` passed, including 124 benchmark tests. Verified 36 routing tests, 153 contracts, 19 native tests, a disposable 97→98 upgrade and downgrade refusal, both Python controls at 1,500/1,500, 492 SDK opens and 984 live responses. Basic and advanced controls stayed 35/35 and 18/18. Local evidence: `.build/provider98/`. No performance or release qualification.
+
 ## Terraform sibling recovery — format 97, local only
 
 [HCL recovery](benchmarks/DEPTH.md#terraform-sibling-recovery) confirms that the output owns the traversal, not the damaged resource. Both pins show a self-reference. The revised worker restores the output and preserves the warning. A previously silent error brings the inventory to 22 warned files. Strict review remains open: 791/781 unexplained, including eight Terraform provider differences per pin, plus five unsupported relationships per pin.

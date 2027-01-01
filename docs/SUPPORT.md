@@ -275,3 +275,9 @@ reference without removing an edge or changing the workspace owner.
 The old writer rejected the new format. A clean rebuild matched. For
 rollback restore the earlier pair and consistent pre-sync backup.
 A Terraform partial-results warning still requires source review.
+
+**Format 98.** A disposable macOS ARM64 97→98 sync added five explicit
+provider references, preserved all earlier edges and kept the same
+owner. Status rejected format 97 before sync. The old writer refused
+format 98 without changing the checked tables. A clean rebuild matched.
+For rollback use the original binary pair and consistent pre-sync backup.

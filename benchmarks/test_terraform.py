@@ -51,6 +51,29 @@ class TerraformReferences(unittest.TestCase):
             else:
                 self.assertEqual(link["source_id"], link["target_id"])
 
+    def test_provider_disagreements_are_not_valid_unambiguous_links(self):
+        sites = records("terraform-providers-v98.csv")
+        decisions = records("depth-reviews.csv")
+        bg = [r for r in sites if r["engine"] == "bloodgraph"]
+        self.assertFalse(any(int(r["occurrences"]) for r in bg))
+        self.assertEqual({(Path(r["target_path"]).name, int(r["declaration"])) for r in bg
+                          if r["address"] == "provider.aws.east"},
+                         {("broken-shapes.tf", 7), ("torture.tf", 18)})
+        targets = {r["target_id"] for r in bg}
+        for engine in ("release", "development"):
+            peer = [r for r in sites if r["engine"] == engine]
+            self.assertEqual(targets, {r["target_id"] for r in peer})
+            edges = [r for r in peer if r["source_id"]]
+            self.assertCountEqual([(int(r["line"]), int(r["declaration"])) for r in edges],
+                                  [(19, 7), (44, 7), (73, 7), (130, 7), (286, 7),
+                                   (110, 23), (92, 28), (131, 12)])
+            reviewed = [r for r in decisions if r["reference"] == engine
+                        and "terraform-providers-v98.csv" in r["evidence"]]
+            self.assertCountEqual([(r["source_id"], r["target_id"]) for r in edges],
+                                  [(r["source_id"], r["target_id"]) for r in reviewed])
+            self.assertEqual(Counter(r["classification"] for r in reviewed),
+                             {"CodeGraph defect": 2, "Legitimate semantic difference": 6})
+
     def test_duplicates_are_not_recovered_references(self):
         decisions = records("depth-reviews.csv")
         for peer in ("release", "development"):

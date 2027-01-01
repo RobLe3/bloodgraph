@@ -18,11 +18,11 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def observe(db, native):
+def observe(db, native, files):
     table, path, q, src, dst = (("symbols", "path", "q", "src", "dst") if native else
                                ("nodes", "file_path", "qualified_name", "source", "target"))
     paths = {r[0] for r in db.execute(f"SELECT DISTINCT {path} FROM {table}")}
-    if paths != {"vars.tf", "out.tf"}:
+    if paths != set(files):
         raise ValueError(f"unequal files {paths}")
     return Counter(db.execute(f"""SELECT a.{path},a.{q},b.{path},b.{q},e.line
         FROM edges e JOIN {table} a ON a.id=e.{src} JOIN {table} b ON b.id=e.{dst}
@@ -56,11 +56,15 @@ def competing(commands, source, base):
 
 
 def run(args):
-    source = FIXTURE / "module"
+    if args.providers and args.conflicts:
+        raise ValueError("the conflict layout requires the module oracle")
+    source = FIXTURE / ("providers" if args.providers else "module")
+    files = ("use.tf", "defs.tf") if args.providers else ("out.tf", "vars.tf")
+    control = "provider-expected.txt" if args.providers else "expected.txt"
     out = sp.check_output([args.oracle.resolve()], cwd=source, text=True, timeout=10)
-    if out != (FIXTURE / "expected.txt").read_text():
+    if out != (FIXTURE / control).read_text():
         raise ValueError("the HCL traversals changed")
-    expected = Counter(("out.tf", src, "vars.tf", dst, int(line))
+    expected = Counter((files[0], src, files[1], dst, int(line))
                        for src, dst, line in (r.split() for r in out.splitlines()))
     commands = {"bloodgraph": [args.bin_dir.resolve() / "bloodgraph"]}
     for peer, pin in PINS.items():
@@ -73,7 +77,7 @@ def run(args):
     with TemporaryDirectory() as tmp:
         for engine, cmd in commands.items():
             with indexed(engine, cmd, source, Path(tmp) / engine) as (db, native):
-                actual = observe(db, native)
+                actual = observe(db, native, files)
             if engine == "bloodgraph":
                 passed = actual == expected
             print(json.dumps(dict(engine=engine, matched=sum((expected & actual).values()),
@@ -91,4 +95,5 @@ if __name__ == "__main__":
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--node", required=True)
     parser.add_argument("--conflicts", action="store_true")
+    parser.add_argument("--providers", action="store_true")
     run(parser.parse_args())

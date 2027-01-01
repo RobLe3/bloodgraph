@@ -283,8 +283,14 @@ one unsupported package relationship per pin.
 [Format 96](../benchmarks/DEPTH.md#terraform-module-addresses)
 matches HCL on 12 module-address occurrences. Both pins add four
 loop-local false links. This does not establish Terraform or OpenTofu
-parity. There are still nine unexplained Terraform differences per pin.
+parity. Nine Terraform differences per pin remained unexplained at format 96.
 
 [Format 97](../benchmarks/DEPTH.md#terraform-sibling-recovery) agrees
 with HCL rather than the pins' resource self-reference. Eight provider
-differences per pin remain unexplained. Recovery is deliberately narrow.
+differences per pin remained unexplained at format 97. Recovery is deliberately narrow.
+
+[Format 98](../benchmarks/DEPTH.md#terraform-provider-selections) now
+matches both pins on five explicit provider selections. Review explained
+the remaining eight Terraform differences per pin, all on invalid or
+conflicting inputs. No graph changed in that corpus. Implicit selection,
+complex expressions and real module trees still need verification.

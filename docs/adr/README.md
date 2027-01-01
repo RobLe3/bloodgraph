@@ -128,3 +128,4 @@
 - [126 Bind Pascal inherited calls by implementation and argument shape](126.md)
 - [127 Resolve Terraform addresses after lexical scope](127.md)
 - [128 Preserve intact Terraform outputs after a damaged attribute](128.md)
+- [129 Bind explicit Terraform provider selections by role](129.md)

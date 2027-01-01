@@ -148,12 +148,17 @@ pub fn link(db: &Connection) -> Res<()> {
     let mut refs = db.prepare(
         "SELECT r.path,r.src,r.name,r.line,r.kind FROM files f
          CROSS JOIN refs r INDEXED BY refs_path ON r.path=f.path
-         WHERE f.lang='terraform' AND (r.kind='tf_suffix' OR (r.kind='references'
+         WHERE f.lang='terraform' AND (r.kind='tf_suffix' OR (r.kind IN ('references','tf_selection')
            AND (coalesce(f.error,'')='' OR r.name GLOB 'var.*')))
            AND instr(r.name,':')=0",
     )?;
     let mut targets = db.prepare_cached(
-        "SELECT s.path,s.id,coalesce(f.error,'') FROM symbols s INDEXED BY sym_q
+        "SELECT s.path,s.id,coalesce(f.error,''),
+           CASE WHEN s.kind='namespace' THEN EXISTS (
+             SELECT 1 FROM refs r INDEXED BY refs_path WHERE r.path=s.path
+               AND r.src=s.id AND r.kind='tf_config' AND r.name=s.q
+           ) END
+         FROM symbols s INDEXED BY sym_q
          JOIN files f ON f.path=s.path WHERE s.q=? AND f.lang='terraform'
            AND lower(s.path) NOT GLOB '*.tfvars' AND s.kind=?",
     )?;
@@ -172,6 +177,7 @@ pub fn link(db: &Connection) -> Res<()> {
             "local" => "constant",
             "module" => "module",
             "data" if tail.contains('.') => "class",
+            "provider" if row.get_ref(4)?.as_str()? == "tf_selection" => "namespace",
             "provider" | "output" | "data" => continue,
             _ => "class",
         };
@@ -188,6 +194,7 @@ pub fn link(db: &Connection) -> Res<()> {
                 !hit.get_ref(2)?.as_str()?.is_empty()
             };
             if target.is_some()
+                || (head == "provider" && !hit.get::<_, bool>(3)?)
                 || (head != "var" && excluded)
                 || (head != "var" && hit.get_ref(1)?.as_str()? == row.get_ref(1)?.as_str()?)
             {

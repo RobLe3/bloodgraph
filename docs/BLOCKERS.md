@@ -424,3 +424,24 @@ parser emitted a warning only when it extracted no symbols. The revised
 worker reports partial results for nonempty error trees too. Four
 negative cases now warn without taking the special recovery path.
 Repair clears the warning. This doesn't detect all invalid configurations.
+
+### TF-PROVIDER · #29, #31 · missing explicit provider dependencies
+
+On macOS ARM64, ece50d2 lost all five links in the
+[provider fixture](../benchmarks/DEPTH.md#terraform-provider-selections).
+The linker discarded provider addresses. The first repair passed valid
+sites but linked an invalid mixed-case name. Format 98 requires syntax
+evidence at both endpoints. All five links now match HCL without extras.
+The two route tests cover 24 states including duplicate targets, invalid
+aliases, repeated attributes, edits and restoration. Each graph matched
+a clean build. Keep implicit selection and module boundaries open.
+
+### TF-LABEL · #31 · invalid aliases still look like defaults
+
+The pinned torture.tf:28 alias needs a variable. The parser cannot
+decode it as a static string but still labels the namespace as an
+unaliased provider. Format 98 rejects this destination for links, not
+for symbol display. See the [declarations](../benchmarks/terraform-providers-v98.csv).
+Require explicit uncertainty on the invalid label without losing the
+source location or changing valid default lookup. Add a search and
+repair regression before treating navigation results as validated.

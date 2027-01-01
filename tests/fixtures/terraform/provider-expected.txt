@@ -1,0 +1,5 @@
+example_item.record provider.example.east 1
+data.example_item.shared provider.example 2
+module.app provider.example.west 6
+module.app provider.example.east 7
+module.app provider.example.east 8

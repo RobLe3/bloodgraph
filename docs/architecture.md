@@ -246,3 +246,7 @@ The Go HCL parser runs only in the comparison harness.
 [Terraform error recovery](adr/128.md) separates intact output sites
 from the damaged block. Parser retries use a temporary buffer. A
 recovered output never clears the file's partial-results warning.
+
+[Terraform provider selection](adr/129.md) is a role, not a value
+lookup. The parser identifies explicit selections and configurations.
+The worker checks the exact target in the parent directory's module.

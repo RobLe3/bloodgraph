@@ -12,7 +12,7 @@ python3 benchmarks/dispatch_sites.py --node "$NODE24" --diagnose
 
 All inputs live in disposable copies. No downloaded project is run. Read the CSV values: successful execution means the audit ran, not that parity passed.
 
-[Latest depth review (v97)](#terraform-sibling-recovery) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
+[Latest depth review (v98)](#terraform-provider-selections) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
 
 ## Three different questions
 
@@ -903,3 +903,56 @@ python3 benchmarks/test_terraform.py
 
 Local evidence: `.build/terraform97/`. The final worker is in
 `warnings/dist/`; `candidate/` retains the earlier warning failure.
+
+## Terraform provider selections
+
+[ADR 129](../docs/adr/129.md) · [Site inventory](terraform-providers-v98.csv) ·
+[HCL oracle](terraform_hcl/providers/main.go) · [Block audit](terraform_hcl/providers/audit/main.go)
+
+On the [two-file fixture](../tests/fixtures/terraform/providers/use.tf),
+format 97 found **0/5** explicit selections. Format 98 and both pins
+found **5/5** with no extras: a resource, a data source and three child
+slots, including two uses of one alias. The first repair also connected
+an invalid mixed-case address. The revised build rejected it. Two tests
+compare 24 states against clean builds. The earlier 12-address control
+and conflict results did not change.
+
+The [211-file matrix](depth-v97.csv) and directed differences are byte
+identical to format 97. **None** of the eight reference-only provider
+links per pin is a recovered positive. Both pins used the same development
+fixture copy. HCL v2.23.0 parsed individual unmodified blocks so that
+damage elsewhere couldn't hide the declaration under review.
+
+- Five links select broken-shapes.tf:7 despite a second aws.east at
+  torture.tf:18. [CodeGraph takes the first local candidate](https://github.com/colbymchenry/codegraph/blob/84428f9836c126e8fff812c0e4bb592d0bc3f13f/src/resolution/frameworks/terraform.ts#L78).
+  Bloodgraph doesn't choose between duplicate configurations.
+- At torture.tf:110 both the selection and destination repeat an
+  attribute. HCL rejects both blocks. Taking the first is a different
+  error recovery policy. These six cases are semantic differences.
+- The other two destinations aren't defaults. The alias at torture.tf:28
+  needs a variable and the one at broken-shapes.tf:12 has no expression.
+  Both pins linked these invalid configurations as defaults. The latter
+  selection is also in a map with a computed value. Bloodgraph doesn't
+  infer an alternative target. Raw symbol labels can still mislead.
+
+See Terraform v1.12.2 on [alias decoding](https://github.com/hashicorp/terraform/blob/v1.12.2/internal/configs/provider.go#L75-L85),
+[provider references](https://github.com/hashicorp/terraform/blob/v1.12.2/internal/configs/resource.go#L737-L800),
+[local name normalization](https://github.com/hashicorp/terraform/blob/v1.12.2/internal/addrs/provider.go#L144-L191)
+and [module mappings](https://github.com/hashicorp/terraform/blob/v1.12.2/internal/configs/module_call.go#L210-L240).
+These are static controls, not Terraform plan or OpenTofu validation.
+
+The strict ledger still fails: 783 release and 773 development differences
+lack evidence, plus five unsupported relationships each. No unexplained
+Terraform pair remains in this particular comparison.
+
+```sh
+WORK=$(mktemp -d)
+(cd benchmarks/terraform_hcl && GOWORK=off GOTOOLCHAIN=local go build -mod=readonly -trimpath -o "$WORK/providers" ./providers)
+(cd benchmarks/terraform_hcl && GOWORK=off GOTOOLCHAIN=local go build -mod=readonly -trimpath -o "$WORK/audit" ./providers/audit)
+"$WORK/audit" "$CODEGRAPH_SRC/__tests__/fixtures/kernel-parity"
+python3 benchmarks/terraform_addresses.py --oracle "$WORK/providers" --bin-dir dist --builds "$BUILDS" --node "$NODE24" --providers
+python3 tests/test_routes.py -k provider
+python3 benchmarks/test_terraform.py
+```
+
+Local evidence: `.build/provider98/` (old, attempt and candidate).

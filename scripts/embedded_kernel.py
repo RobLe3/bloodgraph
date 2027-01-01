@@ -68,6 +68,11 @@ def apply(kernel: Path, adapter: Path):
             '    else if w.error_tree && w.tables.node_count > 1 { w.arena.put(r#"[{"code":"tf_partial_tree","severity":"warning","message":"Terraform syntax tree contains errors; partial results"}]"#) }\n'
             '    else if w.error_tree && w.tables.node_count <= 1 {',
         ),
+        (
+            "if let Some(body) = body {\n            self.stack.push(row);",
+            "self.bg_provider(node, row, block_type, &labels, body);\n"
+            "        if let Some(body) = body {\n            self.stack.push(row);",
+        ),
         ("    error_tree: bool,", "    error_tree: bool,\n    bg_bound: std::collections::HashSet<usize>,"),
         ("error_tree: tree.root_node().has_error(),", "error_tree: tree.root_node().has_error(),\n        bg_bound: Default::default(),"),
         ('w.visit(&mut cursor, "", "");', 'w.bg_scopes(tree.root_node());\n    w.visit(&mut cursor, "", "");'),
@@ -75,6 +80,7 @@ def apply(kernel: Path, adapter: Path):
     )
     with (kernel / "src/terraform.rs").open("a") as out:
         out.write("\n" + (adapter.parent / "terraform_scope.rs").read_text())
+        out.write("\n" + (adapter.parent / "terraform_provider.rs").read_text())
 
     edit(
         "pascal.rs",

@@ -929,6 +929,75 @@ begin end.
             {("api.erl", "api::pick/1")},
         )
 
+    def test_terraform_provider_bindings(self):
+        fixture = Path(__file__).parent / "fixtures/terraform/providers"
+        definitions = (fixture / "defs.tf").read_text()
+        uses = (fixture / "use.tf").read_text()
+        self.put("app/child/defs.tf", definitions)
+        self.put("other/defs.tf", definitions)
+        self.put("app/bad.tfvars", definitions)
+        expected = [
+            ("example_item.record", "provider.example.east", 1),
+            ("data.example_item.shared", "provider.example", 2),
+            ("module.app", "provider.example.west", 6),
+            ("module.app", "provider.example.east", 7),
+            ("module.app", "provider.example.east", 8),
+        ]
+        east = 'provider "example" { alias = "east" }'
+        for i, (decl, src, extra, wanted) in enumerate([
+            (definitions, uses, "", expected),
+            (definitions, uses, east, expected[1:3]),
+            (definitions.replace(east, ""), uses, "", expected[1:3]),
+            (definitions.replace('"east"', 'upper("east")'), uses, "", expected[1:3]),
+            (definitions.replace(east, 'provider "example" {\n alias = "east"\n alias = "west"\n}'), uses, "", expected[1:3]),
+            (definitions, uses.replace("example.east", "example.east.id", 1), "", expected[1:]),
+            (definitions, uses.replace("example.east", "example[0]", 1), "", expected[1:]),
+            (definitions, uses.replace("example.east", "var.x ? example.east : example.west", 1),
+             "", expected[1:]),
+            (definitions, uses.replace("example.east", '"${example.east}"', 1), "", expected[1:]),
+            (definitions, uses.replace("example.replica", "example.mirror"), "", expected[:2]),
+            (definitions, uses.replace("example.mirror = example.east", "example.mirror = choose(example.east)"),
+             "", expected[:2]),
+            (definitions, uses.replace("example.east }", "example.east, provider = example.west }"), "", []),
+            (definitions, uses + 'output "x" { value = provider.example }\n', "", expected),
+            (definitions, uses, "", expected),
+        ]):
+            self.put("app/defs.tf", decl)
+            self.put("app/use.tf", src)
+            self.put("app/other.tf", extra)
+            cli(self.root, "index" if i == 0 else "sync")
+            before = canonical(self.root)
+            q = {s[0]: (s[1], s[4]) for s in before["symbols"]}
+            got = [(q[x], q[y], line) for path, x, y, kind, line, _ in before["edges"]
+                   if kind == "references"]
+            self.assertCountEqual(got, [(("app/use.tf", a), ("app/defs.tf", b), n)
+                                        for a, b, n in wanted], i)
+            cli(self.root, "index")
+            self.assertEqual(before, canonical(self.root))
+
+    def test_provider_legacy_and_invalid_aliases(self):
+        for i, (name, alias, value, linked) in enumerate([
+            ("Example", '"west"', "Example.west", False),
+            ("bad_name", '"west"', "bad_name.west", False),
+            ("example", '"west"', '"example.west"', True),
+            ("example", '"west"', "(example.west)", True),
+            ("example", '"west"', "example /* selected */ .west", True),
+            ("example", '"${var.x}"', "example", False),
+            ("example", 'upper("west")', "example.west", False),
+            ("example", '"west"\n  alias = "other"', "example.west", False),
+            ("example", '"west"', "example.west\n  provider = example", False),
+            ("example", '"west"', "example.west", True),
+        ]):
+            self.put("providers.tf", 'provider "' + name + '" {\n  alias = ' + alias + '\n}')
+            self.put("main.tf", 'resource "example_item" "record" {\n  provider = ' + value + '\n}')
+            cli(self.root, "index" if i == 0 else "sync")
+            before = canonical(self.root)
+            self.assertEqual(self.edges(), {
+                (("main.tf", "example_item.record"), ("providers.tf", "provider.example.west"), "references")
+            } if linked else set(), i)
+            cli(self.root, "index")
+            self.assertEqual(before, canonical(self.root))
+
     def test_terraform_variable_file_is_not_a_module(self):
         self.put("app/out.tf", 'locals { values = aws_x.y[*].id }')
         self.put("app/torture.tfvars", 'resource "aws_x" "y" {}')

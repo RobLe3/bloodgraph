@@ -368,6 +368,7 @@ fn decode(
     let mut type_sites = Vec::new();
     let mut rust_sites = Vec::new();
     let rust_file = language(path) == Some("rust");
+    let terraform = language(path) == Some("terraform");
     let typed = language(path)
         .filter(|lang| matches!(*lang, "go" | "java" | "dart") && diagnostic.is_none());
     for r in out.refs.chunks_exact(40) {
@@ -506,6 +507,19 @@ fn decode(
                 "Pascal syntax tree contains errors; partial results".into()
             });
             continue;
+        }
+        // Provider tokens are private to the Terraform walker. A traversal
+        // root cannot contain a colon. Never interpret another language's
+        // reference (or a plain provider.* value) as a configuration role.
+        if terraform && kind == "references" {
+            if let Some(address) = name.strip_prefix(":tf_config:") {
+                refs.execute(params![path, owner, address, "tf_config", line])?;
+                continue;
+            }
+            if let Some(address) = name.strip_prefix(":tf_selection:") {
+                refs.execute(params![path, owner, address, "tf_selection", line])?;
+                continue;
+            }
         }
         // Preserve the warning. Only an independently delimited output
         // after the damaged block can use this narrower route.
