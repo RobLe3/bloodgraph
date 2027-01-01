@@ -2831,6 +2831,129 @@ from ops import visit
             [("early", "ops.py"), ("deep", "ops.py")],
         )
 
+    def test_python_sibling_module_imports_are_not_competing_aliases(self):
+        import ast
+        import symtable
+
+        for name in ("red", "blue", "green", "redmore"):
+            self.put(f"palette/{name}.py", "def paint(): pass\n")
+        self.put("other.py", "def paint(): pass\n")
+        body = """import palette.red
+import palette.blue
+def drawing():
+    palette.red.paint()
+    palette.blue.paint()
+    palette.green.paint()
+    palette.redmore.paint()
+def shadow(palette):
+    palette.blue.paint()
+def local():
+    import palette.green, palette.blue
+    palette.red.paint()
+    palette.green.paint()
+    def sketch(): palette.blue.paint()
+    return sketch
+def ordered():
+    import palette.red
+    palette.blue.paint()
+    palette.red.paint()
+    import palette.blue
+    palette.blue.paint()
+def collision():
+    import palette.red
+    import other as palette
+    palette.red.paint()
+def rebound():
+    import palette.red, palette.blue
+    palette = None
+    palette.blue.paint()
+"""
+        statements = ast.parse(body).body
+        self.assertEqual([stmt.names[0].name for stmt in statements[:2]],
+                         ["palette.red", "palette.blue"])
+        scopes = symtable.symtable(body, "consumer.py", "exec")
+        self.assertTrue(scopes.lookup("palette").is_imported())
+        local = next(t for t in scopes.get_children() if t.get_name() == "local")
+        self.assertTrue(local.lookup("palette").is_imported())
+        self.assertTrue(local.get_children()[0].lookup("palette").is_free())
+        self.put("consumer.py", body)
+        self.put("repeated.py", "import palette.red\nimport palette.red\ndef twice(): palette.red.paint()\n")
+        self.put("conditional.py", "import palette.red\nif enabled: import palette.blue\ndef skip(): palette.red.paint()\n")
+        self.put("masked.py", "import palette.red\nimport palette.blue\nfrom other import paint as palette\ndef skip(): palette.red.paint()\n")
+        expected = [("drawing", 4, "red"), ("drawing", 5, "blue"),
+                    ("local", 13, "green"), ("sketch", 14, "blue"),
+                    ("ordered", 19, "red"), ("ordered", 21, "blue"),
+                    ("twice", 3, "red")]
+
+        def verify(operation, wanted):
+            cli(self.root, operation)
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+            self.assertCountEqual(
+                [(sym[e[1]][1], e[4], *sym[e[2]]) for e in graph["edges"] if e[3] == "calls"],
+                [(caller, line, f"palette/{name}.py", "paint") for caller, line, name in wanted])
+            if operation == "sync":
+                cli(self.root, "index")
+                self.assertEqual(graph, canonical(self.root))
+
+        verify("index", expected)
+        (self.root / "palette/blue.py").unlink()
+        verify("sync", [row for row in expected if row[-1] != "blue"])
+        self.put("palette/blue.py", "def paint(): pass\n")
+        verify("sync", expected)
+        self.put("palette.py", "def paint(): pass\n")
+        verify("sync", [])
+
+    def test_python_assignment_expressions_do_not_hide_an_unrelated_callable(self):
+        import symtable
+
+        self.put("remote.py", "def score(): pass\n")
+        body = """import remote
+def visit(): return 1
+visit.flag = True
+def key(): return 2
+def local(table):
+    table[key()] = visit()
+    return key()
+def factory():
+    remote.score().flag = 1
+def patched():
+    remote.score = None
+    remote.score()
+def changed():
+    visit = None
+    visit()
+"""
+        scope = symtable.symtable(body, "consumer.py", "exec")
+        local = next(t for t in scope.get_children() if t.get_name() == "local")
+        self.assertTrue(local.lookup("key").is_global())
+        self.put("consumer.py", body)
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+        self.assertCountEqual(
+            [(sym[e[1]][1], e[4], *sym[e[2]]) for e in graph["edges"] if e[3] == "calls"],
+            [("local", 6, "consumer.py", "key"), ("local", 6, "consumer.py", "visit"),
+             ("local", 7, "consumer.py", "key"), ("factory", 9, "remote.py", "score")])
+
+    def test_python_package_self_import_requires_a_real_unmasked_child(self):
+        self.put("entry.py", "from pkg import child\ndef run(): child.visit()\n")
+        self.put("pkg/child.py", "def visit(): pass\n")
+        self.put("other/child.py", "def visit(): pass\n")
+        for i, (body, expected) in enumerate([
+            ("from . import child", True),
+            ("from . import child\nchild = None", False),
+            ("from . import child\ndef __getattr__(name): return None", False),
+            ("from . import child", True),
+        ]):
+            self.put("pkg/__init__.py", body + "\n")
+            cli(self.root, "sync" if i else "index")
+            graph = canonical(self.root)
+            self.assertEqual([x["path"] for x in cli(self.root, "callees", "run")],
+                             ["pkg/child.py"] if expected else [])
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root))
+
     def test_python_namespace_imports_respect_file_precedence_and_rebuilds(self):
         # FileFinder checks exactly one search directory. Never load a provider.
         from importlib.machinery import FileFinder, SourceFileLoader

@@ -168,3 +168,7 @@ of parity for multi-root imports or dynamic loaders.
 [Format 72](../benchmarks/PYTHON.md#python-scope-ownership) distinguishes
 comprehension targets, explicit global reads and nonlocal writes. These
 are local correctness controls, not a peer precision comparison.
+
+The [January handoff](../benchmarks/AGENT-REVIEW.md) adds a separate
+two-layout gate. Format 73 found 6/18 external relationships in both
+layouts. The 35 basic controls do not establish cross-file parity.

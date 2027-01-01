@@ -133,3 +133,7 @@ precedes lookup, including on hits. Public nodes never become cache entries.
 [Python scope ownership](adr/103.md) belongs to extraction. It records
 a static target only when the owning scope permits it. The module linker
 does not reconstruct a hidden binding from its spelling.
+
+[Package prefixes](adr/104.md) belong to Python lexical extraction.
+The linker resolves explicit child paths against indexed files; query
+clients do not infer missing edges from names.

@@ -8,6 +8,7 @@ struct PyNames<'t> {
     local: HashMap<usize, PyScope<'t>>,
     values: HashSet<(u32, usize)>,
     assigned_members: HashSet<(usize, &'t str)>,
+    packages: Vec<HashMap<&'t str, Node<'t>>>,
     wildcard: bool,
     malformed: bool,
 }
@@ -20,6 +21,7 @@ enum PyValue<'t> {
     Receiver,
     Method,
     Import(&'t str, &'t str),
+    Package(usize),
     Global,
     Unknown,
 }
@@ -33,7 +35,28 @@ impl<'t> PyNames<'t> {
         };
         names
             .entry(key)
-            .and_modify(|v| v.1 = PyValue::Unknown)
+            .and_modify(|(prior, item)| {
+                // import p.red and import p.blue both bind p, unlike
+                // two competing aliases. Keep the actual statement for
+                // each prefix: imports later in a function are not live yet.
+                let (group, module) = match (*item, value) {
+                    (PyValue::Import(first, "-"), PyValue::Import(next, "-")) => {
+                        let group = self.packages.len();
+                        self.packages.push(HashMap::from([(first, *prior)]));
+                        (group, next)
+                    }
+                    (PyValue::Package(group), PyValue::Import(next, "-")) => (group, next),
+                    _ => {
+                        *item = PyValue::Unknown;
+                        return;
+                    }
+                };
+                let first = self.packages[group].entry(module).or_insert(n);
+                if n.start_byte() < first.start_byte() {
+                    *first = n;
+                }
+                *item = PyValue::Package(group);
+            })
             .or_insert((n, value));
     }
 
@@ -78,6 +101,7 @@ impl<'t> PyNames<'t> {
         let mut names = Self::default();
         names.malformed = root.has_error();
         let mut directives = HashMap::new();
+        let mut attributes = Vec::new();
         let mut todo = vec![(root, 0usize)];
         while let Some((n, mut scope)) = todo.pop() {
             let decorated = n.parent().filter(|p| p.kind() == "decorated_definition");
@@ -196,6 +220,23 @@ impl<'t> PyNames<'t> {
                                 owner = node.parent();
                             }
                         }
+                    } else if pattern.kind() == "attribute"
+                        && pattern
+                            .child_by_field_name("object")
+                            .is_some_and(|obj| matches!(obj.kind(), "identifier" | "call"))
+                    {
+                        // Writing f.flag does not replace f. A write to an
+                        // imported module still vetoes its member calls.
+                        let obj = pattern.child_by_field_name("object").unwrap();
+                        if obj.kind() == "identifier" {
+                            attributes.push((scope, &src[obj.byte_range()], n));
+                        }
+                    } else if pattern.kind() == "subscript"
+                        && pattern
+                            .child_by_field_name("value")
+                            .is_some_and(|obj| obj.kind() == "identifier")
+                    {
+                        // The index expression is read, not bound.
                     } else {
                         // A veto, never positive evidence. Attributes
                         // and nested destructuring may conservatively hide a name.
@@ -218,6 +259,16 @@ impl<'t> PyNames<'t> {
             }
             for child in n.named_children(&mut n.walk()) {
                 todo.push((child, scope));
+            }
+        }
+        for (scope, key, stmt) in attributes {
+            let item = if scope == 0 {
+                names.module.get(key)
+            } else {
+                names.local.get(&scope).and_then(|s| s.get(key))
+            };
+            if !matches!(item, Some((_, PyValue::Function))) {
+                names.bind(scope, key, stmt, PyValue::Unknown);
             }
         }
         // Remove redirected writes before searching ancestors, so a
@@ -271,8 +322,24 @@ impl<'t> PyNames<'t> {
 
     // Search enclosing functions, not sibling definitions. Class dictionaries
     // are not enclosing lexical scopes for their methods.
-    fn binding(&self, mut call: Node<'t>, key: &str) -> Option<(Node<'t>, PyValue<'t>)> {
+    fn binding(&self, call: Node<'t>, key: &str) -> Option<(Node<'t>, PyValue<'t>)> {
+        self.selected(call, key, key)
+    }
+
+    fn selected(
+        &self,
+        mut call: Node<'t>,
+        key: &str,
+        callee: &str,
+    ) -> Option<(Node<'t>, PyValue<'t>)> {
         let start = call.start_byte();
+        let package = |group: usize, deferred: bool| {
+            callee.rmatch_indices('.').find_map(|(i, _)| {
+                let (&module, &stmt) = self.packages[group].get_key_value(&callee[..i])?;
+                (deferred || stmt.end_byte() <= start)
+                    .then_some((stmt, PyValue::Import(module, "-")))
+            })
+        };
         let mut deferred = false;
         let mut skip_class = false;
         while let Some(parent) = call.parent() {
@@ -298,6 +365,9 @@ impl<'t> PyNames<'t> {
             if !((deferred || skip_class) && parent.kind() == "class_definition") {
                 if let Some(&(stmt, value)) = self.local.get(&parent.id()).and_then(|s| s.get(key))
                 {
+                    if let PyValue::Package(group) = value {
+                        return package(group, deferred);
+                    }
                     if matches!(value, PyValue::Global) {
                         // A function can run after a later module import.
                         deferred |= parent.kind() == "function_definition";
@@ -317,6 +387,9 @@ impl<'t> PyNames<'t> {
             call = parent;
         }
         let &(stmt, value) = self.module.get(key)?;
+        if let PyValue::Package(group) = value {
+            return package(group, deferred);
+        }
         (deferred || stmt.end_byte() <= start).then_some((stmt, value))
     }
 }
@@ -383,9 +456,14 @@ impl<'t> Walker<'t> {
         if simple && bare && self.bg_names.wildcard {
             kind = 223;
         } else if simple && !self.bg_names.malformed && !self.bg_names.wildcard {
-            match self.bg_names.binding(node, key) {
+            match self.bg_names.selected(node, key, callee) {
                 Some((stmt, PyValue::Import(module, member))) => {
-                    if stmt.parent().is_some_and(|p| p.kind() == "module") {
+                    if stmt.parent().is_some_and(|p| p.kind() == "module")
+                        && !matches!(
+                            self.bg_names.module.get(key),
+                            Some((_, PyValue::Package(_)))
+                        )
+                    {
                         kind = 221;
                     } else {
                         self.push_ref_at(from, &format!("{callee} {module} {member}"), 221, node);
@@ -421,7 +499,7 @@ impl<'t> Walker<'t> {
                 PyValue::Import(module, member) => {
                     self.push_ref_at(0, &format!("{local} {module} {member}"), 218, *n);
                 }
-                PyValue::Unknown | PyValue::Class | PyValue::Decorated
+                PyValue::Unknown | PyValue::Class | PyValue::Decorated | PyValue::Package(_)
                     if self.file_path.ends_with("__init__.py") =>
                 {
                     self.push_ref_at(0, local, 220, *n);

@@ -106,7 +106,9 @@ impl Modules {
                     // Only a missing attribute can name a package child.
                     let names = &self.0.get(target)?.names;
                     if (target.ends_with("/__init__.py") || target.ends_with('/'))
-                        && !names.contains_key(member)
+                        && (!names.contains_key(member)
+                            || matches!(names.get(member), Some(Item::Import(base, child))
+                                if base == "." && child == member))
                         && !names.contains_key("__getattr__")
                     {
                         path = self.locate(target, &format!(".{member}"))?;

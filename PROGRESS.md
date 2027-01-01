@@ -2,6 +2,12 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## January reviewer replay — format 73
+
+[Package and assignment repairs](benchmarks/AGENT-REVIEW.md) recovered ten selected CPython pairs over c40f497 with no lost call row. 929/1,022 imports, 2,502/2,504 local. Two previously found dynamic pager relationships remain missing versus f3a61b0. Four pairs require the unavailable exact ssl.py. No lost JS/TS pair or exact site. Only 6/18 cross-file controls pass in both layouts.
+
+Staged macOS ARM64: 132 contracts, 17 native tests, both exact 1,500-call controls, CLI/MCP/SDK, 492 opens, 984 live reads, 72→73 sync and graph equivalence on 1,444 earlier inputs passed. Evidence: `.build/packages73/evidence.json`. Next: package star masking and external calls. Not release or timing qualification.
+
 ## Python scope ownership — 2027-01-01, format 72
 
 [PY-SCOPE](benchmarks/PYTHON.md#python-scope-ownership): three new controls improved from 1/9 with three extra relationships to 9/9 with no extras. All three binding changes matched clean rebuilds, and both 1,500-call controls remained exact. Eight graph table multisets matched format 71 on 1,444 earlier inputs. No new timing or peer qualification.

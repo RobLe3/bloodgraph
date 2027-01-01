@@ -139,3 +139,8 @@ development check, not distribution or rollback qualification.
 the missing outer import after a comprehension. The reader refused the
 old format before upgrade. Owner identity survived; the previous writer
 refused the upgraded graph. The new graph matched a clean rebuild.
+
+**Format 73.** A disposable 72→73 sync restored an imported function
+with an attribute write. Status rejected the old graph first, ownership
+survived sync, the previous writer refused the new index, and a clean
+index matched. This is a local development test only.
