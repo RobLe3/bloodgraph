@@ -1,0 +1,9 @@
+first,operation,measure,samples,baseline_us,candidate_us,ratio_low,ratio_high
+baseline,disjoint,median_batch_mean,14,91.8817,92.5383,0.9868,1.0243
+baseline,same,median_batch_mean,14,88.6818,24.2526,0.2654,0.2799
+baseline,rotating,median_batch_mean,14,89.9277,23.1831,0.2521,0.2618
+baseline,partial,median_batch_mean,14,89.4351,60.5675,0.6572,0.6936
+candidate,disjoint,median_batch_mean,14,90.6307,92.1043,0.9958,1.0464
+candidate,same,median_batch_mean,14,89.9103,24.3306,0.2644,0.2869
+candidate,rotating,median_batch_mean,14,90.867,24.0466,0.2567,0.2805
+candidate,partial,median_batch_mean,14,91.1047,62.0482,0.6724,0.7196

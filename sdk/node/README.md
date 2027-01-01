@@ -70,3 +70,7 @@ generation. A subsequent call returns fresh objects, not shared mutable
 nodes. The [comparison](../../benchmarks/SDK.md#format-71-page-reuse)
 shows faster repeated batches than the uncached adapter, still slower
 than CodeGraph. This is not a cache of source text or missing IDs.
+
+[Disjoint pages](../../benchmarks/SDK.md#format-71-disjoint-endpoints)
+do not immediately populate the page cache. A repeated ID may trigger
+admission. Even the second request can still query SQLite.

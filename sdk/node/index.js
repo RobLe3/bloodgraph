@@ -97,6 +97,7 @@ class Bloodgraph {
   #generation;
   #validatedVersion;
   #batch;
+  #batchHint;
 
   static openSync(projectRoot, opts = {}) {
     options(opts, ["readOnly"]);
@@ -136,7 +137,7 @@ class Bloodgraph {
   }
 
   close() {
-    this.#batch = undefined;
+    this.#batch = this.#batchHint = undefined;
     this.#ranked.clear();
     this.#statements.clear();
     this.#db?.close();
@@ -181,7 +182,7 @@ class Bloodgraph {
       }
       const version = this.#stmt("PRAGMA data_version", true).get()[0];
       if (this.#validatedVersion !== version) {
-        this.#batch = undefined;
+        this.#batch = this.#batchHint = undefined;
         // Check the reader's projections in the pinned snapshot before
         // exposing a new reader or reusing one after an external commit.
         // LIMIT 0 checks the table shape without loading any graph rows.
@@ -219,9 +220,12 @@ class Bloodgraph {
       // One committed snapshot, including across chunk boundaries. No
       // mutable nodes or negative results are shared with later calls.
       // Bound the retained page to 128 rows and 65,536 text code units.
-      if (keys.length <= 128) {
-        const cache = this.#batch;
-        const missing = cache ? keys.filter(id => !cache.has(id)) : keys;
+      const small = keys.length > 0 && keys.length <= 128;
+      const cache = this.#batch;
+      const missing = small && cache ? keys.filter(id => !cache.has(id)) : keys;
+      // Do not pay for a second map or retain a page on one-pass sweeps.
+      // A repeated endpoint justifies admission, never an answer.
+      if (small && (missing.length < keys.length || keys.includes(this.#batchHint))) {
         if (!missing.length) {
           for (const id of keys) result.set(id, node(cache.get(id)));
           return result;
@@ -238,14 +242,22 @@ class Bloodgraph {
           rows.set(id, row);
           for (const v of row) if (typeof v === "string") size += v.length;
         }
+        this.#batchHint = undefined;
         this.#batch = size <= 65536 ? rows : undefined;
         return result;
       }
+      let last;
       for (let i = 0; i < keys.length; i += 512) {
-        for (const row of this.#rowsByIds(keys.slice(i, i + 512))) {
+        const chunk = keys.length <= 512 ? keys : keys.slice(i, i + 512);
+        for (const row of this.#rowsByIds(chunk)) {
           const item = node(row);
           result.set(item.id, item);
+          last = item.id;
         }
+      }
+      if (small) {
+        this.#batch = undefined;
+        this.#batchHint = last?.length <= 256 ? last : undefined;
       }
       return result;
     });

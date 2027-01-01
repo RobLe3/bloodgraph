@@ -15,6 +15,8 @@ CASES = ("byID", "callers", "byFile", "warm", "empty", "top1", "top4", "top8", "
 
 
 def cases(header):
+    if header.get("churn"):
+        return ("disjoint", "same", "rotating", "partial")
     return ("same", "rotating", "absent") if header.get("batches") else CASES
 
 

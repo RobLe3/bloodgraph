@@ -348,3 +348,33 @@ Final SDK SHA-256 `3eea5faac1d7ac288e62e85db57ed27a373067309ef2f71225ba96c2ca616
 No change to the worker or on-disk format. No RSS or multi-reader
 speed claim. A shell wrapper failed on an unbound empty option array
 after the first two pairs; only the outstanding default pair was rerun.
+
+## Format 71 disjoint endpoints
+
+**SDK-CHURN · #34, #35.** On macOS ARM64, abde31a made alternating
+disjoint batches of 55 IDs [6.0% and 5.0% slower](sdk-churn-v71-eager.csv)
+than 7478e2e. Each miss built and retained an extra lookup map. Keep
+the [bounded page](../docs/adr/102.md#admission-after-reuse) only after
+evidence of reuse.
+
+[Paired against abde31a](sdk-churn-v71.csv): disjoint batch time fell
+93.14 → 90.35 µs with the old reader first and 95.10 → 89.00 µs with
+the new reader first. Both paired intervals exclude equality. With
+[7478e2e as baseline](sdk-churn-v71-selective.csv), disjoint medians
+were still 0.7% and 1.6% higher, both intervals spanning equality.
+Same and reversed pages were 11–12% slower than abde31a when it ran
+first, faster when the candidate ran first. Partial-page intervals
+included equality both ways. The earlier pilot showed the same order
+sensitivity. Keep SDK-CHURN open. Check the first two requests and
+longer disjoint streams before calling the issue resolved.
+
+In two fresh processes per build (old/new/new/old), 32 readers in one
+Node process alternated disjoint ID sets eight times. After two explicit
+GCs the new process used ~5.09 MB JS heap vs ~5.78 MB and 71.0–71.2 MB
+RSS vs 77.5 MB. With the same page repeated four times, both used
+~5.78 MB heap. These are point samples, not peaks or evidence of
+general savings. No memory target credited. Local scripts and raw data:
+`.build/churn71/`. Use the page commands above with `--churn` in
+both orders. Same 14 pairs and 128 queries per trial. Validate ordered
+node identities, missing IDs, mutation isolation, generation changes
+and owner restoration. Do not extrapolate the preceding pin comparisons.

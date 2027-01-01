@@ -2,6 +2,10 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## SDK disjoint batches — 2027-01-01, format 71 unchanged
+
+[Selective retention](benchmarks/SDK.md#format-71-disjoint-endpoints) improved disjoint timings versus abde31a in both orders. Repeated-page effects changed sign with order. Preserve SDK-CHURN, the 12 red peer cells and the separate multi-reader blocker. Lifecycle, ownership, 492 open cycles, 984 live reads, ranking, paths and Python clients passed. Evidence: `.build/churn71/evidence.json`. Next: cold requests and shared reader verification cost.
+
 ## SDK page reuse — 2027-01-01, format 71 unchanged
 
 [One checked page](benchmarks/SDK.md#format-71-page-reuse) reduced repeated 55-ID batch means from 90.70 to 24.27 µs (reversed start: 92.26 to 23.96 µs). All 12 ID cells **still lose** to the stronger pin. Nine single-reader latency tails rose against 9056529, none in both starting orders. No claim for eight-reader tails or total memory.

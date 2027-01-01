@@ -107,6 +107,9 @@ async function main() {
     const batch = graph.getNodesByIds(ids);
     assert.deepEqual([...batch], [[survivor.id, survivor], [retired.id, retired]]);
     batch.get(retired.id).name = "modified";
+    const repeated = graph.getNodesByIds(ids);
+    assert.equal(repeated.get(retired.id).name, query);
+    repeated.get(retired.id).name = "mutatedAgain";
     assert.equal(graph.getNodesByIds([retired.id]).get(retired.id).name, query);
     assert.throws(() => graph.getNodesByIds("wrong"), TypeError);
     assert.throws(() => graph.getNodesByIds([retired.id, null]), TypeError);

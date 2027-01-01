@@ -11,8 +11,9 @@ const path = require("node:path");
 
 const latency = process.argv[2] === "--latency";
 const batches = process.argv[2] === "--batches";
-const roots = process.argv.slice(latency || batches ? 3 : 2).map(p => fs.realpathSync(p));
-assert.equal(roots.length, 2, "usage: node sdk-pages.cjs [--latency | --batches] BASE CANDIDATE");
+const churn = process.argv[2] === "--churn";
+const roots = process.argv.slice(latency || batches || churn ? 3 : 2).map(p => fs.realpathSync(p));
+assert.equal(roots.length, 2, "usage: node sdk-pages.cjs [--latency | --batches | --churn] BASE CANDIDATE");
 const suffix = process.platform === "win32" ? ".exe" : "";
 function identity(root) {
   function hash(file) {
@@ -31,7 +32,7 @@ assert.notEqual(builds[0].sdk, builds[1].sdk);
 const write = row => console.log(JSON.stringify(row));
 const count = 128;
 const rounds = 14;
-write({ builds, node: process.version, count, rounds, latency, batches });
+write({ builds, node: process.version, count, rounds, latency, batches, churn });
 const scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "bg-pages-")));
 const cwd = path.join(scratch, "work");
 const term = i => "lookup" + String(i).padStart(4, "0");
@@ -51,7 +52,17 @@ try {
   const hub = readers[0].getNodesByName("hub")[0].id;
   const forward = batches ? readers[0].getNodesInFile("edge.ts").slice(0, 55).map(n => n.id) : [];
   const lists = [forward, [...forward].reverse()];
-  const cases = batches ? {
+  const all = churn ? readers[0].getNodesByKind("function").map(n => n.id) : [];
+  const first = all.slice(0, 55);
+  const pages = {
+    disjoint: [first, all.slice(55, 110)],
+    same: [first, first],
+    rotating: [first, [...first].reverse()],
+    partial: [first, all.slice(27, 82)],
+  };
+  if (churn) assert.equal(new Set(pages.disjoint.flat()).size, 110);
+  const cases = churn ? Object.fromEntries(Object.entries(pages).map(([name, pair]) =>
+    [name, [55, (g, i) => [...g.getNodesByIds(pair[i % 2]).values()]]])) : batches ? {
     same: [55, g => [...g.getNodesByIds(forward).values()]],
     rotating: [55, (g, i) => [...g.getNodesByIds(lists[i % 2]).values()]],
     absent: [55, g => [...g.getNodesByIds([...forward, "missing"]).values()]],
@@ -88,9 +99,10 @@ try {
       }
       assert.ok(both[0].every(page => page.length === size), name);
       if (name === "byID") assert.ok(both[0].every(([node]) => node.id === hub && node.name === "hub"));
-      if (batches) {
+      if (churn || batches) {
         for (const [i, page] of both[0].entries()) {
-          assert.deepEqual(page.map(n => n.id), name === "rotating" ? lists[i % 2] : forward);
+          const expected = churn ? pages[name][i % 2] : name === "rotating" ? lists[i % 2] : forward;
+          assert.deepEqual(page.map(n => n.id), expected);
         }
       }
       assert.deepEqual(both[1], both[0], name);
