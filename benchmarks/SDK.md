@@ -187,3 +187,7 @@ The kit requests single matches, so it does not exercise the broad-page SQL. A s
 Rejected two experiments: Darwin native canonicalization improved some pure TS tails but worsened both mixed tails and both 32-reader tails, with all nine intervals including equality. A wider DISTINCT query merging candidate selection and hydration barely changed warm matches (29.24 → 28.90 µs) while empty lookups rose 23.53 → 24.97 µs in process. Neither shipped. Keep the demonstrated broad-page gain separate from the open concurrent-reader regression.
 
 Retained scripts and raw evidence in `.build/sdk64/`. Use the clean local candidate and the earlier kit environment. Rescore using `python3 -B benchmarks/sdk_diagnostic.py .build/sdk64/page-peers.jsonl` and `PYTHONPATH=benchmarks python3 -B .build/sdk64/tails.py .build/sdk64/tail-check.jsonl`. This is a warm development diagnostic, not release or first-call qualification.
+
+## Format 65 reader controls
+
+Only the SDK format gate changed from 17bf866. On the staged pair, ownership, schema, lifecycle, ranking, page hydration, traversal, context, source, cycles and reopen passed. Separate 1/8/32-reader controls passed all 492 openings and queries plus 492 uncommitted and 492 committed observations. No new latency claim.

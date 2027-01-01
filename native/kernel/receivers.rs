@@ -107,6 +107,35 @@ impl<'t> Walker<'t> {
         Some(format!("<host {ty}>.{}.{method}", self.text(field)))
     }
 
+    // Follow binding positions only. Property keys, computed expressions
+    // and initializer values are not new names in this parameter scope.
+    fn parameter_pattern(
+        &self,
+        pattern: Node<'t>,
+        name: &str,
+        defaulted: bool,
+        depth: u8,
+    ) -> Option<u8> {
+        if depth > 12 {
+            return None;
+        }
+        let nested = |n| self.parameter_pattern(n, name, defaulted, depth + 1);
+        match pattern.kind() {
+            "identifier" | "shorthand_property_identifier_pattern" => {
+                (self.text(pattern) == name).then_some(if defaulted { 214 } else { 215 })
+            }
+            "object_pattern" | "array_pattern" => {
+                pattern.named_children(&mut pattern.walk()).find_map(nested)
+            }
+            "pair_pattern" => nested(pattern.child_by_field_name("value")?),
+            "assignment_pattern" | "object_assignment_pattern" => {
+                self.parameter_pattern(pattern.child_by_field_name("left")?, name, true, depth + 1)
+            }
+            "rest_pattern" if pattern.named_child_count() == 1 => nested(pattern.named_child(0)?),
+            _ => None,
+        }
+    }
+
     // A bare call through a parameter belongs to that binding, not to
     // the same-named module declaration. A default is conditional, not
     // evidence of the actual argument. Preserve the distinction.
@@ -140,11 +169,13 @@ impl<'t> Walker<'t> {
                                 p.child_by_field_name("left"),
                                 p.child_by_field_name("right"),
                             ),
-                            "identifier" => (Some(p), None),
+                            "identifier" | "object_pattern" | "array_pattern" | "rest_pattern" => {
+                                (Some(p), None)
+                            }
                             _ => continue,
                         };
-                        if key.is_some_and(|n| n.kind() == "identifier" && self.text(n) == name) {
-                            slot = Some(if value.is_some() { 214 } else { 215 });
+                        slot = key.and_then(|n| self.parameter_pattern(n, name, value.is_some(), 0));
+                        if slot.is_some() {
                             break;
                         }
                     }

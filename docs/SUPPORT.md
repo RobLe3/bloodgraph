@@ -116,3 +116,5 @@ A development build on macOS ARM64 exited with signal 9 from `dist`. The freshly
 `make worker` now copies the worker to a temporary file in `dist/`, preserving the executable mode, then renames it into place. This affects the development build only. It does not update an installed pair or redirect a running client. Rebuild and try the pair on a disposable directory before investigating index migration. Do not remove the existing index as a workaround for an executable failure.
 
 **Format 64.** On macOS ARM64 a disposable format-63 Dart index rejected reads from the newer pair before sync. Explicit sync recovered the missing construction without editing the source, kept the original owner and matched reindexing. The older writer refused the upgraded index. This did not test a packaged installer or a live workspace.
+
+**Format 65.** On macOS ARM64, an isolated 64 → 65 upgrade rejected a stale read, rebuilt the parameter facts on explicit sync without a source change, preserved ownership, refused the old writer and matched a clean reindex. Use a disposable copy for testing.

@@ -72,6 +72,39 @@ export class Worker extends Base {
             self.assertCountEqual([[r["path"], r["name"], r["first"]] for r in rows],
                                   [answer[2] for answer in answers])
 
+    def test_parameter_patterns_exclude_keys_initializers_and_locals(self):
+        for suffix in ("ts", "js"):
+            source = """function tick() {}
+function plain({tick}) {tick()}
+function renamed({apply: tick}) {tick()}
+function captured({outer: [tick]}) {return () => tick()}
+function defaulted({tick = other}) {tick()}
+function key({tick: other}) {tick()}
+function initializer({other = tick}) {tick()}
+function local(input) {const {tick} = input;tick()}
+"""
+            name = "probe." + suffix
+            with TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                observed = compiler_calls(
+                    root, {name: source}, name, list(range(2, 9)), "call-parameter-patterns"
+                )
+                self.assertEqual(observed, [
+                    [name, line, [name, "tick", line] if line < 6 else None]
+                    for line in range(2, 9)
+                ])
+                work = root / "probe"
+                cli(work, "index")
+                with closing(sqlite3.connect(work / ".bloodgraph/index.sqlite")) as db:
+                    refs = db.execute(
+                        "SELECT line, kind FROM refs WHERE name='tick' "
+                        "AND kind IN ('parameter_call','default_parameter_call') ORDER BY line"
+                    ).fetchall()
+                    self.assertEqual(refs, [
+                        (2, "parameter_call"), (3, "parameter_call"), (4, "parameter_call"),
+                        (5, "default_parameter_call"),
+                    ])
+
     def test_plain_parameter_reads_and_concrete_calls_are_distinct(self):
         for suffix in ("ts", "js"):
             arg = "tick: () => void" if suffix == "ts" else "tick"

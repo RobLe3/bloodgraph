@@ -35,7 +35,7 @@ const program = ts.createProgram([...files.keys()], options, {
 });
 const checker = program.getTypeChecker();
 const mode = process.argv[5] ?? "imports";
-if (mode === "call-targets" || mode === "call-implementations" || mode === "call-fields" || mode === "call-bindings" || mode === "call-parameters") {
+if (mode === "call-targets" || mode === "call-implementations" || mode === "call-fields" || mode === "call-bindings" || mode === "call-parameters" || mode === "call-parameter-patterns") {
   // Inspect the property symbol independently. A field can hold a wrapped
   // function or implement a contract without owning the selected signature.
   function fieldOrigin(expr) {
@@ -100,6 +100,17 @@ if (mode === "call-targets" || mode === "call-implementations" || mode === "call
               ? checker.getSymbolAtLocation(node.expression)?.declarations : undefined;
             decl = bindings?.length === 1 && ts.isParameter(bindings[0]) &&
               ts.isIdentifier(bindings[0].name) ? bindings[0] : undefined;
+          }
+          if (mode === "call-parameter-patterns") {
+            // A binding element may instead be a local declarator. Walk
+            // only through enclosing patterns up to a formal parameter.
+            const bindings = ts.isIdentifier(node.expression)
+              ? checker.getSymbolAtLocation(node.expression)?.declarations : undefined;
+            const value = bindings?.length === 1 ? bindings[0] : undefined;
+            let owner = value;
+            while (owner && ts.isBindingElement(owner)) owner = owner.parent.parent;
+            decl = value && ts.isBindingElement(value) && ts.isIdentifier(value.name) &&
+              owner && ts.isParameter(owner) ? value : undefined;
           }
           const dest = decl?.getSourceFile();
           const target = dest && decl.name?.text ? [

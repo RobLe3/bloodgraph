@@ -91,3 +91,4 @@
 - [089 Keep plain parameter calls out of module resolution](089.md)
 - [090 Resolve explicit local Dart constructions once](090.md)
 - [091 Hydrate ordered SDK pages in one snapshot](091.md)
+- [092 Follow destructured parameter bindings, not property spellings](092.md)

@@ -2587,6 +2587,44 @@ export function start(doc:Page) {doc.print();visit()}
             cli(self.root, "index")
             self.assertEqual(before, canonical(self.root))
 
+    def test_destructured_parameter_calls_follow_values_not_keys(self):
+        for suffix in ("ts", "js"):
+            path = "source." + suffix
+            body = """import {hook} from './lib'
+function run() {}
+function plain({run}) {run()}
+function alias({apply: run}) {run()}
+function key({run: other}) {run()}
+function nested({opts: {callback: hook}}) {return () => hook()}
+const inside = ([,run]) => run()
+function fallback({run = hook}) {run()}
+function viaDefault({cb: run = hook}) {run()}
+function right({cb = run}) {run()}
+function computed({[run.name]: cb}) {run()}
+function nestedScope({run}) { { function run(){}; run() } }
+function actual() {run();hook()}
+"""
+            self.put("lib." + suffix, "export function hook() {}")
+            self.put(path, body)
+            cli(self.root, "index")
+
+            def lines():
+                return sorted(
+                    e[4] for e in canonical(self.root)["edges"]
+                    if e[0] == path and e[3] in ("calls", "callback_calls")
+                )
+
+            self.assertEqual(lines(), [5, 10, 11, 12, 13, 13], suffix)
+            for changed in (body.replace("{apply: run}", "{run: apply}"), body):
+                self.put(path, changed)
+                cli(self.root, "sync")
+                self.assertEqual(lines().count(4), int(changed != body))
+                fresh = canonical(self.root)
+                cli(self.root, "index")
+                self.assertEqual(canonical(self.root), fresh)
+            for name in (path, "lib." + suffix):
+                (self.root / name).unlink()
+
     def test_plain_parameter_calls_do_not_reach_global_or_imported_functions(self):
         for suffix in ("ts", "js"):
             annotation = ": () => void" if suffix == "ts" else ""

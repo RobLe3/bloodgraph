@@ -431,3 +431,15 @@ The [unrestricted comparison](call-delta-v63.csv) found 50 distinct Microsoft Ty
 [Identity preservation](preservation-v63.csv) retained 45,709/45,890 exact answers with no new competing targets. The removed false positives are outside those positive controls. No score increase is claimed. All four Excalidraw source and workspace inventories matched the format-61 replay byte for byte. The 37 binding-only occurrences remain separate.
 
 Reproduce with `python3 -B benchmarks/parameter_delta.py --previous V62/dist --candidate V63/dist --node NODE24` on the frozen development sources. Pass those same arguments to `benchmarks/call_delta.py` with and without `--preservation`. Development worker SHA-256 `8aab0756bf13c39f7d25c50801107c3b9e9aad20aef1c085ec12c02d19a9121f`, compared with `37ab7383571febc9572dbef5a6b7b3212e59c25b7812b7160fd11b76bfbc738f`.
+
+## Destructured parameters on format 65
+
+[ADR 092](../docs/adr/092.md) · [Preservation](preservation-v65.csv) · [Call changes](call-delta-v65.csv) · [Lexical checks](parameters-v65.jsonl).
+
+On macOS ARM64, worker SHA-256 `976219729a9584cd3608d38a080e339662414076c149611577414e3c3ed1ce6e`. The old TypeScript fixture emitted twelve calls instead of six. The new reader kept the six intended calls separately for TypeScript and JavaScript. Switching an alias to a key restored the real call, and reversing that edit removed it. Each sync matched a clean index. The compiler fixture distinguishes captured, renamed, defaulted and array bindings from a property key, initializer or non-parameter local.
+
+Against format 64, the 45,709 correct source-only controls remained correct by identity (45,890 total). No gains on the remaining 181. Ten Microsoft TypeScript call occurrences and one Excalidraw occurrence disappeared. No other call-site differences in this comparison. Signature matching alone could not adjudicate these removals. For all eleven, the TypeScript compiler bound the callee to a binding element inside a parameter, not the global. That does not identify a runtime argument. [Workspace replay](WORKSPACES.md#format-65-parameter-replay) verified the same single removal on enriched inputs.
+
+Reproduce with the [format-63 commands](#plain-parameters-on-format-63) using V64 and V65. Add `--patterns --project typescript` to `parameter_delta.py`, then repeat with `--project excalidraw`. Run the new `destructured_parameter_calls` contract and `tests/call_targets.py` against the matching binaries. These are development controls, not release evaluation.
+
+Separate negative probes still found unrelated global `tick` calls for `const {tick} = input; tick()`, `for (const tick of items) tick()` and `catch (tick) { tick() }` in TS and JS. Each requires its own scope boundary. Keep LOCAL-SHADOW open.

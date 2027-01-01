@@ -13,7 +13,7 @@ from language_cells import indexed
 from m1 import ROOT, check_inputs
 
 
-def observe(folder, source, work, files):
+def observe(folder, source, work, files, kinds):
     with indexed("bloodgraph", [str(folder.resolve() / "bloodgraph")],
                  source, work, timeout=180) as (db, _):
         if set(files) != {p for p, in db.execute("SELECT path FROM files")}:
@@ -25,13 +25,15 @@ def observe(folder, source, work, files):
             "SELECT path,line,src,name FROM refs WHERE kind IN ('calls','callback_calls')"
         ))
         slots = Counter(db.execute(
-            "SELECT path,line,src,name FROM refs WHERE kind='parameter_call'"
+            "SELECT path,line,src,name FROM refs WHERE kind IN (?,?)", kinds
         ))
         return edges, refs, slots
 
 
 def audit(args):
-    project = "typescript"
+    project = args.project
+    kinds = ("parameter_call", "default_parameter_call" if args.patterns else "parameter_call")
+    mode = "call-parameter-patterns" if args.patterns else "call-parameters"
     manifest = check_inputs(args.source)
     with TemporaryDirectory() as tmp:
         base = Path(tmp).resolve()
@@ -39,8 +41,8 @@ def audit(args):
         shutil.copytree(args.source / project, src)
         with (src / ".gitignore").open("x") as stream:
             stream.write(POLICY)
-        before, calls, old = observe(args.previous, src, base / "before", manifest[project]["files"])
-        after, now, new = observe(args.candidate, src, base / "after", manifest[project]["files"])
+        before, calls, old = observe(args.previous, src, base / "before", manifest[project]["files"], kinds)
+        after, now, new = observe(args.candidate, src, base / "after", manifest[project]["files"], kinds)
     removed = before - after
     if not removed or after - before or old - new or now - calls or calls - now != new - old:
         raise ValueError("not a pure reclassification of call references")
@@ -52,7 +54,7 @@ def audit(args):
     observed = json.loads(sp.check_output([
         args.node, ROOT / "benchmarks/import_sites.cjs",
         args.oracle.resolve() / "node_modules/typescript/lib/typescript.js",
-        args.source.resolve(), project, "call-parameters",
+        args.source.resolve(), project, mode,
     ], input=json.dumps([(p, sorted(lines[p])) for p in sorted(lines)]),
        text=True, timeout=180))
     compiler = Counter((p, line, decl[1]) for p, line, decl in observed if decl and decl[0] == p)
@@ -72,6 +74,10 @@ def audit(args):
 
 if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
+    parser.add_argument("--project", choices=("typescript", "codegraph", "excalidraw"),
+                        default="typescript")
+    parser.add_argument("--patterns", action="store_true",
+                        help="require binding elements inside formal parameters, including defaults")
     parser.add_argument("--previous", required=True, type=Path)
     parser.add_argument("--candidate", required=True, type=Path)
     parser.add_argument("--node", required=True)

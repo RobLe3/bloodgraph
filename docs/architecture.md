@@ -97,3 +97,5 @@ CodeGraph's [explore state](https://github.com/colbymchenry/codegraph/blob/84428
 The [optional SDK search boundary](adr/076.md) lets a session retrieve a single candidate from its own snapshot. Blood owns every ordering decision. Sessions may retain bounded ordered identities for one committed generation, never mutable response objects or source.
 
 [Dart construction ownership](adr/090.md) stays in the extraction adapter. It has the original syntax positions needed to distinguish duplicate visits from separate expressions. Same-file construction edges are replaced with their file; they do not depend on global name lookup.
+
+[Parameter patterns](adr/092.md) belong to the TS/JS extraction adapter. It supplies a lexical witness, not a prediction of the runtime argument. The SDK [hydrates ranked pages](adr/091.md) without reimplementing Blood ordering.
