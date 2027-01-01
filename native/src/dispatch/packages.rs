@@ -36,6 +36,90 @@ fn ordinary_go(path: &str, src: &str) -> bool {
         && !src.contains("+build")
 }
 
+fn go_arity(list: Node) -> Option<usize> {
+    let mut arity = 0;
+    for p in list
+        .named_children(&mut list.walk())
+        .filter(|n| !n.is_extra())
+    {
+        if p.kind() != "parameter_declaration" {
+            return None;
+        }
+        arity += p
+            .children_by_field_name("name", &mut p.walk())
+            .count()
+            .max(1);
+    }
+    Some(arity)
+}
+
+fn receiver_type<'a>(param: Node, src: &'a str, go: bool) -> Option<&'a str> {
+    let mut ty = param.child_by_field_name("type")?;
+    if go && ty.kind() == "pointer_type" {
+        ty = ty.named_child(0)?;
+    }
+    (ty.kind() == "type_identifier" && param.child_by_field_name("dimensions").is_none())
+        .then(|| &src[ty.byte_range()])
+}
+
+// A Go receiver declaration and its struct may occupy different files.
+// Record both independently: removing either one must retract callers.
+fn go_declaration(db: &Connection, path: &str, src: &str, package: &str, item: Node) -> Res<()> {
+    let text = |n: Node| &src[n.byte_range()];
+    if item.kind() == "type_declaration" {
+        for spec in item.named_children(&mut item.walk()) {
+            if spec.kind() != "type_spec"
+                || spec.child_by_field_name("type_parameters").is_some()
+                || !spec
+                    .child_by_field_name("type")
+                    .is_some_and(|n| n.kind() == "struct_type")
+            {
+                continue;
+            }
+            if let Some(name) = spec.child_by_field_name("name").map(text) {
+                if let Some(id) = anchor(db, path, name, "struct", spec)? {
+                    record(
+                        db,
+                        path,
+                        &id,
+                        &format!("{package} {name}"),
+                        "pkg_class",
+                        spec,
+                    )?;
+                }
+            }
+        }
+        return Ok(());
+    }
+    let (Some(receiver), Some(name), Some(arity), Some(_)) = (
+        item.child_by_field_name("receiver"),
+        item.child_by_field_name("name").map(text),
+        item.child_by_field_name("parameters").and_then(go_arity),
+        item.child_by_field_name("body"),
+    ) else {
+        return Ok(());
+    };
+    if receiver.named_child_count() != 1 || name == "_" {
+        return Ok(());
+    }
+    if let Some(ty) = receiver
+        .named_child(0)
+        .and_then(|p| receiver_type(p, src, true))
+    {
+        if let Some(id) = anchor(db, path, &format!("{ty}::{name}"), "method", item)? {
+            record(
+                db,
+                path,
+                &id,
+                &format!("{package} {ty}.#{name}/{arity}"),
+                "pkg_member",
+                item,
+            )?;
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn capture(db: &Connection, path: &str, lang: &str, src: &str, root: Node) -> Res<()> {
     let text = |n: Node| &src[n.byte_range()];
     let go = lang == "go";
@@ -66,6 +150,7 @@ pub(super) fn capture(db: &Connection, path: &str, lang: &str, src: &str, root: 
                 imports = true;
             }
             "function_declaration" | "class_declaration" => items.push(n),
+            "type_declaration" | "method_declaration" if go => items.push(n),
             _ => (),
         }
     }
@@ -73,6 +158,10 @@ pub(super) fn capture(db: &Connection, path: &str, lang: &str, src: &str, root: 
         return Ok(());
     }
     for item in items {
+        if go && item.kind() != "function_declaration" {
+            go_declaration(db, path, src, package, item)?;
+            continue;
+        }
         let Some(name) = item.child_by_field_name("name").map(text) else {
             continue;
         };
@@ -87,19 +176,9 @@ pub(super) fn capture(db: &Connection, path: &str, lang: &str, src: &str, root: 
             let Some(params) = item.child_by_field_name("parameters") else {
                 continue;
             };
-            let mut arity = 0;
-            let mut simple = true;
-            for p in params.named_children(&mut params.walk()) {
-                if p.kind() != "parameter_declaration" {
-                    simple = false;
-                    break;
-                }
-                arity += p
-                    .children_by_field_name("name", &mut p.walk())
-                    .count()
-                    .max(1);
-            }
-            if simple && item.child_by_field_name("body").is_some() {
+            if let Some(arity) =
+                go_arity(params).filter(|_| item.child_by_field_name("body").is_some())
+            {
                 record(
                     db,
                     path,
@@ -165,7 +244,8 @@ pub(super) fn capture(db: &Connection, path: &str, lang: &str, src: &str, root: 
                 let has = |kind: &str| {
                     modifiers.is_some_and(|n| n.children(&mut n.walk()).any(|x| x.kind() == kind))
                 };
-                if has("static")
+                let static_method = has("static");
+                if (static_method || m.child_by_field_name("body").is_some())
                     && !has("private")
                     && m.child_by_field_name("type_parameters").is_none()
                 {
@@ -173,11 +253,12 @@ pub(super) fn capture(db: &Connection, path: &str, lang: &str, src: &str, root: 
                         .child_by_field_name("parameters")
                         .and_then(|a| signature(a, src, true))
                     {
+                        let marker = if static_method { "" } else { "#" };
                         record(
                             db,
                             path,
                             &id,
-                            &format!("{package} {name}.{member}({sig})"),
+                            &format!("{package} {name}.{marker}{member}({sig})"),
                             "pkg_member",
                             m,
                         )?;
@@ -213,11 +294,52 @@ fn sites(
     let text = |n: Node| &src[n.byte_range()];
     let mut blocked = HashSet::new();
     let mut calls = Vec::new();
+    let mut instances = Vec::new();
+    let mut receivers = HashMap::new();
+    let params = item.child_by_field_name("parameters");
+    if let Some(list) = params {
+        for p in list.named_children(&mut list.walk()) {
+            if !matches!(p.kind(), "parameter_declaration" | "formal_parameter") {
+                continue;
+            }
+            if let Some(ty) = receiver_type(p, src, fields.is_none()) {
+                for name in p.children_by_field_name("name", &mut p.walk()).map(text) {
+                    if name != "_" && !fields.is_some_and(|f| f.contains(ty)) {
+                        receivers.insert(name, ty);
+                    }
+                }
+            }
+        }
+    }
     let mut todo = vec![item];
     while let Some(n) = todo.pop() {
         match n.kind() {
             "func_literal" | "lambda_expression" | "class_body" => continue,
             "call_expression" if fields.is_none() => {
+                if let (Some(f), Some(args)) = (
+                    n.child_by_field_name("function")
+                        .filter(|f| f.kind() == "selector_expression"),
+                    n.child_by_field_name("arguments"),
+                ) {
+                    if let (Some(obj), Some(method)) = (
+                        f.child_by_field_name("operand")
+                            .filter(|o| o.kind() == "identifier"),
+                        f.child_by_field_name("field"),
+                    ) {
+                        let head = text(obj);
+                        if let Some(ty) = receivers.get(head) {
+                            let arity = args
+                                .named_children(&mut args.walk())
+                                .filter(|a| !a.is_extra())
+                                .count();
+                            instances.push((
+                                head,
+                                format!("{package} {ty}.#{}/{arity}", text(method)),
+                                n,
+                            ));
+                        }
+                    }
+                }
                 let Some(f) = n
                     .child_by_field_name("function")
                     .filter(|x| x.kind() == "identifier")
@@ -248,7 +370,17 @@ fn sites(
                         .and_then(|a| signature(a, src, false)),
                 ) {
                     let owner = text(obj);
-                    calls.push((owner, format!("{package} {owner}.{}({sig})", text(name)), n));
+                    if let Some(ty) = receivers.get(owner) {
+                        if n.child_by_field_name("type_arguments").is_none() {
+                            instances.push((
+                                owner,
+                                format!("{package} {ty}.#{}({sig})", text(name)),
+                                n,
+                            ));
+                        }
+                    } else {
+                        calls.push((owner, format!("{package} {owner}.{}({sig})", text(name)), n));
+                    }
                 }
             }
             // Block throughout the containing function, even when the
@@ -263,8 +395,10 @@ fn sites(
                 {
                     for ident in lhs.named_children(&mut lhs.walk()) {
                         blocked.insert(text(ident));
+                        receivers.remove(text(ident));
                     }
                     blocked.insert(text(lhs));
+                    receivers.remove(text(lhs));
                 }
             }
             "parameter_declaration"
@@ -282,6 +416,9 @@ fn sites(
             | "record_declaration" => {
                 for name in n.children_by_field_name("name", &mut n.walk()) {
                     blocked.insert(text(name));
+                    if n.parent() != params {
+                        receivers.remove(text(name));
+                    }
                 }
             }
             "type_parameter" | "type_pattern" | "instanceof_expression" | "spread_parameter" => {
@@ -290,6 +427,11 @@ fn sites(
             _ => (),
         }
         todo.extend(n.named_children(&mut n.walk()));
+    }
+    for (name, key, call) in instances {
+        if receivers.contains_key(name) {
+            record(db, path, id, &key, "pkg_site", call)?;
+        }
     }
     for (name, key, call) in calls {
         if !blocked.contains(name) && !fields.is_some_and(|f| f.contains(name)) {
@@ -339,7 +481,7 @@ pub(crate) fn link(db: &Connection) -> Res<()> {
             if file == &path {
                 continue;
             }
-            if java {
+            if java || lookup.2.contains(".#") {
                 let (lang, dir, key) = lookup;
                 let Some((class, _)) = key.rsplit_once('.') else {
                     continue;
@@ -348,7 +490,7 @@ pub(crate) fn link(db: &Connection) -> Res<()> {
                 else {
                     continue;
                 };
-                if owner != file {
+                if java && owner != file {
                     continue;
                 }
             }

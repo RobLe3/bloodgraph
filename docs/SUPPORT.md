@@ -314,3 +314,8 @@ workspace identity remained intact. The clean rebuild matched. Status
 refused the old format before sync and the old writer refused the new
 format without changing the checked tables. Restore a consistent
 format-102 backup and its binary pair for rollback.
+
+**Format 104.** In an isolated macOS ARM64 copy, 103→104 sync added
+one Go and one Java call without removing a relationship. The result
+matched a clean index. The old worker refused the newer format. Upgrade
+the optional SDK with the worker; keep a separate old index for rollback.

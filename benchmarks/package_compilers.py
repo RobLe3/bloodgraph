@@ -20,6 +20,17 @@ func total() int { return rate(1)+rate(2) }
 func shadow(rate func(int) int) int { return rate(1) }
 func nested() int { rate := func(n int) int {return n}; return rate(1) }
 """,
+    "query.go": """package probe
+func query(a Alpha, b *Beta) int { return a.score()+b.score()+a.score() }
+""",
+    "types.go": """package probe
+type Alpha struct{}
+type Beta struct{}
+""",
+    "methods.go": """package probe
+func (a *Alpha) score() int {return 1}
+func (b Beta) score() int {return 2}
+""",
     "rates.go": """package probe
 func rate(n int) int { return n+1 }
 """,
@@ -57,7 +68,13 @@ def assembly(tmp):
     sites = re.findall(r"use.go:(\d+)\)\s+CALL\s+probe\.rate\(SB\)", asm)
     if sites != ["2", "2"]:
         raise ValueError(f"unexpected direct Go calls: {sites}")
-    return [("use.go", "total", int(site), "rates.go", "rate", 2) for site in sites]
+    calls = re.findall(r"query.go:(\d+)\)\s+CALL\s+probe\.(\(\*Alpha\)|Beta)\.score\(SB\)", asm)
+    if calls != [("2", "(*Alpha)"), ("2", "Beta"), ("2", "(*Alpha)")]:
+        raise ValueError([line for line in asm.splitlines() if "query.go:" in line and "CALL" in line])
+    return ([("use.go", "total", int(site), "rates.go", "rate", 2) for site in sites]
+            + [("query.go", "query", 2, "methods.go", "Alpha::score", 2),
+               ("query.go", "query", 2, "methods.go", "Beta::score", 3),
+               ("query.go", "query", 2, "methods.go", "Alpha::score", 2)])
 
 
 def bytecode(tmp):
@@ -66,10 +83,12 @@ def bytecode(tmp):
     code = run(tmp, jdk / "javap", "-c", "-classpath", tmp, "probe.Checkout")
     at = code.split("int total();")[1].split("\n\n")[0]
     types = re.findall(r"invokestatic.*// Method probe/Rates.rate:\((.)\)I", at)
-    if types != ["I", "J", "I"] or "Method probe/Other.rate:(I)I" not in code:
+    shadow = code.split("int shadow(probe.Other);")[1].split("\n\n")[0]
+    if types != ["I", "J", "I"] or not re.search(r"invokevirtual.*// Method probe/Other.rate:\(I\)I", shadow):
         raise ValueError(f"unexpected Java targets: {code}")
-    return [("Checkout.java", "probe::Checkout::total", 3, "Rates.java", "probe::Rates::rate",
-             {"I": 3, "J": 4}[ty]) for ty in types]
+    return ([("Checkout.java", "probe::Checkout::total", 3, "Rates.java", "probe::Rates::rate",
+              {"I": 3, "J": 4}[ty]) for ty in types]
+            + [("Checkout.java", "probe::Checkout::shadow", 4, "Other.java", "probe::Other::rate", 2)])
 
 
 def check(binary, sources, oracle):

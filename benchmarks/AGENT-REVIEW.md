@@ -427,3 +427,10 @@ records 16/35 recovered, 19 missing. All 37,493 previous JS/TS hits
 survive, including 107/107 exclusive pairs. Total: 37,495/37,624.
 The Python report is unchanged and the full gate still fails. See
 `.build/field86/rc/kit86.json`. These are endpoint pairs, not sites.
+
+### Expanded package control
+
+The original five-call result above covered direct Go functions and
+static Java calls. The check now also counts three Go receiver calls
+and the instance call in Java's shadowing case. [Format 104](DEPTH.md#package-parameter-calls)
+matched all nine, including the original five.

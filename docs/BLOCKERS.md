@@ -585,3 +585,17 @@ and incremental equality on edits, removals and restoration.
 - **SWIFT-PARAM:** two structs in one compilation. Preserve the parameter
   type across files only with evidence of a shared module. Never assume
   that an arbitrary workspace is one Swift module.
+
+**JAVA-PARAM / GO-PARAM, format 104:** the narrow reproductions now
+pass 2/2 each, with [negative and incremental checks](../benchmarks/DEPTH.md#package-parameter-calls).
+Imports, broader build scopes and runtime dispatch remain open. RUST-PARAM
+and SWIFT-PARAM still reproduce. No general parity claim.
+
+**PACKAGE-ORACLE (local test defect):** On macOS ARM64, the original
+format-78 control still checked at 605dc1a required Java bytecode to
+contain `Other.rate` but omitted it from the expected graph. It rejected
+the correct format-104 edge as extra. Reproduce with the old
+`benchmarks/package_compilers.py` against the new pair. The expanded
+control requires this destination, excludes the shadowed class and
+retains all five old sites. Both the compiler check and incremental
+fixture pass; they cover direct declarations only.

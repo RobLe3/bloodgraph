@@ -271,3 +271,8 @@ constant pass no longer owns qualified member tokens.
 from a call through a parameter type. Only the library resolver knows
 the current export paths. A type annotation identifies a declaration,
 not the implementation selected at runtime.
+
+[Package parameter dispatch](adr/135.md) keeps Java and Go instance
+sites distinct from static and free-function calls. Extraction owns
+the declared parameter type; the package join checks unique owners
+and targets. It does not infer a runtime override.

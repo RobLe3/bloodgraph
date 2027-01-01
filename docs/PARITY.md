@@ -324,3 +324,7 @@ from field reads. This is not general property or setter support.
 both typed Dart calls and rejected both incompatible forms. Both pins
 linked all four. This covers simple explicit parameters of top-level
 functions and directly declared instance methods, not arbitrary dispatch.
+
+[Format 104](../benchmarks/DEPTH.md#package-parameter-calls) reached
+6/10 cross-file typed calls versus 10/10 for each pin. Go, Java and
+Dart passed these two cases each. Rust and Swift missed both.

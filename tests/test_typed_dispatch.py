@@ -94,19 +94,112 @@ class Service {
         (self.root / "nested").mkdir()
         (self.root / "nested/Service.java").write_text(source)
         cli(self.root, "index")
-        expected = [("demo::Entry::run", "Service.java", "demo::Service::load", n) for n in (3, 4, 3)]
+        # javap emits invokevirtual Other.load for the parameter named Service.
+        # Changing the static class must not affect that independent call.
+        instance = [("demo::Entry::mask", "Other.java", "demo::Other::load", 1)]
+        expected = instance + [("demo::Entry::run", "Service.java", "demo::Service::load", n) for n in (3, 4, 3)]
         self.package_graph(expected)
         duplicate = self.root / "Duplicate.java"
         duplicate.write_text("package demo; class Service {}")
-        self.package_graph([])
+        self.package_graph(instance)
         duplicate.unlink()
         for code in (source.replace("demo", "other"), source.replace("static", "private static"),
                      source.replace("static", ""), source[:-2]):
             provider.write_text(code)
-            self.package_graph([])
+            self.package_graph(instance)
         provider.write_text(source)
         self.package_graph(expected)
         provider.unlink()
+        self.package_graph(instance)
+
+    def test_java_parameter_receiver_is_not_a_class_qualifier(self):
+        caller = self.root / "Caller.java"
+        provider = self.root / "Types.java"
+        entry = """package sample;
+class Caller {
+ int query(Alpha item) { return item.score() + item.score() + item.score(2L); }
+ int unknown(Object item) { return item.score(); }
+ int array(Alpha[] item) { return item.score(); }
+ <Alpha> int generic(Alpha item) { return item.score(); }
+}
+"""
+        library = """package sample;
+class Alpha {
+ int score() { return 1; }
+ int score(int x) { return x; }
+ int score(long x) { return 2; }
+}
+class Beta {
+ int score() { return 3; }
+ int score(long n) { return 4; }
+}
+"""
+        def targets(name, *lines):
+            return [("sample::Caller::query", "Types.java", f"sample::{name}::score", n) for n in lines]
+        correct = targets("Alpha", 3, 3, 5)
+        (self.root / "nested").mkdir()
+        (self.root / "nested/Types.java").write_text(library)
+        cli(self.root, "index")
+        for code, types, wanted in [
+            (entry, library, correct),
+            (entry.replace("query(Alpha", "query(Beta"), library, targets("Beta", 8, 8, 9)),
+            (entry, library.replace(" int score()", " private int score()"), targets("Alpha", 5)),
+            (entry, library.replace(" int score()", " static int score()"), targets("Alpha", 5)),
+            (entry, library.replace("sample", "foreign"), []),
+            (entry, library + "class Alpha {}\n", []),
+            (entry.replace("class Caller", "import other.Alpha; class Caller"), library, []),
+            (entry, "", []),
+            (entry, library, correct),
+        ]:
+            caller.write_text(code)
+            provider.write_text(types)
+            self.package_graph(wanted)
+        provider.unlink()
+        self.package_graph([])
+
+    def test_go_parameter_receiver_needs_package_struct_and_method(self):
+        caller = self.root / "caller.go"
+        types = self.root / "types.go"
+        methods = self.root / "methods.go"
+        entry = """package sample
+func query(item Alpha) int { return item.score() + item.score() }
+func wrong(item Alpha) int { return item.score(1) }
+func shadow(item Alpha) int { if ok { item := Beta{}; return item.score() }; return 0 }
+func nested(item Alpha) { _ = func(item Beta) int { return item.score() } }
+"""
+        decl = "package sample\ntype Alpha struct{}\ntype Beta struct{}\n"
+        source = """package sample
+func (a *Alpha) score() int { return 1 }
+func (b Beta) score() int { return 2 }
+"""
+        a = [("query", "methods.go", "Alpha::score", 2)] * 2
+        b = [("query", "methods.go", "Beta::score", 3)] * 2
+        (self.root / "nested").mkdir()
+        (self.root / "nested/methods.go").write_text(source)
+        (self.root / "nested/types.go").write_text(decl)
+        cli(self.root, "index")
+        for code, classes, body, wanted in [
+            (entry, decl, source, a),
+            (entry.replace("query(item Alpha", "query(item *Beta"), decl, source, b),
+            (entry, decl, source.replace("score()", "score(n int)"),
+             [("wrong", "methods.go", "Alpha::score", 2)]),
+            (entry, decl, source.replace("sample", "foreign"), []),
+            (entry, decl.replace("sample", "foreign"), source, []),
+            (entry, decl + "type Alpha struct{}\n", source, []),
+            (entry, decl, source + "func (Alpha) score() int { return 0 }\n", []),
+            (entry, decl, "//go:build dev\n\n" + source, []),
+            (entry, "", source, []),
+            (entry, decl, source, a),
+        ]:
+            caller.write_text(code)
+            types.write_text(classes)
+            methods.write_text(body)
+            self.package_graph(wanted)
+        methods.rename(self.root / "methods_test.go")
+        self.package_graph([])
+        (self.root / "methods_test.go").rename(methods)
+        self.package_graph(a)
+        types.unlink()
         self.package_graph([])
 
     def test_java_overloads(self):

@@ -12,7 +12,7 @@ python3 benchmarks/dispatch_sites.py --node "$NODE24" --diagnose
 
 All inputs live in disposable copies. No downloaded project is run. Read the CSV values: successful execution means the audit ran, not that parity passed.
 
-[Latest depth review (v103)](#dart-imported-receivers) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
+[Latest depth review (v104)](#package-parameter-calls) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
 
 ## Three different questions
 
@@ -1315,3 +1315,23 @@ python3 benchmarks/typed_receivers.py --dart "$DART" --bin-dir "$AFTER" --builds
 
 Check the exact column. The command succeeds when the audit runs,
 even if a graph is wrong. Keep compiler diagnostics in the log.
+
+## Package parameter calls
+
+On the same [ten inputs](typed-receivers-v103.csv), [format 104](typed-receivers-v104.csv)
+recovered both Java and both Go calls. Dart stayed 2/2; Rust and Swift
+remain 0/2 each. Both CodeGraph pins stayed 10/10. Compare target identities
+and source hashes with `python3 -B -m unittest benchmarks.test_typed_receivers`.
+
+Run `python3 -B benchmarks/package_compilers.py --bin-dir dist` with Go
+and a JDK. The expanded control improved from 5/9 to 9/9 with no extras.
+Go assembly confirms three instance calls, including a repeated target.
+Java bytecode confirms an instance call through a parameter that shadows
+a class name. See [ADR 135](../docs/adr/135.md).
+
+Run `python3 -B tests/test_typed_dispatch.py` for the incremental checks.
+Ten Java and thirteen Go states matched clean builds, including conflicts,
+owner changes and removals. The 211-file matrix, differences, diagnostics,
+basic and advanced controls were unchanged from format 103. Strict review
+still fails with 718/708 unexplained and five unsupported per pin.
+Local logs and binary identities: `.build/package104/`. No performance claim.
