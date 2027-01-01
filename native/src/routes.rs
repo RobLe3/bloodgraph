@@ -37,7 +37,10 @@ pub fn link(db: &Connection) -> Res<()> {
          FROM files f CROSS JOIN refs r INDEXED BY refs_path ON r.path=f.path
          JOIN symbols a ON a.id=r.src
          CROSS JOIN symbols t INDEXED BY sym_path ON t.path=r.path AND t.name=r.name
-         WHERE f.lang IN ('java','csharp','scala','solidity','vbnet','python','swift','dart') AND r.kind='owner_call'
+         WHERE f.lang IN ('java','csharp','scala','solidity','vbnet','python','swift','dart') AND
+           (r.kind='owner_call' OR (r.kind='swift_instance' AND f.lang='swift'
+             AND NOT EXISTS (SELECT 1 FROM symbols x INDEXED BY sym_q JOIN files z ON z.path=x.path
+               WHERE x.q=t.q AND z.lang='swift' AND x.id!=t.id)))
            AND a.kind='method' AND t.kind='method'
            AND substr(a.q,1,length(a.q)-length(a.name))=substr(t.q,1,length(t.q)-length(t.name))
            AND substr(a.q,-length(a.name)-2)='::'||a.name

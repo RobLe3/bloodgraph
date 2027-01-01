@@ -2,6 +2,12 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Swift instance lookup — format 90, local only
+
+[Compiler check](benchmarks/DEPTH.md#swift-instance-calls): 1/6 with four wrong targets → 6/6 with none. Both pins found all six with one extra each. Seven more Swift call pairs match each pin in the 211-file audit. Reviewing 35 more differences per pin identified 12 Bloodgraph defects. Strict review remains open: 889/879 unexplained differences, plus those defects and five unsupported relationships per pin.
+
+Verified 14 routing tests, including 15 Swift edit and rebuild states, 153 contracts, 17 native tests, 89→90 sync and downgrade refusal, both Python controls, 492 SDK opens and 984 live responses. Offline `make test` passed. The expanded harness passed 113 tests, including the Swift site audit. The Dart site report stayed byte-identical. Local evidence: `.build/swift90/scope/`. No change to release or performance qualification. Next: Swift function values and type references, then the remaining language gaps.
+
 ## Typed Rust field receivers — format 89, local only
 
 [Three-case MIR comparison](benchmarks/DEPTH.md#rust-field-dispatch): 0/12 → 12/12 occurrences with no extras. Both CodeGraph pins matched 10/12 with two extras. The difference is shared trait dispatch before mutable inherent dispatch. The first builds emitted disabled calls or missed the default body. The revised selector passed 14 edit states with rebuild comparisons. The broader depth inventory is unchanged, so the language gate stays open.

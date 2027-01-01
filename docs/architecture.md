@@ -209,3 +209,9 @@ changed. The installed application does not invoke Ruby.
 source tree. A proven same-file call carries a qualified declaration
 and source line, separate from a reference awaiting cross-file binding.
 Neither MIR generation nor the compiler is part of the installed reader.
+
+[Swift implicit calls](adr/121.md) separate local syntax and scope checks
+from the current index's method identities. A blocked site cannot reenter
+file-level lookup. An extension added in another file can invalidate a
+candidate without a new parse of the caller. Swift is a test dependency
+for the compiler comparison, not a runtime dependency.

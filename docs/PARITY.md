@@ -245,3 +245,8 @@ do not establish equivalent framework behavior or dynamic dispatch.
 rustc call occurrences in a typed field comparison. Both pins matched
 10/12 with two extra calls. The result does not qualify generic, imported
 or runtime dispatch, and does not change the 35-family depth matrix.
+
+[Swift format 90](../benchmarks/DEPTH.md#swift-instance-calls) matches
+six compiler-checked direct calls without inventing a callback target.
+Seven more pairs now agree with each pin. Twelve known omissions per
+pin remain, including five references to functions used as values.

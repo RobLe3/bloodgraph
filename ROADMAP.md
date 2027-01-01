@@ -38,6 +38,8 @@ Every row needs executable evidence. A failed comparison is still a result; an u
 
 **First: [language quality and breadth](GOAL.md#language-quality-before-optimization).** Work from confirmed missing and incorrect relationships. Keep independent positive and negative controls for each fix. Review the [language ledger](benchmarks/DEPTH.md) against both pins and verify Blood separately. After this gate passes, profile equivalent workloads and reduce computation and memory. The performance tasks below remain required, not the current work order.
 
+Close the [Swift omissions](benchmarks/DEPTH.md#swift-instance-calls) by separating function values from calls, then checking type references, nested owners and closure receivers. Keep the six compiler-confirmed calls and the callback negative control intact.
+
 Extend [Rust field resolution](benchmarks/DEPTH.md#rust-field-dispatch) to imported types and borrowed results with compiler-backed controls. Verify default and overridden methods independently. Never promote an unresolved generic bound to a concrete call.
 
 Resolve the four [remaining Ruby differences](benchmarks/DEPTH.md#ruby-class-resolution) per pin. Test method values separately from calls, and verify receiver identity before inferring any result chain. Extend [Ruby block scope](docs/adr/088.md) verification to numbered parameters, local assignments and nested definitions. Keep the 9/9 block and 18/18 append controls distinct from the language-depth ledger.

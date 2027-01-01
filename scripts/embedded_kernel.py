@@ -51,6 +51,17 @@ def apply(kernel: Path, adapter: Path):
     readers(kernel, "cfml", CFML_PIN, CFML_FILES)
     readers(kernel, "ruby", RUBY_PIN, RUBY_FILES)
     edit(
+        "swift.rs",
+        (
+            'self.push_ref_at(caller, &callee_name.clone(), edge_kind_index("calls").unwrap(), node);',
+            'let kind = self.bg_instance(node, func).unwrap_or_else(|| edge_kind_index("calls").unwrap());'
+            '\n            self.push_ref_at(caller, &callee_name, kind, node);',
+        ),
+    )
+    with (kernel / "src/swift.rs").open("a") as out:
+        out.write("\n" + (adapter.parent / "swift_owner.rs").read_text())
+
+    edit(
         "ruby.rs",
         (
             'let Some(row) = self.create_node("class", &name, node, extra) else { return };',

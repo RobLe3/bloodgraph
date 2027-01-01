@@ -242,3 +242,32 @@ occurrences now match rustc with no extras. Recheck exact declarations,
 ambiguous trait ties, edits, rollback and rebuilds. Blanket and generic
 implementations, macro-generated methods, imported chains and implicit
 dereferencing still need independent evidence.
+
+### SWIFT-OWNER and SWIFT-PARAM · #29 · implicit receivers
+
+**Local format-90 fix, macOS ARM64.** With both a global and a member
+named `valid`, format 89 reported the global even when a parameter
+shadowed both. That can misdirect caller and impact queries. File-level
+lookup had lost the receiver distinction. The [Swift check](../benchmarks/DEPTH.md#swift-instance-calls)
+requires all six occurrences, no extra calls and no edge to either
+declaration for the parameter. The first fix missed a method inside a
+same-name initializer. The next still linked a parameter to the global
+after removing the method. Check parameter bindings before member lookup.
+All three regression cases in `tests/test_routes.py -k test_swift` now
+pass, including edits and rebuilds. Nested binding and closure scopes
+still need separate evidence.
+
+### SWIFT-DEPTH · #29, #31 · missing values, types and member calls
+
+**Open, format 90, macOS ARM64.** Replay the 211-file comparison and
+filter the [ledger](../benchmarks/depth-reviews.csv) for Swift. Each pin
+exposes the same 12 missing relationships: five function values, four
+type references, a construction and two calls. For example, the array
+at torture.swift:99 refers to two functions without invoking either.
+A global name match or call edge would give incorrect impact results.
+The instance-only rule also excludes the nested owner at
+preparse-composition.swift:35 and the closure at broken-newer.swift:54.
+Add scope-aware value and type facts and verify them against Swift,
+including shadows, mutations and clean rebuilds. Require exact endpoints
+and relationship kinds. Review the separate preview macro and seven
+uncertain Swift differences before claiming parity.

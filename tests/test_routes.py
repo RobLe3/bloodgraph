@@ -245,6 +245,105 @@ class Local {
         cli(self.root, "index")
         self.assertEqual(after, canonical(self.root))
 
+    def test_swift_implicit_instance(self):
+        source = """func ready() -> Bool { false }
+final class View {
+    func ready() -> Bool { true }
+    func update() -> Bool { !ready() || ready() }
+    func shadow(ready: () -> Bool) -> Bool { ready() }
+    func explicit() -> Bool { self.ready() }
+    func check(_ input: Bool) throws -> Bool { input }
+    func run() throws -> Bool { try !check(true) }
+    func flag(for id: Int) -> Bool { id > 0 }
+    func read() -> Bool { flag(for: 2) }
+}
+struct Badge {
+    func ready() -> Bool { false }
+    func show() -> Bool { ready() }
+}
+"""
+        self.put("View.swift", source)
+        cli(self.root, "index")
+
+        def verify(expected):
+            data = canonical(self.root)
+            names = {r[0]: r[4] for r in data["symbols"]}
+            self.assertEqual(
+                sorted((names[x], names[y], line) for _, x, y, k, line, _ in data["edges"]
+                       if k == "calls"),
+                sorted(expected),
+            )
+            cli(self.root, "index")
+            self.assertEqual(data, canonical(self.root))
+
+        fixed = [("Badge::show", "Badge::ready", 14), ("View::explicit", "View::ready", 6)]
+        implicit = [("View::update", "View::ready", 4)] * 2
+        others = [("View::run", "View::check", 8), ("View::read", "View::flag", 10)]
+        verify(fixed + implicit + others)
+        self.put("Extra.swift", "extension View { func ready(_ n: Int) -> Bool { false } }")
+        cli(self.root, "sync")
+        verify(fixed + others)
+        (self.root / "Extra.swift").unlink()
+        cli(self.root, "sync")
+        verify(fixed + implicit + others)
+        for edit in [
+            source.replace("!ready() || ready()", "let ready = { true }; return ready()"),
+            source.replace("!ready() || ready()", "other.ready()"),
+            source.replace("!ready() || ready()", "ready(1)"),
+            source.replace("!ready() || ready()", "{ [ready = { true }] in ready() }()"),
+        ]:
+            self.put("View.swift", edit)
+            cli(self.root, "sync")
+            verify(fixed + others)
+
+    def test_swift_initializer_before_local_binding(self):
+        source = """final class Report {
+    func items(in page: Int) -> [Int] { [page] }
+    func refresh() -> [Int] {
+        let items = items(in: 1).map { $0 + 1 }
+        return items
+    }
+}
+"""
+        edge = (("Report.swift", "Report::refresh"), ("Report.swift", "Report::items"), "calls")
+        for stage, (edit, expected) in enumerate([
+            (source, {edge}),
+            (source.replace("in: 1", "from: 1"), set()),
+            (source.replace("let items =", "let items = { [1] }; let other ="), set()),
+            (source.replace("let items =", "let items = { [1] }; let other =")
+                   .replace("items(in: 1)", "items()").replace("return items", "return other"), set()),
+            (source, {edge}),
+        ]):
+            self.put("Report.swift", edit)
+            cli(self.root, "sync" if stage else "index")
+            self.assertEqual({e for e in self.edges() if e[-1] == "calls"}, expected)
+            before = canonical(self.root)
+            cli(self.root, "index")
+            self.assertEqual(before, canonical(self.root))
+
+    def test_swift_parameter_is_not_a_global(self):
+        source = """func ready() -> Bool { false }
+final class View {
+    func update() -> Bool { !ready() }
+    func shadow(ready: () -> Bool) -> Bool { ready() }
+}
+func apply(_ ready: () -> Bool) -> Bool { ready() }
+func run(ready fn: () -> Bool) -> Bool { ready() }
+"""
+        self.put("Main.swift", source)
+        cli(self.root, "index")
+        for stage, edit in enumerate([source, source.replace("    func update", "    func ready() -> Bool { true }\n    func update"), source]):
+            self.put("Main.swift", edit)
+            cli(self.root, "sync")
+            p = "Main.swift"
+            self.assertEqual({e for e in self.edges() if e[-1] == "calls"}, {
+                ((p, "View::update"), (p, "View::ready" if stage == 1 else "ready"), "calls"),
+                ((p, "run"), (p, "ready"), "calls"),
+            })
+            before = canonical(self.root)
+            cli(self.root, "index")
+            self.assertEqual(before, canonical(self.root))
+
     def test_self_not_top_level(self):
         self.put(
             "a.py",

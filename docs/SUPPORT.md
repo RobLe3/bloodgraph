@@ -223,3 +223,10 @@ workspace identity and Python coverage. The new reader rejected status
 before sync and the old one refused reverse sync. The compared tables
 matched a clean index. Restore the matching backup and binaries to
 return to format 88.
+
+**Format 90.** The disposable 89→90 rehearsal reclassified Swift calls
+on explicit sync. The candidate rejected status before sync, retained
+workspace identity and Python coverage and matched a clean index on
+the checked tables. Format 89 refused reverse sync without changing
+those tables. Roll back with matching binaries and a saved format-89
+index or rebuild a separate copy. This does not qualify distribution upgrades.

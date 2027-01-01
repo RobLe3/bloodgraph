@@ -120,3 +120,4 @@
 - [118 Identify Rust record variant constructions at the expression](118.md)
 - [119 Separate Ruby constant lookup from singleton dispatch](119.md)
 - [120 Resolve typed Rust field calls before choosing a method body](120.md)
+- [121 Resolve implicit Swift receivers before global lookup](121.md)

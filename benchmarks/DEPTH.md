@@ -12,7 +12,7 @@ python3 benchmarks/dispatch_sites.py --node "$NODE24" --diagnose
 
 All inputs live in disposable copies. No downloaded project is run. Read the CSV values: successful execution means the audit ran, not that parity passed.
 
-[Current diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
+[Latest depth review (v90)](#swift-instance-calls) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
 
 ## Three different questions
 
@@ -374,7 +374,7 @@ broken-shapes.rb:59. No other language row changed. The downstream
 `call` remains unproven. Four Ruby differences remain per pin, down
 from seven. The raw inventory fell from 2,010 to 2,004. Strict review
 still fails: 931 unresolved vs release, 921 vs development, and four
-unsupported constructs per pin. The default matrix is v88. Use the
+unsupported constructs per pin. The matrix at that checkpoint was v88. Use the
 prior checkout for historical decisions. Local evidence: `.build/ruby88/`.
 
 ## Rust field dispatch
@@ -425,3 +425,56 @@ The verified build is in `trait`, not the earlier `final` directory.
 The 211-input depth matrix and endpoint inventory matched format 88
 byte for byte. Neither reference mistake in the malformed Rust fixture
 was copied into the graph.
+
+## Swift instance calls
+
+[Matrix](depth-v90.csv) · [Recovered pairs](swift-resolved-v90.csv) · [Use sites](swift-sites-v90.csv)
+· [Executable comparison](swift_instances.py) · [Decision](../docs/adr/121.md)
+
+On macOS ARM64, Apple Swift 6.4.4 type-checked a small fixture without
+running it. The comparison keys each call by caller declaration, source
+line and target declaration. It keeps two calls on the same line and
+counts a repeated compiler dump of an initializer only once.
+
+| Engine | Matched / expected | Missing | Extra |
+|---|---:|---:|---:|
+| Bloodgraph 89 | 1/6 | 5 | 4 |
+| Bloodgraph 90 | 6/6 | 0 | 0 |
+| CodeGraph release | 6/6 | 0 | 1 |
+| CodeGraph development | 6/6 | 0 | 1 |
+
+Both pins attributed the callback at line 5 to the instance method.
+Swift bound it to a parameter. Bloodgraph 89 instead chose the global
+function. During development, the first build missed the method in
+`let rows = rows(in: 1).map { … }`. Another build lost the shadow check
+when the method was removed. The final regression tests vary the
+method, local binding, argument labels, closure and extension file.
+
+Run from the built checkout with both pinned reference builds and Node 24:
+
+```sh
+python3 benchmarks/swift_instances.py --bin-dir dist --builds "$BUILDS" --node "$NODE24"
+python3 tests/test_routes.py -k test_swift
+export CODEGRAPH_SRC="$BUILDS/development"
+for report in differences swift-sites; do
+  python3 benchmarks/language_depth.py --node "$NODE24" --oracle "$CODEGRAPH_SRC" --bin-dir dist --release-dist "$BUILDS/release/dist" "--$report" > "$report.csv"
+done
+cmp swift-sites.csv benchmarks/swift-sites-v90.csv
+python3 benchmarks/depth_review.py differences.csv --matrix benchmarks/depth-v90.csv --strict
+```
+
+The [depth runner](language_depth.py) also retains line numbers and
+occurrence counts for Swift. The strict command is expected to
+**fail**. In the 211-file matrix, shared Swift call pairs rose from
+4 to 11 per pin (eight new occurrences). No other row changed. The raw
+two-pin difference count fell from 2,004 to 1,990. Of the 42 remaining
+Swift differences per pin, 12 are Bloodgraph defects, 16 are incorrect
+reference links, six reflect three constructor-kind differences, one
+is unsupported and seven lack sufficient evidence. The seven include
+competing Session declarations, a damaged selector and a receiver with
+no reliable type. Classification is not a fix. Across all languages,
+889 release and 879 development differences remain unexplained, plus
+12 known defects and five unsupported relationships on each side.
+
+Local evidence: `.build/swift90/`, candidate `scope`. These checks do
+not measure speed, peak memory, or general Swift project resolution.

@@ -68,6 +68,39 @@ class EndpointReview(unittest.TestCase):
                 self.assertTrue(native)
                 self.assertEqual(native, occurrences(peer))
 
+    def test_swift_call_sites_and_constructor_kinds(self):
+        with Path(__file__).with_name("swift-sites-v90.csv").open() as f:
+            sites = list(csv.DictReader(f))
+        with Path(__file__).with_name("swift-resolved-v90.csv").open() as f:
+            resolved = list(csv.DictReader(f))
+        for peer in ("release", "development"):
+            def pairs(rows):
+                return {(r["source_id"], r["target_id"]) for r in rows if r["reference"] == peer}
+
+            calls = pairs(resolved)
+            constructors = pairs(
+                r for r in self.samples
+                if r["language"] == "Swift" and "swift-sites-v90.csv" in r["evidence"]
+            )
+            self.assertEqual((len(calls), len(constructors)), (7, 3))
+
+            def observed(engine, selected):
+                result = Counter()
+                for r in sites:
+                    key = (r["source_id"], r["target_id"])
+                    if r["engine"] != engine or key not in selected:
+                        continue
+                    kind = "instantiates" if key in constructors and engine == peer else "calls"
+                    self.assertEqual(r["relation"], kind)
+                    result[key, r["path"], r["line"]] += int(r["occurrences"])
+                self.assertEqual({key for key, _, _ in result}, selected)
+                return result
+
+            for selected, n in [(calls, 8), (constructors, 3)]:
+                actual = observed("bloodgraph", selected)
+                self.assertEqual(sum(actual.values()), n)
+                self.assertEqual(actual, observed(peer, selected))
+
     def test_reviewed_subset_is_not_the_inventory(self):
         with Path(__file__).with_name("depth-v48.csv").open() as matrix:
             with self.assertRaises(ValueError):

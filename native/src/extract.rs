@@ -446,6 +446,10 @@ fn decode(
             "rb_class_replaced"
         } else if r[4] == 240 {
             "rb_static_changed"
+        } else if r[4] == 241 {
+            "swift_instance"
+        } else if r[4] == 242 {
+            "swift_blocked"
         } else if r[4] == 225 {
             diagnostic.get_or_insert_with(|| {
                 "Python syntax tree contains errors; partial results".into()
