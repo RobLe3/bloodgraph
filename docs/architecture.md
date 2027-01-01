@@ -145,3 +145,7 @@ an explicit, non-conflicting package child.
 [Import coverage](adr/106.md) is a derived graph summary, not an
 extraction diagnostic. The Python linker publishes the unresolved count
 with its edges. Client adapters read it without inferring graph completeness.
+
+[Rust file modules](adr/107.md) combine caller-owned module and call facts
+with target-owned visibility evidence. A caller never acquires an import
+solely because a same-named sibling file exists.

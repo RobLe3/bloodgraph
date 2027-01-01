@@ -147,3 +147,36 @@ in every run. The first pair also matched every row in the eight graph
 tables, including 89,799 references and 44,862 edges. The earlier, less
 complete format 68 was still faster. Keep PY-COST and peer gates open.
 Profile, raw trials and driver: `.build/pycost74/`.
+
+## Rust child modules
+
+Format 76 recovered both Rust cross-file pairs on both reviewer layouts.
+[Raw target comparison](modules-v76.csv): each layout had 9/9 local
+targets for all engines. External targets: Bloodgraph **8/18**, both
+pinned CodeGraph builds **18/18**. No extra or misdirected calls on those
+probes. Java, Go, Ruby, C and C++ still miss both external relationships.
+The Linux CBM result remains separate; no timing claims.
+
+With the extracted January CBM package, prepared public builds under
+`$BUILDS/{release,development}`, and an unused output path:
+
+```sh
+python3 -B benchmarks/module_probes.py --inputs "$CBM/polyglot/probes.py" \
+  --bin-dir "$AFTER" --builds "$BUILDS" --node "$NODE24" --output "$OUT"
+```
+
+The driver reads only pinned fixture literals, not executable reviewer
+code. It verifies all 54 file contents together and checks both Git HEADs.
+It writes one header and 54 graph records, then exits nonzero while any BG
+case is not exact. The recorded run used the same 54 previously materialized
+files, independently checked against the literal reader. Run
+`python3 -B tests/rust_compiler.py` for the separate MIR oracle.
+
+On 7094051 the Rust compiler expected two calls on one line; BG found
+neither. The first correction introduced a false positive for a statement
+removed by `cfg(any())`. The final candidate excludes it. The compiler
+also confirms that a local alias points elsewhere. BG abstains on that
+alias; this is a remaining omission, not a successful resolution. Tests
+cover 11 module states with visibility, ambiguity, removal, both paths,
+attributes and clean rebuilds. [ADR 107](../docs/adr/107.md) defines the
+limits. Local evidence: `.build/rust76/`.

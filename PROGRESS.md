@@ -2,6 +2,12 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Rust file modules — format 76
+
+[Cross-file handoff](benchmarks/AGENT-REVIEW.md#rust-child-modules): 8/18 external targets in both layouts, up from 6/18. Both pinned CodeGraph builds got 18/18. All three got 9/9 local with no extra targets. A compiler-backed test caught and excluded an intermediate false call on a disabled statement. A local alias remains unresolved.
+
+Staged checks: 138 contracts, 17 native tests, three Rust compiler controls, both 1,500-call Python controls, 492 SDK opens, 984 live reads and 75→76 mixed sync passed. Eight graph tables matched on 1,444 earlier inputs and 683 CPython files. Evidence: `.build/rust76/evidence.json`. Next: Rust local aliases, then Java, Go, Ruby and C/C++ cross-file cases. No timing requalification or deployment.
+
 ## Empty caller diagnostics — format 75
 
 [Import coverage](benchmarks/PYTHON.md#empty-caller-diagnostics) is now visible in CLI and MCP status and the Node SDK. The 683-file replay had 5,931 unresolved import-call occurrences with zero incomplete files. These are not all defects. An attempted per-reference implementation failed graph equivalence and was discarded. The final summary preserved the eight graph tables on both 683 and 1,444 input replays.

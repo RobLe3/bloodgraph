@@ -106,3 +106,4 @@
 - [104 Keep Python package prefixes in their lexical scope](104.md)
 - [105 Use Python star imports only to exclude conflicts](105.md)
 - [106 Publish unresolved Python import counts with the graph](106.md)
+- [107 Require both sides of a Rust file module call](107.md)

@@ -181,3 +181,8 @@ remains 6/18. The two missing local pager relationships remain open.
 unlinked Python import calls through native status and the SDK. It does
 not certify a specific empty caller list. MCP client behavior during
 real work is still unqualified.
+
+[Format 76](../benchmarks/AGENT-REVIEW.md#rust-child-modules) reaches
+8/18 external targets on each handoff layout. Both pinned CodeGraph
+builds reached 18/18. All three kept 9/9 local targets. Rust local import
+aliases and the other five external probe families remain open.

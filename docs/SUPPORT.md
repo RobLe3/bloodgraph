@@ -153,3 +153,8 @@ owner and matched a clean rebuild. The previous writer rejected it.
 identity and introduced the missing-import summary. Read-before-upgrade
 and old-writer-after-upgrade checks failed closed. Explicit sync and
 clean indexing agreed on graph and count.
+
+**Format 76.** A disposable 75→76 mixed Rust/Python upgrade recovered
+a Rust file-module call while preserving the unresolved Python count.
+The prior writer refused the upgraded graph. Ownership and the clean
+rebuild matched. No installed workspace was migrated.

@@ -1756,6 +1756,7 @@ fn derive(db: &Connection, paths: &[String], staged: bool) -> Res<()> {
     if present("rust")? {
         rust_bindings(db, &all)?;
         rust::relations(db)?;
+        rust::children::link(db, &all)?;
     }
     if present("python")? {
         python::link(db)?;

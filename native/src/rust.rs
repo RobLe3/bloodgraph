@@ -44,7 +44,12 @@ fn uses(node: Node, src: &str) -> Vec<(String, String)> {
 // Inspect top-level statements in source order. A simple let shadows the
 // previous receiver only after its initializer. Unit constructor names
 // are hypotheses until the file graph proves the referenced struct shape.
-fn calls(node: Node, src: &str, prelude_box: bool) -> Vec<(String, usize, &'static str)> {
+fn calls(
+    node: Node,
+    src: &str,
+    prelude_box: bool,
+    modules: &HashSet<&str>,
+) -> Vec<(String, usize, &'static str)> {
     let mut out = Vec::new();
     let Some(params) = node.child_by_field_name("parameters") else {
         return out;
@@ -55,6 +60,9 @@ fn calls(node: Node, src: &str, prelude_box: bool) -> Vec<(String, usize, &'stat
     let text = |n: Node| &src[n.byte_range()];
     // A single, inline trait bound establishes an obligation, not the
     // concrete method selected at monomorphization.
+    // A statement-level attribute can remove the call before compilation.
+    // Do not infer this new path form in a potentially configured body.
+    let child_calls = !modules.is_empty() && children::eligible(node) && !text(body).contains('#');
     let mut bounds = HashMap::new();
     if let Some(parameters) = node.child_by_field_name("type_parameters") {
         if node
@@ -145,6 +153,22 @@ fn calls(node: Node, src: &str, prelude_box: bool) -> Vec<(String, usize, &'stat
                 | "struct_item" | "const_item" | "static_item" | "mod_item" | "enum_item"
                 | "type_item" => return Vec::new(),
                 "call_expression" => {
+                    if child_calls {
+                        if let Some(f) = n
+                            .child_by_field_name("function")
+                            .filter(|f| f.kind() == "scoped_identifier")
+                        {
+                            if let Some((module, member)) = text(f).split_once("::") {
+                                if modules.contains(module) && resolve::identifier(member) {
+                                    out.push((
+                                        text(f).to_owned(),
+                                        f.start_position().row + 1,
+                                        "rust_child_call",
+                                    ));
+                                }
+                            }
+                        }
+                    }
                     // Trait::method(param) names the contract, but the
                     // first argument can also prove one concrete body.
                     if let (Some(f), Some(arg)) = (
@@ -287,6 +311,7 @@ fn canonical_import(path: &str, full: String) -> Option<String> {
 // offsets. Keep them only until the same-file syntax tree is available.
 pub type Site<'a> = (&'a str, &'a str, &'a str, u32, usize);
 
+pub(super) mod children;
 mod locals;
 
 pub fn supplement(db: &Connection, path: &str, src: &str, sites: &[Site<'_>]) -> Res<()> {
@@ -295,6 +320,8 @@ pub fn supplement(db: &Connection, path: &str, src: &str, sites: &[Site<'_>]) ->
         && !src.contains('.')
         && !src.contains("impl ")
         && !src.contains("struct")
+        && !src.contains("mod")
+        && !src.contains("pub")
     {
         return Ok(());
     }
@@ -303,6 +330,7 @@ pub fn supplement(db: &Connection, path: &str, src: &str, sites: &[Site<'_>]) ->
     let tree = parser.parse(src, None).ok_or("Rust parser stopped")?;
     let root = tree.root_node();
     locals::capture(db, path, src, root, sites)?;
+    let modules = children::declarations(db, path, src, root)?;
     let text = |n: Node| &src[n.byte_range()];
     let mut insert = db.prepare_cached("INSERT INTO refs VALUES(?,?,?,?,?)")?;
     let mut lookup = db.prepare_cached(
@@ -365,7 +393,7 @@ pub fn supplement(db: &Connection, path: &str, src: &str, sites: &[Site<'_>]) ->
                 let Some(name) = n.child_by_field_name("name") else {
                     continue;
                 };
-                let refs = calls(n, src, prelude_box);
+                let refs = calls(n, src, prelude_box, &modules);
                 if refs.is_empty() {
                     continue;
                 }

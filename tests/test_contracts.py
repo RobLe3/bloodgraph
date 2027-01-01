@@ -714,6 +714,36 @@ class Worker {
         cli(self.root, "sync")
         self.assertEqual(initial, canonical(self.root))
 
+    def test_rust_external_module_requires_visible_function_and_unambiguous_file(self):
+        self.put("src/spare.rs", "pub fn send() {}\n")
+        self.put("src/jobs.rs", "pub fn send() {}\n")
+        call = "pub fn dispatch() { jobs::send(); }\n"
+        self.put("src/lib.rs", "mod jobs;\nmod spare;\n" + call)
+        for i, (path, body, target) in enumerate([
+            ("src/jobs.rs", "pub fn send() {}\n", "src/jobs.rs"),
+            ("src/jobs.rs", "fn send() {}\n", None),
+            ("src/jobs.rs", "pub(crate) fn send() {}\n", "src/jobs.rs"),
+            ("src/jobs/mod.rs", "pub fn send() {}\n", None),
+            ("src/jobs.rs", None, "src/jobs/mod.rs"),
+            ("src/lib.rs", call, None),
+            ("src/lib.rs", '#[path="spare.rs"]\nmod jobs;\n' + call, None),
+            ("src/lib.rs", "mod jobs;\n" + call, "src/jobs/mod.rs"),
+            ("src/jobs/mod.rs", "#[cfg(any())]\npub fn send() {}\n", None),
+            ("src/jobs/mod.rs", "#![cfg(any())]\npub fn send() {}\n", None),
+            ("src/jobs/mod.rs", "pub fn send() {}\n", "src/jobs/mod.rs"),
+        ]):
+            with self.subTest(path=path, body=body):
+                if body is None:
+                    (self.root / path).unlink()
+                else:
+                    self.put(path, body)
+                cli(self.root, "sync" if i else "index")
+                graph = canonical(self.root)
+                self.assertEqual([x["path"] for x in cli(self.root, "callees", "dispatch")],
+                                 [target] if target else [])
+                cli(self.root, "index")
+                self.assertEqual(graph, canonical(self.root))
+
     def test_rust_receiver_let_order_and_invalidation(self):
         self.put(
             "src/types.rs", "pub struct Other;\nimpl Other { pub fn run(&self) {} }"
