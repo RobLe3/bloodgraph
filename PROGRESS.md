@@ -2,6 +2,12 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Python target expressions — format 80, local only
+
+[Eight more imported pairs](benchmarks/AGENT-REVIEW.md#python-targets), 1,021/1,022 on 683 matched files. Twelve calls and one callback reference added, no lost edges. Fourteen additional unresolved import calls now visible. The final import is a conditional fallback. Two local misses and four unavailable pairs remain. The kit still fails; do not infer safe deletion.
+
+Offline staged `make test` passed (143 contracts, 111 benchmark tests and integration suites). Other checks: 17 native tests, six typed-dispatch tests, both exact 1,500-call controls, 492 SDK opens, 984 live reads and 79→80 sync passed. Eight graph tables matched on 1,444 earlier inputs. No new performance qualification. Evidence: `.build/targets80/`. Next: audit indirect mutations, conditional alternatives and the 35 three-peer JS/TS misses. Keep GitHub formats 77 and 78 fixed.
+
 ## Lazy Python package attributes — format 79, local only
 
 [Eight more imported pairs](benchmarks/AGENT-REVIEW.md#lazy-python-packages) on the 683-file subset, 1,013/1,022 total. Eleven added call occurrences checked against CPython ASTs, no lost graph rows. Nine imported and two local misses remain; four identities cannot be tested. The full gate is open. Next: distinguish writes to individual module attributes from rebinding a module. Check the four multiprocessing misses separately.

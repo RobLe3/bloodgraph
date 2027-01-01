@@ -3188,6 +3188,96 @@ def dynamic(): masked.visit()
                 cli(self.root, "index")
                 self.assertEqual(graph, canonical(self.root))
 
+    def test_python_delete_subscript_reads_receiver_without_calling_callback(self):
+        self.put("worker.py", """class Worker:
+    def boot(self): pass
+    def start(self, registry, queue):
+        queue(self.boot)
+        del registry[self]
+""")
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        sym = {s[0]: s[4] for s in graph["symbols"]}
+        self.assertEqual([(k, line) for _, a, b, k, line, _ in graph["edges"]
+                          if sym[a] == "Worker::start" and sym[b] == "Worker::boot"],
+                         [("references", 4)])
+
+    def test_python_conditional_provider_is_not_a_guaranteed_fallback(self):
+        self.put("plugin/impl.py", "def run(): pass\n")
+        self.put("plugin/consumer.py", "from . import impl\ndef use(): impl.run()\n")
+        direct = "from . import impl\n"
+        alternative = """try:
+    import native_backend as impl
+except ImportError:
+    from . import impl
+"""
+        for i, body in enumerate((direct, alternative, direct)):
+            self.put("plugin/__init__.py", body)
+            cli(self.root, "sync" if i else "index")
+            graph = canonical(self.root)
+            self.assertEqual([x["path"] for x in cli(self.root, "callees", "use")],
+                             [] if body == alternative else ["plugin/impl.py"])
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root))
+
+    def test_python_import_writes_and_value_patterns_are_not_rebindings(self):
+        import ast
+        import symtable
+
+        self.put("service.py", "def current(): pass\ndef replaced(): pass\n")
+        self.put("decoy.py", "def current(): pass\ndef replaced(): pass\n")
+        body = """import service as lib
+lib.flag = False
+def assign():
+    lib.current().flag = 1
+    del lib.current().flag
+    lib.current().cfg['key'] = 1
+def different():
+    lib.flag += 1
+    lib.current()
+def changed():
+    lib.replaced = None
+    lib.replaced()
+    lib.current()
+def removed():
+    del lib.replaced
+    lib.replaced()
+def local():
+    lib = obj
+    lib.current()
+def match_value(item):
+    match item:
+        case (lib.State.READY | lib.State.DONE):
+            lib.current()
+def captured(item):
+    match item:
+        case lib: lib.current()
+def closure():
+    lib.replaced = obj
+    def inner():
+        lib.replaced()
+"""
+        scope = symtable.symtable(body, "consumer.py", "exec")
+        for fn in scope.get_children():
+            self.assertEqual(fn.lookup("lib").is_local(), fn.get_name() in ("local", "captured"))
+        self.assertEqual(sum(isinstance(n, ast.MatchValue) for n in ast.walk(ast.parse(body))), 2)
+        for i, (src, lines) in enumerate([
+            (body, [4, 5, 6, 9, 13, 23]),
+            (body.replace("lib.flag = False", "lib.current = None"), []),
+            (body.replace("lib.flag = False", "lib = obj"), []),
+            (body, [4, 5, 6, 9, 13, 23]),
+        ]):
+            self.put("consumer.py", src)
+            cli(self.root, "sync" if i else "index")
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+            self.assertCountEqual(
+                [(e[4], *sym[e[2]]) for e in graph["edges"]
+                 if e[3] == "calls" and e[0] == "consumer.py"],
+                [(line, "service.py", "current") for line in lines])
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root))
+
     def test_python_package_self_import_requires_a_real_unmasked_child(self):
         self.put("entry.py", "from pkg import child\ndef run(): child.visit()\n")
         self.put("pkg/child.py", "def visit(): pass\n")

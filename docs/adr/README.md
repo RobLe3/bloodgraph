@@ -109,3 +109,4 @@
 - [107 Require both sides of a Rust file module call](107.md)
 - [108 Keep package calls separate from exported bindings](108.md)
 - [109 Exclude one lazy package attribute from child lookup](109.md)
+- [110 Separate writes to Python attributes from name bindings](110.md)

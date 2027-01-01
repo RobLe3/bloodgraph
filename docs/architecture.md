@@ -160,3 +160,7 @@ identities during linking and republishes edges in the index transaction.
 
 [Python lazy exports](adr/109.md) supply a negative name constraint, not
 a binding. A compatible child still needs its own indexed declaration.
+
+The [Python write mask](adr/110.md) belongs to lexical extraction. The
+linker still requires an indexed module and a unique target. A write to
+a different member is not evidence that a call resolves.

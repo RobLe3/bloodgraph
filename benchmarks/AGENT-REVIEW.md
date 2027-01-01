@@ -307,3 +307,33 @@ Two development builds produced different database bytes in distinct
 temporary roots. Their workspace identities differed as expected; all
 eight graph tables and coverage matched. This is not a binary reproducibility
 claim. See [ADR 109](../docs/adr/109.md) and `.build/lazy79/`.
+
+### Python targets
+
+Format 80, local macOS ARM64. Repeat the [kit command](#improvement-kit)
+on the same sources. All 331 bare pairs remained present. Qualified
+absolute improved 545→549/549, relative 137→141/142. That is **1,021/1,022**
+imported pairs on 683 verified files, up from 1,013. Local pairs stayed
+2,502/2,504. Four pairs touching the unavailable ssl.py are still excluded.
+The kit correctly exits 1. Its JS/TS report matched format 79 exactly.
+
+The 12 new calls all matched selected endpoints. Source ASTs and symbol
+tables verified the call lines, definition lines, imports and scope.
+No call or other edge was removed. The other new edge is a reference to
+`Thread._bootstrap` passed as a callback at threading.py:994. The unresolved
+import counter increased 5,920→5,934: 26 newly identified import calls,
+12 resolved, 14 unresolved (including sys, an external module). The 7,816
+unscored pairs do not establish precision.
+
+The remaining selected import, `Loader.load_module` in importlib/_abc.py,
+calls `_bootstrap._load_module_shim`. In the matched importlib/__init__.py
+lines 15–31, the frozen provider takes precedence and only an ImportError
+selects the source sibling. A definite source call would be misleading.
+Keep that miss visible and investigate a separate conditional relation.
+The two local pager sites still have a mutable target.
+
+Run `python3 -B tests/test_contracts.py -k test_python_import_writes -k test_python_delete_subscript -k test_python_conditional_provider`.
+Format 79 missed six calls and a callback reference. The candidate matched
+the expected calls and blocked replacement, deletion, capture and ambiguous
+fallback cases. See [ADR 110](../docs/adr/110.md). Logs and hashes are
+under `.build/targets80/`.

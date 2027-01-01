@@ -7,6 +7,7 @@ struct PyNames<'t> {
     module: PyScope<'t>,
     local: HashMap<usize, PyScope<'t>>,
     values: HashSet<(u32, usize)>,
+    import_writes: HashMap<(usize, &'t str), HashSet<&'t str>>,
     assigned_members: HashSet<(usize, &'t str)>,
     packages: Vec<HashMap<&'t str, Node<'t>>>,
     stars: Vec<(&'t str, Node<'t>)>,
@@ -101,6 +102,49 @@ impl<'t> PyNames<'t> {
                 PyValue::Import(name, if alias.is_some() { "*" } else { "-" })
             };
             self.bind(scope, local, stmt, value);
+        }
+    }
+
+    fn value_pattern(node: Node) -> bool {
+        let mut todo = vec![node];
+        let mut found = false;
+        while let Some(n) = todo.pop() {
+            match n.kind() {
+                "case_pattern" | "union_pattern" | "tuple_pattern" | "list_pattern" => {
+                    todo.extend(n.named_children(&mut n.walk()))
+                }
+                "dotted_name" if n.named_child_count() > 1 => found = true,
+                _ => return false,
+            }
+        }
+        found
+    }
+
+    fn wrote_member(&self, mut node: Node, key: &str, callee: &str) -> bool {
+        if self.import_writes.is_empty() {
+            return false;
+        }
+        let Some((_, tail)) = callee.split_once('.') else {
+            return false;
+        };
+        let member = tail.split('.').next().unwrap_or(tail);
+        loop {
+            let scope = if node.kind() == "module" {
+                0
+            } else {
+                node.id()
+            };
+            if self
+                .import_writes
+                .get(&(scope, key))
+                .is_some_and(|names| names.contains(member))
+            {
+                return true;
+            }
+            let Some(parent) = node.parent() else {
+                return false;
+            };
+            node = parent;
         }
     }
 
@@ -213,6 +257,10 @@ impl<'t> PyNames<'t> {
                     }
                     continue;
                 }
+                "delete_statement" if n.named_child_count() == 1 => n.named_child(0),
+                // A dotted value pattern reads a constant. A bare case name
+                // captures a value and still needs the ordinary shadow veto.
+                "case_pattern" if Self::value_pattern(n) => None,
                 "delete_statement" | "case_pattern" | "type_alias_statement" => Some(n),
                 _ => None,
             };
@@ -285,18 +333,30 @@ impl<'t> PyNames<'t> {
                             .child_by_field_name("object")
                             .is_some_and(|obj| matches!(obj.kind(), "identifier" | "call"))
                     {
-                        // Writing f.flag does not replace f. A write to an
-                        // imported module still vetoes its member calls.
+                        // Collect writes first: the import may occur earlier
+                        // in source and later in the traversal.
                         let obj = pattern.child_by_field_name("object").unwrap();
                         if obj.kind() == "identifier" {
-                            attributes.push((scope, &src[obj.byte_range()], n));
+                            if let Some(attr) = pattern.child_by_field_name("attribute") {
+                                attributes.push((
+                                    scope,
+                                    &src[obj.byte_range()],
+                                    &src[attr.byte_range()],
+                                    n,
+                                ));
+                            }
                         }
                     } else if pattern.kind() == "subscript"
-                        && pattern
-                            .child_by_field_name("value")
-                            .is_some_and(|obj| obj.kind() == "identifier")
+                        && pattern.child_by_field_name("value").is_some_and(|obj| {
+                            obj.kind() == "identifier"
+                                || (obj.kind() == "attribute"
+                                    && obj
+                                        .child_by_field_name("object")
+                                        .is_some_and(|base| base.kind() == "call"))
+                        })
                     {
-                        // The index expression is read, not bound.
+                        // An index expression and the factory producing a
+                        // subscripted object are read, not bound.
                     } else {
                         // A veto, never positive evidence. Attributes
                         // and nested destructuring may conservatively hide a name.
@@ -321,13 +381,28 @@ impl<'t> PyNames<'t> {
                 todo.push((child, scope));
             }
         }
-        for (scope, key, stmt) in attributes {
+        for (scope, key, member, stmt) in attributes {
             let item = if scope == 0 {
                 names.module.get(key)
             } else {
                 names.local.get(&scope).and_then(|s| s.get(key))
             };
-            if !matches!(item, Some((_, PyValue::Function))) {
+            if matches!(item, Some((_, PyValue::Function))) {
+                continue;
+            }
+            // Keep the changed member unavailable within this scope and
+            // nested functions. Do not treat name.attr as an assignment
+            // to name. Unknown receivers and special attributes stay opaque.
+            if !member.starts_with("__")
+                && !directives.contains_key(&(scope, key))
+                && matches!(names.binding(stmt, key), Some((_, PyValue::Import(_, _))))
+            {
+                names
+                    .import_writes
+                    .entry((scope, key))
+                    .or_default()
+                    .insert(member);
+            } else {
                 names.bind(scope, key, stmt, PyValue::Unknown);
             }
         }
@@ -534,7 +609,12 @@ impl<'t> Walker<'t> {
         } else if simple && !self.bg_names.malformed && !self.bg_names.wildcard {
             match self.bg_names.selected(node, key, callee) {
                 Some((stmt, PyValue::Import(module, member))) => {
+                    if self.bg_names.wrote_member(node, key, callee) {
+                        self.push_ref_at(from, callee, 223, node);
+                        return;
+                    }
                     if stmt.parent().is_some_and(|p| p.kind() == "module")
+                        && !self.bg_names.import_writes.contains_key(&(0, key))
                         && !matches!(
                             self.bg_names.module.get(key),
                             Some((_, PyValue::Package(_)))
@@ -771,6 +851,12 @@ impl<'t> Walker<'t> {
         }
         let names = std::mem::take(&mut self.bg_names);
         for (&local, (n, item)) in &names.module {
+            // Call sites for a modified module carry their own proven
+            // prefix. Do not export the receiver through a second file.
+            if names.import_writes.contains_key(&(0, local)) {
+                self.push_ref_at(0, local, 220, *n);
+                continue;
+            }
             match item {
                 PyValue::Function => self.push_ref_at(0, local, 219, *n),
                 PyValue::Import(module, member) => {

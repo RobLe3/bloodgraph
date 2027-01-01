@@ -198,3 +198,7 @@ C, C++ and Ruby still miss six external targets per layout.
 [Format 79](../benchmarks/AGENT-REVIEW.md#lazy-python-packages) improves
 the Python subset to 1,013/1,022 imported pairs. It does not establish
 parity with CBM's reported 1,024/1,024 on the complete corpus.
+
+[Format 80](../benchmarks/AGENT-REVIEW.md#python-targets) reaches 1,021
+of 1,022 imported pairs on the matched CPython subset. The remaining
+conditional provider is unresolved. The 684-file comparison stays open.

@@ -171,3 +171,7 @@ without changing the checked rows. No installed workspace was upgraded.
 **Format 79.** In a disposable four-language copy, explicit 78→79 sync
 recovered a sibling call and preserved the owner. Mismatched status and
 reverse sync failed without changing the checked rows. Rebuild matched.
+
+**Format 80.** The 79→80 mixed sync rehearsal recovered a call after an
+unrelated module attribute write, preserved ownership and matched rebuild.
+The mismatched reader and writer both refused access as expected.
