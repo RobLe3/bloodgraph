@@ -5,6 +5,7 @@ from pathlib import Path
 import unittest
 
 from dart_evidence import highlighted
+from dart_qualifiers import unbound_root
 
 
 class DartEvidence(unittest.TestCase):
@@ -139,6 +140,38 @@ class DartEvidence(unittest.TestCase):
                                    if r["reference"] == pin], {k[:2] for k in extra})
         self.assertEqual(len(decisions), 6)
         self.assertTrue(all(r["classification"] == "Legitimate semantic difference" for r in decisions))
+
+    def test_require_exact_unknown_qualifier_in_a_unique_chain(self):
+        text = "FactoryT.create().run();"
+        errors = {(1, 8, "UNDEFINED_IDENTIFIER")}
+        for name in ("create", "run"):
+            self.assertEqual(unbound_root(text, name, errors), ("FactoryT", 1))
+            self.assertIsNone(unbound_root(text, name, {(1, 7, "UNDEFINED_IDENTIFIER")}))
+            self.assertIsNone(unbound_root(text, name, {(1, 8, "UNDEFINED_METHOD")}))
+            self.assertIsNone(unbound_root(text + " " + text, name, errors))
+            self.assertIsNone(unbound_root("other." + text, name, {(7, 8, "UNDEFINED_IDENTIFIER")}))
+            self.assertIsNone(unbound_root("// " + text, name, {(4, 8, "UNDEFINED_IDENTIFIER")}))
+            self.assertEqual(unbound_root("😀 " + text, name, {(4, 8, "UNDEFINED_IDENTIFIER")}),
+                             ("FactoryT", 4))
+
+    def test_unbound_qualifiers_cover_only_reviewed_foreign_targets(self):
+        with Path(__file__).with_name("dart-qualifiers-v102.csv").open() as f:
+            sites = list(csv.DictReader(f))
+        with Path(__file__).with_name("depth-reviews.csv").open() as f:
+            ledger = [r for r in csv.DictReader(f) if "dart-qualifiers-v102.csv" in r["evidence"]]
+        for pin in ("release", "development"):
+            subset = [r for r in sites if r["reference"] == pin]
+            self.assertEqual(len(subset), 9)
+            self.assertEqual(len({(r["source"], r["line"]) for r in subset}), 8)
+            for site in subset:
+                (item,) = [r for r in ledger if r["reference"] == pin and
+                           (r["source_id"], r["target_id"]) == (site["source_id"], site["target_id"])]
+                self.assertEqual((item["only"], item["relation"], item["classification"]),
+                                 (pin, "calls", "CodeGraph defect"))
+                self.assertEqual(Path(item["target_file"]).name, site["destination"])
+                self.assertEqual(item["target_line"], site["declaration"])
+                self.assertIn(f'{site["source"]}:{site["line"]}:{site["column"]}', item["evidence"])
+                self.assertNotEqual(site["source"], site["destination"])
 
     def test_decisions_match_both_pins_and_exclude_syntax_errors(self):
         with Path(__file__).with_name("dart-spans-v92.csv").open() as f:

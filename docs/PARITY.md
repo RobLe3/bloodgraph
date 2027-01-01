@@ -315,6 +315,7 @@ can also hide missing reads of static fields.
 
 [Format 102](../benchmarks/DEPTH.md#dart-static-reads) matched all
 three calls and 15 references with no extra targets. Both pins matched
-three calls and nine references with three extras. The full audit has
-78 unexplained Dart differences per pin. Static getters are distinct
+three calls and nine references with three extras. The [receiver review](../benchmarks/DEPTH.md#dart-unbound-receivers) leaves
+67 unexplained Dart differences per pin. A valid method on an imported
+parameter type is still missing. Static getters are distinct
 from field reads. This is not general property or setter support.

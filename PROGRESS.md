@@ -2,6 +2,10 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Dart cross-file review — format 102, unchanged binaries
+
+[Eleven decisions per pin](benchmarks/DEPTH.md#dart-unbound-receivers) cover eight unbound receivers leading to nine false calls and two incompatible signatures. Strict review remains open: 718/708 unexplained, including 67 Dart pairs per pin. Four cross-file calls involve syntax errors. The positive arity control also exposed DART-IMPORTED-RECEIVER: 2954aeb links only one of two valid calls. Investigate the explicit parameter type before accepting a new edge.
+
 ## Dart static reads — format 102, local only
 
 [Static read control](benchmarks/DEPTH.md#dart-static-reads): 2/18 → 18/18, no extras. Both pins matched 12/18 with three extras each. Two extra fixtures caught an uppercase constant double count, two false links and two omitted calls beside a local function. The corrected worker passed 15 rebuild-equivalent states. Across 211 files, five more pairs match each pin. Three new differences per pin are analyzer-confirmed field references. Strict review remains open: 729/719 unexplained, including 78 Dart differences per pin, plus five unsupported relationships each.

@@ -546,3 +546,15 @@ worker discard both Flags.size and Flags.age() in the enclosing function.
 Register the local name as a possible mask and skip its body. Three
 states restored both calls, rejected both when shadowed and matched
 clean rebuilds. Captured references inside the local still need review.
+
+### DART-IMPORTED-RECEIVER · #29 · missing typed method call
+
+On macOS ARM64, 2954aeb rejects two [invalid calls](../benchmarks/DEPTH.md#dart-unbound-receivers)
+but links only the imported helper after both signatures are corrected.
+The analyzer accepts both. The import resolver blocks parameter names
+as library prefixes without following the parameter's explicit type.
+This can hide real dependencies. Resolve the visible class first and
+require a compatible instance method. Verify two valid targets, no
+incompatible, private, ambiguous or shadowed targets, no unrelated
+namesake and rebuild equivalence on edits. Do not infer the runtime
+implementation from an annotation.

@@ -12,7 +12,7 @@ python3 benchmarks/dispatch_sites.py --node "$NODE24" --diagnose
 
 All inputs live in disposable copies. No downloaded project is run. Read the CSV values: successful execution means the audit ran, not that parity passed.
 
-[Latest depth review (v102)](#dart-static-reads) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
+[Latest depth review (v102)](#dart-unbound-receivers) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
 
 ## Three different questions
 
@@ -1190,3 +1190,53 @@ python3 benchmarks/test_dart_evidence.py
 Local evidence: `.build/reads102/corrected/`, macOS ARM64, worker
 SHA-256 `0739eb7d1a4cc41e44d762ab9ffb47ef2ee7073aed1ad3eb108fdf6be81b4475`.
 The directory named verified is the rejected first worker.
+
+## Dart unbound receivers
+
+[Reviewed sites](dart-qualifiers-v102.csv) · [Diagnostic join](dart_qualifiers.py) ·
+[Decisions](depth-reviews.csv)
+
+The earlier Dart span check tests the target name. For a qualified
+invocation the analyzer may instead reject the root of the expression.
+On the unchanged 21 files, Dart 3.14.5 rejected eight such roots across
+five files. Both pins assigned nine calls to declarations in unrelated
+libraries. The difference is FactoryT.create().run(): the unresolved
+FactoryT on line 77 underlies two distinct calls.
+
+Require one occurrence per pair, one member token on the reported line
+and an exact UNDEFINED_IDENTIFIER diagnostic at the receiver in UTF-16
+coordinates. Exclude files with syntax errors. Then inspect the source
+and destination manually. The source directives provide no route to
+the claimed destinations. For example, TortureInitializers imports a
+missing package model, not TortureMini. Its Widget.named references
+cannot identify TortureMini's constructor. The result is about these
+specific edges, not how a complete application might run.
+
+Use the [pinned Dart setup](#reviewing-the-pinned-dart-differences) with
+format 102 for uses.csv and diff.csv. The v92 comparison is historical.
+
+```sh
+python3 benchmarks/dart_qualifiers.py dart-only analyzer.log uses.csv diff.csv > roots.csv
+cmp roots.csv benchmarks/dart-qualifiers-v102.csv
+python3 benchmarks/dart_arity.py --dart "$DART" --pinned dart-only
+python3 benchmarks/depth_review.py diff.csv --strict > review.csv
+```
+
+Local evidence: `.build/qualifiers102/`. The diagnostic positions and
+codes match the earlier 641 records, including warnings. A missing URI
+message contains the new disposable path. No binary or graph changed.
+
+Two further cross-file calls per pin have incompatible argument counts.
+The [arity check](dart_arity.py) verifies the exact source fragments,
+then gives the claimed declarations every advantage: an explicit import
+and an explicit Holder receiver in a [separate probe](../tests/fixtures/dart/receiver/check.dart).
+The analyzer rejects one argument for a two-argument method and one for
+a zero-argument function. Correcting both calls removes both errors.
+This does not infer a runtime type for the original callback.
+
+Format 102 rejects both invalid calls but only recovers the imported
+helper in the positive control. The missing typed method is a separate
+Bloodgraph defect. Strict review remains open: 718/708 unexplained
+and five unsupported per pin. Of 67 unexplained Dart pairs per pin,
+four cross-file calls originate in files with syntax errors. Keep those
+open. These eleven decisions per pin do not change the graph.
