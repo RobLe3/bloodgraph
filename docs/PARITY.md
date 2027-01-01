@@ -153,3 +153,7 @@ Bloodgraph defaults to a summary of the last committed index. Its opt-in scan us
 [05955c37 through d520f747](https://github.com/colbymchenry/codegraph/compare/05955c3720f637365523eb6ab8feea14354bd63f...d520f7477feb93f0cde7f31b8b03c757576f67e8) changed 61 files in 29 commits, including source, tests and changelog, but not the README. The latest release still pointed to the pinned v1.6.7. Neither benchmark revision changed. The strict check correctly flags unreviewed drift. Check rebuild handover and interrupted cleanup, status and Shopify ownership, exploration and the new Ruby, CFML, C/C++, Objective-C++ and Swift cases. Do not advance the review pointer based on the inventory.
 
 The local TypeScript #39 recheck used a fresh 40-importer project. TypeScript 5.9.3 resolved direct and captured calls to the default parameter and the outside call to the global declaration. Removing the parameter exposed the global at all three sites. Restoring a typed default hid it again at the first two. The format-61 declaration-only worker agreed on all nine observations, including after rebuild. This does not resolve other shadowing cases.
+
+## Python navigation
+
+[Format 69](../benchmarks/PYTHON.md) matched both pins on the January imported-call fixture. The CLI, native MCP and optional SDK report callers, callees and impact in a disposable project. A Python coverage warning distinguishes extraction from resolution. Non-call references, dynamic dispatch and malformed tree diagnostics remain incomplete. This does not qualify destructive refactoring or a cutover.

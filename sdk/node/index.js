@@ -10,7 +10,7 @@ const { DatabaseSync } = require("node:sqlite");
 
 const executable = path.resolve(__dirname, "../../dist",
   process.platform === "win32" ? "bloodgraph.exe" : "bloodgraph");
-const format = 68;
+const format = 69;
 const fields = `s.id,s.kind,s.name,s.q AS qualifiedName,s.path AS filePath,
   f.lang AS language,s.start AS startLine,s.end AS endLine,s.col AS startColumn,
   s.end_col AS endColumn,s.sig AS signature,s.exported AS isExported`;
@@ -139,6 +139,17 @@ class Bloodgraph {
     this.#statements.clear();
     this.#db?.close();
     this.#db = undefined;
+  }
+
+  // An empty page is not evidence that a symbol is unused. Keep this
+  // diagnostic out of the hot path and the existing neighbor arrays.
+  getCallCoverage() {
+    return this.#read(() => ({
+      exhaustive: false,
+      warning: this.#stmt("SELECT 1 FROM files WHERE lang='python' LIMIT 1").get()
+        ? "Python calls may be unresolved. An empty caller list does not prove non-use."
+        : "Only indexed calls are shown. An empty caller list does not prove non-use.",
+    }));
   }
 
   getProjectRoot() { return this.#root; }

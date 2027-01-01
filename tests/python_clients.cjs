@@ -1,0 +1,33 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { execFileSync } = require("node:child_process");
+const Bloodgraph = require("../sdk/node");
+const binary = path.resolve(__dirname, "../dist", process.platform === "win32" ? "bloodgraph.exe" : "bloodgraph");
+const graph = Bloodgraph.openSync(process.cwd());
+try {
+  const coverage = graph.getCallCoverage();
+  assert.equal(coverage.exhaustive, false);
+  assert.match(coverage.warning, /non-use/);
+  const target = graph.getNodesByName("tick")[0];
+  const use = graph.getNodesByName("use")[0];
+  const callerNames = id => graph.getCallers(id).map(r => r.node.name);
+  assert.deepEqual(callerNames(target.id), ["use"]);
+  assert.deepEqual(callerNames(graph.getNodesByName("unused")[0].id), []);
+  assert.deepEqual(graph.getCallees(use.id).map(r => r.node.id), [target.id]);
+  assert.ok(graph.getImpactRadius(target.id).nodes.has(use.id));
+  const route = () => graph.findPath(use.id, target.id, ["calls"])?.map(s => s.node.id);
+  assert.deepEqual(route(), [use.id, target.id]);
+  assert.deepEqual(graph.getCallees(graph.getNodesByName("dynamic")[0].id), []);
+  const body = fs.readFileSync("lib.py");
+  fs.unlinkSync("lib.py");
+  execFileSync(binary, ["sync", "--json"]);
+  assert.deepEqual(graph.getCallees(use.id), []);
+  assert.equal(route(), undefined);
+  fs.writeFileSync("lib.py", body);
+  execFileSync(binary, ["sync", "--json"]);
+  assert.deepEqual(callerNames(target.id), ["use"]);
+  assert.deepEqual(route(), [use.id, target.id]);
+} finally {
+  graph.close();
+}

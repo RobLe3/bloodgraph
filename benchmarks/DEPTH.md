@@ -275,3 +275,9 @@ Separately, 21 implicit construction expressions on 20 caller/class pairs have t
 | Development | 1,004 | 15 | 52 | 4 | 933 |
 
 Strict review still fails; 31 differing language groups and 16 diagnostics remain. Basic 35/35, advanced 18/18 and Ruby 18/18 results matched the prior CSVs byte for byte. Follow the [worklist procedure](#delphi-packages-and-relationship-review-v48) with the matching build and both pins. Run the same language-depth command with `--dart-sites` instead of `--differences` and compare to the site CSV. Run `python3 -B -m unittest test_depth_review test_language_depth` in this directory. The reviewer now defaults to v64. Use the v56 matrix and its matching historical ledger for earlier inventories.
+
+## Python review v69
+
+The 124 comparison rows matched [v64](depth-v64.csv) byte for byte. The five Python fixture files do not exercise the separate [1,000-file import gate](PYTHON.md). Across 35 families, 31 still differ and 16 inputs have recorded Bloodgraph diagnostics. Two malformed Python files had none; see PY-PARSE.
+
+Before review the 2,018 endpoint differences included 943 unresolved vs release and 933 vs development. [Seven decisions per pin](depth-reviews.csv) identify four missing Bloodgraph references, one unsupported cross-file guess by CodeGraph and two representations of one constructor. **Strict review fails** with 936 and 926 unresolved, respectively. Neither the four confirmed defects per pin nor previously unsupported constructs are waived.

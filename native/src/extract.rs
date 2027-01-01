@@ -389,6 +389,18 @@ fn decode(
             "local_pattern_call"
         } else if r[4] == 217 {
             "namespace_pattern_call"
+        } else if r[4] == 218 {
+            "py_import"
+        } else if r[4] == 219 {
+            "py_function"
+        } else if r[4] == 220 {
+            "py_blocked"
+        } else if r[4] == 221 {
+            "py_import_call"
+        } else if r[4] == 222 {
+            "py_scoped_call"
+        } else if r[4] == 223 {
+            "py_unresolved_call"
         } else {
             *EDGE_KINDS.get(r[4] as usize).ok_or("bad ref")?
         };

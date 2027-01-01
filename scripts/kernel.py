@@ -92,9 +92,11 @@ marker = out / ".bloodgraph-pin"
 receivers = root / "native/kernel/receivers.rs"
 vb_return = root / "native/kernel/vb_return.rs"
 adapter = root / "native/kernel/embedded.rs"
+python_imports = root / "native/kernel/python_imports.rs"
 stamp = hashlib.sha256(
     Path(__file__).read_bytes()
     + receivers.read_bytes()
+    + python_imports.read_bytes()
     + vb_return.read_bytes()
     + Path(embedded_kernel.__file__).read_bytes()
     + adapter.read_bytes()
@@ -120,6 +122,23 @@ if not marker.exists() or marker.read_text() != stamp:
     build.write_text(build.read_text().replace("napi_build::setup();", ""))
     # The reference resolver looks back at source to distinguish this.f()
     # from f(). Preserve this fact while the member AST is still available.
+    python = out / "src/python.rs"
+    source = python.read_text()
+    # Share the pinned parse tree and the walker's actual call owner.
+    for before, after in (
+        ("    value_scopes: Vec<ValueScope<'t>>,",
+         "    value_scopes: Vec<ValueScope<'t>>,\n    bg_names: PyNames<'t>,"),
+        ("        value_scopes: Vec::new(),",
+         "        value_scopes: Vec::new(),\n        bg_names: PyNames::collect(source, tree.root_node()),"),
+        ("    w.visit_node(tree.root_node());",
+         "    w.emit_python_names(tree.root_node());\n    w.visit_node(tree.root_node());"),
+        ('self.push_ref_at(from, &callee_name.clone(), edge_kind_index("calls").unwrap(), node);',
+         "self.emit_python_call(from, node, func, &callee_name);"),
+    ):
+        if source.count(before) != 1:
+            raise ValueError(f"unexpected Python walker: {before}")
+        source = source.replace(before, after)
+    python.write_text(source + "\n" + python_imports.read_text())
     walker = out / "src/tsjs/extractors.rs"
     original = walker.read_text()
     branch = "} else if receiver.is_some_and(|r| self.is_unresolved_member_chain(r)) {"

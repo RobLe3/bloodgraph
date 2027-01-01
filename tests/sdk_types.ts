@@ -7,6 +7,7 @@ async function inspect(root: string) {
     CodeGraph.openSync(root), Common.openSync(root, {readOnly: true}),
   ];
   for (const handle of handles) {
+    const exhaustive: false = handle.getCallCoverage().exhaustive;
     const found: Node | undefined = handle.searchNodes("read")[0]?.node;
     if (found) {
       const caller: Common.Neighbor | undefined = handle.getCallers(found.id)[0];

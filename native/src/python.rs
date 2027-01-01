@@ -1,0 +1,196 @@
+// Static Python imports, independent of the JS export flag. No host paths,
+// module execution or fallback to a symbol with the same spelling.
+use crate::*;
+use rusqlite::OptionalExtension;
+use std::collections::HashMap;
+
+enum Item {
+    Function(String),
+    Import(String, String),
+    Blocked,
+}
+
+#[derive(Default)]
+struct Module {
+    names: HashMap<String, Item>,
+    opaque: bool,
+}
+
+#[derive(Default)]
+struct Modules(HashMap<String, Module>);
+
+impl Modules {
+    // A dotted path requires regular intermediate packages. A package
+    // and a same-named file are deliberately treated as a conflict.
+    fn locate(&self, caller: &str, name: &str) -> Option<&str> {
+        let rest = name.trim_start_matches('.');
+        let dots = name.len() - rest.len();
+        let mut path = String::new();
+        if dots > 0 {
+            let mut parent = caller.rsplit_once('/')?.0;
+            for _ in 1..dots {
+                parent = parent.rsplit_once('/')?.0;
+            }
+            path.push_str(parent);
+        }
+        if !rest.is_empty() {
+            for part in rest.split('.') {
+                if part.is_empty() || !part.chars().all(|c| c == '_' || c.is_alphanumeric()) {
+                    return None;
+                }
+                if !path.is_empty() {
+                    path.push('/');
+                }
+                path.push_str(part);
+            }
+        }
+        let mut prefix = String::new();
+        for part in path.split('/') {
+            if !prefix.is_empty() {
+                prefix.push('/');
+            }
+            prefix.push_str(part);
+            let package = self.0.get_key_value(&format!("{prefix}/__init__.py"));
+            let file = self.0.get_key_value(&format!("{prefix}.py"));
+            match (package, file) {
+                (Some((p, m)), None) if !m.opaque => {
+                    if path == prefix {
+                        return Some(p);
+                    }
+                }
+                (None, Some((p, m))) if path == prefix && !m.opaque => return Some(p),
+                _ => return None,
+            }
+        }
+        None
+    }
+
+    fn destination(&self, caller: &str, call: &str) -> Option<&str> {
+        let mut path = caller;
+        let (call, mut scoped) = if let Some((name, spec)) = call.split_once(' ') {
+            (name, Some(spec.split_once(' ')?))
+        } else {
+            (call, None)
+        };
+        let mut selector = call.to_owned();
+        // Bound cyclic re-exports even when an alias grows at each hop.
+        for _ in 0..32 {
+            let (key, tail) = selector.split_once('.').unwrap_or((&selector, ""));
+            let module = self.0.get(path)?;
+            if module.opaque {
+                return None;
+            }
+            let (remote, member) = if let Some(spec) = scoped.take() {
+                spec
+            } else {
+                match module.names.get(key)? {
+                    Item::Function(id) => return tail.is_empty().then_some(id),
+                    Item::Blocked => return None,
+                    Item::Import(remote, member) => (remote.as_str(), member.as_str()),
+                }
+            };
+            let target = self.locate(path, remote)?;
+            let next = match member {
+                "*" => tail.to_owned(),
+                "-" => selector.strip_prefix(remote)?.strip_prefix('.')?.to_owned(),
+                _ if tail.is_empty() => member.to_owned(),
+                _ => {
+                    // from pkg import child: prefer a declared attribute.
+                    // Only a missing attribute can name a package child.
+                    let names = &self.0.get(target)?.names;
+                    if target.ends_with("/__init__.py")
+                        && !names.contains_key(member)
+                        && !names.contains_key("__getattr__")
+                    {
+                        path = self.locate(target, &format!(".{member}"))?;
+                        selector = tail.to_owned();
+                        continue;
+                    }
+                    format!("{member}.{tail}")
+                }
+            };
+            path = target;
+            selector = next;
+        }
+        None
+    }
+}
+
+pub fn link(db: &Connection) -> Res<()> {
+    let mut files = Modules::default();
+    let mut paths = db.prepare("SELECT path,error FROM files WHERE lang='python' ORDER BY path")?;
+    let mut facts = db.prepare_cached(
+        "SELECT name,kind,line FROM refs INDEXED BY refs_path
+         WHERE path=? AND kind IN ('py_import','py_function','py_blocked')",
+    )?;
+    let mut definition = db.prepare_cached(
+        "SELECT min(id) FROM symbols WHERE path=? AND name=? AND kind='function' AND start=?
+         HAVING count(*)=1",
+    )?;
+    let mut rows = paths.query([])?;
+    while let Some(row) = rows.next()? {
+        let path = row.get_ref(0)?.as_str()?;
+        let module = files.0.entry(path.into()).or_default();
+        module.opaque = !row.get_ref(1)?.as_str()?.is_empty();
+        let mut refs = facts.query([path])?;
+        while let Some(r) = refs.next()? {
+            let name = r.get_ref(0)?.as_str()?;
+            let (key, item) = match r.get_ref(1)?.as_str()? {
+                "py_function" => {
+                    let id = definition
+                        .query_row(params![path, name, r.get::<_, i64>(2)?], |r| r.get(0))
+                        .optional()?;
+                    (name, id.map_or(Item::Blocked, Item::Function))
+                }
+                "py_import" => {
+                    let Some((alias, rest)) = name.split_once(' ') else {
+                        continue;
+                    };
+                    let Some((module, member)) = rest.split_once(' ') else {
+                        continue;
+                    };
+                    (alias, Item::Import(module.into(), member.into()))
+                }
+                _ => {
+                    module.opaque |= name == "*";
+                    (name, Item::Blocked)
+                }
+            };
+            module
+                .names
+                .entry(key.into())
+                .and_modify(|v| *v = Item::Blocked)
+                .or_insert(item);
+        }
+    }
+    let mut calls = db.prepare_cached(
+        "SELECT path,src,name,line,kind FROM refs WHERE kind IN ('py_import_call','py_scoped_call') AND src IS NOT NULL ORDER BY rowid",
+    )?;
+    let mut add = db.prepare_cached("INSERT INTO edges VALUES(?,?,?,'calls',?,1)")?;
+    let mut rows = calls.query([])?;
+    while let Some(row) = rows.next()? {
+        let path = row.get_ref(0)?.as_str()?;
+        let name = row.get_ref(2)?.as_str()?;
+        let local;
+        let target = if row.get_ref(4)?.as_str()? == "py_scoped_call" {
+            let (key, line) = name.split_once(' ').ok_or("invalid Python call")?;
+            local = definition
+                .query_row(params![path, key, line.parse::<i64>()?], |r| {
+                    r.get::<_, String>(0)
+                })
+                .optional()?;
+            local.as_deref()
+        } else {
+            files.destination(path, name)
+        };
+        if let Some(id) = target {
+            add.execute(params![
+                path,
+                row.get_ref(1)?.as_str()?,
+                id,
+                row.get::<_, i64>(3)?
+            ])?;
+        }
+    }
+    Ok(())
+}

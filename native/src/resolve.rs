@@ -1757,6 +1757,9 @@ fn derive(db: &Connection, paths: &[String], staged: bool) -> Res<()> {
         rust_bindings(db, &all)?;
         rust::relations(db)?;
     }
+    if present("python")? {
+        python::link(db)?;
+    }
     if present("blood")? {
         blood_contracts(db)?;
     }

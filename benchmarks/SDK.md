@@ -203,3 +203,7 @@ On macOS ARM64 the matching reader passed 492/492 opens and queries at 1, 8 and 
 ## Format 68 reader controls
 
 On macOS ARM64 with the matching reader, the 1/8/32-reader controls passed all 492 opens and queries and all 984 observations around live commits. Ranking, ownership, lifecycle, traversal, context, source, cycle and reopen checks passed. These checks cover correctness, not tail latency.
+
+## Format 69 reader checks
+
+The Python [live client fixture](../tests/python_clients.py) verified ordered one-edge traversal, impact, deletion and restoration, missing and unused targets and the coverage signal. The isolated Node 24 reader passed 492 open/query/close cycles and 984 live answers at 1, 8 and 32 readers, ownership, lifecycle, ranking and type checks. No warm speed retest or broader Linux equivalence is implied. See the [archived hot-ID finding](../docs/REVIEW-2027-01-01.md#p1-sdk-warm--explain-the-linux-sdk-losses-by-operation).

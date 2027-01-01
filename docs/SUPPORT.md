@@ -124,3 +124,5 @@ A development build on macOS ARM64 exited with signal 9 from `dist`. The freshly
 **Format 67.** On macOS ARM64 a format-66 synthetic namespace fixture rejected a mismatched status read. Explicit sync recovered the missing target and kept the workspace identity. The previous binary refused sync without changing the new graph. A clean rebuild matched. This was not an installation upgrade.
 
 **Format 68.** In a disposable macOS ARM64 fixture the new reader rejected a format-67 index before sync. Explicit sync recovered an asserted selection and preserved the workspace owner. The older writer refused the upgraded graph. A rebuild matched. These controls cover local index compatibility, not distribution lifecycle qualification.
+
+**Format 69.** A disposable two-file Python project on macOS ARM64 reproduced the missing edge on format 68. The new reader rejected the old index without mutation. Explicit `sync` rebuilt the owned index, retained workspace identity and restored the call. A format-68 writer rejected the newer index. A clean index reproduced the same graph. This is not a distribution upgrade or a CodeGraph migration test.

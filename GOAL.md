@@ -55,6 +55,8 @@ On the [live edit matrix](benchmarks/EDITS.md), require 30/30 correct edits in s
 
 ## Language depth evidence
 
+Keep both [Python controls](benchmarks/PYTHON.md) separate. Require 500/500 imported and 1,500/1,500 total calls on each, no extras, the eight review variations, eight local imports and eight same-file positives. Verify negative bindings, caller/callee/impact and traversal, live recovery and sync/rebuild equivalence. No empty result or diagnostic count establishes non-use. Keep missing references and parser recovery open until verified.
+
 Keep language-specific parser checks such as the [Ripper comparison](benchmarks/DEPTH.md#ruby-quoted-appends) separate from runtime dispatch and independent qualification. Use the [README-driven language audit](benchmarks/DEPTH.md) alongside the seven M4 controls. Treat discovery, declaration recovery, directed links, framework behavior, edits and performance as separate questions. Document each difference against both pins. A single correct example or two empty graphs cannot establish language parity. Recheck repaired cases on new independent projects before release qualification.
 
 Check occurrence counts and caller ownership before crediting a shared endpoint. The [Dart site audit](benchmarks/DEPTH.md#dart-construction-sites-on-format-64) shows how a missing or duplicated construction can hide behind a matching endpoint.

@@ -8,9 +8,11 @@
 
 | Priority · draft | Related | Next decision |
 |---|---|---|
-| P0 [PY-IMPORT](REVIEW-2027-01-01.md#p0-py-import--python-imports-lose-caller-and-callee-edges) | #29, #31 | First: recover explicit Python imports. Local 0/8 on formats 67 and 68, 8/8 positive same-file controls. |
-| P0 [EMPTY-CALLERS](REVIEW-2027-01-01.md#p0-empty-callers--distinguish-no-recorded-callers-from-proven-non-use) | #28, #29, #34 | Prevent agents interpreting missing callers as safe deletion evidence. |
-| P1 [SDK-WARM](REVIEW-2027-01-01.md#p1-sdk-warm--explain-the-linux-sdk-losses-by-operation) | #34, #35 | Recover the Linux operation matrix. Keep separate from SDK-TAIL and initialization. |
+| P0 [PY-IMPORT](REVIEW-2027-01-01.md#p0-py-import--python-imports-lose-caller-and-callee-edges) | #29, #31 | Format 69 passed the [review replay](../benchmarks/PYTHON.md); broader package and runtime dispatch coverage is open. |
+| P0 [EMPTY-CALLERS](REVIEW-2027-01-01.md#p0-empty-callers--distinguish-no-recorded-callers-from-proven-non-use) | #28, #29, #34 | Warnings and live client controls passed. Check agent behavior before pilot. |
+| P0 [PY-REF](../benchmarks/PYTHON.md#failures-and-remaining-work) | #29, #31 | Publish four missing value references, not calls. Verify endpoint identity, negative controls and recovery. |
+| P1 [PY-PARSE](../benchmarks/PYTHON.md#failures-and-remaining-work) | #31 | Two malformed Python files retained symbols but no warning. Preserve partial results on repair. |
+| P1 [SDK-WARM](REVIEW-2027-01-01.md#p1-sdk-warm--explain-the-linux-sdk-losses-by-operation) | #34, #35 | Profile the archived hot-ID and sweep-ID losses. Keep separate from SDK-TAIL and initialization. |
 | P1 [GRAPH-COVERAGE](REVIEW-2027-01-01.md#p1-graph-coverage--reconcile-fewer-call-rows-before-crediting-speed) | #29, #31, #35, #37 | Reconcile the reported 11.6% row difference. Do not equate it with a recall deficit or a speed advantage. |
 
 The [format-68 maximum-load failure](../benchmarks/EDITS.md#maximum-load-failed-on-format-68) stays under #27. Linked tail losses remain under #41. Neither is a Linux rebenchmark result.

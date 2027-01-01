@@ -5,6 +5,7 @@ declare class Bloodgraph {
   static isInitialized(root: string): boolean;
   close(): void;
   getProjectRoot(): string;
+  getCallCoverage(): { exhaustive: false; warning: string };
   getNode(id: string): Bloodgraph.Node | null;
   getNodesByName(name: string): Bloodgraph.Node[];
   getNodesByKind(kind: string): Bloodgraph.Node[];

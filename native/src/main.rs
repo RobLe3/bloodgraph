@@ -14,6 +14,7 @@ mod modules;
 mod namespace_alias;
 mod next;
 mod node;
+mod python;
 mod resolve;
 mod routes;
 mod ruby;
@@ -29,7 +30,7 @@ use std::{
     path::{Component, Path},
 };
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
-const INDEX_VERSION: i32 = 68;
+const INDEX_VERSION: i32 = 69;
 const FIRST_OWNED_INDEX: i32 = 59;
 const SCHEMA: &str = concat!(
     include_str!("schema.sql"),
@@ -404,6 +405,12 @@ fn status(db: &Connection) -> Res<Value> {
         "calls":n("SELECT count(*) FROM edges WHERE kind IN ('calls','callback_calls')")?,
         "incomplete":n("SELECT count(*) FROM files WHERE error<>''")?
     });
+    if n("SELECT EXISTS(SELECT 1 FROM files WHERE lang='python')")? != 0 {
+        result["callCoverage"] = json!({
+            "exhaustive": false,
+            "warning": "Python calls may be unresolved. An empty caller list does not prove non-use."
+        });
+    }
     if n("SELECT count(*) FROM sqlite_schema WHERE name='imported_snapshot'")? != 0 {
         result["origin"] = json!("codegraph");
         result["next_sync"] = json!("full rebuild");

@@ -93,3 +93,6 @@
 - [091 Hydrate ordered SDK pages in one snapshot](091.md)
 - [092 Follow destructured parameter bindings, not property spellings](092.md)
 - [093 Respect the scope of local pattern bindings](093.md)
+- [094 Resolve a function picked from a module namespace](094.md)
+- [095 Preserve the type of the selected expression](095.md)
+- [096 Resolve Python calls from scoped import evidence](096.md)

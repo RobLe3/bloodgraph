@@ -28,6 +28,8 @@ A workspace owns source units, not sessions. A source unit binds facts to one re
 
 ## From syntax to a navigation result
 
+For [Python imports](adr/096.md), extraction owns scope and call facts. The language resolver owns package lookup and declaration identity; publication replaces derived edges transactionally. A clean extraction report does not certify resolution. CLI and MCP expose coverage without changing neighbor lists.
+
 The [CFML syntax reader](adr/071.md) shields nested SQL operands during parsing. The worker preserves the original expression positions, not positions in a reconstructed query.
 
 [Rust local evidence](adr/072.md) relies on exact syntax coordinates during extraction. The resolver can link a specialized implementation to its contract without asserting a concrete call.

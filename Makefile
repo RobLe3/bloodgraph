@@ -80,4 +80,5 @@ test-sdk:
 	"$(NODE24)" tests/sdk_ranking.cjs
 	"$(NODE24)" benchmarks/sdk-open.cjs > .build/sdk-open.jsonl
 	"$(NODE24)" benchmarks/sdk-open.cjs . --live > .build/sdk-live.jsonl
+	python3 tests/python_clients.py --node "$(NODE24)"
 	python3 tests/sdk.py --node "$(NODE24)" --peers

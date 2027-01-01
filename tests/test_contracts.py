@@ -2587,6 +2587,217 @@ export function start(doc:Page) {doc.print();visit()}
             cli(self.root, "index")
             self.assertEqual(before, canonical(self.root))
 
+    def test_python_imports_january_review_variants(self):
+        # Same eight spellings and same-line local calls as import_probe.py.
+        expected = []
+        for suffix, statement, call in [
+            ("a", "from dep_a import task_a", "task_a()"),
+            ("b", "from dep_b import task_b as renamed_b", "renamed_b()"),
+            ("c", "import dep_c", "dep_c.task_c()"),
+            ("d", "import dep_d as renamed_d", "renamed_d.task_d()"),
+            ("e", "from dep_e import task_e as renamed_e", "local_e() + renamed_e()"),
+            ("f", "from dep_f import task_f", "local_f() + task_f()"),
+            ("g", "from .dep_g import task_g", "task_g()"),
+            ("h", "from .dep_h import task_h as renamed_h", "renamed_h()"),
+        ]:
+            folder = "pkg/" if suffix in "gh" else ""
+            dep, entry = f"{folder}dep_{suffix}.py", f"{folder}entry_{suffix}.py"
+            self.put(dep, f"def task_{suffix}(): return 1\n")
+            self.put(entry, f"{statement}\n\ndef local_{suffix}(): return 7\n\n"
+                     f"def entry_{suffix}(): return {call}\n")
+            expected.append((entry, f"entry_{suffix}", dep, f"task_{suffix}", 5))
+            if suffix in "ef":
+                expected.append((entry, f"entry_{suffix}", entry, f"local_{suffix}", 5))
+        self.put("pkg/__init__.py", "")
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+        self.assertCountEqual([(*sym[e[1]], *sym[e[2]], e[4]) for e in graph["edges"]
+                               if e[3] in ("calls", "callback_calls")], expected)
+
+    def test_python_imports_bind_only_selected_module_and_member(self):
+        forms = [
+            ("from lib import tick", "tick"),
+            ("from lib import tick as go", "go"),
+            ("import lib", "lib.tick"),
+            ("import lib as api", "api.tick"),
+            ("from .lib import tick", "tick"),
+            ("from .lib import tick as go", "go"),
+            ("from pkg.lib import tick", "tick"),
+            ("from pkg import lib", "lib.tick"),
+            ("import pkg.lib", "pkg.lib.tick"),
+            ("import pkg.lib as sub", "sub.tick"),
+            ("from pkg import tick as fire", "fire"),
+        ]
+        for path in ("lib.py", "pkg/lib.py", "other.py"):
+            self.put(path, "def tick(): return 1\n")
+        self.put("pkg/__init__.py", "from .lib import tick\n")
+        self.put("lib.ts", "export function tick() {}")
+        expected = []
+        for i, (statement, name) in enumerate(forms):
+            path = ("pkg/" if i in (4, 5) else "") + f"entry{i}.py"
+            self.put(path, f"{statement}\nasync def invoke{i}():\n    return {name}()\n")
+            expected.append((path, f"invoke{i}", "lib.py" if i < 4 else "pkg/lib.py", "tick", 3))
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+        self.assertCountEqual([(*sym[e[1]], *sym[e[2]], e[4]) for e in graph["edges"]
+                               if e[3] == "calls"], expected)
+
+    def test_python_imports_reject_shadowed_or_ambiguous_names(self):
+        self.put("lib.py", "def tick(): return 7\n")
+        self.put("decoy.py", "def tick(): return 8\n")
+        self.put("app.py", """from lib import tick as go
+import lib as service
+def direct(): go(); go()
+def shadow(go): go()
+def capture(go):
+    def inner(): go()
+    return inner
+def reassigned():
+    go()
+    go = None
+def loop(files):
+    for service in files: service.tick()
+def nested():
+    def live(): go()
+    return live
+def catcher():
+    try: pass
+    except Exception as go: go()
+def local():
+    from decoy import tick as go
+    go()
+def dynamic(): getattr(service, "tick")()
+def other():
+    service.tick()
+""")
+        self.put("conditional.py", "if TYPE_CHECKING:\n    from lib import tick\ndef fake(): tick()\n")
+        self.put("conflict.py", "from lib import tick\nfrom decoy import tick\ndef fake(): tick()\n")
+        self.put("unknown.py", "from absent import tick\ndef fake(): tick()\n")
+        self.put("cycle_a.py", "from cycle_b import tick\n")
+        self.put("cycle_b.py", "from cycle_a import tick\n")
+        self.put("cycled.py", "from cycle_a import tick\ndef fake(): tick()\n")
+        self.put("changed.py", """from lib import tick as go
+def replace():
+    global go
+    go = None
+def invoke(): go()
+""")
+        self.put("mask.py", "def tick(): pass\ndef change():\n    global tick\n    tick = None\n")
+        self.put("caller.py", "from mask import tick\ndef run(): tick()\n")
+        self.put("guard.py", "from lib import tick as act\nif enabled: act = None\ndef use(): act()\n")
+        self.put("wildcard.py", "from lib import *\ndef use(): tick()\n")
+        self.put("dec.py", "@decorator\ndef tick(): pass\n")
+        self.put("wrapped.py", "from dec import tick\ndef use(): tick()\n")
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+        self.assertCountEqual([(sym[e[1]][1], sym[e[2]][0]) for e in graph["edges"]
+                               if e[3] == "calls" and sym[e[2]][1] == "tick"],
+                              [("direct", "lib.py")] * 2 + [("live", "lib.py"), ("other", "lib.py"),
+                                                            ("local", "decoy.py")])
+
+    def test_python_imports_do_not_fall_back_to_hidden_same_file_functions(self):
+        self.put("lib.py", "def tick(): pass\n")
+        self.put("app.py", """def tick(): pass
+def plain(): tick()
+def parameter(tick): tick()
+def assigned():
+    tick()
+    tick = None
+def imported():
+    from lib import tick
+    tick()
+def qualified():
+    import lib as api
+    api.tick()
+def deferred():
+    from lib import tick
+    def nested(): tick()
+    return nested
+def before():
+    tick()
+    from lib import tick
+def conditional(flag):
+    if flag:
+        from lib import tick
+    tick()
+def capturing(tick):
+    def hidden(): tick()
+    return hidden
+def outer():
+    def tick(): pass
+    tick()
+""")
+        self.put("conflict.py", "def tick(): pass\nfrom lib import tick\ndef run(): tick()\n")
+        self.put("changed.py", "def tick(): pass\ndef run():\n    global tick\n    tick = None\n    tick()\n")
+        self.put("sibling.py", "def other():\n    def tick(): pass\ndef run(): tick()\n")
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        sym = {s[0]: (s[1], s[3], s[5]) for s in graph["symbols"]}
+        self.assertCountEqual([(sym[e[1]][1], sym[e[2]][0], sym[e[2]][2]) for e in graph["edges"]
+                               if e[3] == "calls" and sym[e[2]][1] == "tick"],
+                              [("plain", "app.py", 1), ("outer", "app.py", 28),
+                               ("imported", "lib.py", 1), ("qualified", "lib.py", 1),
+                               ("nested", "lib.py", 1)])
+
+    def test_python_imports_preserve_declared_calls_and_ignore_default_value_names(self):
+        self.put("lib.py", "def tick(): pass\n")
+        self.put("route.py", """from lib import tick
+@route("/view")
+def view(): pass
+def known(callback=tick):
+    tick()
+    view()
+def masked(tick=tick):
+    tick()
+""")
+        self.put("consumer.py", "from route import view\ndef run(): view()\n")
+        self.put("star.py", "def tick(): pass\nfrom lib import *\ndef run(): tick()\n")
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+        self.assertCountEqual([(*sym[e[1]], *sym[e[2]], e[4]) for e in graph["edges"]
+                               if e[3] == "calls" and sym[e[2]][1] in ("tick", "view")],
+                              [("route.py", "known", "lib.py", "tick", 5),
+                               ("route.py", "known", "route.py", "view", 6)])
+
+    def test_python_imports_sync_reexports_collisions_and_recovery(self):
+        self.put("pkg/__init__.py", "from .service import run as publish\n")
+        self.put("app.py", "from pkg import publish\ndef use(): publish()\n")
+        self.put("pkg/service.py", "def run(): pass\n")
+
+        def verify(target):
+            result = [(r["path"], r["name"]) for r in cli(self.root, "callees", "use")]
+            self.assertEqual(result, [(target, "run")] if target else [])
+            if target:
+                self.assertEqual([r["name"] for r in cli(self.root, "callers", "run")], ["use"])
+            graph = canonical(self.root)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root))
+
+        cli(self.root, "index")
+        verify("pkg/service.py")
+        for path, body, target in [
+            ("pkg/service.py", None, None),
+            ("pkg/service.py", "def run(:\n", None),
+            ("pkg/service.py", "def run(): pass\n", "pkg/service.py"),
+            ("pkg.py", "def run(): pass\n", None),
+            ("pkg.py", None, "pkg/service.py"),
+            ("pkg/service.py", None, None),
+            ("pkg/new.py", "def run(): pass\n", None),
+            ("pkg/__init__.py", "from .new import run as publish\n", "pkg/new.py"),
+            ("pkg/new.py", "def run(): pass\nrun = None\n", None),
+            ("pkg/new.py", "def run(): pass\n", "pkg/new.py"),
+        ]:
+            if body is None:
+                (self.root / path).unlink()
+            else:
+                self.put(path, body)
+            cli(self.root, "sync")
+            verify(target)
+
     def test_non_null_factory_calls_keep_the_origin_and_exclude_competing_returns(self):
         library = """export class Worker { act() {} }
 export class Other { act() {} }

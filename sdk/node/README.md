@@ -1,6 +1,6 @@
 # Node reader for Bloodgraph
 
-Experimental, not a drop-in replacement. Use Node 24, a local build of this checkout and an existing **Bloodgraph** index (format 68). Run `dist/bloodgraph index` in a disposable project before opening it. This adapter does not open CodeGraph databases. It is not required by the Blood executable or MCP server.
+Experimental, not a drop-in replacement. Use Node 24, a local build of this checkout and an existing **Bloodgraph** index (format 69). Run `dist/bloodgraph index` in a disposable project before opening it. This adapter does not open CodeGraph databases. It is not required by the Blood executable or MCP server.
 
 **Workspace mismatch:** do not reuse a copied index in a different project. Restore it to the original root or start with a clean source copy and build a new index there. Close old readers before migration. [Ownership and compatibility](../../docs/adr/079.md) are local checks, not authentication.
 
@@ -43,3 +43,7 @@ The named `CodeGraph` export is an alias for explicit migrations, not an instruc
 Run `make test-sdk NODE24=/absolute/path/to/node` after [preparing the pinned peers](../../benchmarks/LOOKUPS.md). The TypeScript check includes unsupported options. The live comparison exercises an isolated five-function TypeScript project, two readers, duplicate calls, cycles, a path, bounded impact, Markdown and JSON context with and without source. It checks selected outputs, not full API or performance parity. Additional adapter-only cases cover stale source, sync, linked index refusal on POSIX and closing during an asynchronous read.
 
 **Search pages.** The reader loads pages of eight or more results in one ordered SQLite query and validates every location. It still returns fresh node objects and synchronous scores. The first ambiguous search can start the Blood CLI. The [warm page measurements](../../benchmarks/SDK.md#format-64-page-hydration) exclude that first launch.
+
+## Empty caller lists
+
+`graph.getCallCoverage()` returns `{ exhaustive: false, warning: string }` in a validated read. For Python the warning names incomplete call resolution. Caller and callee arrays still report recorded relationships only. A missing target, unsupported dispatch and an unused declaration may all yield an empty array. Check imports, registrations and source independently before removal. [Live checks](../../tests/python_clients.py) cover deletion and restoration.

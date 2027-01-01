@@ -2,11 +2,19 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Latest development build — 2027-01-01, format 69
+
+[Python replay](benchmarks/PYTHON.md): verified 92 archive checksums, reproduced 0/500 imports on format 68 and recovered 500/500 on the reviewer's exact source digest. Both pins and BG reached 1,500/1,500. A separate repeated-name test reached 1,500/1,500 vs 1,000 on each pin. No Python speed claim. [Scope guards](docs/adr/096.md) and coverage notices passed the CLI, MCP and live SDK controls. All ten edit transitions matched rebuilds.
+
+The isolated pair in `.build/python69/four/dist/` passed 122 contracts, 26 compiler tests, 17 native tests, 35/35 basic, 18/18 dispatch and 18/18 Ruby. Retained all 45,721 exact identities across 45,890 development sites; no gains or extra targets. SDK: 492 opens, 984 live reads. Synthetic 68→69 upgrade passed. Evidence: `.build/python69/evidence.json`. No release or installation changes.
+
+[Strict review still fails](benchmarks/DEPTH.md#python-review-v69): 936/926 unclassified relationships, four missing Python references per pin, 31 differing families and 16 recorded diagnostics. Next: PY-REF and PY-PARSE. The maximum-load miss and SDK losses remain open. Format 68 freshness does not qualify 69.
+
 ## Independent review triage — 2027-01-01
 
-[Four local issue drafts](docs/BLOCKERS.md#independent-linux-review--2027-01-01) under #26. First priority: Python imports, 0/8 recovered on both 142cf1a and de850d3, against 8/8 same-file controls. Do not infer safe deletion from empty results. The external Linux archive is pending. Local evidence manifests: `.build/namespace67/evidence.json` and `.build/assertions68/evidence.json`, including the independent Python probes under `review/` in the latter. No public changes.
+[Four local issue drafts](docs/BLOCKERS.md#independent-linux-review--2027-01-01) under #26. First priority: Python imports, 0/8 recovered on both 142cf1a and de850d3, against 8/8 same-file controls. Do not infer safe deletion from empty results. The external Linux archive arrived after this triage; see the replay above. Local evidence manifests: `.build/namespace67/evidence.json` and `.build/assertions68/evidence.json`, including the independent Python probes under `review/` in the latter. No public changes.
 
-## Latest development build — 2027-01-01, format 68
+## Prior development build — 2027-01-01, format 68
 
 [TypeScript receiver fixes](benchmarks/RECEIVERS.md#asserted-selections-and-factory-results-on-format-68) recovered 12 Microsoft answers, reaching 2,941/3,066. All eight groups retained every prior exact identity. Combined: 45,721/45,890; 169 misses remain. A compiler expression review found one compatible target on each of three multi-call lines, not proof of edge coordinates.
 
