@@ -15,7 +15,7 @@
 | P1 [SDK-WARM](REVIEW-2027-01-01.md#p1-sdk-warm--explain-the-linux-sdk-losses-by-operation) | #34, #35 | Profile the archived hot-ID and sweep-ID losses. Keep separate from SDK-TAIL and initialization. |
 | P1 [GRAPH-COVERAGE](REVIEW-2027-01-01.md#p1-graph-coverage--reconcile-fewer-call-rows-before-crediting-speed) | #29, #31, #35, #37 | Reconcile the reported 11.6% row difference. Do not equate it with a recall deficit or a speed advantage. |
 
-The [format-68 maximum-load failure](../benchmarks/EDITS.md#maximum-load-failed-on-format-68) stays under #27. Linked tail losses remain under #41. Neither is a Linux rebenchmark result.
+The [format-68 maximum-load failure](../benchmarks/EDITS.md#maximum-load-failed-on-format-68) stays under #27. The [format-70 development pair](../benchmarks/EDITS.md#uninstrumented-freshness-replay) passed the standard matrix, two maximum-load runs and staggered overlap. Sustained load and release builds remain unverified. Linked tail losses remain under #41. Neither is a Linux rebenchmark result.
 
 ## Local issue drafts
 

@@ -115,7 +115,12 @@ class Monitor(unittest.TestCase):
         with self.assertRaises(ValueError):
             load_progress(rows, maximum=True)
         summary = recorded_edits(root)
-        self.assertIn("v68-replay", summary[0])
+        self.assertIn("v70-replay", summary[0])
+        for version in ("v70-values", "v70-values-repeat", "v70-values-staggered"):
+            start = next(i for i, line in enumerate(summary) if f"({version}," in line)
+            self.assertTrue(summary[start + 1].endswith("30/30"))
+            if version != "v70-values-staggered":
+                self.assertTrue(summary[start + 5].endswith("30/30"))
         self.assertTrue(any("v68-assertions" in line for line in summary[1:]))
         self.assertTrue(any(line.endswith("20/30") for line in summary[1:]))
         self.assertTrue(any("v66-locals" in line for line in summary[1:]))

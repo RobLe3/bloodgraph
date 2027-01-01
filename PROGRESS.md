@@ -2,6 +2,16 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Value-only leaf refresh — 2027-01-01, format 70 unchanged
+
+[Paired sync](benchmarks/EDITS.md#value-only-leaf-binding): on a dense Microsoft TypeScript edit, skipping unused annotation targets reduced median elapsed time by 6.5% and CPU by 6.4% versus the preceding worker. That result does not explain the much larger unpaired differences under load.
+
+[Recorded edit matrix](benchmarks/edits-v70-replay.csv): 270/270 correct and timely, all nine cells 30/30, 9/9 rebuilds, maximum 556.044 ms. [Maximum load](benchmarks/stress-v70-values.csv): 30/30 correct, timely and covered, 3/3 rebuilds, maximum 1,170.278 ms.
+
+[Maximum load](benchmarks/stress-v70-values-repeat.csv) repeat: 30/30 with both builds and both indexers throughout, maximum 1,395.550 ms. Separate staggered [Controlled load](benchmarks/stress-v70-values-staggered.csv): 30/30, maximum 976.869 ms. All eight readers remained connected; 3/3 rebuilds each. Retain the previous failure, sustained-load requirement and independent #41 tail investigation.
+
+The isolated pair in `.build/values70/values/dist/` passed 125 contracts, 26 compiler tests and 17 native tests. Same 45,721 exact identities, 1,540 mapped positives, [eight table multisets](benchmarks/equivalence-v70-values.csv) and fresh storage as the previous pair. SDK path and Python client checks passed. Local evidence: `.build/values70/evidence.json`. Next: Python namespace packages, #41 and SDK-WARM. No installation changes.
+
 ## SDK path checkpoint — 2027-01-01, format 70 unchanged
 
 [One-reader path diagnostic](benchmarks/SDK.md#format-70-sdk-paths): selective hydration cut the paired wide three-hop median from 1,154.8 to 519.8 µs. The separate comparison against both pins reached 2× on 6/15 latency cells and halved CPU on 3/5. Short paths lost. Neither search latency nor peak RSS was requalified. Path oracle: 196 ordered endpoint/filter combinations plus missing and newly reachable targets. Ownership, lifecycle, ranking, Python clients, 492 SDK cycles and 984 live reads passed. Evidence: `.build/paths70/evidence.json`. Next: SDK-PATH fixed costs, SDK-WARM hot IDs and #27 shared writer latency.
@@ -30,7 +40,7 @@ The isolated pair in `.build/python69/four/dist/` passed 122 contracts, 26 compi
 
 Isolated pair `.build/assertions68/cast2/dist/`: 116 contracts, 26 compiler tests including the new span diagnostic, 17 native tests, [reader controls](benchmarks/SDK.md#format-68-reader-controls), [workspace replay](benchmarks/WORKSPACES.md#asserted-receiver-replay) and a disposable upgrade passed. No change to installations, clients or release status.
 
-[Recorded edit matrix](benchmarks/edits-v68-replay.csv): 270/270 timely and correct, 30/30 separately and 9/9 rebuilds, slowest 985.721 ms. All nine medians and p95s rose against the unpaired format-63 sample. Keep #41 open.
+[Previous edit matrix](benchmarks/edits-v68-replay.csv): 270/270 timely and correct, 30/30 separately and 9/9 rebuilds, slowest 985.721 ms. All nine medians and p95s rose against the unpaired format-63 sample. Keep #41 open.
 
 [Maximum load](benchmarks/stress-v68-assertions.csv) **failed**: 20/30 timely, 30/30 fully covered and correct, 3/3 rebuilds, slowest 2,842.961 ms. [Reader and matched-order analysis](benchmarks/EDITS.md#format-68-edit-replay). No cutover.
 

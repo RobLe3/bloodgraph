@@ -718,3 +718,72 @@ Repeat [both starting orders](#linked-edit-check-on-15466d2) with the two versio
 [Failure retained](stress-v68-assertions.csv). On the same uninstrumented binary, with the offline copy of the pinned release CLI, 30/30 edits had two builds and two indexing jobs throughout. All eight readers stayed operational, all answers were correct and 3/3 rebuilds matched. Only **20/30** met the strict deadline. Median 1,613.218 ms, p95 2,822.049 ms, maximum 2,842.961 ms. The harness rejected this run. Rechecking binary hashes, job intersections, per-reader durations and the raw audit reproduced the failure.
 
 Three additions, four renames and three removals missed. On nine of the ten misses even the fastest reader crossed two seconds. On the other, seven of eight crossed it. The separate dependency check cost at most 68.923 ms across the run. Neither that check nor one slow reader explains the failures. Isolate shared writer time from contention during the eight content scans. The earlier format-66 pass was not a matched comparison. Do not attribute this to assertions, scheduling or SQLite without phase evidence. The staggered run was not repeated for this failing candidate.
+
+## Value-only leaf binding
+
+[ADR 099](../docs/adr/099.md) · [Paired sync](sync-v70-values.csv)
+
+On format 70, macOS ARM64, an offline instrumented run of the 213-importer
+Microsoft TypeScript case materialized 16,128 annotation targets on addition,
+16,127 on rename and 16,127 on removal. Binding the import stream cost
+31.152, 31.324 and 32.181 ms, respectively. These are unloaded phase
+measurements, not writer wait or full freshness times. The probe counts
+the rows in the temporary type table at the end of the binding pass.
+The retained reader and factory relationships do not use that table.
+
+The candidate skips those lookups only when the declaration-only proof
+succeeds. It still rebuilds value bindings and handles type-only exclusions.
+The two uninstrumented workers matched on ten alternating explicit-sync
+pairs. Median time fell 390.72 → 365.21 ms (−6.5%, paired 95% bootstrap
+ratio 0.913–0.943); CPU fell 378.83 → 354.44 ms (−6.4%, 0.919–0.946).
+Sampled RSS fell 42,770,432 → 42,205,184 bytes at a 100 ms sample interval.
+Index bytes stayed at 67,235,840. A sampled RSS change is not a bound
+on peak memory. This is a comparison to 939ba6f, not a peer speed claim.
+
+Reproduce with `python3 -B benchmarks/sync_cost.py --previous BASE/dist --candidate CANDIDATE/dist --project typescript --raw PRIVATE.jsonl`.
+Same launcher SHA-256 `363974a10ded6c6c3439eb31b295d82071070c3cca7d495893a978cd949cc9fb`.
+Baseline worker `7d8c8bf864ec434562353d7385b9f10c6ec3bd6bc70c180b2f4bc33c97c51828`,
+candidate `8b8fd3e4e7fd3f04ae1fe7790e4f35b22a22593566a18b03bcef3503728f09fa`.
+No change to the format, client protocol or either source-consistency pass.
+
+### Uninstrumented freshness replay
+
+The same macOS ARM64 pair ran these workloads serially. Each row has
+30/30 timely and correct answers, all eight readers still connected,
+3/3 dense rebuild comparisons and 30/30 edits with the specified load
+throughout. Times include the dependency check. The p99 is the maximum
+at this sample size.
+
+| Microsoft TS dense edits | Jobs required (builds × indexes) | Median ms | p95 ms | Max ms |
+|---|---:|---:|---:|---:|
+| [Maximum](stress-v70-values.csv) | 2 × 2 | 754.663 | 1,169.858 | 1,170.278 |
+| [Maximum repeat](stress-v70-values-repeat.csv) | 2 × 2 | 926.226 | 1,369.259 | 1,395.550 |
+| [Staggered](stress-v70-values-staggered.csv) | ≥1 × ≥1 | 831.798 | 908.609 | 976.869 |
+
+Between the two maximum runs, the [standard matrix](edits-v70-replay.csv)
+passed 30/30 in every cell, 270/270 overall and 9/9 rebuilds. The slowest
+edit took 556.044 ms. Every median and p95 was below the separate
+[format-68 sample](edits-v68-replay.csv), including linked edits that
+cannot benefit from this change. Do not attribute those differences to
+the optimization. The earlier [loaded failure](#maximum-load-failed-on-format-68)
+remains relevant: even these two successes differ by 172 ms at the median.
+Keep #41 paired tail checks and #27 sustained development open.
+
+Use the [standard runner](edit_matrix.py) and [stress runner](stress.py)
+with the candidate's `--bin-dir`, pinned development checkout via
+`--oracle` for stress, and `--maximum-load` only for the two maximum runs.
+Rescoring all nine standard streams reproduced the same cells. The stress
+audit checked each client's timings, binary identities and continuous job
+IDs separately. Local raw records: `.build/values70/`. These are development
+checks, not a Linux comparison or a qualified distribution.
+
+[Cold row comparison](equivalence-v70-values.csv) against 939ba6f matched
+all eight table multisets across 1,233 application files and the 211-file
+matrix. The 19 matrix diagnostics were unchanged. Fresh application
+database object sizes, payloads and unused bytes matched. This does not
+settle upgraded index growth or LEAF-COST. In the [workspace
+replay](WORKSPACES.md#format-58-replay) both workers found 1,540/1,540
+positive sites, added 4,627 calls and lost none after mapping. The call
+inventories matched byte for byte before, after, on clean rebuild and
+after removing the mapping. The 109 multi-target lines still require
+separate precision evidence.

@@ -1524,6 +1524,33 @@ function start(){const c = openChannel(); c.flush()}
             cli(self.root, "index")
             self.assertEqual(actual, canonical(self.root))
 
+    def test_dense_leaf_retains_type_only_and_namespace_dispatch_without_value_leaks(self):
+        for i in range(40):
+            self.put(f"c{i}.ts", """import type {Queue} from './api'
+import {type hidden, visible} from './api'
+import * as net from './api'
+import {newPacket} from './lib'
+function run(q: Queue){q.flush(); hidden(); visible(); net.visible(); newPacket()}
+""")
+        self.put("api.ts", "export * from './lib'")
+        base = """export class Queue {flush(){}}
+export function hidden(){}
+export function visible(){}
+"""
+        self.put("lib.ts", base)
+        cli(self.root, "index")
+        for extra, expected in [("export function newPacket(){}", 40),
+                                ("export function otherPacket(){}", 0), ("", 0)]:
+            self.put("lib.ts", base + extra)
+            cli(self.root, "sync")
+            current = canonical(self.root)
+            names = {s[0]: s[3] for s in current["symbols"]}
+            targets = [names[e[2]] for e in current["edges"] if e[3] == "calls"]
+            self.assertCountEqual(targets, ["flush"] * 40 + ["visible"] * 80 + ["newPacket"] * expected)
+            self.assertFalse(any(row[1] in ("Queue", "hidden") for row in current["bindings"]))
+            cli(self.root, "index")
+            self.assertEqual(current, canonical(self.root))
+
     def test_dense_leaf_rolls_back_partial_publication_and_retries(self):
         for i in range(40):
             self.put(f"c{i}.ts", "import {submitJob} from './lib'; function run(){submitJob()}")

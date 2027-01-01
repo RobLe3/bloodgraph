@@ -98,3 +98,4 @@
 - [096 Resolve Python calls from scoped import evidence](096.md)
 - [097 Keep Python value references distinct from calls](097.md)
 - [098 Hydrate only the selected SDK path](098.md)
+- [099 Skip unused annotation targets during proven lexical refresh](099.md)

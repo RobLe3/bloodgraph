@@ -113,3 +113,8 @@ The [optional SDK search boundary](adr/076.md) lets a session retrieve a single 
 The [optional SDK traversal](adr/098.md) keeps only predecessor edges
 until it finds a shortest route. It reads the selected nodes in the same
 verified snapshot. The installed Blood CLI does not load this adapter.
+
+[Incremental binding](adr/099.md) separates value lookups from annotation
+targets. Only the proven lexical refresh can omit annotation lookups.
+The resolver still recomputes value imports against the current exports,
+and the storage transaction retains the previous nonlexical edges.

@@ -691,10 +691,17 @@ pub fn bind(
     // Cache only completed lookups, including ambiguous results. Values
     // and annotations have distinct export graphs. Discard both after
     // this transaction; a later sync must re-evaluate the whole chain.
-    let public = db.prepare_cached(
-        "SELECT path,q FROM symbols WHERE kind='namespace' AND exported=1 GROUP BY path,q HAVING count(*)=1"
-    )?.query_map([],|r|Ok((r.get(0)?,r.get(1)?)))?.collect::<Result<HashSet<Symbol>,_>>()?;
-    types.index_stars();
+    // Only the ordinary pass consumes annotation targets and namespace
+    // calls. A proven leaf refresh retains those edges (ADR 087); it still
+    // needs every value import, including re-exports and namespace picks.
+    let public = if resolve_namespaces {
+        types.index_stars();
+        db.prepare_cached(
+            "SELECT path,q FROM symbols WHERE kind='namespace' AND exported=1 GROUP BY path,q HAVING count(*)=1"
+        )?.query_map([],|r|Ok((r.get(0)?,r.get(1)?)))?.collect::<Result<HashSet<Symbol>,_>>()?
+    } else {
+        HashSet::new()
+    };
     exports.index_stars();
     let mut type_cache = HashMap::new();
     let mut value_cache = HashMap::new();
@@ -724,6 +731,9 @@ pub fn bind(
             ),
             (&exports, &mut value, &mut value_cache, &mut spaces, false),
         ] {
+            if (is_type && !resolve_namespaces) || (!is_type && type_only) {
+                continue;
+            }
             let unique = cache
                 .entry(remote.clone())
                 .or_insert_with(|| space.unique(&remote.0, &remote.1));
@@ -751,9 +761,6 @@ pub fn bind(
                             });
                     }
                 }
-            }
-            if type_only {
-                break;
             }
         }
     }
