@@ -132,6 +132,8 @@ if not marker.exists() or marker.read_text() != stamp:
          "        value_scopes: Vec::new(),\n        bg_names: PyNames::collect(source, tree.root_node()),"),
         ("    w.visit_node(tree.root_node());",
          "    w.emit_python_names(tree.root_node());\n    w.visit_node(tree.root_node());"),
+        ("            self.fn_ref_cands.push(Cand {",
+         "            self.emit_python_value(from, v, &name);\n            self.fn_ref_cands.push(Cand {"),
         ('self.push_ref_at(from, &callee_name.clone(), edge_kind_index("calls").unwrap(), node);',
          "self.emit_python_call(from, node, func, &callee_name);"),
     ):

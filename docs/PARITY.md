@@ -157,3 +157,5 @@ The local TypeScript #39 recheck used a fresh 40-importer project. TypeScript 5.
 ## Python navigation
 
 [Format 69](../benchmarks/PYTHON.md) matched both pins on the January imported-call fixture. The CLI, native MCP and optional SDK report callers, callees and impact in a disposable project. A Python coverage warning distinguishes extraction from resolution. Non-call references, dynamic dispatch and malformed tree diagnostics remain incomplete. This does not qualify destructive refactoring or a cutover.
+
+[Format 70](../benchmarks/PYTHON.md#value-references-and-syntax-recovery) recovered the four missing local value references and added Python syntax warnings. Both pins were silent on the three damaged inputs. Preserve these warnings rather than matching silence.

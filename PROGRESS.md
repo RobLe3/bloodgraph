@@ -2,7 +2,13 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
-## Latest development build — 2027-01-01, format 69
+## Latest development build — 2027-01-01, format 70
+
+[Python value references and recovery](benchmarks/PYTHON.md#value-references-and-syntax-recovery): all four missing value references per pin are now shared. No new graph differences. Three malformed Python files now warn; CPython rejected all three originals. The 211-file recovery audit matched clean graphs after damage and repair. Fresh MCP refused a partial update and recovered on the same connection. No relaxation of the 936/926 unclassified relationship gate.
+
+Isolated pair `.build/pyrefs70/three/dist/` passed 124 contracts, 17 native tests, 26 compiler tests, 492 SDK cycles and 984 live reads. Both Python controls remained 1,500/1,500 with no extras. The exact-answer replay retained 45,721/45,890 and the 35/35, 18/18 and 18/18 language controls matched format 69. Local manifest: `.build/pyrefs70/evidence.json`. Next: investigate unsupported bindings and matched SDK operation costs. No new timing, public release or pilot evidence.
+
+## Prior development build — 2027-01-01, format 69
 
 [Python replay](benchmarks/PYTHON.md): verified 92 archive checksums, reproduced 0/500 imports on format 68 and recovered 500/500 on the reviewer's exact source digest. Both pins and BG reached 1,500/1,500. A separate repeated-name test reached 1,500/1,500 vs 1,000 on each pin. No Python speed claim. [Scope guards](docs/adr/096.md) and coverage notices passed the CLI, MCP and live SDK controls. All ten edit transitions matched rebuilds.
 

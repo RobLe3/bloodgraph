@@ -281,3 +281,16 @@ Strict review still fails; 31 differing language groups and 16 diagnostics remai
 The 124 comparison rows matched [v64](depth-v64.csv) byte for byte. The five Python fixture files do not exercise the separate [1,000-file import gate](PYTHON.md). Across 35 families, 31 still differ and 16 inputs have recorded Bloodgraph diagnostics. Two malformed Python files had none; see PY-PARSE.
 
 Before review the 2,018 endpoint differences included 943 unresolved vs release and 933 vs development. [Seven decisions per pin](depth-reviews.csv) identify four missing Bloodgraph references, one unsupported cross-file guess by CodeGraph and two representations of one constructor. **Strict review fails** with 936 and 926 unresolved, respectively. Neither the four confirmed defects per pin nor previously unsupported constructs are waived.
+
+## Python references and recovery v70
+
+[Matrix](depth-v70.csv) · [Repair replay](recovery-v70.csv) · [Resolved endpoints](python-resolved-v70.csv) · [Test details](PYTHON.md#value-references-and-syntax-recovery)
+
+Four references per pin moved from reference-only to shared. No other
+relationship changed. The 2,010 remaining differences still include 936
+unresolved vs release and 926 vs development. Strict review fails.
+The 31 differing families did not change. The diagnostic count rose from
+16 to 19: all three additional inputs are syntactically invalid Python,
+including an unrendered template. The recovery audit cleared all 19
+warnings after edits. Its Delphi program substitution is an additional
+route control, not a twentieth warning or proof of general package support.

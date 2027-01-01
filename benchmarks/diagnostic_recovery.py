@@ -1,6 +1,8 @@
 """Perturb parser diagnostics in disposable copies of the pinned language matrix."""
 
 import argparse
+import ast
+from hashlib import sha256
 from contextlib import closing
 import csv
 import os
@@ -51,7 +53,115 @@ for ext, old, new in [
     FIXES["broken-wide." + ext] = [(old, new)]
 
 
+# Keep these transformations tied to the exact malformed inputs. Work on
+# physical lines: broken-wide includes a Unicode line separator in a string.
+# Never import the project or run a template interpreter.
+PYTHON_REPAIRS = {
+    "broken-shapes.py": (
+        "52245de705f5587f6d34713af11e21986f95c621770de716281423eeef0fd9fb",
+        {
+            9: "from . import sibling",
+            10: "import a",
+            11: "from .models import Thing as Item",
+            17: "def missing_colon(x):",
+            22: "def first_function():",
+            26: "class Bad:",
+            37: "    def make():",
+            41: "    def name(self):",
+            44: "    def weird(self):",
+            49: "def decorated(args):",
+            57: "    return jsonify(data)",
+            61: "    pass",
+            67: "    x = 0",
+            68: "    other = 1",
+            70: "    z: int = 0",
+            75: "    total = a + 0",
+            76: "    return total * 1",
+            85: "async def fetcher(url):",
+            89: "if True:",
+            91: "elif False:",
+            93: "else:",
+            96: "for item in items:",
+            99: "while x < 0:",
+            104: "except ValueError as err:",
+            106: "finally:",
+            109: "with open(path) as f:",
+            112: "value = 5",
+            113: "x = 1 if y else 2",
+            114: "x = repr(x)",
+            115: 'print("py2", x)',
+            118: "class Incomplete(Base):",
+            120: "        return call_without_arguments()",
+            123: "def never_closed(a, b=(1, 2)):",
+            125: '    handlers = {"c": on_c}',
+            126: "    second = make()",
+            127: "    third = obj.method()",
+            128: '    s = "never closed"',
+            130: "    closed'''",
+        },
+    ),
+    "broken-wide.py": (
+        "a5795a7022b77cd0a8c1b89246ab92fb2fd44340ba62411a7a95ad286062badb",
+        {
+            3: "from . import sibling",
+            5: 'NAME_emoji = "x"',
+            13: "def kaputt(a, b):",
+            21: "        return self.wert * 𝔵 + 1",
+            24: "    def emoji():",
+            27: "    def weiter(self):",
+            33: "    return [grüßen, Größe.berechne]",
+            36: 'ﬁnal = grüßen("𝔘𝔫𝔦" + "😀")',
+            37: "other = 1",
+            38: "𝔘 = ÉTAT_INITIAL + NAME_emoji",
+        },
+    ),
+    "broken-template.py": (
+        "9d9044e30b7bf4c519b0b173f21206ecea40742ae726c2a8eb5955febd8a5d3d",
+        {
+            3: "",
+            5: "",
+            6: "from sample.users.models import User",
+            7: "import sample.config",
+            9: 'APP_NAME = "sample"',
+            10: "DEBUG = False",
+            13: "class SampleConfig(AppConfig):",
+            14: '    name = "sample.users"',
+            18: "",
+            19: "        import sample.users.signals",
+            20: "",
+            24: "def home(request):",
+            25: '    return render(request, "home.html")',
+            28: "",
+            29: "class Sample(Model):",
+            31: "",
+            35: "",
+            37: "",
+        },
+    ),
+}
+
+
+def python_repair(name, text):
+    digest, edits = PYTHON_REPAIRS[name]
+    if sha256(text.encode()).hexdigest() != digest:
+        raise ValueError(f"{name}: damaged fixture changed")
+    try:
+        ast.parse(text, filename=name)
+    except SyntaxError:
+        pass
+    else:
+        raise ValueError(f"{name}: expected invalid syntax")
+    lines = text.split("\n")
+    for line, replacement in edits.items():
+        lines[line - 1] = replacement
+    repaired = "\n".join(lines)
+    ast.parse(repaired, filename=name)
+    return repaired
+
+
 def change(name, text):
+    if name in PYTHON_REPAIRS:
+        return python_repair(name, text)
     for old, new in FIXES[name]:
         if text.count(old) != 1:
             raise ValueError(f"{name}: expected exactly one {old!r}")
@@ -82,8 +192,9 @@ def compare_sync(base, fresh):
 def audit(repo, base, commands):
     tree = base / "inputs"
     files = corpus(repo, tree)
-    paths = sorted(p for p in files if Path(p).name in FIXES)
-    if len(files) != 211 or sorted(Path(p).name for p in paths) != sorted(FIXES):
+    probes = FIXES.keys() | PYTHON_REPAIRS.keys()
+    paths = sorted(p for p in files if Path(p).name in probes)
+    if len(files) != 211 or sorted(Path(p).name for p in paths) != sorted(probes):
         raise ValueError("diagnostic input inventory changed")
     original = {p: (tree / p).read_bytes() for p in paths}
     modified = {
@@ -124,7 +235,13 @@ def audit(repo, base, commands):
             yield dict(
                 engine=label,
                 path=p,
-                change="program control" if p.endswith(".dpk") else "syntax edit",
+                change=(
+                    "program control"
+                    if p.endswith(".dpk")
+                    else "template substitution"
+                    if p.endswith("broken-template.py")
+                    else "syntax edit"
+                ),
                 warned_before=int(p in before),
                 warned_after=int(p in after),
                 declarations_before=sum(n[4] == p and n[1] != "file" for n in nodes),

@@ -2587,6 +2587,73 @@ export function start(doc:Page) {doc.print();visit()}
             cli(self.root, "index")
             self.assertEqual(before, canonical(self.root))
 
+    def test_python_value_references_are_not_calls(self):
+        def verify(events):
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[2], s[3]) for s in graph["symbols"]}
+            got = [(sym[e[1]][2], *sym[e[2]], e[3], e[4]) for e in graph["edges"]
+                   if e[3] in ("references", "calls", "callback_calls")]
+            self.assertCountEqual(got, events)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root))
+
+        body = """def grüßen(): pass
+class Größe: pass
+class Service:
+    def connect(self): subscribe(self.handle)
+    def handle(self): pass
+    def other(self, obj): subscribe(obj.handle)
+    def hidden(self):
+        self = unknown
+        subscribe(self.handle)
+def handlers():
+    registry = {"c": Größe, "g": grüßen}
+def shadow(grüßen): subscribe(grüßen)
+@route
+def view(): pass
+callbacks = [view, view]
+"""
+        expected = [("connect", "app.py", "method", "handle", "references", 4),
+                    ("handlers", "app.py", "class", "Größe", "references", 11),
+                    ("handlers", "app.py", "function", "grüßen", "references", 11),
+                    ("callbacks", "app.py", "function", "view", "references", 15),
+                    ("callbacks", "app.py", "function", "view", "references", 15)]
+        self.put("other.py", "def view(): pass\n")
+        self.put("app.py", body)
+        cli(self.root, "index")
+        verify(expected)
+        self.put("app.py", body.replace("def handle(self)", "def renamed(self)"))
+        cli(self.root, "sync")
+        verify(expected[1:])
+        self.put("app.py", body.replace("def handlers()", "def handlers(Größe)"))
+        cli(self.root, "sync")
+        verify(expected[:1] + expected[2:])
+
+    def test_python_value_references_survive_partial_trees_and_repair(self):
+        body = """def handler(): pass
+def register():
+    return [handler]
+"""
+        self.put("app.py", "from . import\n" + body)
+        damaged = cli(self.root, "index")
+        self.assertEqual(damaged["incomplete"], 1)
+        # An unfinished import can swallow the following declaration. Never
+        # fabricate an endpoint. A bounded error leaves both definitions.
+        for prefix in ("from . import\n", "", "bad = )\n", "", "from . import\n", ""):
+            self.put("app.py", prefix + body)
+            self.assertEqual(cli(self.root, "sync")["incomplete"], int(bool(prefix)))
+            graph = canonical(self.root)
+            sym = {s[0]: s[3] for s in graph["symbols"]}
+            self.assertIn("register", sym.values())
+            if prefix != "from . import\n":
+                self.assertIn("handler", sym.values())
+            expected = ([("register", "handler", "references", 3 + bool(prefix))]
+                        if "handler" in sym.values() else [])
+            self.assertEqual([(sym[e[1]], sym[e[2]], e[3], e[4]) for e in graph["edges"]
+                              if e[3] != "contains"], expected)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root))
+
     def test_python_imports_january_review_variants(self):
         # Same eight spellings and same-line local calls as import_probe.py.
         expected = []

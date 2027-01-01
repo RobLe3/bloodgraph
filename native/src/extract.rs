@@ -248,9 +248,11 @@ fn decode(
     }
     let arena = &out.arena;
     let errors = text(m, 20, arena)?;
-    let diagnostic =
+    let mut diagnostic =
         (!errors.is_empty() && errors != "[]").then(|| format!("kernel diagnostics: {errors}"));
     let mut ids = Vec::new();
+    let python = language(path) == Some("python");
+    let mut py_targets = std::collections::HashMap::new();
     let mut seen = HashSet::new();
     for row in out.nodes.chunks_exact(96) {
         let s = |i| text(row, i, arena);
@@ -294,6 +296,17 @@ fn decode(
         if (row[2] & 0x30) == 0x30 && NODE_KINDS[row[0] as usize] == "method" {
             db.prepare_cached("INSERT INTO static_members VALUES(?,?)")?
                 .execute(params![id, path])?;
+        }
+        // A fresh build has no sym_path yet. Keep only the file's borrowed
+        // declaration keys, never scan the growing symbols table per value.
+        if python {
+            let kind = NODE_KINDS[row[0] as usize];
+            if matches!(kind, "class" | "method" | "function") {
+                py_targets
+                    .entry((kind, word(row, 4)?, s(20)?))
+                    .and_modify(|v| *v = None)
+                    .or_insert(Some(id));
+            }
         }
         ids.push(id);
     }
@@ -401,6 +414,13 @@ fn decode(
             "py_scoped_call"
         } else if r[4] == 223 {
             "py_unresolved_call"
+        } else if r[4] == 224 {
+            "py_value"
+        } else if r[4] == 225 {
+            diagnostic.get_or_insert_with(|| {
+                "Python syntax tree contains errors; partial results".into()
+            });
+            "py_blocked"
         } else {
             *EDGE_KINDS.get(r[4] as usize).ok_or("bad ref")?
         };
@@ -408,6 +428,16 @@ fn decode(
         let name = text(r, 16, arena)?;
         let line = word(r, 8)?;
         let column = word(r, 12)? as usize;
+        if kind == "py_value" {
+            // All symbols in this file are present. Publish a file-local edge
+            // in the same savepoint, never a global name match or call.
+            let (kind, site) = name.split_once(' ').ok_or("invalid Python value")?;
+            let (start, key) = site.split_once(' ').ok_or("invalid Python site")?;
+            if let Some(Some(target)) = py_targets.get(&(kind, start.parse::<u32>()?, key)) {
+                edges.execute(params![path, owner, target, "references", line])?;
+            }
+            continue;
+        }
         if rust_file
             && (matches!(kind, "references" | "instantiates" | "function_ref")
                 || (kind == "calls" && name.contains("::") && name.contains("().")))

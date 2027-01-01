@@ -6,6 +6,8 @@ type PyScope<'t> = std::collections::BTreeMap<&'t str, (Node<'t>, PyValue<'t>)>;
 struct PyNames<'t> {
     module: PyScope<'t>,
     local: HashMap<usize, PyScope<'t>>,
+    values: HashSet<(u32, usize)>,
+    assigned_members: HashSet<(usize, &'t str)>,
     wildcard: bool,
     malformed: bool,
 }
@@ -15,6 +17,8 @@ enum PyValue<'t> {
     Function,
     Decorated,
     Class,
+    Receiver,
+    Method,
     Import(&'t str, &'t str),
     Unknown,
 }
@@ -71,10 +75,7 @@ impl<'t> PyNames<'t> {
 
     fn collect(src: &'t str, root: Node<'t>) -> Self {
         let mut names = Self::default();
-        if root.has_error() {
-            names.malformed = true;
-            return names;
-        }
+        names.malformed = root.has_error();
         let mut todo = vec![(root, 0usize)];
         while let Some((n, mut scope)) = todo.pop() {
             let decorated = n.parent().filter(|p| p.kind() == "decorated_definition");
@@ -99,6 +100,14 @@ impl<'t> PyNames<'t> {
                                 PyValue::Function
                             } else if direct {
                                 PyValue::Class
+                            } else if n.kind() == "function_definition"
+                                && n.parent().is_some_and(|p| {
+                                    p.kind() == "block"
+                                        && p.parent()
+                                            .is_some_and(|c| c.kind() == "class_definition")
+                                })
+                            {
+                                PyValue::Method
                             } else {
                                 PyValue::Unknown
                             };
@@ -155,17 +164,46 @@ impl<'t> PyNames<'t> {
                             name = target;
                         }
                         if name.kind() == "identifier" {
-                            names.bind(scope, &src[name.byte_range()], n, PyValue::Unknown);
+                            let key = &src[name.byte_range()];
+                            let value = if key == "self"
+                                && n.kind() == "function_definition"
+                                && pattern.named_child(0) == Some(parameter)
+                                && matches!(parameter.kind(), "identifier" | "typed_parameter")
+                            {
+                                PyValue::Receiver
+                            } else {
+                                PyValue::Unknown
+                            };
+                            names.bind(scope, key, n, value);
                         }
                     }
                 } else {
-                    // A veto, never positive evidence. Attributes
-                    // and nested destructuring may conservatively hide a name.
-                    for word in
-                        src[pattern.byte_range()].split(|c: char| !c.is_alphanumeric() && c != '_')
+                    if pattern.kind() == "attribute"
+                        && pattern
+                            .child_by_field_name("object")
+                            .is_some_and(|n| &src[n.byte_range()] == "self")
                     {
-                        if !word.is_empty() {
-                            names.bind(scope, word, n, PyValue::Unknown);
+                        if let Some(attr) = pattern.child_by_field_name("attribute") {
+                            let mut owner = pattern.parent();
+                            while let Some(node) = owner {
+                                if node.kind() == "class_definition" {
+                                    names
+                                        .assigned_members
+                                        .insert((node.id(), &src[attr.byte_range()]));
+                                    break;
+                                }
+                                owner = node.parent();
+                            }
+                        }
+                    } else {
+                        // A veto, never positive evidence. Attributes
+                        // and nested destructuring may conservatively hide a name.
+                        for word in src[pattern.byte_range()]
+                            .split(|c: char| !c.is_alphanumeric() && c != '_')
+                        {
+                            if !word.is_empty() {
+                                names.bind(scope, word, n, PyValue::Unknown);
+                            }
                         }
                     }
                 }
@@ -186,7 +224,14 @@ impl<'t> PyNames<'t> {
             if !(deferred && parent.kind() == "class_definition") {
                 if let Some(&(stmt, value)) = self.local.get(&parent.id()).and_then(|s| s.get(key))
                 {
-                    return (stmt.end_byte() <= start || deferred).then_some((stmt, value));
+                    // self is a parameter: its function body need not have ended.
+                    return (stmt.end_byte() <= start
+                        || deferred
+                        || (matches!(value, PyValue::Receiver)
+                            && stmt
+                                .child_by_field_name("body")
+                                .is_some_and(|body| body.start_byte() <= start)))
+                    .then_some((stmt, value));
                 }
             }
             deferred |= matches!(parent.kind(), "function_definition" | "lambda");
@@ -198,6 +243,49 @@ impl<'t> PyNames<'t> {
 }
 
 impl<'t> Walker<'t> {
+    // Capture the expression before the upstream name-only deduplication
+    // discards both scope and multiplicity. Values are not invocations.
+    fn emit_python_value(&mut self, from: u32, node: Node<'t>, name: &str) {
+        if self.bg_names.wildcard || node.has_error() || util::is_generated_file(self.file_path) {
+            return;
+        }
+        let (target, kind, key) = if let Some(key) = name.strip_prefix("self.") {
+            let Some((method, PyValue::Receiver)) = self.bg_names.binding(node, "self") else {
+                return;
+            };
+            let Some(class) = method.parent().and_then(|block| block.parent()) else {
+                return;
+            };
+            if class.kind() != "class_definition"
+                || self.bg_names.assigned_members.contains(&(class.id(), key))
+            {
+                return;
+            }
+            let Some(&(target, PyValue::Method)) = self
+                .bg_names
+                .local
+                .get(&class.id())
+                .and_then(|names| names.get(key))
+            else {
+                return;
+            };
+            (target, "method", key)
+        } else {
+            match self.bg_names.binding(node, name) {
+                Some((target, PyValue::Class)) => (target, "class", name),
+                Some((target, PyValue::Function | PyValue::Decorated)) => {
+                    (target, "function", name)
+                }
+                _ => return,
+            }
+        };
+        if !self.bg_names.values.insert((from, node.id())) {
+            return;
+        }
+        let line = self.line_of(target);
+        self.push_ref_at(from, &format!("{kind} {line} {key}"), 224, node);
+    }
+
     fn emit_python_call(
         &mut self,
         from: u32,
@@ -239,7 +327,11 @@ impl<'t> Walker<'t> {
     }
 
     fn emit_python_names(&mut self, root: Node<'t>) {
-        if self.bg_names.wildcard || self.bg_names.malformed {
+        if self.bg_names.malformed {
+            self.push_ref_at(0, "*", 225, root);
+            return;
+        }
+        if self.bg_names.wildcard {
             self.push_ref_at(0, "*", 220, root);
             return;
         }

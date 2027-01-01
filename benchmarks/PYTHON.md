@@ -95,3 +95,45 @@ extraction error. The walker only signals some syntax failures. Preserve
 partial facts, report actual syntax damage separately from unsupported
 calls, and verify recovery on repair. A clean extraction count is not
 evidence of complete call coverage.
+
+## Value references and syntax recovery
+
+Format 70, worker SHA-256 `7d8c8bf864ec434562353d7385b9f10c6ec3bd6bc70c180b2f4bc33c97c51828`,
+same launcher. [ADR 097](../docs/adr/097.md) addresses PY-REF and PY-PARSE.
+The [eight endpoint differences](python-resolved-v70.csv) describe the
+format 69 defects, not open decisions. They alone disappeared from the
+two-pin inventory. Passing a method or storing a class now produces a
+reference, not a call. A repeated list value has two sites. Tests reject
+shadowed names, unrelated objects and reassigned receivers. Both 1,500-call
+controls retained their exact results and original input manifests.
+
+The first candidate missed the receiver; the next treated a parameter as
+unavailable until its function ended. The corrected lookup admits it in
+the body. A first recovery test expected an edge after an unfinished
+import consumed the target's entire declaration. In that case the test now
+requires a warning and forbids dangling edges. A separate bounded syntax
+error retains both declarations and must retain the exact reference.
+Both cases must recover after repair.
+
+[The recovery audit](recovery-v70.csv) includes three pinned Python files:
+`broken-shapes.py`, `broken-template.py` and `broken-wide.py`. CPython 3.12
+rejected all three and accepted their edited forms. The template uses fixed
+text substitutions, not execution. Bloodgraph retained 20, 7 and 9
+declarations while warning, then found 32, 10 and 14 without warnings.
+Both pins returned the same declaration counts but no warnings for these
+inputs. The 211-file incremental graphs matched clean builds after
+reintroducing damage and again after repair.
+
+In a separate [live MCP test](../tests/fresh.py), a damaged dependency
+caused an explicit error on the same fresh connection. The transaction
+kept the previous file hash. After repair that connection saw the caller
+again and a new hash. Ordinary non-fresh readers still require sync.
+
+```sh
+python3 -B tests/test_contracts.py -k test_python_value
+python3 -B tests/fresh.py -k test_python
+python3 -B benchmarks/diagnostic_recovery.py --node "$NODE24"
+```
+
+These results do not settle namespace roots, inherited or dynamic members,
+all partial-tree bindings or framework-managed registrations.
