@@ -36,6 +36,7 @@ def exercise(node, namespace):
 
         assert cli("index")["incomplete"] == 0
         assert cli("status")["callCoverage"]["exhaustive"] is False
+        assert cli("status")["callCoverage"]["unresolvedPythonImportCalls"] == 0
         for op, query, expected in (("callers", "tick", ["use"]), ("callees", "use", ["tick"]),
                                     ("impact", "tick", ["use"]), ("callers", "unused", []),
                                     ("callees", "dynamic", [])):
@@ -60,10 +61,12 @@ def exercise(node, namespace):
             assert read(10, "callees", symbol="dynamic").strip() == "No matches."
             provider.rename(root / "renamed.py")
             assert cli("sync")["callCoverage"]["exhaustive"] is False
+            assert json.loads(read(14, "status"))["callCoverage"]["unresolvedPythonImportCalls"] == 1
             assert read(11, "callees", symbol="use").strip() == "No matches."
             assert read(12, "callers", symbol="tick").strip() == "No matches."
             (root / "renamed.py").rename(provider)
             cli("sync")
+            assert json.loads(read(15, "status"))["callCoverage"]["unresolvedPythonImportCalls"] == 0
             assert "function use" in read(13, "callers", symbol="tick")
         print(f"Python {mode}: CLI, MCP and live SDK controls passed")
 

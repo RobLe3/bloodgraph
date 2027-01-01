@@ -148,3 +148,8 @@ index matched. This is a local development test only.
 **Format 74.** In a disposable 73→74 rehearsal the reader rejected the
 old graph. Explicit sync recovered an unmasked Python child, kept the
 owner and matched a clean rebuild. The previous writer rejected it.
+
+**Format 75.** The 74→75 disposable upgrade preserved the workspace
+identity and introduced the missing-import summary. Read-before-upgrade
+and old-writer-after-upgrade checks failed closed. Explicit sync and
+clean indexing agreed on graph and count.

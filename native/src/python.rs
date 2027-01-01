@@ -239,6 +239,7 @@ pub fn link(db: &Connection) -> Res<()> {
         "SELECT path,src,name,line,kind FROM refs WHERE kind IN ('py_import_call','py_scoped_call') AND src IS NOT NULL ORDER BY rowid",
     )?;
     let mut add = db.prepare_cached("INSERT INTO edges VALUES(?,?,?,'calls',?,1)")?;
+    let mut unresolved = 0i64;
     let mut rows = calls.query([])?;
     while let Some(row) = rows.next()? {
         let path = row.get_ref(0)?.as_str()?;
@@ -253,7 +254,9 @@ pub fn link(db: &Connection) -> Res<()> {
                 .optional()?;
             local.as_deref()
         } else {
-            files.destination(path, name)
+            let resolved = files.destination(path, name);
+            unresolved += i64::from(resolved.is_none());
+            resolved
         };
         if let Some(id) = target {
             add.execute(params![
@@ -264,5 +267,17 @@ pub fn link(db: &Connection) -> Res<()> {
             ])?;
         }
     }
+    // Keep diagnostics separate from immutable extraction facts. Count
+    // individual import call references, not lines or distinct endpoints.
+    // Publish one summary in the same transaction as the derived edges.
+    db.execute_batch(
+        "CREATE TABLE IF NOT EXISTS python_coverage(
+         slot INTEGER PRIMARY KEY CHECK(slot=1),unresolved INTEGER NOT NULL CHECK(unresolved>=0))",
+    )?;
+    db.execute(
+        "INSERT INTO python_coverage VALUES(1,?1) ON CONFLICT(slot) DO UPDATE
+         SET unresolved=excluded.unresolved WHERE unresolved<>excluded.unresolved",
+        [unresolved],
+    )?;
     Ok(())
 }

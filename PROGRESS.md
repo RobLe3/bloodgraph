@@ -2,6 +2,12 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Empty caller diagnostics — format 75
+
+[Import coverage](benchmarks/PYTHON.md#empty-caller-diagnostics) is now visible in CLI and MCP status and the Node SDK. The 683-file replay had 5,931 unresolved import-call occurrences with zero incomplete files. These are not all defects. An attempted per-reference implementation failed graph equivalence and was discarded. The final summary preserved the eight graph tables on both 683 and 1,444 input replays.
+
+Staged checks: 137 contracts, 17 native tests, both exact 1,500-call generators, live clients, SDK types, 492 opens, 984 live reads, 74→75 upgrade, rollback and rebuild checks passed. Evidence: `.build/coverage75/evidence.json`. Check the 17 remaining imported positives and six missing external language families. Never delete on an empty result alone.
+
 ## Python scope collection — format 74 unchanged
 
 [Six matched pairs](benchmarks/AGENT-REVIEW.md#avoid-unrelated-parent-lookups-format-74): skipping unused parent lookups cut median elapsed 39.1% and CPU 40.2% versus 4cdb9e8. No index-size change; RSS rose in two pairs. All 13,774 calls matched in every trial, all eight graph tables matched on the first pair and 1,444 earlier inputs. 135 contracts, 17 native tests, both import generators, SDK and Python clients passed. Evidence: `.build/pycost74/evidence.json`. Still slower than the incomplete format-68 baseline.

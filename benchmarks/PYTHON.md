@@ -206,3 +206,28 @@ No new depth classifications or performance claims. Worker SHA-256:
 pairs. The partial 683-file replay does not replace the two 1,000-file
 controls or certify the missing file. See [ADR 105](../docs/adr/105.md)
 for the boundary between explicit children and wildcard imports.
+
+## Empty caller diagnostics
+
+Format 75 adds `callCoverage.unresolvedPythonImportCalls` to native Python
+index, sync and status JSON, including MCP status. Node readers expose the
+same optional field via `getCallCoverage()`. It counts recorded import
+invocations without a destination across the workspace, not distinct
+functions. A zero is not proof of completeness. Snapshots omit this
+native count until explicit sync. Existing neighbor arrays are unchanged.
+
+Run `python3 -B tests/test_contracts.py -k test_python_` and
+`python3 -B tests/python_clients.py --node "$NODE24"` on a staged pair.
+On 551201e the new count was absent. On format 75 the mixed-line test
+reported 2→0→2→0→1→0 through creation, removal, restoration and redirect,
+matching clean rebuilds. An interrupted summary write preserved both
+the old graph and the old count. CLI, MCP and long-lived SDK checks
+covered regular and namespace providers.
+
+On the [683-file replay](AGENT-REVIEW.md) **zero incomplete files** coexisted
+with **5,931 unlinked import-call occurrences**. These include calls to
+external dependencies and unsupported constructs. They are not 5,931
+known errors, and do not have the same denominator as the 17 missed
+imported pairs in the positive subset. All 44,862 edges and 89,799
+reference rows matched format 74. [ADR 106](../docs/adr/106.md) records
+the rejected per-reference design. Local evidence: `.build/coverage75/`.

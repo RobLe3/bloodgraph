@@ -3024,6 +3024,58 @@ def changed():
                 cli(self.root, "index")
                 self.assertEqual(graph, canonical(self.root))
 
+    def test_python_import_coverage_follows_actual_link_results_not_line_counts(self):
+        # Two calls share one source line; a resolved neighbor must not
+        # hide a missing target. Deletion invalidates an unchanged importer.
+        self.put("a.py", "def query(): pass\n")
+        self.put("app.py", "from a import query\nfrom b import report\n"
+                 "def run(): query(); report(); report()\n")
+        def check(op, unresolved):
+            summary = cli(self.root, op)
+            self.assertEqual(summary["incomplete"], 0)
+            coverage = summary["callCoverage"]
+            self.assertIs(coverage["exhaustive"], False)
+            self.assertEqual(coverage["unresolvedPythonImportCalls"], unresolved)
+            self.assertEqual(cli(self.root, "status")["callCoverage"], coverage)
+            graph = canonical(self.root)
+            self.assertEqual(cli(self.root, "index")["callCoverage"], coverage)
+            self.assertEqual(canonical(self.root), graph)
+
+        check("index", 2)
+        self.put("b.py", "def report(): pass\n")
+        check("sync", 0)
+        self.put("b.py", "def other(): pass\n")
+        check("sync", 2)
+        self.put("b.py", "def report(): pass\n")
+        check("sync", 0)
+        (self.root / "a.py").unlink()
+        check("sync", 1)
+        self.put("app.py", "from b import report as query\ndef run(): query()\n")
+        check("sync", 0)
+        (self.root / "app.py").unlink()
+        (self.root / "b.py").unlink()
+        self.assertNotIn("callCoverage", cli(self.root, "sync"))
+
+    def test_python_coverage_and_callers_rollback_together(self):
+        self.put("service.py", "def publish(): pass\n")
+        self.put("app.py", "from service import publish\ndef update(): publish()\n")
+        cli(self.root, "index")
+        initial = canonical(self.root)
+        (self.root / "service.py").unlink()
+        database = self.root / ".bloodgraph/index.sqlite"
+        with closing(sqlite3.connect(database)) as db:
+            db.execute("""CREATE TRIGGER reject_summary BEFORE UPDATE ON python_coverage
+                          BEGIN SELECT RAISE(ABORT, 'summary interrupted'); END""")
+        with self.assertRaisesRegex(RuntimeError, "summary interrupted"):
+            cli(self.root, "sync")
+        self.assertEqual(cli(self.root, "status")["callCoverage"]["unresolvedPythonImportCalls"], 0)
+        self.assertEqual(initial, canonical(self.root))
+        self.assertEqual([x["name"] for x in cli(self.root, "callers", "publish")], ["update"])
+        with closing(sqlite3.connect(database)) as db:
+            db.execute("DROP TRIGGER reject_summary")
+        self.assertEqual(cli(self.root, "sync")["callCoverage"]["unresolvedPythonImportCalls"], 1)
+        self.assertEqual(cli(self.root, "callees", "update"), [])
+
     def test_python_package_self_import_requires_a_real_unmasked_child(self):
         self.put("entry.py", "from pkg import child\ndef run(): child.visit()\n")
         self.put("pkg/child.py", "def visit(): pass\n")

@@ -105,3 +105,4 @@
 - [103 Resolve Python bindings in the owning scope](103.md)
 - [104 Keep Python package prefixes in their lexical scope](104.md)
 - [105 Use Python star imports only to exclude conflicts](105.md)
+- [106 Publish unresolved Python import counts with the graph](106.md)

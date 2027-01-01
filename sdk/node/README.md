@@ -1,6 +1,6 @@
 # Node reader for Bloodgraph
 
-Experimental, not a drop-in replacement. Use Node 24, a local build of this checkout and an existing **Bloodgraph** index (format 74). Run `dist/bloodgraph index` in a disposable project before opening it. This adapter does not open CodeGraph databases. It is not required by the Blood executable or MCP server.
+Experimental, not a drop-in replacement. Use Node 24, a local build of this checkout and an existing **Bloodgraph** index (format 75). Run `dist/bloodgraph index` in a disposable project before opening it. This adapter does not open CodeGraph databases. It is not required by the Blood executable or MCP server.
 
 **Workspace mismatch:** do not reuse a copied index in a different project. Restore it to the original root or start with a clean source copy and build a new index there. Close old readers before migration. [Ownership and compatibility](../../docs/adr/079.md) are local checks, not authentication.
 
@@ -46,7 +46,7 @@ Run `make test-sdk NODE24=/absolute/path/to/node` after [preparing the pinned pe
 
 ## Empty caller lists
 
-`graph.getCallCoverage()` returns `{ exhaustive: false, warning: string }` in a validated read. For Python the warning names incomplete call resolution. Caller and callee arrays still report recorded relationships only. A missing target, unsupported dispatch and an unused declaration may all yield an empty array. Check imports, registrations and source independently before removal. [Live checks](../../tests/python_clients.py) cover deletion and restoration.
+`graph.getCallCoverage()` returns `{ exhaustive: false, warning: string }` in a validated read. For Python the warning names incomplete call resolution. Native Python graphs also include the optional `unresolvedPythonImportCalls` count. It counts import-call occurrences without a destination across the workspace, not missed callers of this symbol. A snapshot can omit it. Zero does not cover dynamic dispatch. Caller and callee arrays still report recorded relationships only. A missing target, unsupported dispatch and an unused declaration may all yield an empty array. Check imports, registrations and source independently before removal. [Live checks](../../tests/python_clients.py) cover deletion and restoration.
 
 A stored Python function value is a reference, not a caller. The SDK reads the committed index and does not repair malformed Python. Resolve syntax warnings and sync before relying on live answers.
 

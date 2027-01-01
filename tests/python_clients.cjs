@@ -9,6 +9,7 @@ try {
   const coverage = graph.getCallCoverage();
   assert.equal(coverage.exhaustive, false);
   assert.match(coverage.warning, /non-use/);
+  assert.equal(coverage.unresolvedPythonImportCalls, 0);
   const target = graph.getNodesByName("tick")[0];
   const use = graph.getNodesByName("use")[0];
   const callerNames = id => graph.getCallers(id).map(r => r.node.name);
@@ -26,9 +27,11 @@ try {
   execFileSync(binary, ["sync", "--json"]);
   assert.deepEqual(graph.getCallees(use.id), []);
   assert.equal(route(), undefined);
+  assert.equal(graph.getCallCoverage().unresolvedPythonImportCalls, 1);
   fs.writeFileSync(provider, body);
   execFileSync(binary, ["sync", "--json"]);
   assert.deepEqual(callerNames(target.id), ["use"]);
+  assert.equal(graph.getCallCoverage().unresolvedPythonImportCalls, 0);
   assert.deepEqual(route(), [use.id, target.id]);
 } finally {
   graph.close();

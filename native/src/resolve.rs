@@ -1759,6 +1759,8 @@ fn derive(db: &Connection, paths: &[String], staged: bool) -> Res<()> {
     }
     if present("python")? {
         python::link(db)?;
+    } else {
+        db.execute_batch("DROP TABLE IF EXISTS python_coverage")?;
     }
     if present("blood")? {
         blood_contracts(db)?;

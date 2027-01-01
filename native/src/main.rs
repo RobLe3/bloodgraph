@@ -30,7 +30,7 @@ use std::{
     path::{Component, Path},
 };
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
-const INDEX_VERSION: i32 = 74;
+const INDEX_VERSION: i32 = 75;
 const FIRST_OWNED_INDEX: i32 = 59;
 const SCHEMA: &str = concat!(
     include_str!("schema.sql"),
@@ -414,6 +414,9 @@ fn status(db: &Connection) -> Res<Value> {
     if n("SELECT count(*) FROM sqlite_schema WHERE name='imported_snapshot'")? != 0 {
         result["origin"] = json!("codegraph");
         result["next_sync"] = json!("full rebuild");
+    } else if let Some(coverage) = result.get_mut("callCoverage") {
+        coverage["unresolvedPythonImportCalls"] =
+            json!(n("SELECT unresolved FROM python_coverage WHERE slot=1")?);
     }
     Ok(result)
 }

@@ -5,7 +5,7 @@ declare class Bloodgraph {
   static isInitialized(root: string): boolean;
   close(): void;
   getProjectRoot(): string;
-  getCallCoverage(): { exhaustive: false; warning: string };
+  getCallCoverage(): { exhaustive: false; warning: string; unresolvedPythonImportCalls?: number };
   getNode(id: string): Bloodgraph.Node | null;
   getNodesByIds(ids: readonly string[]): Map<string, Bloodgraph.Node>;
   getNodesByName(name: string): Bloodgraph.Node[];

@@ -176,3 +176,8 @@ layouts. The 35 basic controls do not establish cross-file parity.
 [Format 74](../benchmarks/AGENT-REVIEW.md#star-packages) improved explicit
 Python child imports, not arbitrary star imports. The external probe score
 remains 6/18. The two missing local pager relationships remain open.
+
+[Format 75](../benchmarks/PYTHON.md#empty-caller-diagnostics) reports
+unlinked Python import calls through native status and the SDK. It does
+not certify a specific empty caller list. MCP client behavior during
+real work is still unqualified.
