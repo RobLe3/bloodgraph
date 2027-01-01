@@ -134,3 +134,36 @@ top-four p99 loss persisted at smaller magnitude in a focused repeat.
 The top-64 loss did not repeat. No cause established. Keep both findings
 open. All 12 ID cells still lose to both pins. Verify larger working sets
 and multi-reader tails without skipping identity or freshness checks.
+
+### TS-RESULT-FIELD · P0 · #29
+
+On macOS ARM64, 7227707 (format 85) records all three calls to a
+factory but no calls through the returned object's constructor
+property. Reproduce in a disposable TypeScript file:
+
+```ts
+class Catalog { lookup() {} }
+class Page { constructor(readonly catalog: Catalog) {} }
+class Consumer {
+  fetch(): Page { return new Page(new Catalog()) }
+  run() {
+    const saved = this.fetch().catalog
+    saved.lookup()
+    this.fetch().catalog.lookup()
+    const {catalog} = this.fetch()
+    catalog.lookup()
+  }
+}
+```
+
+The expanded fixture and TypeScript 5.9.3 spans in
+`.build/field86/before.log` select `Catalog.lookup` three times.
+Bloodgraph reports zero incomplete files. The first call has an
+unresolved local receiver. The inline chain records only `fetch`.
+The destructured call has field evidence, but the factory projection
+accepts interface owners only. This can hide genuine callers. Extend
+the existing resolver with proof of the specific instance property;
+never fall back to a same-named method in another class. Require all
+three lookups, no lost factory edges or links through ordinary
+constructor parameters, static members, generic shadows or conflicting
+owners. Recheck alternate imports, removal, sync and clean rebuilds.
