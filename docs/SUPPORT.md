@@ -307,3 +307,10 @@ fixture. Workspace identity and clean rebuild equality held. Status
 refused the old format before sync. The old writer refused the new
 format without changing the checked tables. Restore the matching
 format-101 binaries and consistent backup for rollback.
+
+**Format 103.** A disposable 102→103 sync on macOS ARM64 added one
+method call in the imported-parameter probe. The previous edges and
+workspace identity remained intact. The clean rebuild matched. Status
+refused the old format before sync and the old writer refused the new
+format without changing the checked tables. Restore a consistent
+format-102 backup and its binary pair for rollback.

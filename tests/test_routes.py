@@ -765,6 +765,45 @@ func raw() { ready() }
             cli(self.root, "index")
             self.assertEqual(before, canonical(self.root))
 
+    def test_dart_imported_parameter_requires_visible_compatible_method(self):
+        fixture = Path(__file__).parent / "fixtures/dart/receiver"
+        target = (fixture / "target.dart").read_text()
+        bad = (fixture / "check.dart").read_text()
+        valid = bad.replace("read(apiProvider)", "read(apiProvider, util.Report())").replace("helper(1)", "helper()")
+        plain = "import 'target.dart';\nint go(Holder ref) => ref.read(ref, Report());"
+        self.put("decoy.dart", target)
+        for i, (caller, library, wanted) in enumerate([
+            (bad, target, []),
+            (valid, target, ["Holder::read", "helper"]),
+            (valid, target.replace("int read", "static int read"), ["helper"]),
+            (valid, target.replace(", Report r", ""), ["helper"]),
+            (valid, target.replace("int read", "int gone"), ["helper"]),
+            (valid.replace("as util;", "as util hide Holder;"), target, ["helper"]),
+            (valid.replace("util.Holder ref", "dynamic ref"), target, ["helper"]),
+            (valid.replace("util.Holder ref", "util.Holder? ref"), target, ["helper"]),
+            (valid.replace("ref.read", "ref._read"), target.replace("int read", "int _read"), ["helper"]),
+            ("import 'decoy.dart' as util;\n" + valid, target, []),
+            (plain, target, ["Holder::read"]),
+            (plain.replace("go(", "go<Holder>("), target, []),
+            (plain.replace("=> ref.read(ref, Report());", "{ dynamic ref; return ref.read(ref, Report()); }"), target, []),
+            (valid.replace("target.dart", "forward.dart"), target, ["Holder::read", "helper"]),
+            (valid, "", []),
+            (valid, target, ["Holder::read", "helper"]),
+        ]):
+            self.put("forward.dart", "export 'target.dart';")
+            self.put("target.dart", library)
+            self.put("check.dart", caller)
+            cli(self.root, "index" if i == 0 else "sync")
+            before = canonical(self.root)
+            q = {s[0]: (s[1], s[4]) for s in before["symbols"]}
+            got = [(q[x], q[y]) for _, x, y, kind, _, _ in before["edges"]
+                   if kind == "calls" and q[x][0] == "check.dart"]
+            self.assertCountEqual(got, [(("check.dart", "invoke" if name == "helper" else
+                                          "go" if caller == plain else "test"), ("target.dart", name))
+                                        for name in wanted], i)
+            cli(self.root, "index")
+            self.assertEqual(before, canonical(self.root))
+
     def test_dart_relative_imports(self):
         fixture = Path(__file__).parent / "fixtures/dart/imports"
         for file in fixture.rglob("*.dart"):

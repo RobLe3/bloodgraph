@@ -23,12 +23,19 @@ impl Route {
     }
 }
 
+enum Request {
+    Type,
+    Function(usize),
+    Receiver(String, usize),
+}
+
 #[derive(Default)]
 struct Unit {
     imports: Vec<Route>,
     exports: Vec<Route>,
     names: HashSet<String>,
     functions: HashMap<String, (String, usize)>,
+    methods: HashMap<String, Option<(String, usize)>>,
     types: HashMap<String, Option<String>>,
 }
 
@@ -55,7 +62,7 @@ fn lookup<'a>(
     units: &'a HashMap<String, Unit>,
     from: &str,
     call: &str,
-    arity: Option<usize>,
+    request: &Request,
 ) -> Option<&'a str> {
     let caller = units.get(from)?;
     let (prefix, name) = call.split_once('.').unwrap_or(("-", call));
@@ -85,15 +92,25 @@ fn lookup<'a>(
             if answer.is_some() {
                 return None;
             }
-            answer = Some(match arity {
-                Some(arity) => {
+            answer = Some(match request {
+                Request::Function(arity) => {
                     let (id, params) = lib.functions.get(name)?;
-                    if *params != arity {
+                    if params != arity {
                         return None;
                     }
                     id.as_str()
                 }
-                None => lib.types.get(name)?.as_deref()?,
+                Request::Type => lib.types.get(name)?.as_deref()?,
+                Request::Receiver(member, arity) => {
+                    // Resolve the visible class first. Do not select a
+                    // namesake from another library based on its arity.
+                    lib.types.get(name)?.as_ref()?;
+                    let (id, params) = lib.methods.get(&format!("{name}.{member}"))?.as_ref()?;
+                    if params != arity {
+                        return None;
+                    }
+                    id.as_str()
+                }
             });
         } else {
             for route in &lib.exports {
@@ -145,14 +162,24 @@ pub(super) fn link(db: &Connection) -> Res<()> {
             "type" => {
                 lib.types.insert(name.to_owned(), None);
             }
-            "call" | "alias" => sites.push((
+            "method" => {
+                let target = (source.to_owned(), value.parse()?);
+                lib.methods
+                    .entry(name.to_owned())
+                    .and_modify(|m| *m = None)
+                    .or_insert(Some(target));
+            }
+            "call" | "alias" | "receiver" => sites.push((
                 path.to_owned(),
                 source.to_owned(),
                 name.to_owned(),
-                if kind == "call" {
-                    Some(value.parse()?)
-                } else {
-                    None
+                match kind {
+                    "receiver" => Request::Receiver(
+                        value.to_owned(),
+                        fields.next().ok_or("missing Dart arity")?.parse()?,
+                    ),
+                    "call" => Request::Function(value.parse()?),
+                    _ => Request::Type,
                 },
                 row.get::<_, u32>(3)?,
             )),
@@ -181,9 +208,9 @@ pub(super) fn link(db: &Connection) -> Res<()> {
         }
     }
     let mut insert = db.prepare_cached("INSERT INTO edges VALUES(?,?,?,?,?,1)")?;
-    for (path, src, name, arity, line) in sites {
-        if let Some(target) = lookup(&units, &path, &name, arity) {
-            let relation = if arity.is_some() {
+    for (path, src, name, request, line) in sites {
+        if let Some(target) = lookup(&units, &path, &name, &request) {
+            let relation = if !matches!(request, Request::Type) {
                 "calls"
             } else {
                 "references"

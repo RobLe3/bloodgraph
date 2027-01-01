@@ -12,7 +12,7 @@ python3 benchmarks/dispatch_sites.py --node "$NODE24" --diagnose
 
 All inputs live in disposable copies. No downloaded project is run. Read the CSV values: successful execution means the audit ran, not that parity passed.
 
-[Latest depth review (v102)](#dart-unbound-receivers) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
+[Latest depth review (v103)](#dart-imported-receivers) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
 
 ## Three different questions
 
@@ -1240,3 +1240,46 @@ Bloodgraph defect. Strict review remains open: 718/708 unexplained
 and five unsupported per pin. Of 67 unexplained Dart pairs per pin,
 four cross-file calls originate in files with syntax errors. Keep those
 open. These eleven decisions per pin do not change the graph.
+
+## Dart imported receivers
+
+[Paired fixture](../tests/fixtures/dart/receiver/check.dart) ·
+[Analyzer and graph check](dart_arity.py) · [ADR 134](../docs/adr/134.md)
+
+Follow the [pinned Dart setup](#reviewing-the-pinned-dart-differences).
+Use the directory containing the format-103 executables for AFTER,
+and 2954aeb for the expected failure.
+
+```sh
+python3 benchmarks/dart_arity.py --dart "$DART" --pinned dart-only --bin-dir "$AFTER" --builds "$BUILDS" --node "$NODE24"
+python3 tests/test_routes.py -k test_dart_imported_parameter
+```
+
+Dart 3.14.5 rejected both original argument counts and accepted the
+corrected probe. Compare caller file, kind and declaration, use line,
+target file, kind, declaration and multiplicity. Score method and
+function calls only. Class calls are reported separately.
+
+| Engine | Correct valid calls | Extra valid-case calls | Incorrect links on invalid input |
+|---|---:|---:|---:|
+| Bloodgraph 102 | 1/2 | 0 | 0 |
+| Bloodgraph 103 | 2/2 | 0 | 0 |
+| CodeGraph release | 2/2 | 0 | 2 |
+| CodeGraph development | 2/2 | 0 | 2 |
+
+The class is visible through a relative import. Its public method has
+a body and two required positional parameters. A different library with
+a same-named class does not participate unless imported. Sixteen edit
+states matched clean rebuilds, including a conflicting import, a hidden
+class, an empty target, re-export, restoration and static, private and
+incompatible replacements. These tests check declarations, not runtime
+dispatch, argument types or arbitrary class hierarchies.
+
+The [format-102 matrix](depth-v102.csv), directed differences, Dart
+occurrences, diagnostics, basic and advanced controls were byte-identical.
+The new case is outside that matrix. Strict review remains open at
+718 release and 708 development differences without explanations, plus
+five unsupported per pin. The 67 unexplained Dart pairs per pin remain.
+
+Local evidence: `.build/receiver103/corrected/`, macOS ARM64, worker
+SHA-256 `4c4927de0d8b2805fb9f3d983bc18b92f466e498aebb35cf7a14568192965cfd`.

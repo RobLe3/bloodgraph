@@ -91,6 +91,86 @@ impl<'t> Walker<'t> {
         Some((name, list.named_child_count()))
     }
 
+    // A parameter may identify a declared instance method, but cannot
+    // be used as an import prefix. Keep only direct, non-nullable types.
+    fn bg_param_types(&self, sig: Node<'t>, params: Node<'t>) -> HashMap<&'t str, &'t str> {
+        let mut types = HashMap::new();
+        if sig
+            .named_children(&mut sig.walk())
+            .any(|n| n.kind() == "type_parameters")
+        {
+            return types;
+        }
+        let mut names = HashSet::new();
+        for p in params.named_children(&mut params.walk()) {
+            let Some(name) = p.child_by_field_name("name") else {
+                return HashMap::new();
+            };
+            let id = self.text(name);
+            if !names.insert(id) || p.kind() != "formal_parameter" {
+                return HashMap::new();
+            }
+            let Some(first) = p.named_child(0) else {
+                continue;
+            };
+            if first.kind() != "type_identifier" {
+                continue;
+            }
+            let ty = match p.named_child_count() {
+                2 => self.text(first),
+                3 if p
+                    .named_child(1)
+                    .is_some_and(|n| n.kind() == "type_identifier") =>
+                {
+                    let end = p.named_child(1).unwrap();
+                    let text = &self.src[first.start_byte()..end.end_byte()];
+                    if text != format!("{}.{}", self.text(first), self.text(end)) {
+                        continue;
+                    }
+                    text
+                }
+                _ => continue,
+            };
+            if !matches!(ty, "dynamic" | "void" | "Never") {
+                types.insert(id, ty);
+            }
+        }
+        types.retain(|_, ty| !names.contains(ty.split('.').next().unwrap()));
+        types
+    }
+
+    fn bg_instance_method(&self, sig: Node<'t>, name: &str) -> Option<String> {
+        if sig.kind() != "method_signature"
+            || name.starts_with('_')
+            || self.is_static_of(sig)
+            || sig.parent()?.parent()?.kind() != "class_definition"
+        {
+            return None;
+        }
+        let class = self.enclosing_type_name(sig)?;
+        if class.starts_with('_') || !matches!(self.bg_classes.get(class), Some(Some(_))) {
+            return None;
+        }
+        let inner = self.inner_signature(sig);
+        if inner.kind() != "function_signature" {
+            return None;
+        }
+        let params = inner
+            .named_children(&mut inner.walk())
+            .find(|n| n.kind() == "formal_parameter_list")?;
+        if !params
+            .named_children(&mut params.walk())
+            .all(|n| n.kind() == "formal_parameter")
+        {
+            return None;
+        }
+        self.resolve_body(sig)?;
+        Some(format!(
+            "method {class}.{name} {}",
+            params.named_child_count()
+        ))
+    }
+
     fn bg_library(&mut self, root: Node<'t>) {
         if root.has_error() {
             return;
@@ -121,6 +201,10 @@ impl<'t> Walker<'t> {
         self.bg_members(root);
         for scope in &self.value_scopes {
             let sig = scope.node;
+            if let Some(method) = self.bg_instance_method(sig, &scope.name) {
+                facts.push((scope.row, sig, method));
+                continue;
+            }
             if sig.kind() != "function_signature" || sig.parent() != Some(root) {
                 continue;
             }
@@ -151,8 +235,23 @@ impl<'t> Walker<'t> {
             // object.method, a shadowed callback or a local into an import.
             let mut blocked = HashSet::new();
             let mut sites = Vec::new();
+            let mut receivers = self.bg_param_types(sig, params);
             let mut pending = vec![sig, body];
             while let Some(n) = pending.pop() {
+                if matches!(
+                    n.kind(),
+                    "local_function_declaration"
+                        | "initialized_variable_definition"
+                        | "declared_identifier"
+                        | "catch_clause"
+                        | "assignment_expression"
+                        | "for_statement"
+                        | "function_expression"
+                        | "lambda_expression"
+                ) || n.kind().ends_with("_pattern")
+                {
+                    receivers.clear();
+                }
                 if n.kind() == "identifier" {
                     let head = next_named(n).is_some_and(|s| s.kind() == "selector");
                     if !head
@@ -186,7 +285,12 @@ impl<'t> Walker<'t> {
             }
             for (node, name, arity) in sites {
                 let (head, member) = name.split_once('.').unwrap_or((&name, &name));
-                if !blocked.contains(head) && !member.starts_with('_') {
+                if member.starts_with('_') {
+                    continue;
+                }
+                if let Some(ty) = receivers.get(head).filter(|_| name.contains('.')) {
+                    facts.push((scope.row, node, format!("receiver {ty} {member} {arity}")));
+                } else if !blocked.contains(head) {
                     facts.push((scope.row, node, format!("call {name} {arity}")));
                 }
             }

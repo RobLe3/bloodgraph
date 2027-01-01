@@ -266,3 +266,8 @@ class. The class reference and invocation have separate source positions.
 [Static Dart reads](adr/133.md) use the declaration to distinguish
 a getter invocation from a field read or method value. The bare-name
 constant pass no longer owns qualified member tokens.
+
+[Imported Dart receiver calls](adr/134.md) separate a method declaration
+from a call through a parameter type. Only the library resolver knows
+the current export paths. A type annotation identifies a declaration,
+not the implementation selected at runtime.

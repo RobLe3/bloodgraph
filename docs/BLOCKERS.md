@@ -558,3 +558,10 @@ require a compatible instance method. Verify two valid targets, no
 incompatible, private, ambiguous or shadowed targets, no unrelated
 namesake and rebuild equivalence on edits. Do not infer the runtime
 implementation from an annotation.
+
+Format 103 resolves both valid calls and neither invalid call. The
+16-state test covers relative and prefixed imports, a re-export,
+collisions, shadowing, visibility changes, signature edits and
+restoration. All states matched clean rebuilds. The narrow import
+case now passes. Inherited methods, optional parameters, additional
+library layouts and nontrivial control flow are not qualified.

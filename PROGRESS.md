@@ -2,6 +2,12 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Imported Dart parameter calls — format 103, local only
+
+[Typed receiver control](benchmarks/DEPTH.md#dart-imported-receivers): 1/2 → 2/2 valid calls. Both incompatible calls remained absent. Both pins linked both valid and both invalid calls. Sixteen fixture states matched clean rebuilds. The 211-file matrix and Dart sites did not change. Strict review remains open: 718/708 unexplained, including 67 Dart pairs per pin, plus five unsupported each.
+
+Offline `make test` passed, including 130 benchmark tests. Verified 47 routing tests, 153 contracts, 19 native tests, isolated 102→103 sync and downgrade refusal. Preserved the Dart member, read, typedef, import and value controls, both 1,500-call Python sets, 5/5 Terraform provider sites, 492 SDK opens, 984 live responses, 35/35 basic and 18/18 advanced controls. Evidence: `.build/receiver103/corrected/`. Next: audit other language groups for the same receiver and import mistakes. Keep speed and memory work behind language quality.
+
 ## Dart cross-file review — format 102, unchanged binaries
 
 [Eleven decisions per pin](benchmarks/DEPTH.md#dart-unbound-receivers) cover eight unbound receivers leading to nine false calls and two incompatible signatures. Strict review remains open: 718/708 unexplained, including 67 Dart pairs per pin. Four cross-file calls involve syntax errors. The positive arity control also exposed DART-IMPORTED-RECEIVER: 2954aeb links only one of two valid calls. Investigate the explicit parameter type before accepting a new edge.

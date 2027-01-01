@@ -133,3 +133,4 @@
 - [131 Resolve Dart typedefs within their own type scope](131.md)
 - [132 Resolve same-file Dart calls at the class and member tokens](132.md)
 - [133 Separate static Dart reads from calls](133.md)
+- [134 Resolve Dart parameter calls through the imported class](134.md)
