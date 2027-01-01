@@ -445,3 +445,23 @@ for symbol display. See the [declarations](../benchmarks/terraform-providers-v98
 Require explicit uncertainty on the invalid label without losing the
 source location or changing valid default lookup. Add a search and
 repair regression before treating navigation results as validated.
+
+### DART-VALUE · #29 · missing function-valued dependencies
+
+On macOS ARM64, 4b14d10 missed all eight [function values](../benchmarks/DEPTH.md#dart-function-values)
+despite storing generic candidates. These collapse repeated arguments
+and include shadowed names, invocation heads and enclosing owners.
+Agents can miss a registration even when direct calls look complete.
+Format 99 checks whole expressions: eight values, five calls, no extras.
+Six edit states matched rebuilds. Keep method, closure, imported value
+and part-file behavior open. Do not treat a reference as runtime dispatch.
+
+### DART-LABEL · #29 · callback name also used as an argument label
+
+The first format-99 build suppressed the argument in
+[setup(click: click)](../tests/fixtures/dart/labels.dart) on macOS ARM64.
+Its conservative shadow check also treated a later call as a possible
+binder. The revised parser distinguishes labels and call heads from
+bindings. The Dart analyzer distinguishes the argument from the label.
+Four states now preserve the value and call separately, reject parameter
+shadowing and match clean rebuilds. Complex patterns still need review.

@@ -2,6 +2,12 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Dart function values — format 99, local only
+
+[Analyzer comparison](benchmarks/DEPTH.md#dart-function-values): 0/8 → 8/8 references with no extras, versus 5/8 with three extras on both pins. All three kept 5/5 calls. In the 211-file audit, 19 added occurrences have distinct analyzer positions. No previous Dart site disappeared. Strict review remains open: 761/751 unexplained, including 110 Dart differences per pin, plus five unsupported relationships each.
+
+Offline `make test` passed, including 125 benchmark tests. Verified 38 routing tests, 153 contracts, 19 native tests, a disposable 98→99 upgrade and downgrade refusal, 11/11 Dart library calls, 5/5 Terraform provider sites, both Python controls at 1,500/1,500, 492 SDK opens and 984 live responses. Basic and advanced controls stayed 35/35 and 18/18. Local evidence: `.build/dart99/final/`. Next: distinguish Dart type references from constructors and calls. Speed, memory and release qualification remain open.
+
 ## Explicit Terraform provider selection — format 98, local only
 
 [HCL control](benchmarks/DEPTH.md#terraform-provider-selections): 0/5 → 5/5, no extras, matching both pins. All 24 edit and validation states matched clean builds. The 211-file comparison did not change. Review of eight differences per pin found six conflicting or repeated declarations and two invalid defaults, not eight recovered links. Strict review remains open: 783/773 unexplained plus five unsupported per pin. Next: invalid alias display and Dart reference ownership.

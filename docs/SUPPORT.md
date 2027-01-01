@@ -281,3 +281,9 @@ provider references, preserved all earlier edges and kept the same
 owner. Status rejected format 97 before sync. The old writer refused
 format 98 without changing the checked tables. A clean rebuild matched.
 For rollback use the original binary pair and consistent pre-sync backup.
+
+**Format 99.** On macOS ARM64 a disposable 98→99 sync added eight
+Dart function references. Prior edges and ownership survived. Status
+refused the old format before sync. The older writer refused the new
+format without changing the checked tables. A clean rebuild matched.
+Restore the original binary pair and consistent 98 backup for rollback.

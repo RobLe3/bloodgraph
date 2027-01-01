@@ -110,6 +110,7 @@ impl<'t> Walker<'t> {
                 _ => {}
             }
         }
+        self.bg_function_values(root);
         for scope in &self.value_scopes {
             let sig = scope.node;
             if sig.kind() != "function_signature" || sig.parent() != Some(root) {
@@ -193,6 +194,125 @@ impl<'t> Walker<'t> {
                 candidates: NONE_STR,
                 from_id_str: NONE_STR,
             });
+        }
+    }
+}
+
+// A function tear-off is the value of the whole expression. The generic
+// candidate stream can include list call heads, repeated enclosing scopes,
+// and one entry per name rather than per occurrence. Use syntax instead.
+fn bg_whole_value(id: Node<'_>) -> bool {
+    let Some(parent) = id.parent() else {
+        return false;
+    };
+    let before = id.prev_sibling().map(|n| n.kind());
+    let after = id.next_sibling().map(|n| n.kind());
+    match parent.kind() {
+        "argument" => before.is_none() && after.is_none(),
+        "named_argument" => before == Some("label") && after.is_none(),
+        "pair" => before == Some(":") && after.is_none(),
+        "list_literal" => matches!(before, Some("[" | ",")) && matches!(after, Some("," | "]")),
+        "static_final_declaration"
+        | "initialized_variable_definition"
+        | "initialized_identifier"
+        | "assignment_expression" => before == Some("=") && after.is_none(),
+        _ => false,
+    }
+}
+
+impl<'t> Walker<'t> {
+    fn bg_function_values(&mut self, root: Node<'t>) {
+        let mut targets = HashMap::new();
+        for scope in &self.value_scopes {
+            if scope.node.kind() == "function_signature" && scope.node.parent() == Some(root) {
+                targets
+                    .entry(scope.name.as_str())
+                    .and_modify(|v| *v = None)
+                    .or_insert(Some(scope.row));
+            }
+        }
+        if targets.is_empty() {
+            return;
+        }
+
+        let kind = edge_kind_index("references").unwrap();
+        for scope in &self.value_scopes {
+            let node = scope.node;
+            let mut pending = vec![node];
+            match node.kind() {
+                "function_signature" if node.parent() == Some(root) => {
+                    let Some(body) = self.resolve_body(node) else {
+                        continue;
+                    };
+                    pending.push(body);
+                }
+                "static_final_declaration"
+                    if node.parent().and_then(|n| n.parent()) == Some(root) => {}
+                _ => continue,
+            }
+            // Do not guess visibility inside a nested function or a pattern.
+            // Any unclassified occurrence of a target name (including a
+            // parameter or local binding) vetoes that name in this owner.
+            let mut blocked = HashSet::new();
+            let mut sites = Vec::new();
+            let mut remaining = MAX_VALUE_REF_NODES;
+            while let Some(n) = pending.pop() {
+                if remaining == 0 {
+                    sites.clear();
+                    break;
+                }
+                remaining -= 1;
+                if matches!(
+                    n.kind(),
+                    "local_function_declaration"
+                        | "function_expression"
+                        | "function_expression_body"
+                ) {
+                    sites.clear();
+                    break;
+                }
+                if matches!(n.kind(), "identifier" | "type_identifier") {
+                    let name = self.text(n);
+                    if let Some(&Some(target)) = targets.get(name) {
+                        if n.kind() == "identifier" && bg_whole_value(n) {
+                            sites.push((name, n, target));
+                        } else {
+                            // A label and the head of an invocation are
+                            // neither value sites nor declarations.
+                            let label = n.parent().is_some_and(|p| {
+                                p.kind() == "label"
+                                    && p.parent().is_some_and(|a| a.kind() == "named_argument")
+                            });
+                            let invoked = n.kind() == "identifier"
+                                && n.next_named_sibling().is_some_and(|s| {
+                                    s.kind() == "selector"
+                                        && s.named_child(0)
+                                            .is_some_and(|a| a.kind() == "argument_part")
+                                });
+                            if !label && !invoked {
+                                blocked.insert(name);
+                            }
+                        }
+                    }
+                }
+                pending.extend(n.named_children(&mut n.walk()));
+            }
+            for (name, site, target_idx) in sites.into_iter().rev() {
+                if blocked.contains(name) || scope.row == target_idx {
+                    continue;
+                }
+                self.tables.push_edge(&EdgeRow {
+                    source_idx: scope.row,
+                    target_idx,
+                    kind,
+                    provenance: 0,
+                    line: self.line_of(site),
+                    column: self.col_of(site),
+                    metadata_json: NONE_STR,
+                    source_id_str: NONE_STR,
+                    target_id_str: NONE_STR,
+                });
+            }
         }
     }
 }

@@ -250,3 +250,7 @@ recovered output never clears the file's partial-results warning.
 [Terraform provider selection](adr/129.md) is a role, not a value
 lookup. The parser identifies explicit selections and configurations.
 The worker checks the exact target in the parent directory's module.
+
+[Dart function values](adr/130.md) are local syntax evidence, not
+invocations. The adapter stores a reference per occurrence under its
+owner. Import lookup remains a separate responsibility.

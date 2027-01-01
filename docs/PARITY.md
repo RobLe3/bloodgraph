@@ -261,7 +261,7 @@ supported. This is not a general Swift project or framework qualification.
 Dart cross-library call occurrences without extras. Both pins found
 4/11 with eight extras. This narrow control does not cover package
 resolution or receiver dispatch. The separate 211-file comparison
-still has 132 unexplained Dart differences per pin.
+had 132 unexplained Dart differences per pin at format 92.
 
 [Pascal units, format 93](../benchmarks/DEPTH.md#pascal-unit-visibility):
 16/16 compiler calls in each of three layouts versus 11/16 for each
@@ -294,3 +294,9 @@ matches both pins on five explicit provider selections. Review explained
 the remaining eight Terraform differences per pin, all on invalid or
 conflicting inputs. No graph changed in that corpus. Implicit selection,
 complex expressions and real module trees still need verification.
+
+[Format 99](../benchmarks/DEPTH.md#dart-function-values) matched eight
+Dart function values and five calls with no extras. Each pin recorded
+five values, three extra references and all five calls. The earlier
+11 cross-library calls still match. There are 110 unexplained Dart
+differences per pin. Method values and part files remain open.

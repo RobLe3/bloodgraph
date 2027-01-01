@@ -541,6 +541,53 @@ func raw() { ready() }
             cli(self.root, "index")
             self.assertEqual(before, canonical(self.root))
 
+    def test_dart_function_values_are_not_calls_or_outer_owner_duplicates(self):
+        fixture = Path(__file__).parent / "fixtures/dart/values"
+        original = (fixture / "values.dart").read_text()
+        self.put("unrelated.dart", (fixture / "unrelated.dart").read_text())
+        expected = [("first", "click", 4), ("table", "click", 5),
+                    ("table", "click", 5), ("table", "other", 5),
+                    ("map", "other", 6), ("bind", "click", 8),
+                    ("bind", "other", 8), ("bind", "click", 9)]
+        for i, (src, wanted) in enumerate([
+            (original, expected),
+            (original.replace("void click() {}", "void absent() {}"),
+             [s for s in expected if s[1] != "click"]),
+            (original.replace("void bind()", "void bind(void Function() click)"),
+             [s for s in expected if s[:2] != ("bind", "click")]),
+            (original.replace("click, click,", "click,"), expected[:1] + expected[2:]),
+            (original.replace("final first = click;", "final first = produce();"), expected[1:]),
+            (original, expected),
+        ]):
+            self.put("values.dart", src)
+            cli(self.root, "index" if i == 0 else "sync")
+            before = canonical(self.root)
+            q = {s[0]: (s[1], s[4]) for s in before["symbols"]}
+            got = [(q[x], q[y], line) for _, x, y, kind, line, _ in before["edges"]
+                   if kind == "references"]
+            self.assertCountEqual(got, [(("values.dart", a), ("values.dart", b), n)
+                                        for a, b, n in wanted], i)
+            self.assertFalse(any(q[y][1] in {"click", "other"} for _, _, y, kind, _, _
+                                 in before["edges"] if kind == "calls"))
+            cli(self.root, "index")
+            self.assertEqual(before, canonical(self.root))
+
+    def test_dart_named_argument_label_is_not_a_binding(self):
+        src = (Path(__file__).parent / "fixtures/dart/labels.dart").read_text()
+        for i, body in enumerate((
+                src, src.replace("void bind()", "void bind(void Function() click)"),
+                src.replace("click();", "print('not a call');"), src)):
+            self.put("app.dart", body)
+            cli(self.root, "index" if i == 0 else "sync")
+            before = canonical(self.root)
+            q = {s[0]: s[4] for s in before["symbols"]}
+            got = [(kind, line) for _, x, y, kind, line, _ in before["edges"]
+                   if q[x] == "bind" and q[y] == "click"]
+            self.assertCountEqual(got, [] if i == 1 else
+                                  [("references", 4)] + ([] if i == 2 else [("calls", 5)]), i)
+            cli(self.root, "index")
+            self.assertEqual(before, canonical(self.root))
+
     def test_dart_relative_imports(self):
         fixture = Path(__file__).parent / "fixtures/dart/imports"
         for file in fixture.rglob("*.dart"):

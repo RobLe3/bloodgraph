@@ -16,6 +16,47 @@ class DartEvidence(unittest.TestCase):
         self.assertEqual(highlighted(text, "foo", {**first, (18, 3): {"UNDEFINED_METHOD"}}),
                          ["4:UNDEFINED_METHOD", "18:UNDEFINED_METHOD"])
 
+    def test_value_references_are_not_calls_or_outer_owner_duplicates(self):
+        def read(name):
+            with Path(__file__).with_name(name).open() as f:
+                return list(csv.DictReader(f))
+
+        spans = read("dart-values-v99.csv")
+        self.assertEqual(len(spans), 19)
+        self.assertEqual(len({(r["source"], r["line"], r["column"]) for r in spans}), 19)
+        self.assertEqual(len({(r["source_id"], r["target_id"]) for r in spans}), 14)
+        roles = read("dart-roles-v99.csv")
+        ledger = [r for r in read("depth-reviews.csv") if "dart-roles-v99.csv" in r["evidence"]]
+        for pin in ("release", "development"):
+            reviewed = [r for r in ledger if r["reference"] == pin]
+            self.assertEqual(len(reviewed), 12)
+            for pair in reviewed:
+                (site,) = [r for r in roles if r["engine"] == pair["only"]
+                           and r["relation"] == "references" and r["source_id"] == pair["source_id"]
+                           and r["target_id"] == pair["target_id"]]
+                self.assertEqual(site["occurrences"], "1")
+                same = [r for r in roles if r["target_id"] == site["target_id"]
+                        and r["line"] == site["line"] and r["path"] == site["path"]]
+                if pair["only"] == "bloodgraph":
+                    self.assertEqual(pair["classification"], "CodeGraph defect")
+                    self.assertEqual(same, [site])
+                    self.assertIn(site["name"], ("onlyNamed", "otherFn"))
+                    self.assertTrue(any(r["source_id"] == site["source_id"]
+                                        and r["target_id"] == site["target_id"]
+                                        and r["line"] == site["line"] for r in spans))
+                else:
+                    self.assertEqual(pair["classification"], "Legitimate semantic difference")
+                    if Path(site["path"]).name == "TortureInitializers.dart":
+                        matching = [r for r in same if r["relation"] == "calls"
+                                    and r["source_id"] == site["source_id"]]
+                    else:
+                        self.assertEqual(pair["source_kind"], "file")
+                        matching = [r for r in same if r["relation"] == "references"
+                                    and r["source_id"].startswith("function:")]
+                    self.assertCountEqual([r["engine"] for r in matching],
+                                          ["bloodgraph", "release", "development"])
+                    self.assertEqual(len({r["source_id"] for r in matching}), 1)
+
     def test_decisions_match_both_pins_and_exclude_syntax_errors(self):
         with Path(__file__).with_name("dart-spans-v92.csv").open() as f:
             spans = list(csv.DictReader(f))

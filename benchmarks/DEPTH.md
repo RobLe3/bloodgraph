@@ -12,7 +12,7 @@ python3 benchmarks/dispatch_sites.py --node "$NODE24" --diagnose
 
 All inputs live in disposable copies. No downloaded project is run. Read the CSV values: successful execution means the audit ran, not that parity passed.
 
-[Latest depth review (v98)](#terraform-provider-selections) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
+[Latest depth review (v99)](#dart-function-values) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
 
 ## Three different questions
 
@@ -956,3 +956,65 @@ python3 benchmarks/test_terraform.py
 ```
 
 Local evidence: `.build/provider98/` (old, attempt and candidate).
+
+## Dart function values
+
+[Matrix](depth-v99.csv) · [Analyzer spans](dart-values-v99.csv) ·
+[Roles](dart-roles-v99.csv) · [ADR 130](../docs/adr/130.md)
+
+The [two-file test](../tests/fixtures/dart/values/values.dart) separates
+passing a callback from invoking it. It checks paths, declaration kinds,
+declaration and use lines, and repeated occurrences. The other file has
+unrelated namesakes. The Dart 3.14.5 analyzer accepted the originals.
+Renaming each target independently identified five click uses and three
+other uses. Neither the shadowing parameter nor the local function lost
+a binding. No project code ran.
+
+| Engine | Value references | Extra references | Calls |
+|---|---:|---:|---:|
+| Bloodgraph 98 | 0/8 | 0 | 5/5 |
+| Bloodgraph 99 | 8/8 | 0 | 5/5 |
+| CodeGraph release | 5/8 | 3 | 5/5 |
+| CodeGraph development | 5/8 | 3 | 5/5 |
+
+Each pin missed a repeated list entry, a named callback and a second
+argument site. It added a file-level duplicate, a link from a shadowed
+local and a reference for an invocation. The first format-99 build also
+missed a callback sharing its name with the [argument label](../tests/fixtures/dart/labels.dart).
+The revised build distinguishes the label, value, invocation and parameter.
+Ten states across both tests matched clean rebuilds. The separate Dart
+library control remained 11/11.
+
+On the 211-file comparison, 19 added occurrences form 14 endpoint pairs.
+No earlier Dart site was lost. Twelve pairs now agree with each pin.
+Both pins missed the two named arguments at TortureFnrefDart.dart:23–24.
+An [analyzer check](dart_value_sites.py) renamed the relevant declarations
+in disposable copies of three files. All 19 newly linked identifiers lost
+their bindings at distinct positions. Counting spelling alone failed on a
+quoted map key with the same spelling as its value. Only a new diagnostic
+at a whole token's UTF-16 position counts. Unrelated diagnostics remain.
+This test does not show whether any callback executes.
+
+For each pin, three file-level references duplicate a function owner.
+Seven others also have a call with the same endpoints and line in all
+three graphs. These ten are differences in representation. The ledger
+still blocks release: of 1,940 directed differences, 761 release and 751
+development remain unexplained, including 110 Dart differences per pin.
+Five unsupported relationships per pin remain open as well.
+
+Use the absolute Dart executable path and the pinned builds from above.
+Set BEFORE to a build of 4b14d10, AFTER to format 99, and CODEGRAPH_SRC
+to the development pin. Use the same pinned fixture tree for both.
+
+```sh
+WORK=$(mktemp -d)
+python3 benchmarks/dart_values.py --dart "$DART" --bin-dir "$AFTER" --builds "$BUILDS" --node "$NODE24"
+python3 benchmarks/language_depth.py --oracle "$CODEGRAPH_SRC" --bin-dir "$BEFORE" --release-dist "$BUILDS/release/dist" --node "$NODE24" --dart-uses > "$WORK/before.csv"
+python3 benchmarks/language_depth.py --oracle "$CODEGRAPH_SRC" --bin-dir "$AFTER" --release-dist "$BUILDS/release/dist" --node "$NODE24" --dart-uses > "$WORK/after.csv"
+python3 benchmarks/dart_value_sites.py "$DART" "$CODEGRAPH_SRC/__tests__/fixtures/kernel-parity" "$WORK/before.csv" "$WORK/after.csv"
+python3 tests/test_routes.py -k test_dart
+python3 benchmarks/test_dart_evidence.py
+```
+
+Local evidence: `.build/dart99/`. Use final for the corrected worker,
+not candidate, which predates the label correction.
