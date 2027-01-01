@@ -404,3 +404,23 @@ references in the routing test. The expression walk discarded binding
 scope. Format 96 excludes bound roots without hiding the collection or
 later uses. No extra occurrences remain in the HCL control. Recheck
 more complex dynamic blocks and malformed expressions separately.
+
+### TF-SIBLING · #29 · lost output after a malformed resource
+
+On macOS ARM64, index [damaged.tf](../tests/fixtures/terraform/damaged.tf).
+Format 96 ended the resource on line 5, not 6, and lost the output at
+line 8. In the pinned broken-wide.tf both CodeGraph pins assigned the
+line 14 traversal to the resource itself. HCL v2.23.0 retains the output
+in both inputs. Format 97 recovers the following output and its target
+in [these cases](../benchmarks/DEPTH.md#terraform-sibling-recovery).
+Five states matched clean rebuilds, including a real list and repair.
+Keep general recovery open. A warning means the graph may be incomplete.
+
+### TF-PARTIAL · #29 · silent syntax errors in nonempty trees
+
+In damaged.tf replace the emoji with `${var.x}`. The first format-97
+build reported zero incomplete files despite the stray bracket. The
+parser emitted a warning only when it extracted no symbols. The revised
+worker reports partial results for nonempty error trees too. Four
+negative cases now warn without taking the special recovery path.
+Repair clears the warning. This doesn't detect all invalid configurations.

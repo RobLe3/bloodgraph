@@ -146,10 +146,10 @@ pub fn link(db: &Connection) -> Res<()> {
     // Terraform loads one directory as a module. Do not equate equal
     // names in adjacent modules or treat tfvars assignments as definitions.
     let mut refs = db.prepare(
-        "SELECT r.path,r.src,r.name,r.line FROM files f
+        "SELECT r.path,r.src,r.name,r.line,r.kind FROM files f
          CROSS JOIN refs r INDEXED BY refs_path ON r.path=f.path
-         WHERE f.lang='terraform' AND r.kind='references'
-           AND (coalesce(f.error,'')='' OR r.name GLOB 'var.*')
+         WHERE f.lang='terraform' AND (r.kind='tf_suffix' OR (r.kind='references'
+           AND (coalesce(f.error,'')='' OR r.name GLOB 'var.*')))
            AND instr(r.name,':')=0",
     )?;
     let mut targets = db.prepare_cached(
@@ -181,8 +181,14 @@ pub fn link(db: &Connection) -> Res<()> {
             if Path::new(hit.get_ref(0)?.as_str()?).parent() != Path::new(path).parent() {
                 continue;
             }
+            let suffix = row.get_ref(4)?.as_str()? == "tf_suffix";
+            let excluded = if suffix {
+                hit.get_ref(0)?.as_str()? != path
+            } else {
+                !hit.get_ref(2)?.as_str()?.is_empty()
+            };
             if target.is_some()
-                || (head != "var" && !hit.get_ref(2)?.as_str()?.is_empty())
+                || (head != "var" && excluded)
                 || (head != "var" && hit.get_ref(1)?.as_str()? == row.get_ref(1)?.as_str()?)
             {
                 target = None;

@@ -269,3 +269,9 @@ and all non-Terraform edges, added eleven references and removed the
 spurious loop-variable link. Status refused the old format before sync
 and the previous writer refused the new one. Checked tables matched a
 clean rebuild. Keep the matching pre-upgrade backup and pair for rollback.
+
+**Format 97.** The disposable 96→97 sync recovered an output and its
+reference without removing an edge or changing the workspace owner.
+The old writer rejected the new format. A clean rebuild matched. For
+rollback restore the earlier pair and consistent pre-sync backup.
+A Terraform partial-results warning still requires source review.

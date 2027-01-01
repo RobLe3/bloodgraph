@@ -32,6 +32,25 @@ class TerraformReferences(unittest.TestCase):
                                   [(94, "module.db", "1"), (135, "module.db", "1"),
                                    (189, "data.http.probe", "1")])
 
+    def test_damaged_resource_does_not_own_the_following_output(self):
+        sites = records("terraform-recovery-v97.csv")
+        warnings = records("terraform-diagnostics-v97.csv")
+        self.assertEqual(len(warnings), 4)
+        self.assertTrue(all(r["bg_warning"] == "1" for r in warnings))
+        for engine in ("bloodgraph", "release", "development"):
+            rows = [r for r in sites if r["engine"] == engine and
+                    r["target_path"].endswith("/broken-wide.tf")]
+            (link,) = [r for r in rows if r["source_id"]]
+            self.assertEqual((link["address"], link["declaration"], link["line"],
+                              link["occurrences"]), ("aws_s3_bucket.b", "6", "14", "1"))
+            if engine == "bloodgraph":
+                (output,) = [r for r in rows if r["address"] == "output.größe"]
+                self.assertEqual(output["declaration"], "13")
+                self.assertEqual(link["source_id"], output["target_id"])
+                self.assertNotEqual(link["source_id"], link["target_id"])
+            else:
+                self.assertEqual(link["source_id"], link["target_id"])
+
     def test_duplicates_are_not_recovered_references(self):
         decisions = records("depth-reviews.csv")
         for peer in ("release", "development"):

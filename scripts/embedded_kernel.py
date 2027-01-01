@@ -52,6 +52,22 @@ def apply(kernel: Path, adapter: Path):
     readers(kernel, "ruby", RUBY_PIN, RUBY_FILES)
     edit(
         "terraform.rs",
+        (
+            'let tree = crate::tree::parse(&mut parser, source, "terraform")?;',
+            'let mut tree = crate::tree::parse(&mut parser, source, "terraform")?;\n'
+            '    let mut recovered = false;\n'
+            '    if tree.root_node().has_error() && file_path.ends_with(".tf") {\n'
+            '        if let Some(clean) = bg_recover_attribute(&mut parser, source) {\n'
+            '            tree = clean; recovered = true;\n'
+            '        }\n'
+            '    }',
+        ),
+        (
+            'let errors = if w.error_tree && w.tables.node_count <= 1 {',
+            'let errors = if recovered { w.arena.put(r#"[{"code":"tf_trailing_bracket","severity":"warning","message":"Recovered after stray closing bracket; partial results"}]"#) }\n'
+            '    else if w.error_tree && w.tables.node_count > 1 { w.arena.put(r#"[{"code":"tf_partial_tree","severity":"warning","message":"Terraform syntax tree contains errors; partial results"}]"#) }\n'
+            '    else if w.error_tree && w.tables.node_count <= 1 {',
+        ),
         ("    error_tree: bool,", "    error_tree: bool,\n    bg_bound: std::collections::HashSet<usize>,"),
         ("error_tree: tree.root_node().has_error(),", "error_tree: tree.root_node().has_error(),\n        bg_bound: Default::default(),"),
         ('w.visit(&mut cursor, "", "");', 'w.bg_scopes(tree.root_node());\n    w.visit(&mut cursor, "", "");'),

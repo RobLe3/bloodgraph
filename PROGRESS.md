@@ -2,6 +2,12 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Terraform sibling recovery — format 97, local only
+
+[HCL recovery](benchmarks/DEPTH.md#terraform-sibling-recovery) confirms that the output owns the traversal, not the damaged resource. Both pins show a self-reference. The revised worker restores the output and preserves the warning. A previously silent error brings the inventory to 22 warned files. Strict review remains open: 791/781 unexplained, including eight Terraform provider differences per pin, plus five unsupported relationships per pin.
+
+Offline `make test` passed, including 123 benchmark tests. Verified the disposable 96→97 upgrade and downgrade refusal, 34 routing tests, 153 contracts, 19 native tests, the 12/12 HCL address control without extras, four SDK recovery states, 492 opens and 984 live responses. Both Python controls stayed 1,500/1,500. Basic and advanced controls stayed 35/35 and 18/18. Local evidence: `.build/terraform97/warnings/`. Next: distinguish provider aliases from invalid, conflicting and dynamic selections. No release or performance qualification.
+
 ## Terraform module addresses — format 96, local only
 
 [HCL traversal comparison](benchmarks/DEPTH.md#terraform-module-addresses): 1/12 with one extra → 12/12 with none. Both pins had four extras. The full comparison recovered three pairs per pin. Two other reference-only links per pin incorrectly targeted a resource block in a variable assignment file. The declaration audit explained another 27 pairs per pin as conflicting targets, not recovered links. Strict review remains open: 792/782 unexplained overall, nine Terraform differences per pin and five unsupported relationships per pin across all languages.

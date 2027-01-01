@@ -88,3 +88,59 @@ impl<'t> Walker<'t> {
         }
     }
 }
+
+// A stray closing bracket can make recovery swallow a later top-level
+// block. Retry once, preserving byte and UTF-16 offsets. Never edit a
+// real list, a multiline construct or an interpolated string.
+fn bg_recover_attribute(parser: &mut Parser, source: &str) -> Option<crate::tree::Tree> {
+    if source.contains('[')
+        || source.contains("<<")
+        || source.contains("/*")
+        || source.matches(']').count() != 1
+    {
+        return None;
+    }
+    let at = source.find(']')?;
+    let (before, after) = source.split_at(at);
+    if !after[1..].lines().next().unwrap_or("").trim().is_empty() {
+        return None;
+    }
+    let line = before.rsplit('\n').next()?;
+    let (key, value) = line.trim().split_once('=')?;
+    let key = key.trim();
+    if key.is_empty()
+        || !key
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+    {
+        return None;
+    }
+    let value = value.trim().strip_prefix('"')?.strip_suffix('"')?;
+    if value.contains(['"', '\\', '$', '%']) {
+        return None;
+    }
+    let mut repaired = source.to_owned();
+    repaired.replace_range(at..at + 1, " ");
+    let tree = crate::tree::parse(parser, &repaired, "terraform").ok()?;
+    let root = tree.root_node();
+    if root.has_error() {
+        return None;
+    }
+    let body = root
+        .named_children(&mut root.walk())
+        .find(|n| n.kind() == "body")?;
+    let mut inside = false;
+    let mut sibling = false;
+    for block in body.named_children(&mut body.walk()) {
+        if block.kind() != "block" {
+            continue;
+        }
+        if block.start_byte() < at && at < block.end_byte() {
+            inside = true;
+        } else if inside && block.start_byte() > at {
+            sibling = true;
+            break;
+        }
+    }
+    sibling.then_some(tree)
+}

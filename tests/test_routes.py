@@ -1015,6 +1015,47 @@ begin end.
             cli(self.root, "index")
             self.assertEqual(before, canonical(self.root))
 
+    def test_terraform_damaged_attribute_preserves_sibling(self):
+        broken = (Path(__file__).parent / "fixtures/terraform/damaged.tf").read_text()
+        for i, (src, warning) in enumerate([
+            (broken, 1),
+            (broken.replace("🦊", "test"), 1),
+            (broken.replace(" ]", ""), 0),
+            (broken.replace('"🦊" ]', '["🦊" ]'), 0),
+            (broken, 1),
+        ]):
+            self.put("case.tf", src)
+            cli(self.root, "index" if i == 0 else "sync")
+            before = canonical(self.root)
+            self.assertEqual(cli(self.root, "status")["incomplete"], warning)
+            self.assertEqual((self.root / "case.tf").read_text(), src)
+            self.assertEqual([(s[4], s[5], s[6]) for s in before["symbols"] if s[2] == "class"],
+                             [("example_item.record", 1, 6)])
+            self.assertEqual(self.edges(), {
+                (("case.tf", "output.size"), ("case.tf", "example_item.record"), "references")
+            })
+            cli(self.root, "index")
+            self.assertEqual(before, canonical(self.root))
+
+    def test_terraform_partial_tree_is_not_clean(self):
+        broken = (Path(__file__).parent / "fixtures/terraform/damaged.tf").read_text()
+        for i, bad in enumerate([
+            broken.replace("🦊", "${var.x}"),
+            broken.replace(" ]", " ]]"),
+            broken.replace(" ]", " ] // trailing comment"),
+            broken.replace(" ]", " ]\n  another = ]"),
+        ]):
+            self.put("case.tf", bad)
+            cli(self.root, "index" if i == 0 else "sync")
+            self.assertEqual(cli(self.root, "status")["incomplete"], 1)
+            before = canonical(self.root)
+            self.assertFalse(any(r[3] == "tf_suffix" for r in before["refs"]))
+            cli(self.root, "index")
+            self.assertEqual(before, canonical(self.root))
+        self.put("case.tf", broken.replace(" ]", ""))
+        cli(self.root, "sync")
+        self.assertEqual(cli(self.root, "status")["incomplete"], 0)
+
     def test_local_module_and_theme(self):
         self.put("app/out.tf", 'output "result" { value = var.source }')
         self.put("app/vars.tf", 'variable "source" { default = 1 }')

@@ -1,0 +1,5 @@
+path,reference,bg_warning,ref_warning,nodes_shared,nodes_bg_only,nodes_ref_only,outgoing_shared,outgoing_bg_only,outgoing_ref_only
+__tests__/fixtures/kernel-parity/broken-shapes.tf,release,1,0,16,0,0,15,0,13
+__tests__/fixtures/kernel-parity/broken-shapes.tf,development,1,0,16,0,0,15,0,13
+__tests__/fixtures/kernel-parity/broken-wide.tf,release,1,0,2,2,1,2,2,1
+__tests__/fixtures/kernel-parity/broken-wide.tf,development,1,0,2,2,1,2,2,1

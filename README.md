@@ -30,7 +30,7 @@ The [short language benchmark](benchmarks/LANGUAGE-KIT.md) checks why an unrelat
 
 [Format 65](benchmarks/RECEIVERS.md#destructured-parameters-on-format-65) distinguishes destructured TypeScript and JavaScript parameters from unrelated globals. It does not infer a runtime argument from a default or property name.
 
-[Terraform references](benchmarks/DEPTH.md#terraform-module-addresses) are experimental. Bloodgraph follows inputs, locals, resources, data sources and module addresses within a directory. It does not evaluate configuration or infer a child module's output implementation.
+[Terraform references](benchmarks/DEPTH.md#terraform-module-addresses) are experimental. Bloodgraph follows inputs, locals, resources, data sources and module addresses within a directory. It can [recover a following output](benchmarks/DEPTH.md#terraform-sibling-recovery) after a stray bracket. Treat warnings as partial results. It does not evaluate configuration or infer a child module's output implementation.
 
 [Pascal unit support](benchmarks/DEPTH.md#pascal-unit-visibility) is experimental. Bloodgraph follows some same-directory `uses` clauses, including qualified calls and calls without parentheses. It can [distinguish a forward class from its definition](benchmarks/DEPTH.md#pascal-forward-classes-and-helpers) and follow simple class and record helpers. It also resolves [some inherited calls](benchmarks/DEPTH.md#pascal-inherited-calls) with no arguments or a single Integer. Arbitrary unit search paths, conditional builds and general overload resolution remain unsupported.
 
@@ -92,7 +92,7 @@ For nested TypeScript calls like `this.app.scene.select()`, the [receiver check]
 
 Close [SDK readers](sdk/node/README.md) before moving a workspace or replacing its index. Reopen them on the intended project afterward.
 
-This checkout writes a Bloodgraph index (format 96). To try it without migrating, index a separate copy of the source. Otherwise, keep the old binary pair and a consistent SQLite backup of the companion index before running `sync`. An upgrade rebuilds facts in a transaction. Format 59 and later must have the original workspace owner record. If it is missing, restore a consistent backup in the original root or index a fresh copy. Do not edit the owner record. Older binaries cannot read the upgraded index. Roll back by restoring the matching pair and backup, not by opening a CodeGraph database. See the [migration rehearsal](docs/SUPPORT.md#local-relocation-rehearsal).
+This checkout writes a Bloodgraph index (format 97). To try it without migrating, index a separate copy of the source. Otherwise, keep the old binary pair and a consistent SQLite backup of the companion index before running `sync`. An upgrade rebuilds facts in a transaction. Format 59 and later must have the original workspace owner record. If it is missing, restore a consistent backup in the original root or index a fresh copy. Do not edit the owner record. Older binaries cannot read the upgraded index. Roll back by restoring the matching pair and backup, not by opening a CodeGraph database. See the [migration rehearsal](docs/SUPPORT.md#local-relocation-rehearsal).
 
 **Workspace mismatch:** do not reuse a copied index in a different project. Restore it to the original root or start with a clean source copy and build a new index there. Close old readers before migration. [Ownership and compatibility](docs/adr/079.md) are local checks, not authentication.
 

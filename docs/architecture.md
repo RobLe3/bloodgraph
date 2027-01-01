@@ -242,3 +242,7 @@ on one line. This rule does not predict runtime virtual dispatch.
 [Terraform lexical scope](adr/127.md) belongs to the syntax walker.
 The worker binds surviving addresses within one module directory.
 The Go HCL parser runs only in the comparison harness.
+
+[Terraform error recovery](adr/128.md) separates intact output sites
+from the damaged block. Parser retries use a temporary buffer. A
+recovered output never clears the file's partial-results warning.

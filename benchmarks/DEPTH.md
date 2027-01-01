@@ -12,7 +12,7 @@ python3 benchmarks/dispatch_sites.py --node "$NODE24" --diagnose
 
 All inputs live in disposable copies. No downloaded project is run. Read the CSV values: successful execution means the audit ran, not that parity passed.
 
-[Latest depth review (v96)](#terraform-module-addresses) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
+[Latest depth review (v97)](#terraform-sibling-recovery) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
 
 ## Three different questions
 
@@ -860,3 +860,46 @@ python3 tests/test_routes.py -k test_terraform
 
 [Expected traversals](../tests/fixtures/terraform/expected.txt) come
 from HCL, not either graph. Local evidence: `.build/terraform96/`.
+
+## Terraform sibling recovery
+
+[Matrix](depth-v97.csv) · [Affected sites](terraform-recovery-v97.csv) ·
+[Warnings](terraform-diagnostics-v97.csv) · [ADR 128](../docs/adr/128.md)
+
+A stray closing bracket in broken-wide.tf at line 7 made the shared
+parser swallow a following output. Format 96 had no output. Both pins
+linked the resource to itself on line 14. HashiCorp HCL v2.23.0 reports
+a diagnostic and ends the resource at line 11. The output owns lines
+13–15 and its value refers to the resource. Format 97 agrees, including
+the reference at 14 and the diagnostic. An independent
+[small fixture](../tests/fixtures/terraform/damaged.tf) reproduces the
+boundary error. The source bytes stay unchanged.
+
+The first recovery build retained the output but missed an ASCII
+diagnostic when recovery was ineligible. The final build also reports
+broken-shapes.tf, previously silent. The warning inventory rose from
+21 to 22 files. Four rejected cases preserve warnings without using the
+recovered route. Five other states, including repair and reintroduction,
+matched clean rebuilds. One SDK reader followed the reference through
+four syncs, including an unrecoverable edit. This was not a latency test.
+
+More correct ownership **increased graph differences**. Each pin gained
+two Bloodgraph-only pairs: output containment and its reference. The
+reference-only self-edge is still recorded. No other directed pairs
+changed. The ledger now has 1,960 differences: **791 release and 781
+development** unexplained, plus five unsupported relationships each.
+Eight provider differences per pin remain unexplained for Terraform.
+
+Run the [recovery oracle](terraform_hcl/recovery/main.go) on the original
+source, not the temporary parser input. Use the same Go setup as above:
+
+```sh
+WORK=$(mktemp -d)
+(cd benchmarks/terraform_hcl && GOWORK=off GOTOOLCHAIN=local go build -mod=readonly -trimpath -o "$WORK/recovery" ./recovery)
+"$WORK/recovery" tests/fixtures/terraform/damaged.tf "$CODEGRAPH_SRC/__tests__/fixtures/kernel-parity/broken-wide.tf"
+python3 tests/test_routes.py -k test_terraform
+python3 benchmarks/test_terraform.py
+```
+
+Local evidence: `.build/terraform97/`. The final worker is in
+`warnings/dist/`; `candidate/` retains the earlier warning failure.

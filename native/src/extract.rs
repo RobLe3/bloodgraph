@@ -250,6 +250,18 @@ fn decode(
     let errors = text(m, 20, arena)?;
     let mut diagnostic =
         (!errors.is_empty() && errors != "[]").then(|| format!("kernel diagnostics: {errors}"));
+    let recovered_line = if path.ends_with(".tf")
+        && errors.contains("tf_trailing_bracket")
+        && serde_json::from_str::<Vec<Value>>(errors).is_ok_and(
+            |items| matches!(items.as_slice(), [item] if item["code"] == "tf_trailing_bracket"),
+        ) {
+        source
+            .lines()
+            .position(|line| line.contains(']'))
+            .map(|n| n as u32 + 1)
+    } else {
+        None
+    };
     let mut ids = Vec::new();
     let python = language(path) == Some("python");
     let mut py_targets = std::collections::HashMap::new();
@@ -490,8 +502,23 @@ fn decode(
         let line = word(r, 8)?;
         let column = word(r, 12)? as usize;
         if kind == "pascal_unit" && name == "partial tree" {
-            diagnostic.get_or_insert_with(|| "Pascal syntax tree contains errors; partial results".into());
+            diagnostic.get_or_insert_with(|| {
+                "Pascal syntax tree contains errors; partial results".into()
+            });
             continue;
+        }
+        // Preserve the warning. Only an independently delimited output
+        // after the damaged block can use this narrower route.
+        if let Some(damage) = recovered_line.filter(|_| kind == "references") {
+            let index = word(r, 0)?;
+            if index != u32::MAX {
+                let at = index as usize * 96;
+                let symbol = &out.nodes[at..at + 96]; // ident validated the local row.
+                if word(symbol, 4)? > damage && text(symbol, 28, arena)?.starts_with("output.") {
+                    refs.execute(params![path, owner, name, "tf_suffix", line])?;
+                    continue;
+                }
+            }
         }
         if kind == "py_value" {
             // All symbols in this file are present. Publish a file-local edge
