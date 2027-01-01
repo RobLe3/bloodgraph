@@ -370,3 +370,7 @@ or arbitrary include paths.
 [114 Python scope cases](../benchmarks/PYTHON.md#saved-python-imports):
 12/12 with no extra calls versus 9/12 and one incorrect target per pin.
 This comparison covers saved imports, not arbitrary assignment flow.
+
+[115 PHP imports](../benchmarks/DEPTH.md#php-function-imports): 3/3 in
+each layout. Both pins select the wrong file for one duplicate name.
+Use the compiler destination rather than reproducing that choice.

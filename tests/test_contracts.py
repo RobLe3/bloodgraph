@@ -3291,6 +3291,132 @@ def register():
             cli(self.root, "index")
             self.assertEqual(graph, canonical(self.root))
 
+    def test_php_import_order_and_load_collisions(self):
+        self.put("fees.php", "<?php namespace Fees; function sum(){} function tax(){}")
+        self.put("call.php", """<?php
+use function Fees\\sum as cost, Fees\\tax as levy;
+cost(); require_once __DIR__ . '/fees.php'; cost();
+require_once __DIR__ . '/fees.php';
+function after() { return levy(); }
+function firstClass() { return cost(...); }
+""")
+        self.put("invalid.php", """<?php
+require_once __DIR__ . '/fees.php';
+use function Fees\\sum as cost;
+function cost() { return 7; }
+function collide(){return cost();}
+""")
+        self.put("local.php", """<?php
+namespace App;
+function f(){ return 1;}
+function check(){ return \\App\\f(); }
+""")
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+        self.assertCountEqual(
+            [(*sym[x], *sym[y], line) for _, x, y, kind, line, _ in graph["edges"] if kind == "calls"],
+            [("call.php", "call.php", "fees.php", "sum", 3),
+             ("call.php", "after", "fees.php", "tax", 5),
+             ("local.php", "check", "local.php", "f", 4)])
+
+    def test_php_explicit_function_imports_follow_the_required_namespace(self):
+        php = """<?php
+require_once __DIR__ . '/amount.php';
+use function Rates\\price;
+use function Rates\\units as size;
+function total() { return price() * size() + price(); }
+function read($price) { return $price; }
+"""
+        provider = """<?php
+namespace Rates;
+function price() { return 12; }
+function units() { return 5; }
+"""
+        self.put("app/other.php", provider.replace("Rates", "Other"))
+        self.put("other/amount.php", provider.replace("Rates", "Distant"))
+        for stage, (entry, library, wanted) in enumerate([
+            (php, provider, ["price", "units", "price"]),
+            (php, None, []),
+            (php, provider.replace("Rates", "Updated"), []),
+            (php, provider, ["price", "units", "price"]),
+            (php.replace("'/amount.php'", "'/other.php'"), provider, []),
+            (php.replace("require_once", "if ($maybe) require_once"), provider, []),
+            (php, provider.replace("function price() { return 12; }", "if ($maybe) { function price() { return 12; } }"), ["units"]),
+            (php, provider, ["price", "units", "price"]),
+        ]):
+            self.put("app/client.php", entry)
+            if library is None:
+                (self.root / "app/amount.php").unlink()
+            else:
+                self.put("app/amount.php", library)
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+            self.assertCountEqual(
+                [(sym[x][1], *sym[y]) for _, x, y, kind, _, _ in graph["edges"] if kind == "calls"],
+                [("total", "app/amount.php", name) for name in wanted], stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_php_import_authority_and_call_sites(self):
+        library = """<?php
+namespace App\\Fees;
+function charge() { return 7; }
+function subtotal() { return 10; }
+"""
+        self.put("lib/fees.php", library)
+        self.put("lib/decoy.php", library.replace("Fees", "Legacy"))
+        src = """<?php
+namespace Client;
+require_once(__DIR__ . '/../lib/fees.php');
+require_once __DIR__ . '/../lib/decoy.php';
+use function App\\Fees\\{charge as bill, subtotal};
+function total() { return BILL() + subtotal(); }
+function explicit() { return \\App\\Fees\\charge(); }
+function callback() { return bill(...); }
+function dynamic($bill) { return $bill(); }
+function prop($x) { return $x->bill(); }
+"""
+        self.put("app/client.php", src)
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+        self.assertCountEqual(
+            [(sym[x][1], *sym[y]) for _, x, y, kind, _, _ in graph["edges"] if kind == "calls"],
+            [("total", "lib/fees.php", "charge"), ("total", "lib/fees.php", "subtotal"),
+             ("explicit", "lib/fees.php", "charge")])
+        self.put("lib/decoy.php", library)
+        cli(self.root, "sync")
+        self.assertFalse([e for e in canonical(self.root)["edges"] if e[3] == "calls"])
+        self.put("lib/decoy.php", library.replace("Fees", "Legacy"))
+        cli(self.root, "sync")
+        self.assertEqual(graph, canonical(self.root))
+
+    def test_php_namespace_alias_is_not_a_global_name_search(self):
+        self.put("fees.php", "<?php namespace Rates; function cost() { return 1; }")
+        head = "<?php\nrequire __DIR__ . '/fees.php';\n"
+        use = "use function Rates\\cost as amount;\n"
+        call = "function quote() { return amount(); }\n"
+        for stage, src in enumerate([
+            head + call + use,
+            head + use.replace("function ", "") + call,
+            head + use + "use function Other\\cost as Amount;\n" + call,
+            head.replace("__DIR__", "$dir") + use + call,
+            head + use.replace("Rates", "Other") + call,
+            head + use + call.replace("amount()", "amount(...)"),
+            head + use + call.replace("amount()", "$amount()"),
+            head + use + call.replace("amount()", "new amount()"),
+            head + use + call,
+        ]):
+            self.put("client.php", src)
+            cli(self.root, "sync" if stage else "index")
+            self.assertEqual([x["name"] for x in cli(self.root, "callers", "cost")],
+                             ["quote"] if stage == 8 else [], stage)
+            graph = canonical(self.root)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
     def test_python_assigned_import_scope_and_rebinding(self):
         import ast
         import symtable

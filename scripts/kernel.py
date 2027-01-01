@@ -116,6 +116,7 @@ stamp = hashlib.sha256(
     + (adapter.parent / "swift_values.rs").read_bytes()
     + (adapter.parent / "swift_stored.rs").read_bytes()
     + (adapter.parent / "c_linkage.rs").read_bytes()
+    + (adapter.parent / "php_functions.rs").read_bytes()
 ).hexdigest()
 if not marker.exists() or marker.read_text() != stamp:
     marker.unlink(missing_ok=True)
@@ -126,6 +127,24 @@ if not marker.exists() or marker.read_text() != stamp:
     if proc.wait():
         raise SystemExit("missing pinned CodeGraph revision")
     embedded_kernel.apply(out, adapter)
+    php = out / "src/php.rs"
+    source = php.read_text()
+    for before, after in (
+        ("pub struct Walker<'t> {", "    bg_functions: Option<PhpFunctions>,"),
+        ("    let mut w = Walker {", "        bg_functions: None,"),
+        ('        let Some(row) = self.create_node("function", &name, node, extra) else { return };',
+         "        self.bg_declare_function(row, node, &name);"),
+        ("        let caller = self.top_row();\n        let mut callee_name = String::new();",
+         "        if self.bg_function_call(caller, node) { return; }"),
+    ):
+        if source.count(before) != 1:
+            raise SystemExit("PHP function anchor changed")
+        source = source.replace(before, before + "\n" + after)
+    visit = "    w.visit_node(root);"
+    if source.count(visit) != 1:
+        raise SystemExit("PHP walk anchor changed")
+    source = source.replace(visit, "    w.bg_functions = w.bg_function_scope(root);\n" + visit)
+    php.write_text(source + "\n" + (adapter.parent / "php_functions.rs").read_text())
     ccpp = out / "src/ccpp/mod.rs"
     source = ccpp.read_text()
     for before, after in (

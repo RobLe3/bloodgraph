@@ -373,3 +373,8 @@ three Python calls apiece and matched clean rebuilds. The 114 reader
 refused the old format before sync. The 113 writer refused the upgraded
 index without graph changes. Use the matching SDK and binary pair.
 Restore the previous pair and consistent backup together for rollback.
+
+**Format 115.** Four disposable 114→115 syncs matched clean builds,
+preserved ownership and refused downgrade without graph changes.
+Use the matching SDK. Restore the previous binary pair and consistent
+backup together to roll back. PHP is needed only for compiler checks.

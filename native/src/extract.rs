@@ -378,7 +378,9 @@ fn decode(
         {
             return Err("invalid reference flags".into());
         }
-        let kind = if r[4] == 192 && matches!(language(path), Some("c" | "cpp")) {
+        let kind = if (188..=191).contains(&r[4]) && language(path) == Some("php") {
+            ["php_conditional", "php_require", "php_declaration", "php_call"][(r[4] - 188) as usize]
+        } else if r[4] == 192 && matches!(language(path), Some("c" | "cpp")) {
             "c_header_site"
         } else if r[4] == 193 && matches!(language(path), Some("c" | "cpp")) {
             "c_prototype"

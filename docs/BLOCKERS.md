@@ -790,3 +790,31 @@ reported as calls. Bind explicit imports to the unique qualified
 provider rather than searching by short name. Test aliases, ambiguous
 or conditional providers, duplicate names, provider edits and removal
 against clean rebuilds. Keep dynamic includes and autoloading separate.
+
+**Format 115:** [3/3 in both layouts](../benchmarks/DEPTH.md#php-function-imports),
+no extras. All four PHP contracts pass. The first candidate overlinked
+a pre-load call and an invalid import collision, and missed a comma-list
+alias and a fully qualified local call. Byte-order checks, conflict
+masks and corrected import scope resolved those cases. Keep #29 open:
+transitive includes, dynamic loading, multiple namespaces and other
+unverified PHP forms can still leave callers missing.
+
+### OBJC-CLASS-MESSAGE · #29 · static receiver lost across files
+
+Format 115, macOS ARM64, both Objective-C layouts in the format 108
+review. Import a sibling header, send two no-argument messages to the
+declared class and define the class methods in a sibling implementation.
+Add a different class with the same selector. Bloodgraph links only
+the local helper (1/3); both pins recover 3/3 in both layouts.
+
+Clang's syntax-only AST identifies both receivers as class `Quarry`
+and the matching methods as class methods, not instance methods.
+Bloodgraph stores both dotted call references and both qualified method
+symbols, but no relationship between them. Caller and impact results omit
+the callers. Local evidence: `.build/objc116/probe/`.
+
+Require 3/3 with no extra targets per layout. Check header visibility,
+class versus instance methods, duplicate implementations, categories,
+shadowing, selector arguments and competing build targets. Require
+incremental equivalence after header edits and removals. A compiler
+declaration alone does not establish the runtime implementation.

@@ -316,3 +316,7 @@ calls at relink time. No preprocessor runs in the installed core.
 [Saved Python imports](adr/145.md) retain lexical provenance during
 extraction. The linker resolves the imported destination as before.
 A saved name alone never establishes a cross-file relationship.
+
+[PHP function imports](adr/146.md) separate compile-time names from
+explicit file loads. The worker joins these facts inside the existing
+transaction. It does not invoke PHP or a project autoloader.

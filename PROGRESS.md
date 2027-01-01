@@ -2,6 +2,22 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## PHP function imports — format 115
+
+[OPcache-checked PHP calls](benchmarks/DEPTH.md#php-function-imports):
+1/3 → 3/3 in each layout. No extras. Both CodeGraph pins linked the
+duplicate to the wrong file. Each 40-project layout now has 17 complete
+projects and 29 full symbol sets, still 12 and 10 short respectively.
+The language ledger is unchanged: 709/699 unresolved and six unsupported
+per pin. Direct 35/35, dispatch 18/18, both Python controls 1,500/1,500
+each, SDK opens 492/492 and live responses 984/984 passed. No new speed
+or release qualification. Offline `make test` passed (161 contracts, 51 routes and 147 benchmark
+tests). The full-suite and comparison workers have distinct development
+hashes, not reproducibility evidence. Local evidence:
+`.build/php115/evidence.json`.
+Next: [Objective-C class messages](docs/BLOCKERS.md#objc-class-message--29--static-receiver-lost-across-files).
+Both pins link two class calls that the 115 graph omits in each layout.
+
 ## Saved Python imports — format 114
 
 [Python replay](benchmarks/PYTHON.md#saved-python-imports): 9/12 → 12/12,

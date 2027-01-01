@@ -1682,3 +1682,49 @@ python3 benchmarks/header_calls.py --archive "$HOME/Downloads/Bloodgraph-108-Evi
   --evidence "$OUT/ir"
 python3 tests/test_contracts.py -k header_linkage
 ```
+
+## PHP function imports
+
+On macOS ARM64, PHP 8.6.1 OPcache compiled the review's three files
+individually without executing them. Pre-optimization instructions
+identify the required file, the local function and both names under
+`Tariff`. The parameter read contains no call. The [harness](php_calls.py)
+checks the archive hash and all six input hashes, verifies the compiler
+output, then counts every call row by caller and destination in the
+three files. [Raw comparison](php-calls-v115.jsonl):
+
+| Engine | Duplicate name | Distinct names | Extra calls |
+| --- | ---: | ---: | ---: |
+| Bloodgraph 114 | 1/3 | 1/3 | 0 |
+| Bloodgraph 115 | 3/3 | 3/3 | 0 |
+| CodeGraph release pin | 2/3 | 3/3 | 1 |
+| CodeGraph development pin | 2/3 | 3/3 | 1 |
+
+Both pins linked `ask_shared` to `Other\zone_rate` in the duplicate
+layout. PHP selected `Tariff\zone_rate`. The [80-row replay](breadth-v115.csv)
+changed only PHP against 114, whose scores were identical to
+[113](breadth-v113.csv). Each layout rose from 16 to 17 complete projects
+and 61 to 63 exact calls out of 120. Full symbol coverage stayed at 29/40.
+
+The first candidate passed this comparison but missed a comma-list
+alias and a fully qualified local call. It linked a call before its load
+and another despite a conflicting declaration rejected by PHP. All four
+now have regression checks. Four isolated 114→115 upgrades, covering
+both file orders in each layout, added exactly the two expected calls
+and matched clean builds. The CLI, MCP and live SDK checked the real
+provider and a namesake, including deletion. CLI and MCP checked
+restoration. These checks do not qualify arbitrary PHP dependency graphs.
+
+To reproduce with the format 108 archive, PHP CLI with OPcache under
+`-n`, Node 24, pinned builds and the two binary pairs, use a new
+evidence directory:
+
+```sh
+python3 -B benchmarks/php_calls.py --archive "$ARCHIVE" --node "$NODE24" \
+  --builds "$BUILDS" --baseline-dir "$V114" --bin-dir "$V115" \
+  --evidence "$OUTPUT/php-ir"
+python3 -B tests/php_clients.py --node "$NODE24"
+```
+
+The comparison emits observations including misses. The client test
+uses the current checkout's built binaries and matching Node SDK.
