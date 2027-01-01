@@ -707,3 +707,28 @@ connects siblings. An empty result understates downstream impact.
 Require 8/8 selected calls, no decoy, no duplicate on shadowing and
 upgrade, sync and rebuild agreement. Resolve class or module identity
 before method selection. Do not guess from the path suffix.
+
+**Format 112:** [8/8 mixed calls](../benchmarks/DEPTH.md#package-imports)
+with no extras. The first implementation incorrectly accepted duplicate
+Java class owners and conflicting Go packages. Both now retract the
+calls. Require the conflict, manifest and clean rebuild tests. This is
+not general classpath, module or overload resolution.
+
+### HEADER-VISIBILITY · #29 · C and C++ declarations in headers
+
+Linux format 108 review: moving otherwise identical prototypes to a
+quoted header lost 8/8 global calls. Explicit C++ namespace calls were
+0/8 across both placements. The C walker rejects every preprocessor
+directive and requires local prototypes. Reproduce the 12 compiled
+programs in the review, verify all 24 targets, keep static decoys out,
+reject conflicting signatures and check header changes against rebuilds.
+Do not infer visibility from filenames alone.
+
+### BREADTH-40 · #31 · definitions missing in eleven projects
+
+The [108 and 112 matrices](../benchmarks/DEPTH.md#breadth-against-the-independent-development-set)
+show no expected definitions in Zig, Haskell, OCaml, Clojure, Julia,
+Fortran, F#, Tcl, Perl, Elixir or Bash. This set extends beyond the
+35-family comparison. Check discovery and parser coverage per language
+before assigning causes. Require at least 39/40 complete symbol sets and
+29/40 complete projects per layout, including the negative controls.

@@ -1608,3 +1608,40 @@ python3 benchmarks/edit_guards.py --archive "$HOME/Downloads/Bloodgraph-108-Evid
   --baseline-dir "$V110" --bin-dir dist --builds "$BUILDS" --node "$NODE24"
 python3 tests/test_typed_dispatch.py -k unrelated
 ```
+
+## Package imports
+
+[Format 112](edit-guards-v112.jsonl) · [Decision](../docs/adr/143.md).
+Repeat the [edit command](#unrelated-edits) with a 111 baseline and 112
+candidate. The mixed Java and Go results improved **4/8 → 8/8** (4/4
+each), matching both original CodeGraph pins without extra selected
+destinations. The six other calls stayed exact before and after the
+unrelated edits, including all 12 CLI directions on removal. All eight
+synthetic projects compiled. All 20 declaration mutations failed at the
+expected caller. An earlier build gave both false Java and false Go
+targets when owners conflicted. The new tests check that adding a
+conflict retracts calls and removing it restores them. The 211-file
+inventory, diagnostics, 35 basic and 18 dispatch controls did not change.
+
+### Breadth against the independent development set
+
+We regenerated the four reviewed fixture groups from the 108 ZIP in
+disposable workspaces, checking all 80 file manifests against the
+reviewer's hashes. Indexed the same bytes with [108](breadth-v108.csv)
+and [112](breadth-v112.csv) on macOS ARM64, without executing the
+projects. Unlike the Linux run these directories had no Git history.
+The 108 scores matched the supplied matrix for every project and layout.
+A complete project needs three exact selected destinations and a clear
+non-call. Missing declarations do not earn negative credit.
+
+| Each layout, scored separately | 108 | 112 | Minimum breadth goal |
+|---|---:|---:|---:|
+| Eight expected definitions | 29/40 | 29/40 | 39/40 |
+| Exact selected calls | 55/120 | 57/120 | — |
+| Complete projects | 13/40 | 14/40 | 29/40 |
+
+Only Rust changed, in both competing-name and distinct-name layouts.
+This gain comes from the lint fix in 111. Neither layout exercises the
+new package paths. Do not pool the two layouts or count this as an
+independent release evaluation. Run `cd benchmarks && python3 -m unittest
+test_edit_guards` to check the retained score identities.

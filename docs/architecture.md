@@ -305,3 +305,7 @@ evidence without authorizing the generic join to pick a destination.
 
 [Scoped import masks](adr/142.md) apply at extraction. The existing
 package and Rust module joins still require unique local ownership.
+
+[Cross-package calls](adr/143.md) depend on the verified root Go module
+or a unique public Java class. Metadata changes invalidate the join
+without executing project code.

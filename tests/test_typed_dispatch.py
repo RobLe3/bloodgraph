@@ -307,6 +307,104 @@ let package = Package(
             caller.write_text(attr + src)
             self.package_graph(expected)
 
+    def test_imported_package_go(self):
+        manifest = self.root / "go.mod"
+        manifest.write_text("module sample.org/tally\n\ngo 1.22\n")
+        rates = self.root / "rates"
+        rates.mkdir()
+        provider = rates / "charge.go"
+        source = "package rates\nfunc Cost() int {return 1}\nfunc other() int {return 2}\n"
+        provider.write_text(source)
+        (self.root / "decoy").mkdir()
+        (self.root / "decoy/charge.go").write_text(source)
+        caller = self.root / "entry.go"
+        src = ('package demo\nimport ext "sample.org/tally/rates"\n'
+               'func run() int {return ext.Cost()+ext.Cost()}\n'
+               'func hidden() int {return ext.other()}\n'
+               'func shadow(ext Thing) int {return ext.Cost()}\n')
+        caller.write_text(src)
+        cli(self.root, "index")
+        both = [("run", "rates/charge.go", "Cost", 2)] * 2
+        self.package_graph(both)
+        for text in ["module sample.org/other", "module sample.org/tally\nreplace x => ./x",
+                     "module sample.org/tally\nmodule sample.org/tally", "not a module"]:
+            manifest.write_text(text)
+            self.package_graph([])
+        manifest.unlink()
+        self.package_graph([])
+        manifest.write_text("module sample.org/tally\n")
+        self.package_graph(both)
+        nested = rates / "go.mod"
+        nested.write_text("module sample.org/tally/rates\n")
+        self.package_graph([])
+        nested.unlink()
+        self.package_graph(both)
+        for text in [src.replace("ext.Cost()", "ext.Cost(1)"),
+                     src.replace("tally/rates", "tally2/rates"),
+                     src.replace("return ext.Cost()+", "ext := other(); return ext.Cost()+"),
+                     src.replace("func run", 'import ext "other/rates"\nfunc run')]:
+            caller.write_text(text)
+            self.package_graph([])
+        caller.write_text(src)
+        provider.write_text(source.replace("Cost()", "Cost(i int)"))
+        self.package_graph([])
+        provider.write_text(source)
+        self.package_graph(both)
+        duplicate = rates / "other.go"
+        duplicate.write_text(source)
+        self.package_graph([])
+        duplicate.write_text("package another\nfunc Extra() int {return 1}\n")
+        self.package_graph([])
+        duplicate.unlink()
+        self.package_graph(both)
+        workspace = self.root / "go.work"
+        workspace.write_text("go 1.22\nuse .\n")
+        self.package_graph([])
+        workspace.unlink()
+        self.package_graph(both)
+        provider.unlink()
+        self.package_graph([])
+
+    def test_imported_package_java(self):
+        for folder in ("host", "rates", "decoy"):
+            (self.root / folder).mkdir()
+        caller = self.root / "host/Entry.java"
+        provider = self.root / "rates/Service.java"
+        source = ("package rates; public class Service {\n"
+                  " public static int cost(){return 1;}\n"
+                  " public static int fee(){return 2;}\n}")
+        provider.write_text(source)
+        (self.root / "decoy/Service.java").write_text(source.replace("rates", "decoy"))
+        src = ("package host; import rates.Service; import static rates.Service.fee;\n"
+               "public class Entry {\n static int run(){return Service.cost()+fee();} }")
+        caller.write_text(src)
+        cli(self.root, "index")
+        both = [("host::Entry::run", "rates/Service.java", "rates::Service::"+name, line)
+                for name, line in (("cost", 2), ("fee", 3))]
+        for text, expected in [
+            (src, both), (src.replace("run()", "run(Object Service)"), both[1:]),
+            (src.replace("int run", "int fee(){return 3;} static int run"), both[:1]),
+            (src.replace("class Entry", "class Entry extends Base"), []),
+            (src.replace("public class", "import decoy.Service; public class"), both[1:]),
+            (src.replace("public class", "import static decoy.Service.fee; public class"), both[:1]),
+            (src.replace("fee()", "fee(1)"), both[:1]), (src, both),
+        ]:
+            caller.write_text(text)
+            self.package_graph(expected)
+        for text in [source.replace("public class", "class"), source.replace("public static", "static"),
+                     source.replace("rates", "other"), source.replace("static ", "")]:
+            provider.write_text(text)
+            self.package_graph([])
+        provider.write_text(source)
+        self.package_graph(both)
+        duplicate = self.root / "rates/Duplicate.java"
+        duplicate.write_text("package rates; class Service {}")
+        self.package_graph([])
+        duplicate.unlink()
+        self.package_graph(both)
+        provider.unlink()
+        self.package_graph([])
+
     def test_go_package_scope(self):
         (self.root / "entry.go").write_text("""package demo
 func run() int { return load()+load() }

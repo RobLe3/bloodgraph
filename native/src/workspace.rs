@@ -22,7 +22,8 @@ pub fn replace(db: &Connection, entries: &Entries) -> Res<()> {
 }
 
 pub fn metadata(path: &str) -> bool {
-    path == "pnpm-workspace.yaml"
+    matches!(path.rsplit('/').next(), Some("go.mod" | "go.work"))
+        || path == "pnpm-workspace.yaml"
         || path.starts_with("packages/")
             && matches!(
                 path.rsplit('/').next(),
@@ -160,8 +161,54 @@ fn scoped(name: &str) -> bool {
     })
 }
 
+// Only a single, self-contained root module. A nested boundary, workspace,
+// replacement or dependency graph needs build context we do not have.
+fn go_module(text: &str) -> Option<&str> {
+    let mut module = None;
+    let mut version = false;
+    for line in text.lines() {
+        let parts = line.split_whitespace().collect::<Vec<_>>();
+        match parts.as_slice() {
+            [] => (),
+            ["module", name]
+                if module.is_none()
+                    && name.split('/').all(|s| {
+                        !s.is_empty()
+                            && !s.starts_with('.')
+                            && !s.ends_with('.')
+                            && s.bytes()
+                                .all(|c| c.is_ascii_alphanumeric() || b"-_.".contains(&c))
+                    }) =>
+            {
+                module = Some(*name)
+            }
+            ["go", v]
+                if !version
+                    && v.starts_with("1.")
+                    && v[2..]
+                        .split('.')
+                        .all(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit())) =>
+            {
+                version = true
+            }
+            _ => return None,
+        }
+    }
+    module
+}
+
 pub fn derive(paths: &[String], metadata: &HashSet<String>) -> Res<Entries> {
     let mut entries = Entries::new();
+    if metadata.contains("go.mod")
+        && paths.iter().any(|p| p.ends_with(".go"))
+        && !metadata
+            .iter()
+            .any(|p| p.ends_with("/go.mod") || p.ends_with("go.work"))
+    {
+        if let Some(module) = go_module(&text("go.mod")?) {
+            entries.insert((String::new(), "go:module".into(), module.to_owned()));
+        }
+    }
     if !metadata.contains("pnpm-workspace.yaml") || !members(&text("pnpm-workspace.yaml")?) {
         return Ok(entries);
     }
@@ -169,6 +216,9 @@ pub fn derive(paths: &[String], metadata: &HashSet<String>) -> Res<Entries> {
     let mut owners = BTreeMap::new();
     let mut configs = BTreeMap::new();
     for file in metadata {
+        if file.ends_with("go.mod") || file.ends_with("go.work") {
+            continue;
+        }
         let Some((dir, name)) = file.rsplit_once('/') else {
             continue;
         };

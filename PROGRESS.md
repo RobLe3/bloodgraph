@@ -2,6 +2,20 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Imported packages — format 112
+
+[Mixed Java and Go](benchmarks/DEPTH.md#package-imports): 4/8 → 8/8 with
+no extra targets. The first candidate failed two new ownership controls.
+The next passed both. Preserved 12/12 CLI directions and five upgrade
+comparisons. The 211-file comparison is unchanged. Verified 17 typed
+dispatch tests, 51 routes, 153 contracts, 19 worker tests, both Python
+sets, 492 opens and 984 responses. Evidence: `.build/mixed112/`.
+
+The same 80 manifests reproduced the Linux 108 scores locally.
+Only Rust improved across the two 40-project layouts: each rose from
+13 to 14 complete projects. Symbol coverage remains 29/40. Next:
+header visibility and namespace calls. No release or performance claim.
+
 ## Unrelated edits — format 111
 
 [Replayed the review](benchmarks/DEPTH.md#unrelated-edits) on macOS ARM64:

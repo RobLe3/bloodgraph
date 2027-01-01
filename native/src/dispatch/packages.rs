@@ -1,6 +1,8 @@
 //! Package-private is not exported. Record file-local syntax proofs, then
 //! join within a language, directory and declared package on every relink.
+mod imports;
 use super::{java_args, params, Connection, HashMap, Node, Res};
+use imports::{Import, Imports};
 use std::collections::HashSet;
 use std::path::Path;
 
@@ -122,7 +124,7 @@ fn go_declaration(db: &Connection, path: &str, src: &str, package: &str, item: N
 
 // Only imports with a known local binding can be subtracted from the
 // candidate set. In particular a Go package name need not match its path.
-fn import_names<'a>(n: Node, src: &'a str, go: bool, names: &mut HashSet<&'a str>) -> bool {
+fn import_names<'a>(n: Node, src: &'a str, go: bool, names: &mut Imports<'a>) -> bool {
     if n.has_error() {
         return false;
     }
@@ -141,7 +143,17 @@ fn import_names<'a>(n: Node, src: &'a str, go: bool, names: &mut HashSet<&'a str
             return false;
         };
         // Single static imports can also introduce a nested type or field.
-        names.insert(&src[name.byte_range()]);
+        let qualified = &src[item.byte_range()];
+        let is_static = n.children(&mut n.walk()).any(|x| x.kind() == "static");
+        let value = qualified
+            .split('.')
+            .all(crate::resolve::identifier)
+            .then_some(if is_static {
+                Import::Static(qualified)
+            } else {
+                Import::JavaType(qualified)
+            });
+        names.insert(&src[name.byte_range()], value);
         return true;
     }
     let mut todo = vec![n];
@@ -160,7 +172,14 @@ fn import_names<'a>(n: Node, src: &'a str, go: bool, names: &mut HashSet<&'a str
                 match alias.kind() {
                     "blank_identifier" => (),
                     "package_identifier" => {
-                        names.insert(&src[alias.byte_range()]);
+                        let target = node.child_by_field_name("path").and_then(|p| {
+                            let s = &src[p.byte_range()];
+                            let path = s.strip_prefix('"')?.strip_suffix('"')?;
+                            path.bytes()
+                                .all(|c| c.is_ascii_alphanumeric() || b"-_./".contains(&c))
+                                .then_some(Import::Go(path))
+                        });
+                        names.insert(&src[alias.byte_range()], target);
                     }
                     _ => return false,
                 }
@@ -180,7 +199,7 @@ pub(super) fn capture(db: &Connection, path: &str, lang: &str, src: &str, root: 
     let mut package = "";
     let mut items = Vec::new();
     let mut unknown_imports = false;
-    let mut imports = HashSet::new();
+    let mut imports = Imports::default();
     for n in root.named_children(&mut root.walk()) {
         match n.kind() {
             "package_clause" | "package_declaration" => {
@@ -208,6 +227,13 @@ pub(super) fn capture(db: &Connection, path: &str, lang: &str, src: &str, root: 
     }
     if go && package.is_empty() {
         return Ok(());
+    }
+    if go {
+        db.prepare_cached(
+            "INSERT INTO refs SELECT path,id,?2,'pkg_owner',start
+            FROM symbols WHERE path=?1 AND kind='file'",
+        )?
+        .execute(params![path, package])?;
     }
     for item in items {
         if go && item.kind() != "function_declaration" {
@@ -284,6 +310,16 @@ pub(super) fn capture(db: &Connection, path: &str, lang: &str, src: &str, root: 
                     }
                 }
             }
+            let public_class = imports::modifier(item, "public")
+                && !package.is_empty()
+                && path == format!("{}/{}.java", package.replace('.', "/"), name);
+            for &m in &methods {
+                if let Some(local) = m.child_by_field_name("name").map(text) {
+                    if matches!(imports.get(local), Some(Import::Static(_))) {
+                        blocked.insert(local);
+                    }
+                }
+            }
             for m in methods {
                 let Some(member) = m.child_by_field_name("name").map(text) else {
                     continue;
@@ -305,6 +341,21 @@ pub(super) fn capture(db: &Connection, path: &str, lang: &str, src: &str, root: 
                         .child_by_field_name("parameters")
                         .and_then(|a| signature(a, src, true))
                     {
+                        if public_class
+                            && static_method
+                            && has("public")
+                            && sig.is_empty()
+                            && m.child_by_field_name("body").is_some()
+                        {
+                            record(
+                                db,
+                                path,
+                                &id,
+                                &format!("{package}.{name}.{member}"),
+                                "pkg_public",
+                                m,
+                            )?;
+                        }
                         let marker = if static_method { "" } else { "#" };
                         record(
                             db,
@@ -342,11 +393,12 @@ fn sites(
     id: &str,
     item: Node,
     fields: Option<&HashSet<&str>>,
-    imports: &HashSet<&str>,
+    imports: &Imports<'_>,
 ) -> Res<()> {
     let text = |n: Node| &src[n.byte_range()];
     let mut blocked = HashSet::new();
     let mut calls = Vec::new();
+    let mut imported = Vec::new();
     let mut instances = Vec::new();
     let mut receivers = HashMap::new();
     let params = item.child_by_field_name("parameters");
@@ -383,6 +435,14 @@ fn sites(
                         f.child_by_field_name("field"),
                     ) {
                         let head = text(obj);
+                        if let Some(Import::Go(package)) = imports.get(head) {
+                            let symbol = text(method);
+                            if args.named_child_count() == 0
+                                && symbol.starts_with(|c: char| c.is_ascii_uppercase())
+                            {
+                                imported.push((head, format!("{package} {symbol}/0"), n));
+                            }
+                        }
                         if let Some(ty) = receivers.get(head) {
                             let arity = args
                                 .named_children(&mut args.walk())
@@ -418,6 +478,27 @@ fn sites(
                 }
             }
             "method_invocation" if fields.is_some() => {
+                if n.child_by_field_name("type_arguments").is_none()
+                    && n.child_by_field_name("arguments")
+                        .is_some_and(|a| a.named_child_count() == 0)
+                {
+                    if let Some(member) = n.child_by_field_name("name").map(text) {
+                        match n.child_by_field_name("object") {
+                            Some(obj) if obj.kind() == "identifier" => {
+                                let owner = text(obj);
+                                if let Some(Import::JavaType(class)) = imports.get(owner) {
+                                    imported.push((owner, format!("{class}.{member}"), n));
+                                }
+                            }
+                            None => {
+                                if let Some(Import::Static(target)) = imports.get(member) {
+                                    imported.push((member, target.to_owned(), n));
+                                }
+                            }
+                            _ => (),
+                        }
+                    }
+                }
                 if let (Some(obj), Some(name), Some(sig)) = (
                     n.child_by_field_name("object")
                         .filter(|x| x.kind() == "identifier"),
@@ -484,6 +565,11 @@ fn sites(
         }
         todo.extend(n.named_children(&mut n.walk()));
     }
+    for (name, key, call) in imported {
+        if !blocked.contains(name) && !fields.is_some_and(|f| f.contains(name)) {
+            record(db, path, id, &key, "pkg_import_site", call)?;
+        }
+    }
     for (name, key, call) in instances {
         if receivers.contains_key(name) {
             record(db, path, id, &key, "pkg_site", call)?;
@@ -501,6 +587,7 @@ fn sites(
 }
 
 pub(crate) fn link(db: &Connection) -> Res<()> {
+    imports::link(db)?;
     // Keep only declarations resident. Do not retain all call sites while
     // building a package lookup, or read unrelated languages' references.
     let mut declarations = HashMap::new();

@@ -358,3 +358,7 @@ call in the compiler fixture. Agreement alone is not the acceptance test.
 
 [111 package controls](../benchmarks/DEPTH.md#unrelated-edits) match both
 pins after unrelated edits but not on imported Java and Go destinations.
+
+[112](../benchmarks/DEPTH.md#package-imports) matches both pins on the
+eight selected package calls. Only 14/40 complete review projects pass
+in each layout. These are separate controls.

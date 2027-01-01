@@ -355,3 +355,10 @@ backup for rollback.
 two calls apiece. All preserved ownership, matched clean builds and
 rejected older writers. Use the matching SDK and worker. Retain the
 previous binary pair and consistent backup for rollback.
+
+**Format 112.** A disposable 111→112 sync matched a clean build for
+five projects and rejected a downgrade without changing the graph.
+Use a root-level simple go.mod. A nested module, go.work or more complex
+directives disable the new Go path. Java requires the package directory
+under the indexed root. Back up before syncing and restore matching
+binaries and data together.
