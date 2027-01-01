@@ -12,6 +12,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "bca-tree-sitter-tcl"
+version = "2.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "60e0f46efb203c16902467eee8d72bb2c909e7f0e796506b39219525556aff91"
+dependencies = [
+ "cc",
+ "tree-sitter-language",
+]
+
+[[package]]
 name = "bitflags"
 version = "2.13.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -30,6 +40,7 @@ dependencies = [
 name = "bloodgraph-worker"
 version = "0.1.0-alpha.1"
 dependencies = [
+ "bca-tree-sitter-tcl",
  "cc",
  "codegraph-kernel",
  "ignore",

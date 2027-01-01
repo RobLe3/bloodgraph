@@ -1,4 +1,5 @@
 pub(crate) mod ocaml;
+pub(crate) mod tcl;
 use crate::*;
 use codegraph_kernel::buffers::*;
 use tree_sitter_language::LanguageFn;
@@ -85,7 +86,7 @@ impl Parsed {
 
     pub fn prepare(mut self, path: &str) -> Self {
         if let Ok(src) = &self.data {
-            if !matches!(self.lang, "blood" | "ocaml") {
+            if !matches!(self.lang, "blood" | "ocaml" | "tcl") {
                 self.kernel = Some(extract(path, src, self.lang));
             }
         }
@@ -95,6 +96,9 @@ impl Parsed {
     pub fn store(self, db: &Connection, path: &str, staged: bool) -> Res<String> {
         let src = self.data?;
         let lang = self.lang;
+        if lang == "tcl" {
+            return tcl::store(db, path, &src);
+        }
         if lang == "ocaml" {
             return ocaml::store(db, path, &src);
         }

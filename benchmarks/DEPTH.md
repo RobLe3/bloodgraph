@@ -1838,3 +1838,42 @@ The final worker passed the corrected control, including provider rename
 and restoration. This does not establish support for nested functions
 as independent callers. [ADR 148](../docs/adr/148.md) records the costs
 and boundaries.
+
+## Tcl script visibility
+
+[Format 118](tcl-calls-v118.jsonl) found 8/8 definitions and 3/3
+expected calls with no extras on each layout. Format 117 and both
+CodeGraph pins indexed 0/3 files on each. Missing discovery is a
+coverage failure. It does not yield comparable call latency or precision.
+
+The caller sources `paints.tcl`, not `archive.tcl`. Tcl 8.5.9's
+`Tcl_ParseCommand` identified a local command substitution, two absolute
+commands in `::paints`, and the variable read `$amber`. The latter
+must not generate a call. The [parser control](tcl_tokens.c) checks
+tokens without evaluating code. The expected destinations are based
+on literal source and namespace declarations, not runtime traces.
+
+Only Tcl changed in the [80 rows](breadth-v118.csv) versus
+[117](breadth-v117.csv). Per layout, complete projects rose 19→20,
+full symbol sets 30→31 and exact calls 68→71. The remaining CBM breadth
+gaps are nine complete projects and eight full symbol sets.
+
+Use the hash-matched format 108 archive, Node 24, both pinned builds,
+and both Bloodgraph pairs. The parser check requires a C compiler, Tcl
+headers and `-ltcl` (tested on macOS ARM64). Use a new output directory.
+
+```sh
+python3 -B benchmarks/tcl_calls.py --archive "$ARCHIVE" --node "$NODE24" \
+  --builds "$BUILDS" --baseline-dir "$V117" --bin-dir "$V118" \
+  --evidence "$OUT/tokens" > "$OUT/tcl.jsonl"
+python3 -B tests/test_contracts.py -k test_tcl
+```
+
+The first working build passed both layouts but rejected three valid
+files in a separate CLI/MCP/SDK replay. They lacked final newlines.
+The second fixed EOF but still rejected semicolons next to command
+words. The final candidate passed the client replay (including provider
+removal and restoration) and four contracts covering these failures,
+physical positions, ambiguity and damaged input. The [worker](../docs/adr/149.md)
+grew from 102,471,584 to 102,591,616 bytes (+120,032). These are macOS
+development executables, not RSS, index storage or distribution sizes.

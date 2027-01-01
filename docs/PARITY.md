@@ -382,3 +382,7 @@ quoted header. An instance message cannot establish a class-method call.
 [117 OCaml compilation units](../benchmarks/DEPTH.md#ocaml-compilation-units)
 are an extension. Both pins skipped these files. Compiler evidence, not
 agreement with an empty graph, determines correctness here.
+
+[118 Tcl scripts](../benchmarks/DEPTH.md#tcl-script-visibility) are an
+extension. Neither pin discovered the review files. The check covers
+literal Tcl commands and sources, not runtime execution.

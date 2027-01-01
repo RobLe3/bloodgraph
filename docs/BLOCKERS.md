@@ -873,3 +873,38 @@ paths. Require 8/8 definitions, 3/3 exact calls, no variable-read or decoy
 edge, no execution of scripts, and sync/rebuild agreement after changing
 the provider. Test dynamic commands, quoting, comments and ambiguous paths
 separately. Open; these parser observations are not runtime dispatch proof.
+
+### TCL-TERMINATORS · #31 · complete commands reported as syntax errors
+
+On macOS ARM64, the first format 118 candidate passed the reviewer
+fixtures but reported three incomplete files in a client replay without
+trailing newlines. The second candidate still rejected adjacent commands
+like `amber; return [amber]`. Both failures suppressed real calls.
+Tcl 8.5.9 parsed the same commands without evaluation. The grammar
+inserted a missing newline at EOF or inferred concatenation before a
+separator. See the [recovery design](adr/149.md). Require correct
+physical rows, UTF-16 columns, multiplicity, quoted text and braced data;
+unmatched braces must still warn. Run the `test_tcl_final_command` and
+`test_tcl_semicolon_commands` contracts and verify the live clients.
+
+**Format 118 verification for both Tcl findings:** [Both layouts](../benchmarks/DEPTH.md#tcl-script-visibility)
+passed 8/8 definitions and 3/3 calls without extras. Four contracts and
+the isolated CLI/MCP/live SDK replay passed. The two terminator failures
+are covered. Dynamic evaluation, namespace imports and project-specific
+working directories remain unverified. Local evidence:
+`.build/tcl118/evidence.json`. This is not a closure of #31.
+
+### BASH-SOURCE · #31 · sourced shell functions not discovered
+
+Format 118 and both CodeGraph pins indexed zero files in each three-file
+Bash layout on macOS ARM64. The worker has no shell route. The system
+Bash parser accepted all six source files with a clean environment and
+`--noprofile --norc -n` (syntax only, no evaluation). See
+`.build/bash119/probe/log`. A successful index does not establish that
+a function has no callers.
+
+Resolve literal command names through explicit sources. In each layout
+require 8/8 definitions, three exact calls, no link to the unsourced
+same-name function and no edge for a variable read. Verify removal,
+renaming and restoration against rebuilds. Keep shell startup, expansion
+and project execution out of the indexer. Open.

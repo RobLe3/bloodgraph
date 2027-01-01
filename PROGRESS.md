@@ -2,6 +2,29 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Tcl script visibility — format 118
+
+[Both Tcl layouts](benchmarks/DEPTH.md#tcl-script-visibility) moved from
+no files to 8/8 definitions and 3/3 expected calls without extras.
+Each 40-project layout now has 20 complete projects and 31 full symbol
+sets, nine and eight short of the respective CBM floors. The macOS
+development worker grew by 120,032 bytes. No new resource, SDK speed
+or freshness qualification.
+
+Two failed candidates exposed valid EOF and separator errors. Four Tcl
+contracts, CLI/MCP/live SDK replay and four disposable upgrades passed
+after correction. Both Python controls passed 1,500/1,500 each. Verified
+51 route tests, 35/35 direct and 18/18 dispatch controls, 492/492 SDK
+opens and 984/984 live answers. All six depth comparisons were unchanged
+from 117. Strict review remains blocked on 709/699 unresolved and six
+unsupported per pin. Evidence: `.build/tcl118/evidence.json`. Next:
+[Bash literal sources](docs/BLOCKERS.md#bash-source--31--sourced-shell-functions-not-discovered).
+
+Offline `make test` passed (172 contracts, 20 worker tests, 153
+benchmark tests). Full-suite and comparison workers had different
+development hashes (`d72b956c…` and `1b55b620…`). This does not qualify
+reproducible distribution artifacts.
+
 ## OCaml compilation units — format 117
 
 [Compiler replay](benchmarks/DEPTH.md#ocaml-compilation-units): 116 and

@@ -328,3 +328,7 @@ worker resolves these facts without loading any application code.
 [OCaml compilation units](adr/148.md) keep local calls in extraction.
 The worker resolves qualified applications at publication so an interface
 edit can change visibility without reparsing the caller.
+
+[Tcl script visibility](adr/149.md) joins literal source dependencies
+to indexed files only. The worker keeps command substitutions separate
+from variable reads. The installed pair does not require Tcl.

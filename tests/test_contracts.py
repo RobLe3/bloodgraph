@@ -3417,6 +3417,139 @@ function prop($x) { return $x->bill(); }
             cli(self.root, "index")
             self.assertEqual(graph, canonical(self.root), stage)
 
+    def test_tcl_final_command_without_newline(self):
+        main = "source real.tcl\nproc quote {} {return [cost]}"
+        body = "proc cost {} {return 7}"
+        self.put("other.tcl", body)
+        for stage, (command, source, hits, errors) in enumerate([
+            (main, body, 1, []),
+            (main, body + "\n", 1, []),
+            (main, body[:-1], 0, ["real.tcl"]),
+            (main[:-2], body, 0, ["app.tcl"]),
+            ("cd subdir\n" + main, body, 0, []),
+            (main.replace("real.tcl", "../real.tcl"), body, 0, []),
+            (main, body, 1, []),
+        ]):
+            self.put("app.tcl", command)
+            self.put("real.tcl", source)
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            self.assertEqual([r[0] for r in graph["files"] if r[3]], errors, stage)
+            sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+            self.assertEqual([(sym[x], sym[y]) for _, x, y, kind, _, _ in graph["edges"]
+                              if kind == "calls"],
+                             [(("app.tcl", "quote"), ("real.tcl", "cost"))] * hits, stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root))
+
+    def test_tcl_semicolon_commands_keep_physical_positions(self):
+        src = """proc amber {} {return 1}
+proc both {} {set t [amber]; return [amber]}
+proc text {} {puts "a;β"; return [amber]}; proc direct {} {amber}
+proc data {} {return {[amber]; data}}
+"""
+        self.put("panel.tcl", src)
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        self.assertFalse([r[3] for r in graph["files"] if r[3]])
+        sym = {s[0]: s[3] for s in graph["symbols"]}
+        self.assertCountEqual(
+            [(sym[x], sym[y], line) for _, x, y, kind, line, _ in graph["edges"] if kind == "calls"],
+            [("both", "amber", 2)] * 2 + [("text", "amber", 3), ("direct", "amber", 3)])
+        direct, = [s for s in graph["symbols"] if s[3] == "direct"]
+        line = src.splitlines()[2]
+        self.assertEqual((direct[5], direct[6], direct[7], direct[10]),
+                         (3, 3, line.index("proc direct"), len(line)))
+        self.put("panel.tcl", src + "proc broken {} {amber; return [amber]\n")
+        cli(self.root, "sync")
+        broken = canonical(self.root)
+        self.assertTrue(broken["files"][0][3])
+        self.assertFalse([r for r in broken["edges"] if r[3] == "calls"])
+        self.put("panel.tcl", src)
+        cli(self.root, "sync")
+        self.assertEqual(canonical(self.root), graph)
+
+    def test_tcl_literal_sources_namespaces_and_recovery(self):
+        main = """source {lib/chain.tcl}
+proc amber {} {return 1}
+proc here {} {return [amber]}
+proc there {} {return [::paint::mix [amber]]}
+proc same {} {return "[paint::mix] [paint::mix]"}
+proc quiet {amber} {return $amber}
+proc literal {} {return {[amber]}}
+proc indirect {name} {return [$name]}
+proc composite {suffix} {return [amber$suffix]}
+proc comment {} {
+    # [amber]
+    return 0
+}
+"""
+        library = """namespace eval paint {
+    proc mix {args} {return 7}
+}
+"""
+        self.put("panel.tcl", main)
+        self.put("lib/paint.tcl", library)
+        self.put("lib/decoy.tcl", library)
+        self.put("lib/chain.tcl", 'source "./lib/paint.tcl"\n')
+        # Source paths start at the assumed working directory, not the
+        # directory of the script that contains the source command.
+        self.put("lib/lib/paint.tcl", library)
+        for stage, (caller, provider, count) in enumerate([
+            (main, library, 3),
+            (main.replace("source {lib/chain.tcl}", ""), library, 0),
+            (main.replace("{lib/chain.tcl}", "$file"), library, 0),
+            (main + "source lib/decoy.tcl\n", library, 0),
+            (main, library.replace("paint", "other"), 0),
+            (main, library.replace("mix", "tint"), 0),
+            (main, library[:-3], 0),
+            (main, None, 0),
+            (main, library, 3),
+        ]):
+            self.put("panel.tcl", caller)
+            if provider is None:
+                (self.root / "lib/paint.tcl").unlink()
+            else:
+                self.put("lib/paint.tcl", provider)
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+            self.assertCountEqual(
+                [(sym[x][1], *sym[y]) for _, x, y, kind, _, _ in graph["edges"] if kind == "calls"],
+                [("here", "panel.tcl", "amber"), ("there", "panel.tcl", "amber")] +
+                [(name, "lib/paint.tcl", "mix") for name in ("there", "same", "same")[:count]],
+                stage)
+            self.assertEqual([r[0] for r in graph["files"] if r[3]],
+                             ["lib/paint.tcl"] if stage == 6 else [])
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_tcl_namespace_precedence_and_no_project_execution(self):
+        self.put("api.tcl", """proc get {} {return 1}
+proc fallback {} {return 9}
+namespace eval outer {
+    proc get {} {return 4}
+    proc local {} {return [get]}
+    proc absolute {} {return [::get]}
+    proc globalcall {} {return [fallback]}
+    namespace eval inner {
+        proc nested {} {return [get]}
+    }
+}
+proc ::outer::direct {} {get}
+""")
+        self.put("unused.tcl", "proc get {} {return 0}\n")
+        self.put("side.tcl", "set f [open BG_NOT_EXECUTED w]\nclose $f\n")
+        cli(self.root, "index")
+        self.assertFalse((self.root / "BG_NOT_EXECUTED").exists())
+        graph = canonical(self.root)
+        sym = {s[0]: (s[1], s[3], s[5]) for s in graph["symbols"]}
+        self.assertCountEqual(
+            [(sym[x][1], sym[y][0], sym[y][2]) for _, x, y, kind, _, _ in graph["edges"]
+             if kind == "calls"],
+            [("local", "api.tcl", 4), ("absolute", "api.tcl", 1),
+             ("globalcall", "api.tcl", 2), ("nested", "api.tcl", 1), ("direct", "api.tcl", 4)])
+
     def test_ocaml_compilation_unit_visibility_and_sync(self):
         self.put("panel.ml", """let amber () = 11
 let nearcase () = amber ()

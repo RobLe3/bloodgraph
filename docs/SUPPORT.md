@@ -390,3 +390,9 @@ the old pair together for rollback. Recheck stored selector names:
 the owner and rejected the older writer without graph changes. Use
 the matching worker and SDK. For rollback restore the 116 index copy
 and matching binaries together. This does not qualify a live migration.
+
+**Format 118.** Adds Tcl discovery. Four disposable 117→118 upgrades
+(two layouts, both creation orders) matched clean rebuilds, preserved
+ownership and refused the earlier writer without changing the graph.
+Use a matching SDK and binary pair. Roll back with a consistent 117
+backup and the corresponding binaries, not a downgrade in place.

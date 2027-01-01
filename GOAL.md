@@ -23,7 +23,7 @@ semantic and language gaps, then check compatibility and reliability,
 then optimize resource use on equivalent graphs. On the [reviewer's
 40 projects](benchmarks/DEPTH.md#linux-review-of-format-108), require
 at least 39/40 with all expected symbols and 29/40 complete projects
-(CBM breadth). Preserve the [OCaml compiler controls](benchmarks/DEPTH.md#ocaml-compilation-units), including both layouts and the noncall. Exceed CBM on semantic quality. Compare speed, CPU
+(CBM breadth). Preserve the [OCaml compiler controls](benchmarks/DEPTH.md#ocaml-compilation-units), including both layouts and the noncall. Retain the [Tcl command and variable distinction](benchmarks/DEPTH.md#tcl-script-visibility) through provider edits. Exceed CBM on semantic quality. Compare speed, CPU
 and storage to Veins and compatibility and SDK latency to both
 CodeGraph pins. Preserve Bloodgraph's JS/TS identities and memory
 advantages. Historical scores guide triage, not release claims.
