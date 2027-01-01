@@ -66,15 +66,22 @@ function readerIdentity(root) {
   };
 }
 
+// Column order matches fields. Keep the optional signature absent rather
+// than deleting a property on every materialized object.
 function node(row) {
   if (!row) return null;
-  const item = { ...row, isExported: Boolean(row.isExported) };
-  if (!item.signature) delete item.signature;
+  const [id, kind, name, qualifiedName, filePath, language, startLine, endLine,
+    startColumn, endColumn, signature, exported] = row;
+  const item = { id, kind, name, qualifiedName, filePath, language, startLine,
+    endLine, startColumn, endColumn };
+  if (signature) item.signature = signature;
+  item.isExported = Boolean(exported);
   return item;
 }
 
 function edgeOf(row) {
-  const { source, target, relation, line } = row;
+  // #links projects these four fields after the node.
+  const source = row.at(-4), target = row.at(-3), relation = row.at(-2), line = row.at(-1);
   const edge = { source, target, kind: relation === "callback_calls" ? "calls" : relation };
   if (line > 0) edge.line = line;
   if (relation === "callback_calls") edge.metadata = { viaCallback: true };
@@ -136,9 +143,14 @@ class Bloodgraph {
 
   getProjectRoot() { return this.#root; }
 
-  #stmt(sql) {
-    if (!this.#statements.has(sql)) this.#statements.set(sql, this.#db.prepare(sql));
-    return this.#statements.get(sql);
+  #stmt(sql, arrays = false) {
+    let stmt = this.#statements.get(sql);
+    if (!stmt) {
+      stmt = this.#db.prepare(sql);
+      if (arrays) stmt.setReturnArrays(true);
+      this.#statements.set(sql, stmt);
+    }
+    return stmt;
   }
 
   #read(fn) {
@@ -169,14 +181,15 @@ class Bloodgraph {
   }
 
   #lookup(id) {
-    return node(this.#stmt(`SELECT ${fields} FROM ${tables} WHERE s.id=?`).get(id));
+    const stmt = this.#stmt(`SELECT ${fields} FROM ${tables} WHERE s.id=?`, true);
+    return node(stmt.get(id));
   }
 
   getNode(id) { return this.#read(() => this.#lookup(id)); }
 
   #select(condition, ...params) {
     return this.#read(() => this.#stmt(
-      `SELECT ${fields} FROM ${tables} WHERE ${condition}${order}`).all(...params).map(node));
+      `SELECT ${fields} FROM ${tables} WHERE ${condition}${order}`, true).all(...params).map(node));
   }
 
   getNodesByName(name) { return this.#select("s.name=? COLLATE NOCASE AND s.name=?", name, name); }
@@ -201,9 +214,21 @@ class Bloodgraph {
   }
 
   #hydrate(hits, limit) {
-    return hits.slice(0, limit).map(({ id, path, first }, rank) => {
-      const item = this.#lookup(id);
-      if (!item || item.filePath !== path || item.startLine !== first) {
+    if (!hits.length || !limit) return [];
+    const selected = limit < hits.length ? hits.slice(0, limit) : hits;
+    let rows;
+    // Only the IDs from Blood's order cross the batch boundary. For
+    // short pages, indexed point reads avoid the JSON and sort overhead.
+    if (selected.length >= 8) {
+      const stmt = this.#stmt(`SELECT ${fields} FROM json_each(?) j
+        CROSS JOIN symbols s ON s.id=j.value CROSS JOIN files f ON f.path=s.path
+        ORDER BY j.key`, true);
+      rows = stmt.all(JSON.stringify(selected.map(h => h.id)));
+      if (rows.length !== selected.length) throw Error("index changed; retry");
+    }
+    return selected.map(({ id, path, first }, rank) => {
+      const item = rows ? node(rows[rank]) : this.#lookup(id);
+      if (!item || item.id !== id || item.filePath !== path || item.startLine !== first) {
         throw Error("index changed; retry");
       }
       return { node: item, score: hits.length - rank };
@@ -296,10 +321,9 @@ class Bloodgraph {
     const stmt = this.#stmt(`SELECT ${fields},e.src AS source,e.dst AS target,
       e.kind AS relation,e.line FROM edges e JOIN symbols s ON s.id=e.${to}
       JOIN files f ON f.path=s.path WHERE e.${from}=? AND ${filter}
-      ORDER BY e.line,e.src,e.dst,e.kind`);
+      ORDER BY e.line,e.src,e.dst,e.kind`, true);
     for (const row of stmt.iterate(id)) {
-      const { source, target, relation, line, ...item } = row;
-      yield { node: node(item), edge: edgeOf({ source, target, relation, line }) };
+      yield { node: node(row), edge: edgeOf(row) };
     }
   }
 

@@ -6,6 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
 const child = require("node:child_process");
+const { DatabaseSync, StatementSync } = require("node:sqlite");
 const exec = child.execFileSync;
 let searches = 0;
 child.execFileSync = (file, args, opts) => {
@@ -34,6 +35,44 @@ function check(graph, query) {
   return expected;
 }
 
+// Use named columns as an independent oracle for positional hydration.
+// Count actual SELECT executions, not prepares or elapsed milliseconds.
+function checkBroad(graph, expected) {
+  const db = new DatabaseSync(path.join(cwd, ".bloodgraph/index.sqlite"), { readOnly: true });
+  try {
+    const lookup = db.prepare("SELECT s.*, f.lang FROM symbols s JOIN files f ON f.path=s.path WHERE s.id=?");
+    for (const item of graph.getNodesInFile("main.ts")) {
+      const row = lookup.get(item.id);
+      const full = {
+        id: row.id, kind: row.kind, name: row.name, qualifiedName: row.q, filePath: row.path,
+        language: row.lang, startLine: row.start, endLine: row.end, startColumn: row.col,
+        endColumn: row.end_col, isExported: Boolean(row.exported),
+      };
+      if (row.sig) full.signature = row.sig;
+      assert.deepEqual(item, full);
+      assert.deepEqual(graph.getNode(item.id), full);
+    }
+  } finally { db.close(); }
+  for (const limit of [0, 1, 7, 8, 20, 63, 64]) {
+    const proto = StatementSync.prototype;
+    const { get, all } = proto;
+    let reads = 0;
+    const count = fn => function (...args) {
+      if (/JOIN files f/.test(this.sourceSQL)) reads++;
+      return fn.apply(this, args);
+    };
+    proto.get = count(get);
+    proto.all = count(all);
+    try {
+      assert.deepEqual(graph.searchNodes("largeGroup", { limit }), expected.slice(0, limit));
+    } finally {
+      proto.get = get;
+      proto.all = all;
+    }
+    assert.equal(reads, limit >= 8 ? 1 : limit, "batch broad result hydration");
+  }
+}
+
 try {
   fs.mkdirSync(cwd);
   fs.writeFileSync(path.join(cwd, "main.ts"), [
@@ -54,7 +93,10 @@ try {
     for (const q of ["match_name", "Ambiguous", "run", "Ambiguous.run", "café", "run name", "largeGroup"]) {
       const before = searches;
       const expected = check(graph, q);
-      if (q === "largeGroup") assert.equal(expected.length, 64);
+      if (q === "largeGroup") {
+        assert.equal(expected.length, 64);
+        checkBroad(graph, expected);
+      }
       if (expected.length > 1) assert.equal(searches - before, 1, "rank once per generation");
     }
     const before = searches;

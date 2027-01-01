@@ -41,3 +41,5 @@ The named `CodeGraph` export is an alias for explicit migrations, not an instruc
 - **Gaps:** no writes, automatic watching, events or low-level CodeGraph exports. Node fields such as update timestamps and some metadata are not available. No npm package has been published.
 
 Run `make test-sdk NODE24=/absolute/path/to/node` after [preparing the pinned peers](../../benchmarks/LOOKUPS.md). The TypeScript check includes unsupported options. The live comparison exercises an isolated five-function TypeScript project, two readers, duplicate calls, cycles, a path, bounded impact, Markdown and JSON context with and without source. It checks selected outputs, not full API or performance parity. Additional adapter-only cases cover stale source, sync, linked index refusal on POSIX and closing during an asynchronous read.
+
+**Search pages.** The reader loads pages of eight or more results in one ordered SQLite query and validates every location. It still returns fresh node objects and synchronous scores. The first ambiguous search can start the Blood CLI. The [warm page measurements](../../benchmarks/SDK.md#format-64-page-hydration) exclude that first launch.

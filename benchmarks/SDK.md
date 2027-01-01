@@ -153,3 +153,19 @@ On macOS ARM64, Node 24.20.0: lifecycle and ownership passed, 492/492 open-query
 ## Format 64 reader controls
 
 Repeated the [format-63 procedure](#format-63-reader-controls) on the staged Dart build with matching SDK. Lifecycle and workspace checks passed. At 1, 8 and 32 readers: 492/492 open-query-close cycles, 492/492 uncommitted and 492/492 committed observations. The format constant changed, not the ranking algorithm. Do not assign prior performance measurements to this build.
+
+## Format 64 page hydration
+
+[Paired results](sdk-pages-v64.csv) · [Runner](sdk-pages.cjs) · [Decision](../docs/adr/091.md). macOS ARM64, Node 24.20.0. Same launcher, worker, 257-file index and SDK contract. The previous reader at 98c8429 used 64 point reads for a full page. Its new regression test failed at the eight-item threshold (eight reads instead of one). Array projection alone improved broad pages. Batching helped at 20 and 64 items but was slower than array point reads at four. The retained version batches from eight.
+
+| Warm operation | Before µs | After µs | Reduction |
+|---|---:|---:|---:|
+| Single-match search | 31.91 | 30.01 | 5.9% |
+| Top 20 | 88.73 | 45.86 | 48.3% |
+| Top 64 | 240.33 | 102.02 | 57.6% |
+| File with 66 nodes | 172.52 | 83.03 | 51.9% |
+| 64 direct callers | 270.53 | 134.65 | 50.2% |
+
+Run `"$NODE24" --no-warnings benchmarks/sdk-pages.cjs BASE CANDIDATE` with checkout roots containing identical format-64 pairs. The runner compares every page including all node fields, order, edges and scores. Two warmups, then 14 alternating pairs of 128 requests per operation: 16,128 measured requests per adapter. Table values are medians of batch means. CSV intervals are paired 95% bootstrap ratios from `score.paired`. No clear change for empty searches. These are **not** per-request tails, CLI startup or CodeGraph comparisons.
+
+SDK SHA-256 `0f37d840c118adc3e6758e17e42acdfe809b2e104b014a87a43e96ec0d89c23a` → `46ae7a0fd4e695077670d6582d316645446cb53995b6c11fe500ae1f9b08a58b`. Raw measurements in `.build/sdk64/pages.jsonl`. Ownership, lifecycle, ranking, traversal, context, source, cycles and reopen passed. Separate 1/8/32-reader rerun: 492/492 opens and queries, 984/984 correct live answers.
