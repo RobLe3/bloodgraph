@@ -204,3 +204,8 @@ singleton dispatch. The walker records syntax, not a binding. Resolution
 checks current class identities and mutations across indexed Ruby files.
 The worker recomputes these edges on sync even when only another file
 changed. The installed application does not invoke Ruby.
+
+[Typed Rust fields](adr/120.md) use a syntax index scoped to a single
+source tree. A proven same-file call carries a qualified declaration
+and source line, separate from a reference awaiting cross-file binding.
+Neither MIR generation nor the compiler is part of the installed reader.

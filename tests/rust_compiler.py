@@ -146,13 +146,40 @@ fn chains(s: &Config) { s.inner.store().put("k"); }
             self.assertIn("discriminant(", apply)
             self.assertNotIn(" = Mode::C {", apply)
             self.assertIn(" = Mode::C {", create)
+            self.assertIn(" = Host::store(", chains)
             self.assertIn(" = Channel::put(", chains)
             sp.run([APP, "index"], cwd=work, check=True, capture_output=True)
             with closing(sqlite3.connect(work / ".bloodgraph/index.sqlite")) as db:
                 rows = db.execute("""SELECT a.q,b.q,e.kind,e.line FROM edges e
                     JOIN symbols a ON a.id=e.src JOIN symbols b ON b.id=e.dst
-                    WHERE e.kind='instantiates' OR (a.q='chains' AND b.q='Store::put')""").fetchall()
-            self.assertEqual(rows, [("create", "Mode::C", "instantiates", 8)])
+                    WHERE e.kind='instantiates' OR (a.q='chains' AND e.kind='calls')""").fetchall()
+            self.assertCountEqual(rows, [("create", "Mode::C", "instantiates", 8),
+                                         ("chains", "Host::store", "calls", 17),
+                                         ("chains", "Channel::put", "calls", 17)])
+            # A shared trait receiver is eligible before auto-borrowing
+            # mutably for the inherent method. Never claim the latter.
+            competing = source.replace("trait Store { fn put(&mut self",
+                                       "trait Store { fn put(&self") + "impl Store for Channel {}\n"
+            (work / "lib.rs").write_text(competing)
+            sp.run(cmd, cwd=work, check=True, timeout=30)
+            dispatch = out.read_text().split("fn chains(", 1)[1].split("\n}", 1)[0]
+            self.assertIn(" = <Channel as Store>::put(", dispatch)
+            sp.run([APP, "sync"], cwd=work, check=True, capture_output=True)
+            with closing(sqlite3.connect(work / ".bloodgraph/index.sqlite")) as db:
+                targets = db.execute("""SELECT b.q FROM edges e JOIN symbols a ON a.id=e.src
+                    JOIN symbols b ON b.id=e.dst WHERE a.q='chains' AND e.kind='calls'""").fetchall()
+            self.assertCountEqual(targets, [("Host::store",), ("Store::put",)])
+            override = competing.replace("impl Store for Channel {}",
+                "impl Store for Channel { fn put(&self, key: &str) {} }")
+            (work / "lib.rs").write_text(override)
+            sp.run(cmd, cwd=work, check=True, timeout=30)
+            dispatch = out.read_text().split("fn chains(", 1)[1].split("\n}", 1)[0]
+            self.assertIn(" = <Channel as Store>::put(", dispatch)
+            sp.run([APP, "sync"], cwd=work, check=True, capture_output=True)
+            with closing(sqlite3.connect(work / ".bloodgraph/index.sqlite")) as db:
+                targets = db.execute("""SELECT b.q,b.start FROM edges e JOIN symbols a ON a.id=e.src
+                    JOIN symbols b ON b.id=e.dst WHERE a.q='chains' AND e.kind='calls'""").fetchall()
+            self.assertCountEqual(targets, [("Host::store", 15), ("Channel::put", 18)])
             (work / "lib.rs").write_text(source.replace("inner: Host", "retries: u32"))
             bad = sp.run(cmd, cwd=work, capture_output=True, text=True, timeout=30)
             self.assertNotEqual(bad.returncode, 0)

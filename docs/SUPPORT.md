@@ -216,3 +216,10 @@ Python coverage, added one Ruby call, one class reference and one
 superclass edge, and matched clean rebuilds on the compared tables. The
 new binary rejected status before sync and the old one refused reverse sync
 without mutation. No existing workspace or CodeGraph index was upgraded.
+
+**Format 89.** In the disposable 88→89 rehearsal, explicit sync added
+two Rust method calls while retaining the record construction,
+workspace identity and Python coverage. The new reader rejected status
+before sync and the old one refused reverse sync. The compared tables
+matched a clean index. Restore the matching backup and binaries to
+return to format 88.

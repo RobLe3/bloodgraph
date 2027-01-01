@@ -240,3 +240,8 @@ an exact graph match needs independent semantic verification.
 three Ruby relationships against each pin. The original and renamed
 module probes matched both pins on 27/27 cases per layout. Those probes
 do not establish equivalent framework behavior or dynamic dispatch.
+
+[Format 89](../benchmarks/DEPTH.md#rust-field-dispatch) matched 12/12
+rustc call occurrences in a typed field comparison. Both pins matched
+10/12 with two extra calls. The result does not qualify generic, imported
+or runtime dispatch, and does not change the 35-family depth matrix.

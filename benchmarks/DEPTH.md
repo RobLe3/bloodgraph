@@ -376,3 +376,52 @@ from seven. The raw inventory fell from 2,010 to 2,004. Strict review
 still fails: 931 unresolved vs release, 921 vs development, and four
 unsupported constructs per pin. The default matrix is v88. Use the
 prior checkout for historical decisions. Local evidence: `.build/ruby88/`.
+
+## Rust field dispatch
+
+[Per-case results](rust-fields-v89.csv) · [Executable comparison](rust_fields.py)
+· [Decision](../docs/adr/120.md)
+
+On macOS ARM64, rustc 1.101.0, three small source variants each contain
+two calls to a field's method and two calls on its result. Compare
+caller-qualified destinations with multiplicity, not elapsed time. The
+first variant returns `Cursor`; the second returns `Editor`. The third
+adds an implementation of `Focus` with a shared default method competing
+with an inherent mutable method.
+
+| Build | Matched / expected | Missing | Extra |
+|---|---:|---:|---:|
+| Bloodgraph 88 | 0/12 | 12 | 0 |
+| Bloodgraph 89 | 12/12 | 0 | 0 |
+| CodeGraph release | 10/12 | 2 | 2 |
+| CodeGraph development | 10/12 | 2 | 2 |
+
+Both references correctly followed the changed return type. In the
+last variant they chose `Cursor::activate` twice, whereas MIR selected
+the default body of `Focus::activate`. The [Rust Reference](https://doc.rust-lang.org/reference/expressions/method-call-expr.html)
+explains why the shared receiver comes before a mutable borrow.
+This is a three-variant development comparison, not a population score.
+
+The first candidate also linked a disabled crate. The next excluded
+those sites but left the two trait calls unresolved. The revised
+selector distinguishes overrides from default bodies and rejects
+ambiguous peers. The [compiler control](../tests/rust_compiler.py)
+checks actual declaration lines for the override. The [edit test](../tests/test_contracts.py)
+covers 14 states, including replacement, argument counts, borrowed and
+async results, disabled methods and competing traits.
+
+After building, set `BUILDS` to a directory containing the pinned
+`release` and `development` Git checkouts with built CLI distributions.
+Use Node 24 for the two reference CLIs. No fixture code runs.
+
+```sh
+python3 benchmarks/rust_fields.py --bin-dir dist --builds "$BUILDS" --node "$NODE24"
+python3 tests/rust_compiler.py
+python3 tests/test_contracts.py -k test_rust_field_calls
+```
+
+Local raw evidence: `.build/rust89/{before,final,trait}/fields.jsonl`.
+The verified build is in `trait`, not the earlier `final` directory.
+The 211-input depth matrix and endpoint inventory matched format 88
+byte for byte. Neither reference mistake in the malformed Rust fixture
+was copied into the graph.

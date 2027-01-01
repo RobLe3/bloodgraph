@@ -41,15 +41,25 @@ fn uses(node: Node, src: &str) -> Vec<(String, String)> {
     out
 }
 
+enum CallFact {
+    Deferred(String, usize, &'static str),
+    Local {
+        qualified: String,
+        declaration: usize,
+        site: usize,
+    },
+}
+
 // Inspect top-level statements in source order. A simple let shadows the
 // previous receiver only after its initializer. Unit constructor names
 // are hypotheses until the file graph proves the referenced struct shape.
-fn calls(
-    node: Node,
-    src: &str,
+fn calls<'a>(
+    node: Node<'a>,
+    src: &'a str,
+    fields: &mut Option<fields::Fields<'a>>,
     prelude_box: bool,
     modules: &HashSet<&str>,
-) -> Vec<(String, usize, &'static str)> {
+) -> Vec<CallFact> {
     let mut out = Vec::new();
     let Some(params) = node.child_by_field_name("parameters") else {
         return out;
@@ -62,7 +72,9 @@ fn calls(
     // concrete method selected at monomorphization.
     // A statement-level attribute can remove the call before compilation.
     // Do not infer this new path form in a potentially configured body.
-    let child_calls = !modules.is_empty() && children::eligible(node) && !text(body).contains('#');
+    let plain = children::eligible(node) && !text(body).contains('#');
+    let child_calls = !modules.is_empty() && plain;
+    let projections = plain && !text(params).contains('#');
     let mut bounds = HashMap::new();
     if let Some(parameters) = node.child_by_field_name("type_parameters") {
         if node
@@ -172,7 +184,7 @@ fn calls(
                             if let Some((module, member)) = text(f).split_once("::") {
                                 let module = aliases.get(module).copied().unwrap_or(module);
                                 if modules.contains(module) && resolve::identifier(member) {
-                                    out.push((
+                                    out.push(CallFact::Deferred(
                                         format!("{module}::{member}"),
                                         f.start_position().row + 1,
                                         "rust_child_call",
@@ -196,7 +208,7 @@ fn calls(
                                 .filter(|p| p.kind() == "identifier"),
                             f.child_by_field_name("name"),
                         ) {
-                            out.push((
+                            out.push(CallFact::Deferred(
                                 format!("{ty}::{}::{}", text(owner), text(method)),
                                 f.start_position().row + 1,
                                 "rust_ufcs",
@@ -212,11 +224,27 @@ fn calls(
                             f.child_by_field_name("field"),
                         ) {
                             if let Some(&(ty, relation)) = types.get(text(recv)) {
-                                out.push((
+                                out.push(CallFact::Deferred(
                                     format!("{ty}::{}", text(method)),
                                     f.start_position().row + 1,
                                     relation,
                                 ));
+                            } else if projections
+                                && matches!(recv.kind(), "field_expression" | "call_expression")
+                            {
+                                if let Some(root) = node.parent().filter(|n| !n.has_error()) {
+                                    let index = fields
+                                        .get_or_insert_with(|| fields::Fields::new(root, src));
+                                    if let Some((qualified, declaration)) =
+                                        index.target(n, recv, &types)
+                                    {
+                                        out.push(CallFact::Local {
+                                            qualified,
+                                            declaration,
+                                            site: f.start_position().row + 1,
+                                        });
+                                    }
+                                }
                             }
                         }
                     }
@@ -251,7 +279,7 @@ fn calls(
     if !aliases.is_empty() {
         // A local import can change trait lookup too. Do not opt these
         // bodies into the independent receiver and contract solvers.
-        out.retain(|(_, _, kind)| *kind == "rust_child_call");
+        out.retain(|fact| matches!(fact, CallFact::Deferred(_, _, "rust_child_call")));
     }
     out
 }
@@ -329,6 +357,7 @@ fn canonical_import(path: &str, full: String) -> Option<String> {
 pub type Site<'a> = (&'a str, &'a str, &'a str, u32, usize);
 
 pub(super) mod children;
+mod fields;
 mod locals;
 
 pub fn supplement(db: &Connection, path: &str, src: &str, sites: &[Site<'_>]) -> Res<()> {
@@ -353,6 +382,7 @@ pub fn supplement(db: &Connection, path: &str, src: &str, sites: &[Site<'_>]) ->
     let mut lookup = db.prepare_cached(
         "SELECT min(id) FROM symbols WHERE path=? AND q=? AND start=? HAVING count(*)=1",
     )?;
+    let mut fields = None;
     let prelude_box = src.contains("Box")
         && !src.contains("no_implicit_prelude")
         && !src.contains("no_std")
@@ -410,20 +440,40 @@ pub fn supplement(db: &Connection, path: &str, src: &str, sites: &[Site<'_>]) ->
                 let Some(name) = n.child_by_field_name("name") else {
                     continue;
                 };
-                let refs = calls(n, src, prelude_box, &modules);
+                let refs = calls(n, src, &mut fields, prelude_box, &modules);
                 if refs.is_empty() {
                     continue;
                 }
                 let mut ids = lookup.query(params![path, text(name), line])?;
                 if let Some(id) = ids.next()? {
-                    for (target, site, relation) in refs {
-                        insert.execute(params![
-                            path,
-                            id.get::<_, String>(0)?,
-                            target,
-                            relation,
-                            site
-                        ])?;
+                    let caller = id.get_ref(0)?.as_str()?;
+                    for fact in refs {
+                        match fact {
+                            CallFact::Local {
+                                qualified,
+                                declaration,
+                                site,
+                            } => {
+                                // This proof depends only on this file. Keep multiplicity
+                                // and publish in the same savepoint as its declarations.
+                                db.prepare_cached(
+                                    "INSERT INTO edges SELECT ?1,?2,min(id),'calls',?3,0
+                                     FROM symbols INDEXED BY sym_q
+                                     WHERE path=?1 AND q=?4 AND start=?5 AND kind='method'
+                                     HAVING count(*)=1",
+                                )?
+                                .execute(params![
+                                    path,
+                                    caller,
+                                    site,
+                                    qualified,
+                                    declaration
+                                ])?;
+                            }
+                            CallFact::Deferred(target, site, relation) => {
+                                insert.execute(params![path, caller, target, relation, site])?;
+                            }
+                        }
                     }
                 }
             }

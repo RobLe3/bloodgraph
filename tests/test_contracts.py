@@ -1096,6 +1096,58 @@ fn nested() { mod m { fn test(b: super::Part){} } }
         cli(self.root, "index")
         self.assertEqual(changed, canonical(self.root))
 
+    def test_rust_field_calls_follow_owned_results_and_retarget_after_edits(self):
+        src = """struct Config { inner: Host }
+struct Host;
+struct Channel;
+struct Other;
+trait Store { fn put(&mut self, key: &str) {} }
+impl Host { fn store(&self) -> Channel { Channel } }
+impl Channel { fn put(&mut self, key: &str) {} }
+impl Other { fn put(&self, key: &str) {} }
+fn send(s: &Config) { s.inner.store().put("a"); s.inner.store().put("b"); }
+fn first(s: Config) { s.inner.store(); }
+fn shadow(s: &Config, alien: &Other) { let s = alien; s.inner.store().put("k"); }
+fn generic<Config>(s: &Config) { s.inner.store().put("k"); }
+#[cfg(any())]
+fn disabled(s: &Config) { s.inner.store().put("k"); }
+"""
+        for i, (text, host, channel) in enumerate([
+            (src, True, "Channel"),
+            (src.replace("-> Channel { Channel }", "-> Other { Other }"), True, "Other"),
+            (src.replace("-> Channel { Channel }", "-> &Channel { &Channel }"), True, None),
+            (src.replace("inner: Host", "other: Host"), False, None),
+            (src.replace("store(&self)", "store(&self, n: u32)"), False, None),
+            (src.replace("fn store", "async fn store"), True, None),
+            ("#![cfg(any())]\n" + src, False, None),
+            (src.replace("fn put(&mut self, key:", "fn put(&mut self, n: u32, key:"), True, None),
+            (src.replace("struct Host;", "struct Host; impl Store for Host {}"), True, "Channel"),
+            (src + "impl Store for Channel {}\n", True, "Channel"),
+            (src.replace("trait Store { fn put(&mut self", "trait Store { fn put(&self")
+             + "impl Store for Channel {}\n", True, "Store"),
+            (src.replace("trait Store { fn put(&mut self", "trait Store { fn put(&self")
+             + "impl Store for Channel {}\ntrait Rival { fn put(&self, key: &str) {} }\n"
+               "impl Rival for Channel {}\n", True, None),
+            (src.replace("fn store", "#[cfg(any())] fn store"), False, None),
+            (src, True, "Channel"),
+        ]):
+            with self.subTest(step=i):
+                self.put("lib.rs", text)
+                cli(self.root, "sync" if i else "index")
+                graph = canonical(self.root)
+                names = {s[0]: s[4] for s in graph["symbols"]}
+                actual = [(names[a], names[b], n) for _, a, b, k, n, _ in graph["edges"]
+                          if k in ("calls", "callback_calls") and names[a] in
+                          ("send", "first", "shadow", "generic", "disabled")]
+                want = []
+                if host:
+                    want += [("send", "Host::store", 9)] * 2 + [("first", "Host::store", 10)]
+                if channel:
+                    want += [("send", channel + "::put", 9)] * 2
+                self.assertCountEqual(actual, want)
+                cli(self.root, "index")
+                self.assertEqual(graph, canonical(self.root))
+
     def test_rust_variant_construction_requires_the_right_enum_and_scope(self):
         src = """enum Mode { Ready { x: u32 }, Empty }
 enum Other { Ready { x: u32 } }

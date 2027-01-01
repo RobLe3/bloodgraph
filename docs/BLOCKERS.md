@@ -197,7 +197,7 @@ zero-argument inherent factory returning Self. Follow a uniquely typed
 field and method return instead, verifying scope, imports, trait
 precedence and mutable receiver requirements. Require both calls by
 identity, no trait guess, no edge for a missing field, and equivalent
-graphs after type replacement and clean rebuild. Still open.
+graphs after type replacement and clean rebuild. See [the format-89 result](#rs-chain-and-rs-borrow--29--typed-field-results).
 
 ### RB-SCOPED · #29 · missing scoped class relationships
 
@@ -208,7 +208,7 @@ names but not the edges. This hides inheritance and dependencies.
 Resolve explicit paths and lexical constants independently of method
 dispatch. Require both relationships by identity, reject shadowed and
 reopened ambiguities, and test retargeting and rebuild equivalence.
-Do not infer `call` from the class reference. Still open.
+Do not infer `call` from the class reference. See the format-88 replay below.
 
 **Clean control, format 87.** The same gap occurs without malformed
 input. In `.build/depth86/classes/cases.rb`, a subclass explicitly
@@ -228,3 +228,17 @@ replacement and visibility regressions were reproduced and fixed.
 recognized syntax and inherited singleton dispatch can still defeat
 static lookup. Four Ruby differences remain per pin. No general Ruby
 parity or remote issue closure.
+
+### RS-CHAIN and RS-BORROW · #29 · typed field results
+
+**Format 89, local fix.** Format 88 on macOS ARM64 missed both calls
+on a named field and its result. The first design ignored file-level
+configuration; an intermediate implementation declined every receiver
+with a trait implementation. On the [MIR comparison](../benchmarks/DEPTH.md#rust-field-dispatch),
+that left two default-method calls unresolved. Both pins instead chose
+the wrong inherent mutable method. The revised implementation checks
+receiver order before giving priority to inherent methods. All 12
+occurrences now match rustc with no extras. Recheck exact declarations,
+ambiguous trait ties, edits, rollback and rebuilds. Blanket and generic
+implementations, macro-generated methods, imported chains and implicit
+dereferencing still need independent evidence.

@@ -2,6 +2,12 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Typed Rust field receivers — format 89, local only
+
+[Three-case MIR comparison](benchmarks/DEPTH.md#rust-field-dispatch): 0/12 → 12/12 occurrences with no extras. Both CodeGraph pins matched 10/12 with two extras. The difference is shared trait dispatch before mutable inherent dispatch. The first builds emitted disabled calls or missed the default body. The revised selector passed 14 edit states with rebuild comparisons. The broader depth inventory is unchanged, so the language gate stays open.
+
+Verified 153 contracts, 17 native tests, four Rust compiler tests, six typed-dispatch tests, 88→89 sync, both Python controls, 492 SDK opens and 984 live responses. Offline `make test` passed, including 112 benchmark harness tests. Local evidence: `.build/rust89/trait/`. No performance or release qualification. Next: Ruby method values, Rust import boundaries and the largest open language inventories.
+
 ## Scoped Ruby classes — format 88, local only
 
 [Depth review](benchmarks/DEPTH.md#ruby-class-resolution): three Ruby relationships recovered per pin. Four remain per pin. No other language row changed. Strict review fails with 931 unresolved vs release and 921 vs development. Ripper 0/3 → 3/3. Eleven scoped edits and eight separate mutation states matched clean rebuilds. The first attempts missed a singleton next to a second singleton block and retained stale edges after reopening or replacement. The revised tests pass.
