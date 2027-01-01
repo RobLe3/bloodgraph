@@ -2,6 +2,10 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Format 77 verification — dce240e
+
+A separate staged offline `make test` passed (139 contracts, 111 benchmark tests, 17 native worker tests and the compiler and integration suites). The pinned [module replay](benchmarks/AGENT-REVIEW.md#rust-child-modules) still fails the release gate: BG 8/18 vs both references 18/18 external, 9/9 local each. All 162 outcomes matched the earlier format-76 capture. Evidence: `.build/verify77/evidence.json`. This is a local development checkpoint, not a distribution build or pilot.
+
 ## Rust block aliases — format 77
 
 [Two more compiler-backed calls](benchmarks/AGENT-REVIEW.md#rust-local-aliases) recovered without changing siblings or the two-layout results. All ten edit states matched rebuilds. Staged checks: 139 contracts, 17 native tests, three Rust compiler controls, both 1,500-call Python controls, 492 SDK opens, 984 live reads, 76→77 upgrade and 1,444 earlier inputs passed.

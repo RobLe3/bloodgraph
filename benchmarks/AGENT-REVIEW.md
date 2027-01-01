@@ -203,3 +203,15 @@ CPU rose in six pairs (0.17–1.13%) and elapsed in five. RSS moved in
 both directions. The added summary accounts for one page. The remaining
 differences are adverse observations, not proof of their cause. Compare
 the Python summary change alone before blaming the alias resolver.
+
+### Format 77 verification
+
+On dce240e the staged offline `make test` passed. The committed literal
+reader reproduced the two layouts directly from the inner packet. All
+162 per-engine outcomes matched [the recorded matrix](modules-v76.csv).
+The external-call command correctly returned nonzero: ten missing external
+targets per layout and no extra targets. CodeGraph release and development
+both found all 18. The outputs in `.build/verify77/` include both entry point
+hashes, the two pins, all observed endpoints and the test log. The staged
+worker differs in hash from the performance-test worker; these builds
+do not establish reproducibility or a new competitive speed result.
