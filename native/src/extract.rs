@@ -436,6 +436,16 @@ fn decode(
             "c_site"
         } else if r[4] == 235 {
             "c_internal"
+        } else if r[4] == 236 {
+            "rb_class"
+        } else if r[4] == 237 {
+            "rb_self_arity"
+        } else if r[4] == 238 {
+            "rb_class_call"
+        } else if r[4] == 239 {
+            "rb_class_replaced"
+        } else if r[4] == 240 {
+            "rb_static_changed"
         } else if r[4] == 225 {
             diagnostic.get_or_insert_with(|| {
                 "Python syntax tree contains errors; partial results".into()

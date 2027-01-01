@@ -53,8 +53,22 @@ def apply(kernel: Path, adapter: Path):
     edit(
         "ruby.rs",
         (
+            'let Some(row) = self.create_node("class", &name, node, extra) else { return };',
+            'let Some(row) = self.create_node("class", &name, node, extra) else { return };'
+            '\n        if self.bg_direct_class(node) { self.push_ref_at(row, &name, 236, node); }',
+        ),
+        (
+            'let Some(row) = self.create_node("method", &name, node, extra) else { return };',
+            'let Some(row) = self.create_node("method", &name, node, extra) else { return };'
+            '\n        self.bg_class_method(row, node);',
+        ),
+        (
+            "if !skip && is_constant_path(receiver) {",
+            "if !skip && is_constant_path(receiver) {\n            self.bg_class_call(caller, node, receiver, method_name);",
+        ),
+        (
             "    w.visit_node(tree.root_node());",
-            "    w.visit_node(tree.root_node());\n    w.bg_relative(tree.root_node());",
+            "    w.visit_node(tree.root_node());\n    w.bg_relative(tree.root_node());\n    w.bg_class_barriers(tree.root_node());",
         ),
         (
             "    fs_values: HashMap<String, u32>,",
@@ -86,7 +100,7 @@ def apply(kernel: Path, adapter: Path):
         ),
     )
     with (kernel / "src/ruby.rs").open("a") as out:
-        for source in ("ruby_append.rs", "ruby_scope.rs", "ruby_relative.rs"):
+        for source in ("ruby_append.rs", "ruby_scope.rs", "ruby_relative.rs", "ruby_class.rs"):
             out.write("\n" + (adapter.parent / source).read_text())
     (kernel / "src/doc/embedded.rs").write_bytes(adapter.read_bytes())
     edit("doc/mod.rs", ("pub mod astro;", "mod embedded;\npub mod astro;"))

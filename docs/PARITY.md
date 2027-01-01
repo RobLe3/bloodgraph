@@ -235,3 +235,8 @@ The [language-quality milestone](../GOAL.md#language-quality-before-optimization
 precedes broad optimization. [Format 87](../benchmarks/DEPTH.md#rust-and-ruby-review)
 improves a Rust compiler control, not the 35-family parity count. Even
 an exact graph match needs independent semantic verification.
+
+[Format 88](../benchmarks/DEPTH.md#ruby-class-resolution) recovered
+three Ruby relationships against each pin. The original and renamed
+module probes matched both pins on 27/27 cases per layout. Those probes
+do not establish equivalent framework behavior or dynamic dispatch.

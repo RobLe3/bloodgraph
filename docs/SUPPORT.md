@@ -210,3 +210,9 @@ and preserved the 20 direct calls, workspace owner and Python coverage.
 The new binary rejected status before sync and the old one refused to
 downgrade. The compared tables matched a clean rebuild. No existing
 installations were changed.
+
+**Format 88.** A disposable 87→88 sync retained the workspace owner and
+Python coverage, added one Ruby call, one class reference and one
+superclass edge, and matched clean rebuilds on the compared tables. The
+new binary rejected status before sync and the old one refused reverse sync
+without mutation. No existing workspace or CodeGraph index was upgraded.

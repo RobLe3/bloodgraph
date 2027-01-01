@@ -343,3 +343,36 @@ Both pins produced the same matrix and exact difference inventory on
 formats 86 and 87. The direct Rust control covers a case that this
 211-file inventory missed. Neither the new constructor nor the two
 reference errors establish general Rust parity.
+
+## Ruby class resolution
+
+[Matrix](depth-v88.csv) · [Recovered identities](ruby-resolved-v88.csv)
+· [Decision](../docs/adr/119.md)
+
+On macOS ARM64, formats 87 → 88, Ripper confirmed three relationships
+in a valid synthetic source. Bloodgraph went from 0/3 to 3/3. It links
+a qualified superclass, a nested class reference and a zero-argument
+singleton call despite a same-named class in another module. Ripper
+inspects syntax without loading the file. Repeat after building:
+
+```sh
+python3 benchmarks/ruby_classes.py --bin-dir dist
+python3 benchmarks/ruby_relative.py --bin-dir dist
+python3 tests/test_contracts.py -k test_ruby
+```
+
+The first attempt rejected a valid singleton next to a second singleton
+block. It also linked a class reopened under an absolute path until
+the lookup considered both spellings. Additional negative controls caught
+stale links after a separate file reassigned a constant, removed it or
+changed method visibility. Recheck all 19 scope and mutation states,
+including restoration, against clean rebuilds.
+
+The pinned comparison independently gained three relationships per
+reference: the superclass, the class reference and `Charge.build` at
+broken-shapes.rb:59. No other language row changed. The downstream
+`call` remains unproven. Four Ruby differences remain per pin, down
+from seven. The raw inventory fell from 2,010 to 2,004. Strict review
+still fails: 931 unresolved vs release, 921 vs development, and four
+unsupported constructs per pin. The default matrix is v88. Use the
+prior checkout for historical decisions. Local evidence: `.build/ruby88/`.

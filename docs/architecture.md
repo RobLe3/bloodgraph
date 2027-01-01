@@ -198,3 +198,9 @@ checks each declaration in its own module before adding the outer call.
 syntax tree and kernel coordinates. The adapter binds an expression to
 its enum member in the same file. The compiler serves only as a test
 oracle. Scoring a relationship does not require running the project.
+
+[Ruby scoped classes](adr/119.md) separate declaration lookup from
+singleton dispatch. The walker records syntax, not a binding. Resolution
+checks current class identities and mutations across indexed Ruby files.
+The worker recomputes these edges on sync even when only another file
+changed. The installed application does not invoke Ruby.

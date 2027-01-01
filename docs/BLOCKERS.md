@@ -218,3 +218,13 @@ lookups to instructions without running the source. Bloodgraph retained
 the superclass, constant and call references but published no relationships
 other than containment. Test each independently. A constant reference
 does not by itself prove a singleton method call.
+
+**Format 88.** [Replay](../benchmarks/DEPTH.md#ruby-class-resolution):
+the two reported relationships now match both pins, and the clean
+control matches all three Ripper expectations. Also recovered the direct
+`build` call but not the call on its result. Qualified reopening,
+replacement and visibility regressions were reproduced and fixed.
+**Remaining risk:** dynamic aliases, reflective changes outside the
+recognized syntax and inherited singleton dispatch can still defeat
+static lookup. Four Ruby differences remain per pin. No general Ruby
+parity or remote issue closure.

@@ -2,6 +2,12 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Scoped Ruby classes — format 88, local only
+
+[Depth review](benchmarks/DEPTH.md#ruby-class-resolution): three Ruby relationships recovered per pin. Four remain per pin. No other language row changed. Strict review fails with 931 unresolved vs release and 921 vs development. Ripper 0/3 → 3/3. Eleven scoped edits and eight separate mutation states matched clean rebuilds. The first attempts missed a singleton next to a second singleton block and retained stale edges after reopening or replacement. The revised tests pass.
+
+Verified 152 contracts, 17 native tests, six typed-dispatch tests, 18/18 Ruby append and 9/9 block controls. Both module layouts scored 27/27 against each pin. Both Python controls matched 1,500 calls with no extras. Verified 492 SDK opens, 984 live responses and 87→88 sync. Offline `make test` passed, including 112 harness tests. Evidence: `.build/ruby88/final/`. No timing, installation or public update. Next: Ruby method values and remaining typed Rust chains.
+
 ## Language quality first — format 87, local only
 
 [Priority](GOAL.md#language-quality-before-optimization): verify the 35 CodeGraph families and Blood before broad performance work. The [matched depth audit](benchmarks/DEPTH.md#rust-and-ruby-review) on formats 86 and 87 found 31 differing families. Reviewing eight endpoints left 932 unresolved against release and 922 against development. Two confirmed Ruby defects per pin remain. Strict review fails.

@@ -652,6 +652,104 @@ int total(int x) { return score(x) + score(3); }
             cli(self.root, "index")
             self.assertEqual(graph, canonical(self.root), i)
 
+    def test_ruby_class_replacement_and_visibility_veto_stale_edges(self):
+        src = """module Batch
+  class Worker
+    def self.start; end
+  end
+  def self.launch
+    Worker.start
+  end
+end
+"""
+        self.put("service.rb", src)
+        for i, (extra, expected) in enumerate([
+            ("", ["calls", "references"]),
+            ("::Batch::Worker = replacement", []),
+            ("Batch.const_set(:Worker, Class.new)", []),
+            ("Batch.send(:remove_const, :Worker)", []),
+            ("Batch::Worker.private_class_method :start", ["references"]),
+            ("Batch::Worker.define_singleton_method(:start) {}", ["references"]),
+            ("Other.const_set(:Worker, Class.new)", ["calls", "references"]),
+            ("# Batch.const_set(:Worker, Class.new)", ["calls", "references"]),
+        ]):
+            with self.subTest(extra=extra):
+                self.put("patch.rb", extra or "# no patch")
+                cli(self.root, "sync" if i else "index")
+                graph = canonical(self.root)
+                names = {s[0]: s[4] for s in graph["symbols"]}
+                actual = [k for _, a, _, k, _, _ in graph["edges"] if names[a] == "Batch::launch"]
+                self.assertCountEqual(actual, expected)
+                cli(self.root, "index")
+                self.assertEqual(graph, canonical(self.root))
+
+    def test_ruby_scoped_class_and_singleton_evidence_survive_edits(self):
+        src = """module Transport
+  module Wire; end
+end
+class Transport::Wire::Packet; end
+class SpecialPacket < Transport::Wire::Packet; end
+module Service
+  class Worker
+    def self.start; end
+    class << self
+      def build(*args); new(*args); end
+    end
+    def run; end
+  end
+  def self.execute
+    Worker.start
+    Worker.start(1)
+    Worker.build.run
+    Worker.start; Worker.start
+  end
+end
+module Other
+  class Worker
+    def self.start; end
+  end
+end
+"""
+        self.put("shadow.rb", "class Worker\n def self.start; end\nend")
+        for i, (body, extra, holds, calls, parent) in enumerate([
+            (src, "", True, True, True),
+            (src, "class Service::Worker; end", False, False, True),
+            (src, "class Transport::Wire::Packet; end", True, True, False),
+            (src.replace("class Worker", "class Runner", 1), "", False, False, True),
+            (src.replace("Worker", "Runner"), "", True, True, True),
+            (src.replace("def self.start", "def start").replace("class << self", "class << other"), "", True, False, True),
+            (src.replace("  def self.execute", "  Worker = replacement\n  def self.execute"), "", False, False, True),
+            (src.replace("< Transport::Wire::Packet", "< factory()"), "", True, True, False),
+            (src.replace("    class << self", "    private_class_method :start, :build; class << self"), "", True, False, True),
+            (src, "class ::Service::Worker; end", False, False, True),
+            (src, "", True, True, True),
+        ]):
+            with self.subTest(step=i):
+                self.put("scope.rb", body)
+                self.put("reopen.rb", extra or "# no other providers")
+                cli(self.root, "sync" if i else "index")
+                graph = canonical(self.root)
+                names = {s[0]: s[4] for s in graph["symbols"]}
+                # A replacement constant may itself have a valid variable
+                # reference. It must not also bind to the class or method.
+                targets = {s[0] for s in graph["symbols"] if s[2] in ("class", "method")}
+                actual = [(names[a], k, names[b], n) for path, a, b, k, n, _ in graph["edges"]
+                          if path == "scope.rb" and b in targets and k != "contains"
+                          and names[a] in ("SpecialPacket", "Service::execute")]
+                want = []
+                if parent:
+                    want.append(("SpecialPacket", "extends", "Transport::Wire::Packet", 5))
+                worker = "Service::Runner" if i == 4 else "Service::Worker"
+                if holds:
+                    want.extend(("Service::execute", "references", worker, n)
+                                for n in (15, 16, 17, 18, 18))
+                if calls:
+                    want.extend(("Service::execute", "calls", worker + "::" + name, n)
+                                for name, n in (("start", 15), ("build", 17), ("start", 18), ("start", 18)))
+                self.assertCountEqual(actual, want)
+                cli(self.root, "index")
+                self.assertEqual(graph, canonical(self.root))
+
     def test_ruby_relative_singleton_uses_only_loaded_constants(self):
         consumer = """require_relative '../lib/store'
 def fetch

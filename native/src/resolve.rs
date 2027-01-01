@@ -1776,6 +1776,7 @@ fn derive(db: &Connection, paths: &[String], staged: bool) -> Res<()> {
     }
     if present("ruby")? {
         ruby::relative(db)?;
+        ruby::scoped_classes(db)?;
     }
     if present("go")? || present("java")? {
         dispatch::packages::link(db)?;
