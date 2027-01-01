@@ -125,3 +125,12 @@ pass. The first attempt dropped three valid calls near unrelated `var`
 bindings. The revision distinguishes hoisted names from nested declarations
 and keeps the tested shadows unlinked. Recheck the release candidate;
 conditional narrowing and unannotated caches are not covered by this fix.
+
+### SDK-WARM and SDK-TAIL · format 85 · #34, #35
+
+[macOS reader comparison](../benchmarks/SDK.md#format-85-macos-path-checks):
+parent checks reduced ID lookup and search medians. A candidate-first
+top-four p99 loss persisted at smaller magnitude in a focused repeat.
+The top-64 loss did not repeat. No cause established. Keep both findings
+open. All 12 ID cells still lose to both pins. Verify larger working sets
+and multi-reader tails without skipping identity or freshness checks.

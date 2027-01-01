@@ -378,3 +378,45 @@ general savings. No memory target credited. Local scripts and raw data:
 both orders. Same 14 pairs and 128 queries per trial. Validate ordered
 node identities, missing IDs, mutation isolation, generation changes
 and owner restoration. Do not extrapolate the preceding pin comparisons.
+
+## Format 85 macOS path checks
+
+Node 24.20.0, macOS ARM64. Compare the adapter at 7227707 against
+[ADR 116](../docs/adr/116.md) with the same format-85 binaries. On a
+one-file index, the median of 16 batch means (256 reads each) was
+19.98 µs for a hot ID. Resolving the workspace path alone took 8.67 µs.
+Five more directory levels raised those values to 27.36 and 15.17 µs.
+These separate measurements are not additive. The native realpath API
+alone reduced the shorter path check to 7.66 µs but increased 10/20
+single-query p99s, so we rejected that variant.
+
+[Batch comparison](sdk-pages-v85.csv): all 20 median batch means fell.
+The paired interval excluded equality in 19 cells; baseline-first
+callers remained inconclusive. [Individual queries](sdk-page-latency-v85.csv)
+improved in 20/20 p50, 20/20 p95 and 18/20 p99 cells. Same 10 operations,
+two starting orders, 1,792 measured requests per operation per reader
+per order. Both adapters returned identical ordered pages.
+
+| Operation | Baseline first, p50 µs | Candidate first, p50 µs |
+|---|---:|---:|
+| By ID | 19.375 → 16.458 | 19.250 → 16.417 |
+| Warm search | 27.208 → 24.250 | 27.125 → 24.084 |
+
+**Remaining tail risk:** candidate-first top-four p99 rose 30.208 →
+34.500 µs and top-64 rose 113.542 → 114.083 µs. A [focused repeat](sdk-focused-v85.csv)
+in reversed starting order retained a smaller top-four loss (34.750 →
+34.875 µs) but not the top-64 loss. This does not isolate a cause.
+
+[Both pins](sdk-ids-v85.csv): 0/12 ID targets met. Hot-ID p50 was
+18.708 µs versus 0.125 µs on both; batch p50 was 20.875 µs versus
+3.875 and 3.916 µs. This is a different fixture. The scorer rejected
+one zero-duration release hot-ID measurement in round 11 of the first
+run. The second complete run passed validation. No timing was replaced.
+
+Use the [page commands](#format-71-page-reuse) with the old and new SDK
+directories and identical binaries. Omit `--batches` for batch means;
+use `--latency` for individual queries. For the focused check restrict
+the loop to top4 and top64, keeping all other checks. Use the
+[ID commands](#format-71-id-reads) separately. Raw JSONL, profile,
+rejected runs and binary hashes: `.build/identity85/`. No multi-reader
+speed or system-wide memory claim.

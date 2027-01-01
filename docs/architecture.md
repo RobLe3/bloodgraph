@@ -185,3 +185,7 @@ checks the qualified owner and preserves callback provenance.
 TypeScript walker. The existing resolver owns type aliases and
 cross-file declaration lookup. An edge to a declared method is not a
 claim that the object exists or that the call executes at runtime.
+
+[SDK path validation](adr/116.md) caches canonical ancestor names on
+macOS, not identity results. Every public graph read still checks the
+current path and opens a transaction on the reader's connection.

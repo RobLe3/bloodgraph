@@ -37,8 +37,23 @@ function readerIdentity(root) {
   const dir = path.join(root, ".bloodgraph");
   const file = path.join(dir, "index.sqlite");
   const sides = ["-wal", "-shm", "-journal"].map(suffix => file + suffix);
+  // The root was already canonicalized at open. On macOS an absolute
+  // canonical path stays symlink-free iff every component is an ordinary
+  // directory. Save the component names, never the results of checking them.
+  // Check outermost first; the workspace itself is checked just below.
+  const parents = [];
+  if (process.platform === "darwin") {
+    for (let dir = path.dirname(root); dir !== "/"; dir = path.dirname(dir)) parents.push(dir);
+    parents.reverse();
+  }
   function check() {
-    if (fs.realpathSync(root) !== root) throw Error("unsafe project or index directory");
+    if (process.platform === "darwin") {
+      for (const dir of parents) {
+        if (!fs.lstatSync(dir).isDirectory()) throw Error("unsafe project or index directory");
+      }
+    } else if (fs.realpathSync(root) !== root) {
+      throw Error("unsafe project or index directory");
+    }
     const workspace = fs.lstatSync(root, { bigint: true });
     const folder = fs.lstatSync(dir, { bigint: true });
     if (!workspace.isDirectory() || !folder.isDirectory()) throw Error("unsafe project or index directory");

@@ -74,3 +74,8 @@ than CodeGraph. This is not a cache of source text or missing IDs.
 [Disjoint pages](../../benchmarks/SDK.md#format-71-disjoint-endpoints)
 do not immediately populate the page cache. A repeated ID may trigger
 admission. Even the second request can still query SQLite.
+
+**macOS path changes.** The reader checks ancestor directories on every
+read. If a parent is replaced by a symlink, close the reader and verify
+the intended workspace before reopening it. Moving a database alone does
+not transfer ownership. [Design and limits](../../docs/adr/116.md).

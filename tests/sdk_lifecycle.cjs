@@ -11,7 +11,8 @@ const Graph = require("../sdk/node");
 
 const cli = path.resolve(__dirname, "../dist", process.platform === "win32" ? "bloodgraph.exe" : "bloodgraph");
 const scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "bg-sdk-life-")));
-const work = path.join(scratch, "work");
+const parent = path.join(scratch, "parent");
+const work = path.join(parent, "work");
 const index = path.join(work, ".bloodgraph");
 const query = "readerProbe";
 const readOnly = { readOnly: true };
@@ -92,7 +93,7 @@ async function checkWriter(graph, id) {
 }
 
 async function main() {
-  fs.mkdirSync(work);
+  fs.mkdirSync(work, { recursive: true });
   write("a.ts", query);
   write("b.ts", query);
   assert.equal(run("index").incomplete, 0);
@@ -135,6 +136,21 @@ async function main() {
 
     // Swap the whole directory, never just a database with live WAL sidecars.
     if (process.platform !== "win32") {
+      // All three inode checks still match when an ancestor becomes a
+      // symlink to the original tree. A live reader must refuse that path.
+      const relocated = path.join(scratch, "original-parent");
+      fs.renameSync(parent, relocated);
+      fs.symlinkSync(relocated, parent, "dir");
+      try {
+        assert.throws(() => graph.getNode(survivor.id), /unsafe project/);
+        assert.throws(() => graph.getNodesByIds(ids), /unsafe project/);
+        assert.throws(() => graph.searchNodes(query), /unsafe project/);
+      } finally {
+        fs.unlinkSync(parent);
+        fs.renameSync(relocated, parent);
+      }
+      assert.equal(checkSearch(graph).length, 2);
+
       // Reusing the same database is not proof of workspace ownership.
       const moved = path.join(scratch, "original-root");
       fs.renameSync(work, moved);

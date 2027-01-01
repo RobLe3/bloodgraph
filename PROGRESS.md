@@ -2,6 +2,10 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## macOS reader checks — format 85, local only
+
+[Paired SDK replay](benchmarks/SDK.md#format-85-macos-path-checks): ID p50 fell about 15% in both orders vs 7227707. All 20 p50 and p95 cells improved. Two candidate-first p99s rose. The smaller top-four loss repeated. Both pins still beat all 12 ID metrics. The change retains per-read validation and passed ancestor replacement and recovery, ownership, schema, lifecycle, ranking, traversal, 492 opens and 984 live reads. No new platform or release gate. Evidence: `.build/identity85/`.
+
 ## Typed module caches — format 85, local only
 
 [Preservation](benchmarks/RECEIVERS.md#module-cache-annotations): 45,741/45,890 (+6 Microsoft TypeScript), no previously exact answer lost. The broader comparison added 22 compiler-confirmed calls without removals. [Improvement kit](benchmarks/AGENT-REVIEW.md#module-cache-recovery-on-format-85): 37,493/37,624 JS/TS pairs, 107/107 exclusive retained, 21 three-peer misses remain. Python unchanged.
