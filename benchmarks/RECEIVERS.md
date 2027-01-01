@@ -552,3 +552,39 @@ The other six graph tables matched on 1,444 inputs. No graph rows
 changed in the depth sample. Repeat the two `call_delta.py` commands
 [above](#catch-bindings) with formats 83 and 84. Local evidence,
 including the failed assumption: `.build/tsnamespace84/`.
+
+### Module cache annotations
+
+On macOS ARM64, format 84 indexed the lazy cache fixture without warnings
+but missed all three compiler-selected calls. Format 85 matches all three
+and leaves both namesakes unresolved. Reproduce after building:
+
+```sh
+python3 -B tests/call_targets.py --node "$NODE24"
+python3 -B tests/test_contracts.py -k test_module_let
+```
+
+The first patch suppressed every function containing `var`. It missed three
+valid calls, including one where a nested function owned the shadow.
+[ADR 115](../docs/adr/115.md) describes the revised check. The edit test
+compares seven states to rebuilds: imported alias, changed owner,
+ambiguous union, removal, private binding, conflict and restoration.
+
+The next patch passed the compiler fixture but failed the existing
+`test_typed_namespace_requires_value_evidence` contract. The annotation
+`typeof Enabled | undefined` describes a namespace value. Treating it as
+an instance removed the valid local call to `Enabled.send`. The revised
+walker now accepts only one nominal owner plus optional nullish types.
+It leaves type queries to the value resolver.
+
+[Site preservation](preservation-v85.csv) gained six exact Microsoft
+TypeScript sites (2,950→2,956/3,066), with no losses or new competing
+answers in the eight groups. Total: **45,741/45,890**. The wider
+[graph comparison](call-delta-v85.csv) added 19 TypeScript and three
+CodeGraph edges, each matching the only compiler expression on its line.
+No edge was removed. All 41 changed references preserved their file,
+caller, line, relationship kind and method. Nineteen have no new edge:
+their declared types include unindexed platform and library APIs. No
+rows changed in the depth sample. Repeat `call_delta.py` with formats
+84 and 85 using both `--preservation` and `--spans` separately. Local
+evidence: `.build/lazy-typed85/`. No timing conclusion.

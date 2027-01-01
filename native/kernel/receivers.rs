@@ -1191,6 +1191,155 @@ impl<'t> Walker<'t> {
         )
     }
 
+    // Unlike let, a var inside an if or loop can mask the module binding
+    // throughout the function. A nested function owns its own declarations.
+    fn has_hoisted_var(&self, func: Node<'t>, name: &str) -> bool {
+        let Some(body) = func.child_by_field_name("body") else {
+            return true;
+        };
+        if !self.text(body).contains("var") {
+            return false;
+        }
+        let mut todo = vec![body];
+        while let Some(node) = todo.pop() {
+            match node.kind() {
+                "variable_declaration" => {
+                    if node.named_children(&mut node.walk()).any(|binding| {
+                        binding.kind() != "comment"
+                            && binding
+                                .child_by_field_name("name")
+                                .is_none_or(|id| !self.disjoint_pattern(id, name, 0))
+                    }) {
+                        return true;
+                    }
+                    continue;
+                }
+                "for_in_statement"
+                    if node
+                        .child_by_field_name("kind")
+                        .is_some_and(|k| k.kind() == "var") =>
+                {
+                    if node
+                        .child_by_field_name("left")
+                        .is_none_or(|id| !self.disjoint_pattern(id, name, 0))
+                    {
+                        return true;
+                    }
+                }
+                "class_body" => continue,
+                k if super::is_function_type(k) || k == "method_definition" => continue,
+                _ => (),
+            }
+            todo.extend(node.named_children(&mut node.walk()));
+        }
+        false
+    }
+
+    // Build at most one annotation index per file. A let may hold several
+    // values over its lifetime; this is a declared contract, never evidence
+    // of a particular initializer or of a receiver being non-null.
+    fn module_let(&mut self, root: Node<'t>, recv: Node<'t>) -> Option<Init<'t>> {
+        let src = self.src;
+        let name = self.text(recv);
+        let bindings = self.bg_module_lets.get_or_insert_with(|| {
+            let mut candidates = std::collections::HashMap::new();
+            if root.has_error() || !src.contains("let") {
+                return candidates;
+            }
+            for stmt in root.named_children(&mut root.walk()) {
+                let decl = stmt.child_by_field_name("declaration").unwrap_or(stmt);
+                if decl.kind() != "lexical_declaration"
+                    || !decl.child(0).is_some_and(|token| token.kind() == "let")
+                {
+                    continue;
+                }
+                for binding in decl.named_children(&mut decl.walk()) {
+                    let Some(id) = binding.child_by_field_name("name") else {
+                        continue;
+                    };
+                    if id.kind() == "identifier" && binding.child_by_field_name("type").is_some() {
+                        candidates.insert(&src[id.byte_range()], binding);
+                    }
+                }
+            }
+            // Treat imports, patterns and duplicate declarations as vetoes,
+            // not alternate sources of receiver-type evidence.
+            if !candidates.is_empty() {
+                for stmt in root.named_children(&mut root.walk()) {
+                    let decl = stmt.child_by_field_name("declaration").unwrap_or(stmt);
+                    if matches!(decl.kind(), "import_statement" | "ambient_declaration") {
+                        candidates
+                            .retain(|key, _| !Self::contains_token(&src[decl.byte_range()], key));
+                    } else if matches!(decl.kind(), "lexical_declaration" | "variable_declaration")
+                    {
+                        for binding in decl.named_children(&mut decl.walk()) {
+                            let Some(id) = binding.child_by_field_name("name") else {
+                                continue;
+                            };
+                            let key = &src[id.byte_range()];
+                            if id.kind() != "identifier" {
+                                candidates.retain(|k, _| !Self::contains_token(key, k));
+                            } else if candidates
+                                .get(key)
+                                .is_some_and(|other| other.id() != binding.id())
+                            {
+                                candidates.remove(key);
+                            }
+                        }
+                    } else if let Some(id) = decl.child_by_field_name("name") {
+                        candidates.remove(&src[id.byte_range()]);
+                    }
+                }
+            }
+            candidates
+        });
+        let binding = *bindings.get(name)?;
+        if binding.end_byte() > recv.start_byte() {
+            return None;
+        }
+        // The enclosing walk has checked parameters and lexical locals.
+        // A var hoisted out of a nested block may be invisible there.
+        let mut cursor = recv;
+        while let Some(parent) = cursor.parent() {
+            if matches!(
+                parent.kind(),
+                "with_statement" | "internal_module" | "module"
+            ) {
+                return None;
+            }
+            if super::is_function_type(parent.kind())
+                && self.has_hoisted_var(parent, name)
+            {
+                return None;
+            }
+            if parent.kind() == "statement_block" && self.pattern_conflict(parent, name) {
+                return None;
+            }
+            cursor = parent;
+        }
+        // A type query (typeof Ns) describes a value, not an instance.
+        // Keep its ordinary call reference for namespace-value resolution.
+        let annotation = binding.child_by_field_name("type")?;
+        let mut pending = vec![annotation];
+        let mut nominal = false;
+        while let Some(node) = pending.pop() {
+            match node.kind() {
+                "type_annotation" | "union_type" => {
+                    pending.extend(node.named_children(&mut node.walk()));
+                }
+                "type_identifier" | "nested_type_identifier" | "generic_type" if !nominal => {
+                    nominal = true;
+                }
+                "literal_type" if matches!(self.text(node), "undefined" | "null") => (),
+                _ => return None,
+            }
+        }
+        if !nominal {
+            return None;
+        }
+        self.declaration(binding)
+    }
+
     // Callback calls may share the initializer's graph owner. Never
     // borrow a factory edge from a different stored signature.
     fn local_receiver(&mut self, recv: Node<'t>) -> Option<Option<Init<'t>>> {
@@ -1239,6 +1388,13 @@ impl<'t> Walker<'t> {
                         return Some(None);
                     }
                     continue;
+                }
+                "program"
+                    if captured
+                        && !chain
+                        && recv.parent().is_some_and(|n| n.kind() == "member_expression") =>
+                {
+                    return self.module_let(p, recv).map(Some);
                 }
                 "program" | "class_body" | "switch_body" => return None,
                 kind if super::is_function_type(kind) || kind == "method_definition" => {

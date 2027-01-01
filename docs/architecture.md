@@ -180,3 +180,8 @@ The adapter never loads a build system or compiler at query time.
 [Namespace-local TypeScript annotations](adr/114.md) keep their
 declaration block during extraction. The existing method resolver
 checks the qualified owner and preserves callback provenance.
+
+[Module cache annotations](adr/115.md) live only in the current
+TypeScript walker. The existing resolver owns type aliases and
+cross-file declaration lookup. An edge to a declared method is not a
+claim that the object exists or that the call executes at runtime.

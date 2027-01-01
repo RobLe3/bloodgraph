@@ -409,3 +409,12 @@ pairs preserved and 37,489/37,624 total JS/TS pairs. No previously
 matched pair was lost. This endpoint-pair measure is distinct from
 the eight new exact site answers. The Python results did not change.
 The complete kit gate still fails. Raw comparison: `.build/tsnamespace84/kit84.json`.
+
+### Module cache recovery on format 85
+
+[Module declarations](RECEIVERS.md#module-cache-annotations) recover four
+more of the original 35 three-peer misses. The kit now records 14/35,
+with 21 still missing. Bloodgraph retained 107/107 previously exclusive
+pairs and all 37,489 previously matched JS/TS pairs. The new total is
+37,493/37,624. The Python report is unchanged. The full gate still fails.
+See `.build/lazy-typed85/rc/kit85.json`.

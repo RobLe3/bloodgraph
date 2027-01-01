@@ -220,3 +220,8 @@ linker configuration or general C++ overload resolution.
 eight Microsoft TypeScript site answers, with 155 non-exact development
 answers remaining across the three repositories. The separate kit still
 has [25 three-peer misses](../benchmarks/AGENT-REVIEW.md#namespace-recovery-on-format-84).
+
+[Format 85](../benchmarks/RECEIVERS.md#module-cache-annotations) resolves
+six more Microsoft TypeScript sites. Development deficits are 110 there,
+28 in CodeGraph TypeScript and 11 in Excalidraw TypeScript. These are
+site counts, not the [21 remaining three-peer pairs](../benchmarks/AGENT-REVIEW.md#module-cache-recovery-on-format-85).

@@ -341,11 +341,11 @@ if not marker.exists() or marker.read_text() != stamp:
         ),
         (
             "stack: Vec<Scope>,",
-            "stack: Vec<Scope>, callback_owner: Option<u32>, bg_locals: std::collections::HashMap<usize, extractors::Locals<'t>>, bg_patterns: std::collections::HashMap<usize, Vec<Node<'t>>>, bg_namespace_types: std::collections::HashMap<usize, std::collections::HashMap<&'t str, bool>>, bg_type_masks: std::collections::HashMap<usize, std::collections::HashSet<&'t str>>,",
+            "stack: Vec<Scope>, callback_owner: Option<u32>, bg_locals: std::collections::HashMap<usize, extractors::Locals<'t>>, bg_patterns: std::collections::HashMap<usize, Vec<Node<'t>>>, bg_module_lets: Option<std::collections::HashMap<&'t str, Node<'t>>>, bg_namespace_types: std::collections::HashMap<usize, std::collections::HashMap<&'t str, bool>>, bg_type_masks: std::collections::HashMap<usize, std::collections::HashSet<&'t str>>,",
         ),
         (
             "stack: Vec::new(),",
-            "stack: Vec::new(), callback_owner: None, bg_locals: Default::default(), bg_patterns: Default::default(), bg_namespace_types: Default::default(), bg_type_masks: Default::default(),",
+            "stack: Vec::new(), callback_owner: None, bg_locals: Default::default(), bg_patterns: Default::default(), bg_module_lets: None, bg_namespace_types: Default::default(), bg_type_masks: Default::default(),",
         ),
         (
             'self.push_ref(self.top_row(), name, edge_kind_index("calls").unwrap(), node);',

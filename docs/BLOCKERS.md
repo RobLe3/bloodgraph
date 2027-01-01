@@ -119,3 +119,9 @@ See `.build/lazy-typed85/before.log`. Before using the module annotation,
 prove scope, reject ambiguous types and preserve closure shadows. Require
 all three selected sites, neither decoy, sync/rebuild equivalence and
 no lost development identities. Do not infer runtime construction.
+
+**Format 85 follow-up.** The [compiler and edit checks](../benchmarks/RECEIVERS.md#module-cache-annotations)
+pass. The first attempt dropped three valid calls near unrelated `var`
+bindings. The revision distinguishes hoisted names from nested declarations
+and keeps the tested shadows unlinked. Recheck the release candidate;
+conditional narrowing and unannotated caches are not covered by this fix.

@@ -1935,6 +1935,51 @@ class Store {
         cli(self.root, "index")
         self.assertEqual(changed, canonical(self.root))
 
+    def test_module_let_respects_lexical_shadowing_and_retargets_on_sync(self):
+        self.put("types.ts", """export class Primary { load() {} }
+export class Replica { load() {} }
+""")
+        consumer = """import type { Primary as Cache, Replica } from './types'
+export let store: Cache | undefined;
+function read() { store?.load() }
+function closure() { return () => store?.load() }
+function parameter(store: any) { store.load() }
+function local() { const store = other(); store.load() }
+function destructured({store}: any) { store.load() }
+function shadow() { if (flag) { var store = other() } store.load() }
+function caught() { try {} catch (store) { store.load() } }
+function loop() { for (const store of xs) { store.load() } }
+function capture(store: any) { return () => store.load() }
+function later() { store.load(); let store = other() }
+function masked() { const {slot: store} = other(); store.load() }
+function nested() { const store = other(); return () => store.load() }
+function unrelated() { var count = 0; store?.load() }
+function maskedVar() { for (var store of xs) {} store.load() }
+function childVar() { function inner() { var store = other() } store?.load() }
+function extracted() { if (flag) { var {slot: store} = other() } store.load() }
+function simple() { if (flag) { var {store: value} = other() } store?.load() }
+"""
+        for i, (src, owner) in enumerate([
+            (consumer, "Primary"),
+            (consumer.replace("Cache | undefined", "Replica | null"), "Replica"),
+            (consumer.replace("Cache | undefined", "Cache | Replica"), None),
+            (consumer.replace("export let store: Cache | undefined;", ""), None),
+            (consumer.replace("export let", "let"), "Primary"),
+            (consumer + "let store: Replica;\n", None),
+            (consumer, "Primary"),
+        ]):
+            self.put("client.ts", src)
+            cli(self.root, "sync" if i else "index")
+            graph = canonical(self.root)
+            names = {s[0]: (s[1], s[4]) for s in graph["symbols"]}
+            self.assertCountEqual(
+                [(line, *names[dst]) for path, _, dst, relation, line, _ in graph["edges"]
+                 if path == "client.ts" and relation in ("calls", "callback_calls")
+                 and names[dst][1].endswith("::load")],
+                [(n, "types.ts", owner + "::load") for n in (3, 4, 15, 17, 19)] if owner else [], i)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), i)
+
     def test_namespace_parameter_uses_lexical_type_not_file_namesake(self):
         src = """class Driver { open() {} }
 namespace Tasks {

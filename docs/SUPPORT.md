@@ -192,3 +192,8 @@ rows unchanged. This is not authorization to migrate a working index.
 **Format 84.** A disposable 83→84 sync recovered the namespace call and
 matched a clean rebuild. Both mismatched binaries refused access without
 changing the checked rows. Use a separate source copy for comparisons.
+
+**Format 85.** A disposable 84→85 sync added the three lazy cache calls
+and matched a clean rebuild. Workspace identity was unchanged. Attempts
+to read the old index with the new binary or downgrade the new index with
+the old writer failed without changing checked rows.

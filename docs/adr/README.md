@@ -114,3 +114,4 @@
 - [112 Link Ruby singleton calls through literal relative loads](112.md)
 - [113 Require C and C++ linkage evidence before connecting translation units](113.md)
 - [114 Resolve parameter types in their TypeScript namespace block](114.md)
+- [115 Carry module-level TypeScript let annotations into captured calls](115.md)

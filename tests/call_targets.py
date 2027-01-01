@@ -44,6 +44,49 @@ def compiler_calls(base, files, caller, lines, mode="call-targets"):
 
 
 class CallTargets(unittest.TestCase):
+    def test_lazy_module_receivers_against_checker(self):
+        files = {"cache.ts": """class Pool {
+    seal() {}
+    clone(): Pool { return new Pool(); }
+}
+let primary: Pool | undefined;
+let secondary: Pool | undefined;
+function select(primaryOnly: boolean) {
+    if (!primary) {
+        primary = new Pool();
+        primary.seal();
+    }
+    if (primaryOnly) return primary;
+    if (!secondary) {
+        secondary = primary.clone();
+        secondary.seal();
+    }
+    return secondary;
+}
+function hidden(primary: any) { primary.seal(); }
+function nested() {
+    const primary = other();
+    primary.seal();
+}
+"""}
+        with TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            answers = compiler_calls(base, files, "cache.ts", [10, 14, 15, 19, 22])
+            self.assertEqual(answers, [
+                ["cache.ts", line, ["cache.ts", method, decl] if method else None]
+                for line, method, decl in [(10, "seal", 2), (14, "clone", 3),
+                                           (15, "seal", 2), (19, None, None), (22, None, None)]
+            ])
+            root = base / "probe"
+            cli(root, "index")
+            with closing(sqlite3.connect(root / ".bloodgraph/index.sqlite")) as db:
+                rows = db.execute("""
+                    SELECT e.line,s.path,s.name,s.start
+                    FROM edges e JOIN symbols s ON s.id=e.dst
+                    WHERE e.kind IN ('calls','callback_calls') AND s.name IN ('seal','clone')
+                """).fetchall()
+            self.assertCountEqual(rows, [(n, *target) for _, n, target in answers if target])
+
     def test_namespace_owns_parameter_type_at_its_declaration(self):
         files = {"scope.ts": """class Ledger { post() {} }
 export namespace Work {

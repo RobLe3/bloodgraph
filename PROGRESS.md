@@ -2,6 +2,12 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Typed module caches — format 85, local only
+
+[Preservation](benchmarks/RECEIVERS.md#module-cache-annotations): 45,741/45,890 (+6 Microsoft TypeScript), no previously exact answer lost. The broader comparison added 22 compiler-confirmed calls without removals. [Improvement kit](benchmarks/AGENT-REVIEW.md#module-cache-recovery-on-format-85): 37,493/37,624 JS/TS pairs, 107/107 exclusive retained, 21 three-peer misses remain. Python unchanged.
+
+Two rejected patches missed legitimate calls: one blocked unrelated `var` bindings, the other mistook namespace values for instances. The revision passes both regression cases. Staged checks passed: 148 contracts, 29 compiler checks, 17 native tests, six typed-dispatch tests, both 1,500-call Python controls, 492 SDK opens, 984 live reads and 84→85 sync. The two development replays kept 284/300 and 294/300 exact. Offline `make test` passed, including 111 harness tests. Evidence: `.build/lazy-typed85/rc/`. No public checkpoint or cutover.
+
 ## TypeScript namespace parameters — format 84, local only
 
 [Preservation](benchmarks/RECEIVERS.md#namespace-parameter-types): 45,735/45,890 exact (+8 Microsoft TypeScript), no previously exact site lost. Of 15 additional edges, 14 were direct and one was a callback. [Improvement kit](benchmarks/AGENT-REVIEW.md#namespace-recovery-on-format-84): 37,489/37,624 JS/TS pairs, all 107 exclusive pairs retained, 25 three-peer misses left. Python unchanged.
