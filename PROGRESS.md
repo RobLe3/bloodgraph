@@ -2,6 +2,10 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## SDK endpoint batches — 2027-01-01, format 71
+
+[ID controls](benchmarks/SDK.md#format-71-id-reads): added the missing `getNodesByIds` API. Both references and BG returned the requested endpoints, but all 12 internal competitive cells lost. Next: isolate safe reuse within one generation.
+
 ## Python namespace packages — 2027-01-01, format 71
 
 [PY-NS](benchmarks/PYTHON.md#single-root-namespace-packages): 0/5 → 5/5 explicit calls, four sync/rebuild transitions and positive file precedence. CLI, MCP and live SDK controls passed on both layouts. Both 1,000-file Python controls retained all 1,500 calls with no extras. No multi-root or general runtime claim.

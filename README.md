@@ -10,7 +10,7 @@ See the [language audit](benchmarks/DEPTH.md), [TypeScript call checks](benchmar
 
 The [SDK path comparison](benchmarks/SDK.md#format-70-sdk-paths) found faster wide traversals but slower short paths than both CodeGraph pins. It does not measure CLI or MCP traversal.
 
-The [optional SDK](sdk/node/README.md) batches broad search results. [Warm page tests](benchmarks/SDK.md#format-64-page-hydration) compare two Bloodgraph readers, not CodeGraph.
+The [optional SDK](sdk/node/README.md) batches broad search results and supports `getNodesByIds` in one verified snapshot. [Warm ID lookups](benchmarks/SDK.md#format-71-id-reads) remain slower than CodeGraph. [Warm page tests](benchmarks/SDK.md#format-64-page-hydration) compare two Bloodgraph readers, not CodeGraph.
 
 The [short language benchmark](benchmarks/LANGUAGE-KIT.md) checks why an unrelated file can change TypeScript refresh behavior and compares search by interface. It does not establish a general speed advantage.
 
@@ -24,7 +24,7 @@ The [short language benchmark](benchmarks/LANGUAGE-KIT.md) checks why an unrelat
 
 [Format 63](benchmarks/RECEIVERS.md#plain-parameters-on-format-63) distinguishes simple TypeScript and JavaScript parameter calls from unrelated global functions. It does not infer which callback an invocation supplied.
 
-[Format 62](benchmarks/DEPTH.md#ruby-block-controls-on-format-62) stops treating explicit Ruby block parameter reads as method calls. The comparative SDK latency measurements are still for format 61.
+[Format 62](benchmarks/DEPTH.md#ruby-block-controls-on-format-62) stops treating explicit Ruby block parameter reads as method calls. See [SDK measurements by format](benchmarks/SDK.md) before comparing readers.
 
 [Format 61](benchmarks/RECEIVERS.md#local-factories-on-shared-lines-format-61) distinguishes a local factory from a separate method call on the same line in a narrow TypeScript case. It does not generally resolve ambiguous calls.
 

@@ -100,3 +100,4 @@
 - [098 Hydrate only the selected SDK path](098.md)
 - [099 Skip unused annotation targets during proven lexical refresh](099.md)
 - [100 Resolve indexed Python namespace portions under one root](100.md)
+- [101 Read SDK endpoint batches in a single checked snapshot](101.md)

@@ -9,8 +9,10 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 
-const roots = process.argv.slice(2).map(p => fs.realpathSync(p));
-assert.equal(roots.length, 2, "usage: node sdk-pages.cjs BASE CANDIDATE");
+const latency = process.argv[2] === "--latency";
+const batches = process.argv[2] === "--batches";
+const roots = process.argv.slice(latency || batches ? 3 : 2).map(p => fs.realpathSync(p));
+assert.equal(roots.length, 2, "usage: node sdk-pages.cjs [--latency | --batches] BASE CANDIDATE");
 const suffix = process.platform === "win32" ? ".exe" : "";
 function identity(root) {
   function hash(file) {
@@ -29,7 +31,7 @@ assert.notEqual(builds[0].sdk, builds[1].sdk);
 const write = row => console.log(JSON.stringify(row));
 const count = 128;
 const rounds = 14;
-write({ builds, node: process.version, count, rounds });
+write({ builds, node: process.version, count, rounds, latency, batches });
 const scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "bg-pages-")));
 const cwd = path.join(scratch, "work");
 const term = i => "lookup" + String(i).padStart(4, "0");
@@ -47,7 +49,14 @@ try {
   assert.equal(JSON.parse(out).incomplete, 0);
   for (const root of roots) readers.push(require(path.join(root, "sdk/node")).openSync(cwd));
   const hub = readers[0].getNodesByName("hub")[0].id;
-  const cases = {
+  const forward = batches ? readers[0].getNodesInFile("edge.ts").slice(0, 55).map(n => n.id) : [];
+  const lists = [forward, [...forward].reverse()];
+  const cases = batches ? {
+    same: [55, g => [...g.getNodesByIds(forward).values()]],
+    rotating: [55, (g, i) => [...g.getNodesByIds(lists[i % 2]).values()]],
+    absent: [55, g => [...g.getNodesByIds([...forward, "missing"]).values()]],
+  } : {
+    byID: [1, g => [g.getNode(hub)]],
     callers: [64, g => g.getCallers(hub)],
     byFile: [66, g => g.getNodesInFile("edge.ts")],
     warm: [1, (g, i) => g.searchNodes(term(i % 8))],
@@ -60,17 +69,35 @@ try {
   };
   for (let trial = -2; trial < rounds; trial++) {
     for (const [name, [size, query]] of Object.entries(cases)) {
-      const both = [], times = [];
+      const both = [], times = [], samples = [[], []];
       for (const slot of trial % 2 ? [1, 0] : [0, 1]) {
         const results = [];
         const start = process.hrtime.bigint();
-        for (let i = 0; i < count; i++) results.push(query(readers[slot], i));
+        if (latency) {
+          for (let i = 0; i < count; i++) {
+            const before = process.hrtime.bigint();
+            const page = query(readers[slot], i);
+            samples[slot].push(Number(process.hrtime.bigint() - before));
+            results.push(page);
+          }
+        } else {
+          for (let i = 0; i < count; i++) results.push(query(readers[slot], i));
+        }
         times[slot] = Number(process.hrtime.bigint() - start) / count / 1000;
         both[slot] = results;
       }
       assert.ok(both[0].every(page => page.length === size), name);
+      if (name === "byID") assert.ok(both[0].every(([node]) => node.id === hub && node.name === "hub"));
+      if (batches) {
+        for (const [i, page] of both[0].entries()) {
+          assert.deepEqual(page.map(n => n.id), name === "rotating" ? lists[i % 2] : forward);
+        }
+      }
       assert.deepEqual(both[1], both[0], name);
-      if (trial >= 0) write({ trial, name, baseline_us: times[0], candidate_us: times[1] });
+      if (trial >= 0) {
+        const measures = latency ? { samples_ns: samples } : { baseline_us: times[0], candidate_us: times[1] };
+        write({ trial, name, ...measures });
+      }
     }
   }
   assert.deepEqual(roots.map(identity), builds);

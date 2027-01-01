@@ -167,15 +167,17 @@ class Bloodgraph {
   #read(fn) {
     if (!this.#db) throw Error("graph is closed");
     const owner = this.#checkIdentity();
-    this.#db.exec("BEGIN");
+    // Keep transaction boundaries and identity checks on every read.
+    // These scalar queries need no column names or result objects.
+    this.#stmt("BEGIN").get();
     try {
-      if (this.#stmt("PRAGMA user_version").get().user_version !== format) {
+      if (this.#stmt("PRAGMA user_version", true).get()[0] !== format) {
         throw Error("unsupported index version; check the build and run sync");
       }
-      if (this.#stmt("SELECT owner FROM project_identity WHERE slot=1").get()?.owner !== owner) {
+      if (this.#stmt("SELECT owner FROM project_identity WHERE slot=1", true).get()?.[0] !== owner) {
         throw Error("workspace mismatch; restore the original index or use a clean copy");
       }
-      const version = this.#stmt("PRAGMA data_version").get().data_version;
+      const version = this.#stmt("PRAGMA data_version", true).get()[0];
       if (this.#validatedVersion !== version) {
         // Check the reader's projections in the pinned snapshot before
         // exposing a new reader or reusing one after an external commit.
@@ -187,7 +189,7 @@ class Bloodgraph {
       }
       return fn(version);
     } finally {
-      this.#db.exec("ROLLBACK");
+      this.#stmt("ROLLBACK").get();
     }
   }
 
@@ -197,6 +199,32 @@ class Bloodgraph {
   }
 
   getNode(id) { return this.#read(() => this.#lookup(id)); }
+
+  #rowsByIds(ids) {
+    const stmt = this.#stmt(`SELECT ${fields} FROM json_each(?) j
+      CROSS JOIN symbols s ON s.id=j.value CROSS JOIN files f ON f.path=s.path
+      ORDER BY j.key`, true);
+    return stmt.all(JSON.stringify(ids));
+  }
+
+  getNodesByIds(ids) {
+    if (!Array.isArray(ids)) throw TypeError("expected an array of node IDs");
+    const keys = [...new Set(ids)];
+    if (keys.some(id => typeof id !== "string")) throw TypeError("expected string node IDs");
+    return this.#read(() => {
+      const result = new Map();
+      // One committed snapshot, including across chunk boundaries. No
+      // mutable nodes or negative results are shared with later calls.
+      for (let i = 0; i < keys.length; i += 512) {
+        const chunk = keys.slice(i, i + 512);
+        for (const row of this.#rowsByIds(chunk)) {
+          const item = node(row);
+          result.set(item.id, item);
+        }
+      }
+      return result;
+    });
+  }
 
   #select(condition, ...params) {
     return this.#read(() => this.#stmt(
@@ -231,10 +259,7 @@ class Bloodgraph {
     // Only the IDs from Blood's order cross the batch boundary. For
     // short pages, indexed point reads avoid the JSON and sort overhead.
     if (selected.length >= 8) {
-      const stmt = this.#stmt(`SELECT ${fields} FROM json_each(?) j
-        CROSS JOIN symbols s ON s.id=j.value CROSS JOIN files f ON f.path=s.path
-        ORDER BY j.key`, true);
-      rows = stmt.all(JSON.stringify(selected.map(h => h.id)));
+      rows = this.#rowsByIds(selected.map(h => h.id));
       if (rows.length !== selected.length) throw Error("index changed; retry");
     }
     return selected.map(({ id, path, first }, rank) => {

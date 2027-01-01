@@ -48,6 +48,27 @@ class SDKPaths(unittest.TestCase):
         self.assertEqual(result[3]["diagnostic"], "YELLOW")
         self.assertEqual(result[3]["best"], "development")
 
+    def test_id_diagnostic_requires_complete_named_sweep_and_batch(self):
+        header = dict(self.events[0], idsOnly=True, count=110)
+        events = [header]
+        names = ["entry", *(f"{layer}{i}" for layer in ("left", "right") for i in range(24)),
+                 "finish", "isolated", "a", "b", "c", "d"]
+        sites = [[name, "function", "routes.ts", i + 1] for i, name in enumerate(names)]
+        for label in ("hot", "sweep", "batch"):
+            for slot in range(3):
+                events.append(dict(workload=label, slot=slot, sites=sites[:1] if label == "hot" else sites))
+            for row in self.events[4:40]:
+                events.append(dict(row, label=label, times_ns=[1000] * 110))
+        events.append(self.events[-1])
+        result = score(events)
+        self.assertEqual(len(result), 12)
+        self.assertEqual({row["samples"] for row in result}, {1320})
+        with self.assertRaises(ValueError):
+            score(events[:-40] + events[-1:])
+        sites[-1][0] = "not-a-target"
+        with self.assertRaises(ValueError):
+            score(events)
+
     def test_refuse_drift(self):
         for index, field, value in [
             (0, "input", "changed"),

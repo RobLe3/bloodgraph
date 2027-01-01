@@ -10,9 +10,11 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 
-const roots = process.argv.slice(2).map(p => fs.realpathSync(p));
+const idsOnly = process.argv[2] === "--ids";
+const roots = process.argv.slice(idsOnly ? 3 : 2).map(p => fs.realpathSync(p));
 assert.ok([1, 2, 3].includes(roots.length), "usage: node sdk-paths.cjs BASE [CANDIDATE | RELEASE DEV]");
 const peers = roots.length === 3;
+if (idsOnly) assert.ok(peers && !process.env.BG_PATH_SPARSE, "usage: --ids BG RELEASE DEV");
 const pins = [null, "1dd70eb2f9987e2110f8962557f467f6107a94ae", "84428f9836c126e8fff812c0e4bb592d0bc3f13f"];
 const suffix = process.platform === "win32" ? ".exe" : "";
 const hash = data => createHash("sha256").update(data).digest("hex");
@@ -122,10 +124,55 @@ try {
     return ids;
   });
   const sparse = process.env.BG_PATH_SPARSE === "1";
-  const count = sparse ? 128 : 20, rounds = sparse ? 24 : 12;
+  const count = idsOnly ? functions.size * 2 : sparse ? 128 : 20, rounds = sparse ? 24 : 12;
   emit({ builds, node: process.version, os: process.platform, arch: process.arch,
-    input: hash(source), width, count, rounds, profile, sparse });
-  for (const [label, start, end, size] of [
+    input: hash(source), width, count, rounds, profile, sparse, idsOnly });
+  function measure(label, invoke, expected) {
+    for (let round = -2; round < rounds; round++) {
+      const order = peers ? [[0,1,2],[2,1,0],[1,2,0],[0,2,1],[2,0,1],[1,0,2]][(round+6)%6]
+        : round % 2 ? [1, 0] : [0, 1];
+      for (const slot of order) {
+        const times = [], results = [];
+        const cpu = process.cpuUsage();
+        for (let j = 0; j < count; j++) {
+          const begin = process.hrtime.bigint();
+          const result = invoke(slot, j);
+          times.push(Number(process.hrtime.bigint() - begin));
+          results.push(result);
+        }
+        const { user, system } = process.cpuUsage(cpu);
+        results.forEach((result, j) => assert.deepEqual(result, expected(slot, j)));
+        if (round >= 0) emit({ label, round, slot, times_ns: times, cpu_us: user + system });
+      }
+    }
+  }
+  if (idsOnly) {
+    // Warm ID lookups on the same fully checked graph, not traversal times.
+    const all = [...functions.keys()];
+    for (const label of ["hot", "sweep", "batch"]) {
+      const keys = label === "hot" ? ["entry"] : all;
+      const records = readers.map((reader, slot) => {
+        const byName = new Map(reader.getNodesByKind("function").map(node => [node.name, node]));
+        const expected = keys.map(name => byName.get(name));
+        const sites = expected.map(n => [n.name, n.kind, n.filePath, n.startLine]);
+        assert.deepEqual(sites, keys.map(k => [k, "function", "routes.ts", all.indexOf(k) + 1]));
+        emit({ workload: label, slot, sites });
+        return expected;
+      });
+      if (label === "batch") {
+        const ids = records.map(nodes => nodes.map(n => n.id));
+        const maps = records.map(nodes => new Map(nodes.map(n => [n.id, n])));
+        for (const [slot, reader] of readers.entries()) {
+          assert.deepEqual(reader.getNodesByIds([]), new Map());
+          assert.deepEqual(reader.getNodesByIds([...ids[slot], "missing", ids[slot][0]]), maps[slot]);
+        }
+        measure(label, slot => readers[slot].getNodesByIds(ids[slot]), slot => maps[slot]);
+        continue;
+      }
+      const expected = (slot, j) => records[slot][j % keys.length];
+      measure(label, (slot, j) => readers[slot].getNode(expected(slot, j).id), expected);
+    }
+  } else for (const [label, start, end, size] of [
     ["one", "a", "b", 2], ["chain", "a", "d", 4], ["fan", "entry", "finish", 4],
     ["cycle", "entry", "isolated", 0], ["near", "entry", "left0", 2],
   ]) {
@@ -155,23 +202,7 @@ try {
       emit({ label, scans, rows, returned: size });
       continue;
     }
-    for (let round = -2; round < rounds; round++) {
-      const order = peers ? [[0,1,2],[2,1,0],[1,2,0],[0,2,1],[2,0,1],[1,0,2]][(round+6)%6]
-        : round % 2 ? [1, 0] : [0, 1];
-      for (const slot of order) {
-        const times = [], results = [];
-        const cpu = process.cpuUsage();
-        for (let j = 0; j < count; j++) {
-          const begin = process.hrtime.bigint();
-          const result = readers[slot].findPath(...args[slot]);
-          times.push(Number(process.hrtime.bigint() - begin));
-          results.push(result);
-        }
-        const { user, system } = process.cpuUsage(cpu);
-        for (const result of results) assert.deepEqual(result, routes[slot]);
-        if (round >= 0) emit({ label, round, slot, times_ns: times, cpu_us: user + system });
-      }
-    }
+    measure(label, slot => readers[slot].findPath(...args[slot]), slot => routes[slot]);
   }
   assert.deepEqual(roots.map(identity), builds);
   emit({ verified: true });

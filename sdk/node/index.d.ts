@@ -7,6 +7,7 @@ declare class Bloodgraph {
   getProjectRoot(): string;
   getCallCoverage(): { exhaustive: false; warning: string };
   getNode(id: string): Bloodgraph.Node | null;
+  getNodesByIds(ids: readonly string[]): Map<string, Bloodgraph.Node>;
   getNodesByName(name: string): Bloodgraph.Node[];
   getNodesByKind(kind: string): Bloodgraph.Node[];
   getNodesInFile(file: string): Bloodgraph.Node[];

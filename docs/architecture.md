@@ -122,3 +122,7 @@ and the storage transaction retains the previous nonlexical edges.
 [Python namespace portions](adr/100.md) are temporary directory keys
 derived from indexed Python files, not new symbols, search roots or
 public exports. The resolver discards them with the transaction.
+
+[Batch endpoint reads](adr/101.md) use the optional SDK's read-only
+connection. One validated transaction covers all chunks. The graph
+context still owns IDs; the adapter owns map assembly, not ranking.

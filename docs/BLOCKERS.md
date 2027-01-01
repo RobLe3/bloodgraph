@@ -13,6 +13,7 @@
 | P0 [PY-NS](../benchmarks/PYTHON.md#single-root-namespace-packages) | #29, #31 | Format 70 missed 5/5 explicit namespace calls. Format 71 recovered all five and passed four sync/rebuild transitions. Additional roots and dynamic path changes remain open. |
 | P0 [PY-REF](../benchmarks/PYTHON.md#failures-and-remaining-work) | #29, #31 | [Format 70](../benchmarks/PYTHON.md#value-references-and-syntax-recovery) recovered four exact references per pin without adding calls. Check broader receiver and scope cases. |
 | P1 [PY-PARSE](../benchmarks/PYTHON.md#failures-and-remaining-work) | #31 | Format 70 warns on all three known damaged trees. Repair and rollback passed. An unfinished import can still hide a following declaration. |
+| P1 [SDK-IDS](../benchmarks/SDK.md#format-71-id-reads) · #34, #35 | 9056529 lacked the batch method offered by both pins. Per-ID calls repeat validation and can span commits. | [ADR 101](adr/101.md) adds one checked snapshot. Lifecycle, owner loss, duplicate/missing IDs, chunking and both peers tested. Require 2× warm performance without stale results; all 12 initial cells red. |
 | P1 [SDK-WARM](REVIEW-2027-01-01.md#p1-sdk-warm--explain-the-linux-sdk-losses-by-operation) | #34, #35 | Profile the archived hot-ID and sweep-ID losses. Keep separate from SDK-TAIL and initialization. |
 | P1 [GRAPH-COVERAGE](REVIEW-2027-01-01.md#p1-graph-coverage--reconcile-fewer-call-rows-before-crediting-speed) | #29, #31, #35, #37 | Reconcile the reported 11.6% row difference. Do not equate it with a recall deficit or a speed advantage. |
 

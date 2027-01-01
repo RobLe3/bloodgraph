@@ -266,3 +266,31 @@ python3 -B benchmarks/sdk_paths.py .build/paths.jsonl
 Local raw evidence: `.build/paths70/`, including failed-to-repeat tails,
 the early-return experiment, input and binary identities. No new memory,
 storage, multi-reader or maximum-load qualification.
+
+## Format 71 ID reads
+
+On 9056529, `getNodesByIds([])` failed with a missing-method error.
+Both pinned CodeGraph libraries provide it. [ADR 101](../docs/adr/101.md)
+adds the API and reuses transaction statements. [Uncached batch
+comparison](sdk-ids-v71-uncached.csv), macOS ARM64, Node 24.20.0: all
+12 cells red. BG hot-ID p50 22.042 µs and sweeping-ID p50 21.000 µs
+vs 0.125 µs on both pins. One batch of 55 IDs took 83.250 µs vs 3.958
+and 4.041 µs. This is a whole batch, not time per node. The pins can
+serve these nodes from their in-memory query caches. BG still checks
+the filesystem on every public read. No conclusion about larger working
+sets follows from 55 functions.
+
+Use the [path fixture](#format-70-sdk-paths) with `--ids` instead of
+path requests. Check every declared function and the exact 651-call
+multiset, then verify every returned object against its engine's record
+and every name, kind, file and line against the fixture. The batch probe
+also checks duplicates, missing IDs and empty input. Each of six engine
+orders runs twice after two warmup rounds. A round makes 110 requests
+per engine, giving 1,320 samples per operation and engine. CPU includes
+the timing loop, not result verification. Sub-microsecond cache hits
+approach clock resolution. Do not extrapolate precise speedup ratios.
+
+```sh
+"$NODE24" --no-warnings benchmarks/sdk-paths.cjs --ids "$BG" "$CG_RELEASE" "$CG_DEV" > .build/ids.jsonl
+python3 -B benchmarks/sdk_paths.py .build/ids.jsonl
+```

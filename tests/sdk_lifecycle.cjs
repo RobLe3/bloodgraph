@@ -56,6 +56,17 @@ async function checkWriter(graph, id) {
     assert.throws(() => Graph.openSync(work, readOnly), /unsupported index version/);
     await assert.rejects(Graph.open(work, readOnly), /unsupported index version/);
     writer.exec(`PRAGMA user_version=${format}`);
+    // A missing owner returns no row, not a row with an empty value.
+    // Repeated exceptions must leave the same reader ready to recover.
+    const { owner } = writer.prepare("SELECT owner FROM project_identity WHERE slot=1").get();
+    writer.exec("BEGIN IMMEDIATE; DELETE FROM project_identity");
+    assert.equal(graph.getNode(id).name, query);
+    writer.exec("COMMIT");
+    assert.throws(() => graph.getNode(id), /workspace mismatch/);
+    assert.throws(() => graph.searchNodes(query), /workspace mismatch/);
+    assert.throws(() => graph.getNodesByIds([]), /workspace mismatch/);
+    assert.throws(() => graph.getNodesByIds([id]), /workspace mismatch/);
+    writer.prepare("INSERT INTO project_identity(slot, owner) VALUES(1, ?)").run(owner);
     const recovered = Graph.openSync(work, readOnly);
     try {
       assert.equal(recovered.getNode(id).name, query);
@@ -78,10 +89,28 @@ async function main() {
     const original = checkSearch(graph);
     assert.equal(original.length, 2);
     const retired = original[0].node;
+    const survivor = original[1].node;
+    const ids = Object.freeze([survivor.id, "missing", retired.id, survivor.id]);
+    assert.deepEqual(graph.getNodesByIds([]), new Map());
+    const batch = graph.getNodesByIds(ids);
+    assert.deepEqual([...batch], [[survivor.id, survivor], [retired.id, retired]]);
+    batch.get(retired.id).name = "modified";
+    assert.equal(graph.getNodesByIds([retired.id]).get(retired.id).name, query);
+    assert.throws(() => graph.getNodesByIds("wrong"), TypeError);
+    assert.throws(() => graph.getNodesByIds([retired.id, null]), TypeError);
+    const missing = Array.from({length: 1100}, (_, i) => "missing:" + i);
+    assert.deepEqual([...graph.getNodesByIds([retired.id, ...missing, survivor.id, retired.id])],
+      [[retired.id, retired], [survivor.id, survivor]]);
     await checkWriter(graph, retired.id);
+    // Refill the cache after owner/format restoration. Editing the
+    // provider must invalidate that positive even with identical keys.
+    assert.deepEqual([...graph.getNodesByIds(ids)], [[survivor.id, survivor], [retired.id, retired]]);
+    assert.deepEqual([...graph.getNodesByIds([retired.id, survivor.id])],
+      [[retired.id, retired], [survivor.id, survivor]]);
     write(retired.filePath, "retiredMarker");
     assert.equal(run("sync").changed, 1);
     assert.equal(graph.getNode(retired.id), null);
+    assert.deepEqual([...graph.getNodesByIds(ids)], [[survivor.id, survivor]]);
     const current = checkSearch(graph);
     assert.deepEqual(current.map(h => h.node.id), [original[1].node.id]);
     assert.equal(graph.searchNodes("retiredMarker")[0].node.filePath, retired.filePath);
@@ -98,6 +127,7 @@ async function main() {
       fs.renameSync(path.join(moved, ".bloodgraph"), index);
       try {
         assert.throws(() => graph.getNode(retired.id), /workspace replaced/);
+        assert.throws(() => graph.getNodesByIds([survivor.id]), /workspace replaced/);
         assert.throws(() => graph.searchNodes(query), /workspace replaced/);
       } finally {
         fs.renameSync(index, path.join(moved, ".bloodgraph"));
@@ -119,6 +149,7 @@ async function main() {
     }
   } finally {
     graph.close();
+    assert.throws(() => graph.getNodesByIds([]), /closed/);
   }
   assert.throws(() => graph.searchNodes(query), /closed/);
   assert.equal(fs.existsSync(path.join(work, ".codegraph")), false);

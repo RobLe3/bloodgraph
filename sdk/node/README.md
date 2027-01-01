@@ -55,3 +55,12 @@ current read snapshot, including the starting node with a null edge. It
 returns null for an absent endpoint or an unreachable target. An empty
 filter permits all indexed edge kinds. [Measured path costs](../../benchmarks/SDK.md#format-70-sdk-paths)
 vary considerably by graph shape.
+
+## Read many nodes
+
+Use `const byId = graph.getNodesByIds(ids)` for a list of endpoints.
+The synchronous result is a new `Map<string, Node>` for one committed
+snapshot. Keys follow first occurrence in the input. Duplicate IDs
+collapse; missing IDs are absent. A missing workspace or owner is still
+an error, even with an empty list. [ID timings](../../benchmarks/SDK.md#format-71-id-reads)
+are separate from traversal and search measurements.
