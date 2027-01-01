@@ -129,6 +129,7 @@ def apply(kernel: Path, adapter: Path):
 
     edit(
         "swift.rs",
+        ("self.node_ids.push(id);", "self.node_ids.push(id);\n        self.bg_target_function(row, kind, node);"),
         ("    tree_has_error: bool,", "    bg_owner_syntax: bool,\n    tree_has_error: bool,"),
         (
             "tree_has_error: tree.root_node().has_error(),",
@@ -140,7 +141,7 @@ def apply(kernel: Path, adapter: Path):
         ),
         (
             "w.flush_fn_ref_candidates();",
-            "w.bg_values(tree.root_node());\n    w.flush_fn_ref_candidates();",
+            "w.bg_manifest(tree.root_node());\n    w.bg_values(tree.root_node());\n    w.flush_fn_ref_candidates();",
         ),
         (
             'self.push_ref_at(from_row, &type_name, edge_kind_index("references").unwrap(), node);',
@@ -154,6 +155,8 @@ def apply(kernel: Path, adapter: Path):
         ),
     )
     with (kernel / "src/swift.rs").open("a") as out:
+        out.write("\n" + (adapter.parent / "swift_manifest.rs").read_text())
+        out.write("\n" + (adapter.parent / "swift_parameters.rs").read_text())
         out.write("\n" + (adapter.parent / "swift_owner.rs").read_text())
         out.write("\n" + (adapter.parent / "swift_values.rs").read_text())
         out.write("\n" + (adapter.parent / "swift_stored.rs").read_text())

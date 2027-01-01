@@ -136,3 +136,4 @@
 - [134 Resolve Dart parameter calls through the imported class](134.md)
 - [135 Resolve direct parameter calls within Go and Java packages](135.md)
 - [136 Preserve the Rust module on an explicit parameter type](136.md)
+- [137 Resolve Swift parameter calls inside proven package targets](137.md)

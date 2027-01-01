@@ -2,6 +2,14 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Swift package receivers — format 106, local only
+
+[Compiler-backed SwiftPM calls](benchmarks/DEPTH.md#swift-package-receivers): 0/7 → 7/7, no extras. Each pin found 4/7 and added three wrong calls. Swift's typed AST caught two incorrect destinations in an early experiment. The final implementation passed 36 rebuild-equivalent states, including manifest selection, shadows and restoration. Isolated 105→106 sync added exactly seven calls and refused a downgrade. Evidence: `.build/swift106/`.
+
+The flat source-only audit was byte-identical to format 105 (8/10, both Swift misses remain). The 211-file comparison, diagnostics and differences were unchanged. Strict review is still blocked at 718/708 unexplained plus five unsupported per pin. Next: review the seven Swift differences per pin, including the apparent cross-file field call, separately from package inference.
+
+Offline `make test` passed, including 133 benchmark tests. Also passed 19 native tests, 47 routes, 153 contracts, 35/35 basic and 18/18 advanced controls, both 1,500-call Python sets, 492 SDK opens and 984 live responses. Trial cleanup retained the controlled worker and discarded two superseded executables. The separate full-suite build has a different hash. No release or performance qualification.
+
 ## Rust child-module calls — format 105, local only
 
 [Cross-file parameters](benchmarks/DEPTH.md#rust-child-receivers) improved from 6/10 to 8/10. The first worker linked the inherent method instead of a competing by-value trait method. Rustc MIR confirmed the wrong target. The corrected worker withholds that link and restores the inherent call when the trait is removed. Seventeen incremental states matched clean builds. Isolated 104→105 sync added one Rust call without losses and refused downgrade. Strict depth review remains blocked at 718/708 unexplained plus five unsupported per pin.

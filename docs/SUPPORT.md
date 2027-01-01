@@ -324,3 +324,9 @@ the optional SDK with the worker; keep a separate old index for rollback.
 expected Rust call, removed no relationship, preserved workspace
 identity and matched a clean index. Format 104 refused a downgrade.
 This checks development builds only.
+
+**Format 106.** Isolated macOS ARM64 sync from 105 added seven Swift
+calls with no lost edge, preserved workspace identity and matched a
+clean index. The previous binary refused to sync the upgraded index.
+Use a matched SDK and worker. This is a local development check, not
+distribution qualification.

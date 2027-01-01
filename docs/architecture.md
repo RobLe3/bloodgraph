@@ -281,3 +281,9 @@ and targets. It does not infer a runtime override.
 resolver. The caller supplies the path and arity; the provider supplies
 visibility, owner and receiver shape. Neither a matching name alone
 nor a nearby source file establishes a call.
+
+[Swift target ownership](adr/137.md) belongs to the package linker.
+The syntax adapter records literal target names, declared methods and
+scoped call sites. It does not choose providers or load package code.
+The linker rejects conflicting owners inside a target, not namesakes
+in other modules.

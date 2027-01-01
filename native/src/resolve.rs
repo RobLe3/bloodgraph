@@ -1794,6 +1794,9 @@ fn derive(db: &Connection, paths: &[String], staged: bool) -> Res<()> {
     receivers(db, types)?;
     owner_calls(db, staged)?;
     routes::link(db)?;
+    if !staged && (all.contains("Package.swift") || paths.iter().any(|p| p.ends_with("/Package.swift"))) {
+        dispatch::swift::link(db)?;
+    }
     if present("pascal")? {
         pascal::link(db)?;
     }

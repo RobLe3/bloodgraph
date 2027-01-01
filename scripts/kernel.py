@@ -104,6 +104,8 @@ stamp = hashlib.sha256(
     + (adapter.parent / "ruby_scope.rs").read_bytes()
     + (adapter.parent / "ruby_relative.rs").read_bytes()
     + (adapter.parent / "ruby_class.rs").read_bytes()
+    + (adapter.parent / "swift_manifest.rs").read_bytes()
+    + (adapter.parent / "swift_parameters.rs").read_bytes()
     + (adapter.parent / "swift_owner.rs").read_bytes()
     + (adapter.parent / "dart_library.rs").read_bytes()
     + (adapter.parent / "dart_members.rs").read_bytes()

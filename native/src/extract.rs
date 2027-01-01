@@ -378,7 +378,13 @@ fn decode(
         {
             return Err("invalid reference flags".into());
         }
-        let kind = if r[4] == 200 {
+        let kind = if r[4] == 197 && path.rsplit('/').next() == Some("Package.swift") {
+            "swift_target"
+        } else if r[4] == 198 && path.ends_with(".swift") {
+            "swift_member"
+        } else if r[4] == 199 && path.ends_with(".swift") {
+            "swift_param"
+        } else if r[4] == 200 {
             "function_ref"
         } else if r[4] == 201 {
             // Private code in the pinned TS/JS walker, not an upstream ABI kind.

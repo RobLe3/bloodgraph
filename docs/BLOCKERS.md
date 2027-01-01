@@ -609,3 +609,15 @@ could misdirect impact analysis. [ADR 136](adr/136.md) excludes competing
 trait scopes. The corrected worker passed the add/remove trait check,
 including restoration of the valid call, and 17 incremental states.
 Resolving the actual trait target and imported aliases remains open.
+
+**SWIFT-PARAM / SWIFT-SHADOW (local, macOS ARM64):** 154df3d lost
+all seven calls in the [SwiftPM control](../benchmarks/DEPTH.md#swift-package-receivers).
+An initial format-106 worker then propagated the outer type through
+`if let` and `guard let`, attributing callers to the wrong method.
+Swift compiler declarations point to Beta, not Alpha. A text-only
+manifest reader also missed the generated library layout. Require 7/7
+destinations without extras, no test-target leakage, and rebuild equality
+on binding and manifest edits. [ADR 137](adr/137.md) now passes these
+checks. The original source-only cases still miss both calls. Track
+compiler file-list evidence separately from SwiftPM. Never guess module
+ownership to fill an empty caller list.

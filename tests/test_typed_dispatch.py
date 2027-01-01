@@ -87,6 +87,163 @@ impl Beta {
         alt.unlink()
         self.package_graph([])
 
+    def test_swift_parameters_need_an_unambiguous_package_target(self):
+        manifest = self.root / "Package.swift"
+        source = """// swift-tools-version: 5.9
+import PackageDescription
+let package = Package(name: "Store", targets: [
+    .target(name: "Core"),
+    .target(name: "Other")
+])
+"""
+        for name in ("Core", "Other"):
+            (self.root / "Sources" / name).mkdir(parents=True)
+        core = self.root / "Sources/Core"
+        caller = core / "Caller.swift"
+        provider = core / "Models/Types.swift"
+        provider.parent.mkdir()
+        entry = """func query(_ item: Alpha) -> Int {
+    _ = item.score()
+    return item.score()
+}
+func shadow(_ item: Alpha) -> Int { let item = Beta(); return item.score() }
+func wrong(_ item: Beta) -> Int { return item.score(1) }
+func callback(_ item: Alpha) { consume { item in item.score() } }
+"""
+        library = """public struct Alpha {
+  public func score() -> Int { 1 }
+}
+struct Beta {
+  func score() -> Int { 2 }
+}
+"""
+        caller.write_text(entry)
+        provider.write_text(library)
+        (core.parent / "Other/Decoy.swift").write_text(library)
+        cli(self.root, "index")
+        a = [("query", "Sources/Core/Models/Types.swift", "Alpha::score", 2)] * 2
+        b = [("query", "Sources/Core/Models/Types.swift", "Beta::score", 5)] * 2
+        self.package_graph([])
+        for config, main, types, expected in [
+            (source, entry, library, a),
+            (source, entry.replace("query(_ item: Alpha", "query(_ item: Beta"), library, b),
+            (source.replace('"Core"', '"Elsewhere"'), entry, library, []),
+            (source.replace('"Other"', '"Core"'), entry, library, []),
+            (source.replace('"Core"', '"Core", exclude: ["Models"]'), entry, library, []),
+            (source.replace('"Core"', 'getName()'), entry, library, []),
+            (source + 'print("do not run")\n', entry, library, []),
+            (source[:-4], entry, library, []),
+            (source, entry, library.replace('public struct', 'private struct'), []),
+            (source, entry, library.replace('public func', 'fileprivate func'), []),
+            (source, entry, library.replace('public func', 'static func'), []),
+            (source, entry, library.replace('score()', 'score(_ n: Int)'), []),
+            (source, entry, library.replace('Alpha {', 'Alpha<T> {'), []),
+            (source, entry, library + "struct Alpha {}\n", []),
+            (source, entry, library, a),
+        ]:
+            manifest.write_text(config)
+            caller.write_text(main)
+            provider.write_text(types)
+            self.package_graph(expected)
+        alias = core / "Conflict.swift"
+        for conflict in ["typealias Alpha = Beta", "extension Alpha { func score() -> Int { 2 } }"]:
+            alias.write_text(conflict)
+            self.package_graph([])
+        alias.unlink()
+        self.package_graph(a)
+        provider.unlink()
+        self.package_graph([])
+        provider.write_text(library)
+        self.package_graph(a)
+        manifest.unlink()
+        self.package_graph([])
+
+    def test_swift_optional_and_loop_bindings_do_not_leak(self):
+        (self.root / "Package.swift").write_text(
+            '// swift-tools-version: 5.9\nimport PackageDescription\n'
+            'let package = Package(name: "Store", targets: [.target(name: "Core")])\n')
+        core = self.root / "Sources/Core"
+        core.mkdir(parents=True)
+        (core / "Models.swift").write_text(
+            "struct Alpha { func score() -> Int { 1 } }\n"
+            "struct Beta { func score() -> Int { 2 } }\n")
+        entry = """func query(_ item: Alpha, other b: Beta?) -> Int {
+    if let item = b { return item.score() }
+    return 0
+}
+func guarded(_ item: Alpha, _ b: Beta?) -> Int {
+    guard let item = b else { return 0 }
+    return item.score()
+}
+func loop(_ item: Alpha, _ b: [Beta]) -> Int {
+    for item in b { return item.score() }
+    return 0
+}
+func ok(_ item: Alpha) -> Int { return item.score() }
+func fallback(_ item: Alpha, _ b: Beta?) -> Int {
+    if let item = b { return item.score() } else { return item.score() }
+}
+func unknown(_ item: Alpha, _ b: Unknown?) -> Int {
+    if let item = b { return item.score() }
+    return item.score()
+}
+"""
+        caller = core / "Caller.swift"
+        caller.write_text(entry)
+        cli(self.root, "index")
+        a = ("Sources/Core/Models.swift", "Alpha::score", 1)
+        b = ("Sources/Core/Models.swift", "Beta::score", 2)
+        direct = [(name, *a) for name in ("ok", "fallback", "unknown")]
+        scoped = [(name, *b) for name in ("query", "guarded", "loop", "fallback")]
+        self.package_graph(direct + scoped)
+        caller.write_text(entry.replace("Beta", "Alpha"))
+        self.package_graph(direct + [(r[0], *a) for r in scoped])
+        caller.write_text(entry)
+        self.package_graph(direct + scoped)
+        for marker in (self.root / "Package@swift-6.swift", core / "Package.swift"):
+            marker.write_text("// unknown target selection")
+            self.package_graph([])
+            marker.unlink()
+            self.package_graph(direct + scoped)
+
+    def test_swiftpm_library_layout_does_not_merge_test_targets(self):
+        manifest = self.root / "Package.swift"
+        package = """// swift-tools-version: 6.4
+// Generated library layout.
+import PackageDescription
+let package = Package(
+    name: "Store",
+    products: [
+        .library(name: "Store", targets: ["Store"]),
+    ],
+    targets: [
+        // Literal settings do not move source files.
+        .target(name: "Store", swiftSettings: [
+            .enableUpcomingFeature("ApproachableConcurrency"),
+        ]),
+        .testTarget(name: "StoreTests", dependencies: ["Store"]),
+    ]
+)
+"""
+        for rel in ("Sources/Store", "Tests/StoreTests", "Sources/StoreTests"):
+            folder = self.root / rel
+            folder.mkdir(parents=True)
+            (folder / "Caller.swift").write_text("func ask(_ s: Entry) -> Int { s.read() }")
+            (folder / "Model.swift").write_text("final class Entry { func read() -> Int { 1 } }")
+        manifest.write_text(package)
+        cli(self.root, "index")
+        valid = [("ask", "Sources/Store/Model.swift", "Entry::read", 1)]
+        self.package_graph(valid)
+        for changed in (package.replace("swiftSettings:", "plugins:"),
+                        package.replace('.target(name: "Store"', '.target(name: name'),
+                        package.replace("swiftSettings:", 'path: "Elsewhere", swiftSettings:'),
+                        package.replace('["Store"]', '[resolve()]'),
+                        package + "package.targets = []\n"):
+            manifest.write_text(changed)
+            self.package_graph([])
+        manifest.write_text(package)
+        self.package_graph(valid)
+
     def test_go_package_scope(self):
         (self.root / "entry.go").write_text("""package demo
 func run() int { return load()+load() }

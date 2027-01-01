@@ -333,3 +333,8 @@ Dart passed these two cases each. Rust and Swift missed both.
 two Rust calls (8/10 overall). The original Swift inputs do not supply
 a module boundary; do not credit a metadata-enriched run as an answer
 to the source-only comparison.
+
+[Format 106](../benchmarks/DEPTH.md#swift-package-receivers) recovered
+7/7 Swift calls with explicit target metadata and no extras. Each pin
+matched 4/7 and added three wrong targets. Do not pool this fixture
+with the source-only control or infer full SwiftPM support.
