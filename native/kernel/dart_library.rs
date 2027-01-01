@@ -100,6 +100,13 @@ impl<'t> Walker<'t> {
         for node in root.named_children(&mut root.walk()) {
             match node.kind() {
                 "part_directive" | "part_of_directive" => return,
+                "class_definition" | "enum_declaration" => {
+                    // A named extension can also look like a class in the
+                    // symbol table. Only export names backed by type syntax.
+                    if let Some(id) = node.child_by_field_name("name") {
+                        facts.push((0, node, format!("type {} -", self.text(id))));
+                    }
+                }
                 "import_or_export" => {
                     let Some(fact) = self.bg_directive(node) else {
                         return;

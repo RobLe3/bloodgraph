@@ -29,6 +29,7 @@ struct Unit {
     exports: Vec<Route>,
     names: HashSet<String>,
     functions: HashMap<String, (String, usize)>,
+    types: HashMap<String, Option<String>>,
 }
 
 fn relative(from: &str, uri: &str) -> Option<String> {
@@ -54,7 +55,7 @@ fn lookup<'a>(
     units: &'a HashMap<String, Unit>,
     from: &str,
     call: &str,
-    arity: usize,
+    arity: Option<usize>,
 ) -> Option<&'a str> {
     let caller = units.get(from)?;
     let (prefix, name) = call.split_once('.').unwrap_or(("-", call));
@@ -81,11 +82,19 @@ fn lookup<'a>(
         }
         let lib = units.get(path)?;
         if lib.names.contains(name) {
-            let (id, params) = lib.functions.get(name)?;
-            if *params != arity || answer.is_some() {
+            if answer.is_some() {
                 return None;
             }
-            answer = Some(id.as_str());
+            answer = Some(match arity {
+                Some(arity) => {
+                    let (id, params) = lib.functions.get(name)?;
+                    if *params != arity {
+                        return None;
+                    }
+                    id.as_str()
+                }
+                None => lib.types.get(name)?.as_deref()?,
+            });
         } else {
             for route in &lib.exports {
                 if route.exposes(name) {
@@ -133,11 +142,18 @@ pub(super) fn link(db: &Connection) -> Res<()> {
                 lib.functions
                     .insert(name.to_owned(), (source.to_owned(), value.parse()?));
             }
-            "call" => sites.push((
+            "type" => {
+                lib.types.insert(name.to_owned(), None);
+            }
+            "call" | "alias" => sites.push((
                 path.to_owned(),
                 source.to_owned(),
                 name.to_owned(),
-                value.parse()?,
+                if kind == "call" {
+                    Some(value.parse()?)
+                } else {
+                    None
+                },
                 row.get::<_, u32>(3)?,
             )),
             _ => return Err("invalid Dart reference".into()),
@@ -147,7 +163,7 @@ pub(super) fn link(db: &Connection) -> Res<()> {
         return Ok(());
     }
     let mut stmt = db.prepare(
-        "SELECT s.path,s.name FROM files f CROSS JOIN symbols s INDEXED BY sym_path ON s.path=f.path
+        "SELECT s.path,s.name,s.kind,s.id FROM files f CROSS JOIN symbols s INDEXED BY sym_path ON s.path=f.path
          WHERE f.lang='dart' AND s.kind NOT IN ('file','import') AND s.q=s.name"
     )?;
     let mut rows = stmt.query([])?;
@@ -156,13 +172,23 @@ pub(super) fn link(db: &Connection) -> Res<()> {
             let name = row.get_ref(1)?.as_str()?;
             if !unit.names.insert(name.to_owned()) {
                 unit.functions.remove(name);
+                unit.types.remove(name);
+            } else if matches!(row.get_ref(2)?.as_str()?, "class" | "enum") {
+                if let Some(id) = unit.types.get_mut(name) {
+                    *id = Some(row.get(3)?);
+                }
             }
         }
     }
-    let mut insert = db.prepare_cached("INSERT INTO edges VALUES(?,?,?,'calls',?,1)")?;
+    let mut insert = db.prepare_cached("INSERT INTO edges VALUES(?,?,?,?,?,1)")?;
     for (path, src, name, arity, line) in sites {
         if let Some(target) = lookup(&units, &path, &name, arity) {
-            insert.execute(params![path, src, target, line])?;
+            let relation = if arity.is_some() {
+                "calls"
+            } else {
+                "references"
+            };
+            insert.execute(params![path, src, target, relation, line])?;
         }
     }
     Ok(())

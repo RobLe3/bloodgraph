@@ -254,3 +254,7 @@ The worker checks the exact target in the parent directory's module.
 [Dart function values](adr/130.md) are local syntax evidence, not
 invocations. The adapter stores a reference per occurrence under its
 owner. Import lookup remains a separate responsibility.
+
+[Dart typedefs](adr/131.md) use source positions for lexical scope.
+Prefixed types enter the library resolver separately from function
+calls. Changing the exporting file can invalidate a type reference.

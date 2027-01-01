@@ -12,7 +12,7 @@ python3 benchmarks/dispatch_sites.py --node "$NODE24" --diagnose
 
 All inputs live in disposable copies. No downloaded project is run. Read the CSV values: successful execution means the audit ran, not that parity passed.
 
-[Latest depth review (v99)](#dart-function-values) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
+[Latest depth review (v100)](#dart-typedef-scope) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
 
 ## Three different questions
 
@@ -1018,3 +1018,61 @@ python3 benchmarks/test_dart_evidence.py
 
 Local evidence: `.build/dart99/`. Use final for the corrected worker,
 not candidate, which predates the label correction.
+
+## Dart typedef scope
+
+[Matrix](depth-v100.csv) · [Affected sites](dart-aliases-v100.csv) ·
+[Analyzer control](dart_aliases.py) · [ADR 131](../docs/adr/131.md)
+
+The [two-file control](../tests/fixtures/dart/aliases/types.dart) gives
+two libraries identically named classes. Renaming each of four class
+declarations independently established ten analyzer positions, including
+two uses of the same imported type on one line. The unchanged fixture
+passed Dart 3.14.5 analysis before mutation.
+
+| Engine | Local | Prefixed | Extra targets |
+|---|---:|---:|---:|
+| Bloodgraph 99 | 0/6 | 0/4 | 0 |
+| Bloodgraph 100 | 6/6 | 4/4 | 0 |
+| CodeGraph release | 6/6 | 0/4 | 4 |
+| CodeGraph development | 6/6 | 0/4 | 4 |
+
+Both pins linked prefixed names to local classes. The first format-100
+worker passed the positive control but linked an imported type through
+a shadowed prefix. The analyzer rejected both the typedef parameter and
+the nested function-type parameter cases. The revised worker rejected
+both. Thirteen states across two tests matched clean rebuilds.
+
+In the 211-file comparison, one more directed pair per pin now agrees:
+TortureTypedefs.dart:44 refers to the local class T at line 13. Five
+previously collapsed second occurrences also returned. No earlier Dart
+occurrence disappeared. Line 58 still has invalid modifiers. The analyzer
+confirmed its type positions, not the validity of the declaration.
+
+The pinned input has no model.dart. Five reference-only pairs per pin
+(six occurrences) point to the wrong class: four pairs to local Report
+and one to Box in an unrelated file. Renaming local classes did not
+affect the prefixed sites. In a separate disposable copy, adding a
+synthetic model and then removing its Report or Box produced diagnostics
+at the prefixed uses. The overlay never entered a graph comparison.
+Bloodgraph leaves those sites unresolved on the actual inputs.
+
+Strict review still fails: 755 release and 745 development differences
+are unexplained, including 104 Dart differences per pin. Five unsupported
+relationships per pin remain. Of the 31 groups with different graphs,
+29 still have unresolved or unsupported pairs. The largest open counts
+per pin are Dart (104), Scala (59), Pascal/Delphi (49, including one
+unsupported), Kotlin (48) and C++ (47). This ranks the review workload,
+not language accuracy. Twenty-two of 211 files still have diagnostics.
+
+Use the same setup as the function-value test, with format 100 in AFTER
+and 37f85b4 for the expected failure:
+
+```sh
+python3 benchmarks/dart_aliases.py --dart "$DART" --bin-dir "$AFTER" --builds "$BUILDS" --node "$NODE24" --typedef-source "$CODEGRAPH_SRC/__tests__/fixtures/kernel-parity/TortureTypedefs.dart"
+python3 tests/test_routes.py -k test_dart_typedef
+python3 benchmarks/test_dart_evidence.py
+```
+
+Local evidence: `.build/typedef100/corrected/`. The directory named
+final contains the first worker, which failed the prefix test.

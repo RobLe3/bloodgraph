@@ -465,3 +465,23 @@ binder. The revised parser distinguishes labels and call heads from
 bindings. The Dart analyzer distinguishes the argument from the label.
 Four states now preserve the value and call separately, reject parameter
 shadowing and match clean rebuilds. Complex patterns still need review.
+
+### DART-TYPEDEF · #29, #31 · unrelated parameters hide class uses
+
+On macOS ARM64, 37f85b4 missed all ten [typedef sites](../benchmarks/DEPTH.md#dart-typedef-scope).
+One parameter masked an entire file, and a prefix excluded a name from
+local lookup without routing it to its library. Format 100 matched the
+ten analyzer positions with no extra targets. Eight library states
+matched clean rebuilds, including filtering, competing imports and
+replacement of a class with an extension. Verify package and part
+boundaries before relying on arbitrary project layouts.
+
+### DART-PREFIX · #29 · type parameters shadow import prefixes
+
+The first format-100 worker linked the imported class in
+`typedef Use<M> = M.Item;` despite an analyzer error. The same issue
+affected function-type parameters declared after the return type.
+Reject a masked prefix rather than navigating to the wrong file.
+The corrected worker passed five states including the two denied
+cases, two positive cases and reintroduction. Broader inheritance
+and method scope checks remain open.

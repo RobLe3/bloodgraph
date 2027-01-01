@@ -298,5 +298,11 @@ complex expressions and real module trees still need verification.
 [Format 99](../benchmarks/DEPTH.md#dart-function-values) matched eight
 Dart function values and five calls with no extras. Each pin recorded
 five values, three extra references and all five calls. The earlier
-11 cross-library calls still match. There are 110 unexplained Dart
+11 cross-library calls still match. There were 110 unexplained Dart
 differences per pin. Method values and part files remain open.
+
+[Format 100](../benchmarks/DEPTH.md#dart-typedef-scope) recovered six
+local and four prefixed Dart class references. Both pins pointed all
+four prefixed uses to the wrong file. The 211-file comparison still
+has 104 unexplained Dart differences per pin. Package configuration
+and broader type inference are not qualified.

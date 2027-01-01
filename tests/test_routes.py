@@ -588,6 +588,56 @@ func raw() { ready() }
             cli(self.root, "index")
             self.assertEqual(before, canonical(self.root))
 
+    def test_dart_typedef_scopes_and_imported_types(self):
+        fixture = Path(__file__).parent / "fixtures/dart/aliases"
+        src = (fixture / "types.dart").read_text()
+        api = (fixture / "api.dart").read_text()
+        local = [("Read", "T", 4), ("Read", "Item", 4), ("Outer", "T", 7),
+                 ("One", "Item", 8), ("Three", "Item", 10), ("Child", "Item", 14)]
+        remote = [("Imported", "Item", 11), ("WithComment", "Item", 12),
+                  ("Legacy", "T", 13), ("Legacy", "T", 13)]
+        for i, (body, exported, allowed) in enumerate([
+            (src, api, remote),
+            (src, "class T {}", remote[2:]),
+            (src, "extension Item on String {}\nclass T {}", remote[2:]),
+            (src, "", []),
+            (src, "export 'model.dart' show Item;", remote[:2]),
+            (src.replace("as m;", "as m hide Item;"), api, remote[2:]),
+            (src.replace("as m;", "as m; import 'model.dart' as m;"), api, []),
+            (src, api, remote),
+        ]):
+            self.put("types.dart", body)
+            self.put("api.dart", exported)
+            self.put("model.dart", api)
+            cli(self.root, "index" if i == 0 else "sync")
+            before = canonical(self.root)
+            q = {s[0]: (s[1], s[4]) for s in before["symbols"]}
+            got = [(q[x][1], *q[y], line) for p, x, y, kind, line, _ in before["edges"]
+                   if p == "types.dart" and kind == "references"]
+            dest = "model.dart" if exported.startswith("export") else "api.dart"
+            self.assertCountEqual(got, [(x, "types.dart", y, line) for x, y, line in local]
+                                  + [(x, dest, y, line) for x, y, line in allowed], i)
+            cli(self.root, "index")
+            self.assertEqual(before, canonical(self.root))
+
+    def test_dart_typedef_prefix_shadowing(self):
+        self.put("api.dart", "class Item {}")
+        for i, (extra, count) in enumerate([
+            ("typedef Use<M> = M.Item;", 0),
+            ("typedef Use = M.Item Function<M>();", 0),
+            ("typedef Use = M /* prefix */ .Item;", 1),
+            ("typedef Use<S> = M.Item;", 1),
+            ("typedef Use<M> = M.Item;", 0),
+        ]):
+            self.put("types.dart", "import 'api.dart' as M;\n" + extra)
+            cli(self.root, "index" if i == 0 else "sync")
+            before = canonical(self.root)
+            self.assertEqual(self.edges(), {
+                (("types.dart", "Use"), ("api.dart", "Item"), "references")
+            } if count else set(), i)
+            cli(self.root, "index")
+            self.assertEqual(before, canonical(self.root))
+
     def test_dart_relative_imports(self):
         fixture = Path(__file__).parent / "fixtures/dart/imports"
         for file in fixture.rglob("*.dart"):

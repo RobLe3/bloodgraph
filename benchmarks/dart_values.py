@@ -57,11 +57,11 @@ def analyze(dart, base):
     print(json.dumps(dict(labels=digest(labels), diagnostics=changed)))
 
 
-def read(db, native):
+def read(db, native, expected_files):
     table, path, line, src, dst = (("symbols", "path", "start", "src", "dst") if native else
                                   ("nodes", "file_path", "start_line", "source", "target"))
     files = {f[0] for f in db.execute(f"SELECT DISTINCT {path} FROM {table}")}
-    if files != {"values.dart", "unrelated.dart"}:
+    if files != expected_files:
         raise ValueError(f"unexpected files: {files}")
     return Counter(db.execute(f"""SELECT e.kind,a.{path},a.kind,a.{line},e.line,b.{path},b.kind,b.{line}
         FROM edges e JOIN {table} a ON a.id=e.{src} JOIN {table} b ON b.id=e.{dst}
@@ -88,7 +88,7 @@ def run(args):
         analyze(args.dart.resolve(), base)
         for label, cmd in commands.items():
             with indexed(label, cmd, FIXTURE, base / label) as (db, native):
-                actual = read(db, native)
+                actual = read(db, native, {"values.dart", "unrelated.dart"})
             matched = Counter(edge[0] for edge in (actual & expected).elements())
             print(json.dumps(dict(engine=label, matched=matched,
                                   extra=sorted((actual - expected).elements()),

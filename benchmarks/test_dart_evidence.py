@@ -57,6 +57,27 @@ class DartEvidence(unittest.TestCase):
                                           ["bloodgraph", "release", "development"])
                     self.assertEqual(len({r["source_id"] for r in matching}), 1)
 
+    def test_alias_prefixes_do_not_bind_unrelated_classes(self):
+        with Path(__file__).with_name("dart-aliases-v100.csv").open() as f:
+            sites = list(csv.DictReader(f))
+        with Path(__file__).with_name("depth-reviews.csv").open() as f:
+            ledger = [r for r in csv.DictReader(f) if "dart-aliases-v100.csv" in r["evidence"]]
+        for engine in ("bloodgraph", "release", "development"):
+            selected = [r for r in sites if r["engine"] == engine]
+            aliases = [r for r in selected if int(r["line"]) in (35, 36, 37, 52)]
+            agreed = [r for r in selected if r not in aliases]
+            self.assertCountEqual([(int(r["line"]), int(r["occurrences"])) for r in agreed],
+                                  [(44, 1), (51, 2), (53, 2), (58, 2), (66, 2), (68, 2)])
+            if engine == "bloodgraph":
+                self.assertEqual(aliases, [])
+                continue
+            self.assertEqual(len(aliases), 5)
+            self.assertEqual(sum(int(r["occurrences"]) for r in aliases), 6)
+            reviewed = [r for r in ledger if r["reference"] == engine]
+            self.assertCountEqual([(r["source_id"], r["target_id"]) for r in aliases],
+                                  [(r["source_id"], r["target_id"]) for r in reviewed])
+            self.assertTrue(all(r["classification"] == "CodeGraph defect" for r in reviewed))
+
     def test_decisions_match_both_pins_and_exclude_syntax_errors(self):
         with Path(__file__).with_name("dart-spans-v92.csv").open() as f:
             spans = list(csv.DictReader(f))

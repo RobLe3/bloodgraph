@@ -2,6 +2,12 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Dart typedef scope — format 100, local only
+
+[Analyzer comparison](benchmarks/DEPTH.md#dart-typedef-scope): 0/10 → 10/10 without extras. Both pins found 6/10 and linked four uses to local namesakes. The first fix accepted a shadowed import prefix. The corrected worker rejects both tested forms. Thirteen states matched clean rebuilds. The full audit recovered six occurrences without losing a Dart site. Strict review remains open: 755/745 unexplained, including 104 Dart differences per pin, plus five unsupported relationships each.
+
+Offline `make test` passed, including 126 benchmark tests. Verified 40 routing tests, 153 contracts, 19 native tests, a disposable 99→100 upgrade and downgrade refusal, 11/11 Dart import calls, 8/8 function values, 5/5 Terraform provider sites, both Python controls at 1,500/1,500, 492 SDK opens and 984 live responses. Basic and advanced controls stayed 35/35 and 18/18. Local evidence: `.build/typedef100/corrected/`. Next: Dart constructors, static selections and method dispatch. Language quality still precedes performance tuning and release qualification.
+
 ## Dart function values — format 99, local only
 
 [Analyzer comparison](benchmarks/DEPTH.md#dart-function-values): 0/8 → 8/8 references with no extras, versus 5/8 with three extras on both pins. All three kept 5/5 calls. In the 211-file audit, 19 added occurrences have distinct analyzer positions. No previous Dart site disappeared. Strict review remains open: 761/751 unexplained, including 110 Dart differences per pin, plus five unsupported relationships each.

@@ -287,3 +287,9 @@ Dart function references. Prior edges and ownership survived. Status
 refused the old format before sync. The older writer refused the new
 format without changing the checked tables. A clean rebuild matched.
 Restore the original binary pair and consistent 98 backup for rollback.
+
+**Format 100.** On macOS ARM64, a disposable 99→100 sync added ten
+Dart type references and preserved all previous edges and ownership.
+Status rejected the old index before sync. The older writer rejected
+the new format without changing the checked tables. A clean rebuild
+matched. Roll back with the original pair and consistent 99 backup.

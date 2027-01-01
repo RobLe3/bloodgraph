@@ -1,0 +1,125 @@
+language,extension,reference,inputs,bg_diagnostics,ref_diagnostics,files_shared,files_bg_only,files_ref_only,declarations_shared,declarations_bg_only,declarations_ref_only,contains_shared,contains_bg_only,contains_ref_only,calls_shared,calls_bg_only,calls_ref_only,other_shared,other_bg_only,other_ref_only
+ASP.NET Razor / Blazor,.cshtml,release,1,0,0,1,0,0,1,1,0,0,1,0,0,0,0,0,0,0
+ASP.NET Razor / Blazor,.cshtml,development,1,0,0,1,0,0,1,1,0,0,1,0,0,0,0,0,0,0
+ASP.NET Razor / Blazor,.razor,release,1,0,0,1,0,0,1,5,0,0,5,0,0,0,0,0,0,0
+ASP.NET Razor / Blazor,.razor,development,1,0,0,1,0,0,1,5,0,0,5,0,0,0,0,0,0,0
+ArkTS (HarmonyOS),.ets,release,5,0,0,5,0,0,138,4,1,133,4,1,1,0,30,8,0,9
+ArkTS (HarmonyOS),.ets,development,5,0,0,5,0,0,138,4,1,133,4,1,1,0,30,8,0,9
+Astro,.astro,release,1,0,0,1,0,0,22,1,1,22,0,0,1,0,2,0,0,2
+Astro,.astro,development,1,0,0,1,0,0,22,1,1,22,0,0,1,0,2,0,0,2
+C,.c,release,5,0,0,5,0,0,127,0,0,122,0,0,8,5,0,9,0,24
+C,.c,development,5,0,0,5,0,0,127,0,0,122,0,0,8,5,0,9,0,24
+C,.h,release,1,0,0,1,0,0,2,0,0,1,0,0,0,0,0,0,0,0
+C,.h,development,1,0,0,1,0,0,2,0,0,1,0,0,0,0,0,0,0,0
+C#,.cs,release,6,1,0,6,0,0,142,0,0,136,0,0,5,1,2,5,0,12
+C#,.cs,development,6,1,0,6,0,0,142,0,0,136,0,0,5,1,2,5,0,12
+C++,.cc,release,1,0,0,1,0,0,2,0,0,1,0,0,0,0,0,0,0,0
+C++,.cc,development,1,0,0,1,0,0,2,0,0,1,0,0,0,0,0,0,0,0
+C++,.cpp,release,5,1,0,5,0,0,116,0,0,118,0,0,4,4,13,0,0,27
+C++,.cpp,development,5,1,0,5,0,0,116,0,0,118,0,0,4,4,13,0,0,27
+C++,.h,release,1,0,0,1,0,0,43,0,0,56,0,0,0,1,0,0,0,2
+C++,.h,development,1,0,0,1,0,0,43,0,0,56,0,0,0,1,0,0,0,2
+C++,.hpp,release,1,0,0,1,0,0,5,0,0,5,0,0,1,0,0,0,0,0
+C++,.hpp,development,1,0,0,1,0,0,5,0,0,5,0,0,1,0,0,0,0,0
+CFML,.cfc,release,5,0,0,5,0,0,59,6,7,57,3,4,1,1,3,0,0,2
+CFML,.cfc,development,5,0,0,5,0,0,65,0,0,60,0,0,1,1,2,0,0,2
+CFML,.cfm,release,3,1,1,3,0,0,13,1,1,11,0,0,2,0,1,0,0,0
+CFML,.cfm,development,3,1,1,3,0,0,13,1,1,11,0,0,2,0,1,0,0,0
+CFML,.cfs,release,3,0,0,3,0,0,72,1,1,69,1,1,0,0,1,0,0,0
+CFML,.cfs,development,3,0,0,3,0,0,73,0,0,70,0,0,0,0,1,0,0,0
+COBOL,.cbl,release,6,0,0,6,0,0,97,0,0,91,0,0,10,3,2,0,0,16
+COBOL,.cbl,development,6,0,0,6,0,0,97,0,0,91,0,0,10,3,2,0,0,16
+COBOL,.cob,release,3,0,0,3,0,0,24,0,0,21,0,0,5,0,0,0,0,4
+COBOL,.cob,development,3,0,0,3,0,0,24,0,0,21,0,0,5,0,0,0,0,4
+COBOL,.cpy,release,3,0,0,3,0,0,18,0,0,15,0,0,2,1,0,0,0,2
+COBOL,.cpy,development,3,0,0,3,0,0,18,0,0,15,0,0,2,1,0,0,0,2
+CUDA,.cu,release,1,0,0,1,0,0,6,0,0,5,0,0,3,0,0,0,0,0
+CUDA,.cu,development,1,0,0,1,0,0,6,0,0,5,0,0,3,0,0,0,0,0
+CUDA,.cuh,release,1,0,0,1,0,0,2,0,0,1,0,0,0,0,0,0,0,0
+CUDA,.cuh,development,1,0,0,1,0,0,2,0,0,1,0,0,0,0,0,0,0,0
+Dart,.dart,release,21,1,0,21,0,0,614,4,4,604,4,4,33,23,51,114,2,136
+Dart,.dart,development,21,1,0,21,0,0,614,4,4,604,4,4,33,23,51,114,2,136
+Erlang,.app,release,1,0,0,1,0,0,1,0,0,0,0,0,0,0,0,0,0,0
+Erlang,.app,development,1,0,0,1,0,0,1,0,0,0,0,0,0,0,0,0,0,0
+Erlang,.app.src,release,2,1,1,2,0,0,2,0,0,0,0,0,0,0,0,0,0,0
+Erlang,.app.src,development,2,1,1,2,0,0,2,0,0,0,0,0,0,0,0,0,0,0
+Erlang,.erl,release,7,0,0,7,0,0,146,0,0,139,0,0,13,0,3,0,0,26
+Erlang,.erl,development,7,0,0,7,0,0,146,0,0,139,0,0,13,0,3,0,0,26
+Erlang,.escript,release,1,0,0,1,0,0,4,0,0,3,0,0,0,0,2,0,0,0
+Erlang,.escript,development,1,0,0,1,0,0,4,0,0,3,0,0,0,0,2,0,0,0
+Erlang,.hrl,release,1,0,0,1,0,0,15,0,0,14,0,0,1,0,1,0,0,0
+Erlang,.hrl,development,1,0,0,1,0,0,15,0,0,14,0,0,1,0,1,0,0,0
+Go,.go,release,4,0,0,4,0,0,103,0,0,105,0,0,7,0,7,31,0,25
+Go,.go,development,4,0,0,4,0,0,103,0,0,105,0,0,7,0,7,31,0,25
+Java,.java,release,5,0,0,5,0,0,193,0,0,188,0,0,4,0,14,8,0,22
+Java,.java,development,5,0,0,5,0,0,193,0,0,188,0,0,4,0,14,8,0,22
+JavaScript,.js,release,6,0,0,6,0,0,118,0,0,112,0,0,13,0,6,9,0,22
+JavaScript,.js,development,6,0,0,6,0,0,118,0,0,112,0,0,13,0,6,9,0,22
+JavaScript,.jsx,release,2,0,0,2,0,0,33,0,0,31,0,0,1,0,4,0,0,3
+JavaScript,.jsx,development,2,0,0,2,0,0,33,0,0,31,0,0,1,0,4,0,0,3
+JavaScript,.mjs,release,1,0,0,1,0,0,2,0,0,1,0,0,0,0,0,0,0,0
+JavaScript,.mjs,development,1,0,0,1,0,0,2,0,0,1,0,0,0,0,0,0,0,0
+Kotlin,.kt,release,5,1,0,5,0,0,226,0,0,222,0,0,12,9,17,12,0,23
+Kotlin,.kt,development,5,1,0,5,0,0,226,0,0,222,0,0,12,9,17,12,0,23
+Kotlin,.kts,release,1,0,0,1,0,0,3,0,0,2,0,0,1,0,0,0,0,0
+Kotlin,.kts,development,1,0,0,1,0,0,3,0,0,2,0,0,1,0,0,0,0,0
+Liquid,.liquid,release,1,0,0,1,0,0,48,0,0,47,0,0,0,0,0,0,0,0
+Liquid,.liquid,development,1,0,0,1,0,0,48,0,0,47,0,0,0,0,0,0,0,0
+Lua,.lua,release,3,1,0,3,0,0,66,0,0,63,0,0,6,0,10,0,0,2
+Lua,.lua,development,3,1,0,3,0,0,66,0,0,63,0,0,6,0,10,0,0,2
+Luau,.luau,release,3,1,0,3,0,0,44,0,0,41,0,0,2,0,4,0,0,1
+Luau,.luau,development,3,1,0,3,0,0,44,0,0,41,0,0,2,0,4,0,0,1
+Metal,.metal,release,1,0,0,1,0,0,6,0,0,5,0,0,0,0,0,0,0,0
+Metal,.metal,development,1,0,0,1,0,0,6,0,0,5,0,0,0,0,0,0,0,0
+Nix,.nix,release,5,0,0,5,0,0,208,0,0,203,0,0,6,0,0,0,0,0
+Nix,.nix,development,5,0,0,5,0,0,208,0,0,203,0,0,6,0,0,0,0,0
+Objective-C,.h,release,1,0,0,1,0,0,15,0,0,14,0,0,0,0,0,0,0,0
+Objective-C,.h,development,1,0,0,1,0,0,15,0,0,14,0,0,0,0,0,0,0,0
+Objective-C,.m,release,4,0,0,4,0,0,123,0,0,119,0,0,10,0,13,0,0,18
+Objective-C,.m,development,4,0,0,4,0,0,123,0,0,119,0,0,10,0,13,0,0,18
+Objective-C,.mm,release,4,0,0,4,0,0,58,0,0,54,0,0,1,1,6,0,0,3
+Objective-C,.mm,development,4,0,0,4,0,0,58,0,0,54,0,0,1,1,6,0,0,3
+PHP,.php,release,6,1,0,6,0,0,120,0,0,114,0,0,2,0,5,4,0,6
+PHP,.php,development,6,1,0,6,0,0,120,0,0,114,0,0,2,0,5,4,0,6
+Pascal / Delphi,.dpk,release,1,0,1,1,0,0,1,1,0,0,1,0,0,0,0,0,0,0
+Pascal / Delphi,.dpk,development,1,0,1,1,0,0,1,1,0,0,1,0,0,0,0,0,0,0
+Pascal / Delphi,.dpr,release,1,0,0,1,0,0,8,0,0,7,0,0,1,0,2,3,0,0
+Pascal / Delphi,.dpr,development,1,0,0,1,0,0,8,0,0,7,0,0,1,0,2,3,0,0
+Pascal / Delphi,.lpr,release,1,0,0,1,0,0,3,0,0,2,0,0,1,0,0,0,0,0
+Pascal / Delphi,.lpr,development,1,0,0,1,0,0,3,0,0,2,0,0,1,0,0,0,0,0
+Pascal / Delphi,.pas,release,8,1,0,8,0,0,295,0,0,287,0,0,40,0,41,13,0,5
+Pascal / Delphi,.pas,development,8,1,0,8,0,0,295,0,0,287,0,0,40,0,41,13,0,5
+Python,.py,release,5,3,0,5,0,0,86,0,0,81,0,0,3,1,1,7,0,1
+Python,.py,development,5,3,0,5,0,0,86,0,0,81,0,0,3,1,1,7,0,1
+R,.R,release,3,1,0,3,0,0,105,0,0,102,0,0,3,0,1,0,0,1
+R,.R,development,3,1,0,3,0,0,105,0,0,102,0,0,3,0,1,0,0,1
+R,.r,release,1,0,0,1,0,0,2,0,0,1,0,0,0,0,0,0,0,0
+R,.r,development,1,0,0,1,0,0,2,0,0,1,0,0,0,0,0,0,0,0
+Ruby,.rb,release,3,1,0,3,0,0,77,0,0,74,0,0,3,0,2,9,0,2
+Ruby,.rb,development,3,1,0,3,0,0,77,0,0,74,0,0,3,0,2,9,0,2
+Rust,.rs,release,4,1,0,4,0,0,126,0,0,143,0,0,17,0,7,35,7,5
+Rust,.rs,development,4,1,0,4,0,0,126,0,0,143,0,0,17,0,7,35,7,5
+Scala,.sc,release,1,0,0,1,0,0,3,0,0,2,0,0,1,0,0,1,0,0
+Scala,.sc,development,1,0,0,1,0,0,3,0,0,2,0,0,1,0,0,1,0,0
+Scala,.scala,release,12,1,0,12,0,0,243,0,0,231,0,0,3,3,16,19,0,40
+Scala,.scala,development,12,1,0,12,0,0,243,0,0,231,0,0,3,3,16,19,0,40
+Solidity,.sol,release,5,0,0,5,0,0,170,0,0,165,0,0,4,1,13,0,0,8
+Solidity,.sol,development,5,0,0,5,0,0,170,0,0,165,0,0,4,1,13,0,0,8
+Svelte,.svelte,release,2,0,0,2,0,0,39,0,0,37,0,0,2,0,3,0,0,6
+Svelte,.svelte,development,2,0,0,2,0,0,39,0,0,37,0,0,2,0,3,0,0,6
+Swift,.swift,release,8,2,0,8,0,0,189,0,0,181,0,0,13,3,10,17,2,23
+Swift,.swift,development,8,2,0,8,0,0,189,0,0,181,0,0,13,3,10,17,2,23
+Terraform / OpenTofu,.tf,release,3,2,0,3,0,0,90,2,1,88,1,0,0,0,0,4,1,37
+Terraform / OpenTofu,.tf,development,3,2,0,3,0,0,90,2,1,88,1,0,0,0,0,4,1,37
+Terraform / OpenTofu,.tfvars,release,1,0,0,1,0,0,2,0,0,1,0,0,0,0,0,1,0,1
+Terraform / OpenTofu,.tfvars,development,1,0,0,1,0,0,2,0,0,1,0,0,0,0,0,1,0,1
+Terraform / OpenTofu,.tofu,release,1,0,0,1,0,0,2,0,0,1,0,0,0,0,0,0,0,0
+Terraform / OpenTofu,.tofu,development,1,0,0,1,0,0,2,0,0,1,0,0,0,0,0,0,0,0
+TypeScript,.ts,release,4,0,0,4,0,0,49,0,0,45,0,0,2,0,2,0,0,2
+TypeScript,.ts,development,4,0,0,4,0,0,49,0,0,45,0,0,2,0,2,0,0,2
+TypeScript,.tsx,release,2,0,0,2,0,0,119,3,0,117,3,0,5,0,12,6,0,17
+TypeScript,.tsx,development,2,0,0,2,0,0,119,3,0,117,3,0,5,0,12,6,0,17
+Visual Basic .NET,.vb,release,4,1,1,4,0,0,98,0,0,94,0,0,0,0,4,0,0,15
+Visual Basic .NET,.vb,development,4,1,1,4,0,0,98,0,0,94,0,0,0,0,4,0,0,15
+Vue,.vue,release,3,0,0,3,0,0,39,0,0,36,0,0,10,0,6,0,0,5
+Vue,.vue,development,3,0,0,3,0,0,39,0,0,36,0,0,10,0,6,0,0,5
