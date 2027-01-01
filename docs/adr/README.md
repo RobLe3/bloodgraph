@@ -104,3 +104,4 @@
 - [102 Keep one bounded page of SDK endpoint rows](102.md)
 - [103 Resolve Python bindings in the owning scope](103.md)
 - [104 Keep Python package prefixes in their lexical scope](104.md)
+- [105 Use Python star imports only to exclude conflicts](105.md)

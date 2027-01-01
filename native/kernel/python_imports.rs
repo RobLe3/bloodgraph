@@ -9,6 +9,9 @@ struct PyNames<'t> {
     values: HashSet<(u32, usize)>,
     assigned_members: HashSet<(usize, &'t str)>,
     packages: Vec<HashMap<&'t str, Node<'t>>>,
+    stars: Vec<(&'t str, Node<'t>)>,
+    exports: Vec<Node<'t>>,
+    dynamic: bool,
     wildcard: bool,
     malformed: bool,
 }
@@ -18,6 +21,7 @@ enum PyValue<'t> {
     Function,
     Decorated,
     Class,
+    LocalDict,
     Receiver,
     Method,
     Import(&'t str, &'t str),
@@ -68,6 +72,8 @@ impl<'t> PyNames<'t> {
             }
             if item.kind() == "wildcard_import" {
                 self.wildcard = true;
+                self.stars
+                    .push((module.map_or("", |n| &src[n.byte_range()]), stmt));
                 continue;
             }
             if !matches!(item.kind(), "dotted_name" | "aliased_import") {
@@ -102,6 +108,7 @@ impl<'t> PyNames<'t> {
         names.malformed = root.has_error();
         let mut directives = HashMap::new();
         let mut attributes = Vec::new();
+        let mut executions = Vec::new();
         let mut todo = vec![(root, 0usize)];
         while let Some((n, mut scope)) = todo.pop() {
             let decorated = n.parent().filter(|p| p.kind() == "decorated_definition");
@@ -112,6 +119,30 @@ impl<'t> PyNames<'t> {
                             owner.id() == scope && owner.kind() == "function_definition"
                         }))
             });
+            if n.kind() == "identifier" {
+                match &src[n.byte_range()] {
+                    "globals" => {
+                        // Iterating the dictionary view does not write names.
+                        let reads_items = n
+                            .parent()
+                            .and_then(|p| p.parent())
+                            .and_then(|p| p.parent())
+                            .is_some_and(|p| {
+                                p.kind() == "call" && &src[p.byte_range()] == "globals().items()"
+                            });
+                        names.dynamic |= !reads_items;
+                    }
+                    "exec" => executions.push((scope, n)),
+                    "locals" | "vars" | "eval" => names.dynamic = true,
+                    _ => {}
+                }
+            }
+            if matches!(n.kind(), "assignment" | "augmented_assignment")
+                && n.child_by_field_name("left")
+                    .is_some_and(|left| &src[left.byte_range()] == "__all__")
+            {
+                names.exports.push(n);
+            }
             let mask = match n.kind() {
                 "import_statement" | "import_from_statement" => {
                     names.import(src, n, scope, direct);
@@ -203,7 +234,18 @@ impl<'t> PyNames<'t> {
                         }
                     }
                 } else {
-                    if pattern.kind() == "attribute"
+                    if scope != 0
+                        && pattern.kind() == "identifier"
+                        && n.kind() == "assignment"
+                        && n.child_by_field_name("right")
+                            .is_some_and(|value| value.kind() == "dictionary")
+                        && n.parent()
+                            .and_then(|p| p.parent())
+                            .and_then(|p| p.parent())
+                            .is_some_and(|p| p.id() == scope && p.kind() == "function_definition")
+                    {
+                        names.bind(scope, &src[pattern.byte_range()], n, PyValue::LocalDict);
+                    } else if pattern.kind() == "attribute"
                         && pattern
                             .child_by_field_name("object")
                             .is_some_and(|n| &src[n.byte_range()] == "self")
@@ -316,6 +358,22 @@ impl<'t> PyNames<'t> {
             if !found {
                 names.bind(scope, key, stmt, PyValue::Unknown);
             }
+        }
+        // A separate, unambiguously local dict passed as the globals
+        // parameter is not the package namespace. Never run the call.
+        for (scope, n) in executions {
+            let isolated = n
+                .parent()
+                .filter(|p| p.kind() == "call")
+                .and_then(|p| p.child_by_field_name("arguments"))
+                .filter(|args| args.named_child_count() == 2)
+                .and_then(|args| args.named_child(1))
+                .filter(|arg| arg.kind() == "identifier")
+                .and_then(|arg| names.local.get(&scope)?.get(&src[arg.byte_range()]))
+                .is_some_and(|(stmt, value)| {
+                    matches!(value, PyValue::LocalDict) && stmt.end_byte() <= n.start_byte()
+                });
+            names.dynamic |= !isolated;
         }
         names
     }
@@ -483,14 +541,109 @@ impl<'t> Walker<'t> {
         self.push_ref_at(from, callee, kind, node);
     }
 
+    // Upper bounds only: no wildcard ever creates a function binding.
+    // Unknown expressions, escapes and mutations invalidate the whole bound.
+    fn export_bound(&self, root: Node<'t>) -> Option<String> {
+        let mut keys = Vec::new();
+        if self.bg_names.exports.is_empty() {
+            // Without __all__, accept only modules made up of assignments
+            // of literal constants. No imports, calls or control flow.
+            for stmt in root.named_children(&mut root.walk()) {
+                if stmt.kind() == "comment" {
+                    continue;
+                }
+                if stmt.kind() != "expression_statement" || stmt.named_child_count() != 1 {
+                    return None;
+                }
+                let mut expr = stmt.named_child(0)?;
+                while expr.kind() == "assignment" {
+                    let key = expr.child_by_field_name("left")?;
+                    if key.kind() != "identifier" || expr.child_by_field_name("type").is_some() {
+                        return None;
+                    }
+                    if !self.text(key).starts_with('_') {
+                        keys.push(self.text(key));
+                    }
+                    expr = expr.child_by_field_name("right")?;
+                }
+                match expr.kind() {
+                    "integer" | "float" | "true" | "false" | "none" => {}
+                    "string" if self.text(expr).starts_with(['\'', '"']) => {}
+                    _ => return None,
+                }
+            }
+        } else {
+            if self.bg_names.exports.len() != self.src.matches("__all__").count() {
+                return None;
+            }
+            // collect visits siblings in reverse source order. The only
+            // permitted mutation is literal +=, even on a conditional path.
+            for (i, &stmt) in self.bg_names.exports.iter().rev().enumerate() {
+                if i == 0 {
+                    if stmt.kind() != "assignment" || stmt.parent()?.parent()?.kind() != "module" {
+                        return None;
+                    }
+                } else if stmt.kind() != "augmented_assignment"
+                    || self.text(stmt.child_by_field_name("operator")?) != "+="
+                {
+                    return None;
+                }
+                let rhs = stmt.child_by_field_name("right")?;
+                if !matches!(rhs.kind(), "tuple" | "list" | "expression_list") {
+                    return None;
+                }
+                for n in rhs.named_children(&mut rhs.walk()) {
+                    if n.kind() == "comment" {
+                        continue;
+                    }
+                    if n.kind() != "string" {
+                        return None;
+                    }
+                    let s = self.text(n);
+                    let key = s
+                        .strip_prefix('\'')
+                        .and_then(|v| v.strip_suffix('\''))
+                        .or_else(|| s.strip_prefix('"')?.strip_suffix('"'))?;
+                    if key.is_empty()
+                        || !key.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+                    {
+                        return None;
+                    }
+                    keys.push(key);
+                }
+            }
+        }
+        // Keep the fact nonempty even for an empty export tuple.
+        Some(format!("bound {}", keys.join(" ")))
+    }
+
     fn emit_python_names(&mut self, root: Node<'t>) {
         if self.bg_names.malformed {
             self.push_ref_at(0, "*", 225, root);
             return;
         }
         if self.bg_names.wildcard {
-            self.push_ref_at(0, "*", 220, root);
+            if self.bg_names.dynamic || !self.file_path.ends_with("/__init__.py") {
+                self.push_ref_at(0, "*", 220, root);
+                return;
+            }
+            // A star package remains opaque for direct exports. Retain all
+            // explicit masks and let the linker prove child exclusions.
+            for (module, stmt) in std::mem::take(&mut self.bg_names.stars) {
+                self.push_ref_at(0, module, 226, stmt);
+            }
+            for (key, (stmt, _)) in std::mem::take(&mut self.bg_names.module) {
+                self.push_ref_at(0, key, 220, stmt);
+            }
             return;
+        }
+        if !self.bg_names.dynamic
+            && self.file_path.contains('/')
+            && !self.file_path.ends_with("__init__.py")
+        {
+            if let Some(bound) = self.export_bound(root) {
+                self.push_ref_at(0, &bound, 227, root);
+            }
         }
         let names = std::mem::take(&mut self.bg_names);
         for (&local, (n, item)) in &names.module {

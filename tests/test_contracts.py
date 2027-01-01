@@ -2936,6 +2936,94 @@ def changed():
             [("local", 6, "consumer.py", "key"), ("local", 6, "consumer.py", "visit"),
              ("local", 7, "consumer.py", "key"), ("factory", 9, "remote.py", "score")])
 
+    def test_python_package_star_requires_proof_of_child_exclusion(self):
+        import ast
+
+        self.put("service/__init__.py",
+                 "from .public import *\nif enabled:\n    from .optional import *\n")
+        self.put("service/optional.py", "__all__ = 'visible',\nvisible = 1\n")
+        self.put("service/jobs.py", "def send(): pass\n")
+        self.put("service/client.py", "from . import jobs\ndef dispatch(): jobs.send()\n")
+        self.put("entry.py", "from service import jobs\ndef direct(): jobs.send()\n"
+                 "from service import send\ndef missing(): send()\n")
+        public = "__all__ = ('send',)\ndef send(): pass\n"
+        self.assertEqual(ast.literal_eval(ast.parse(public).body[0].value), ("send",))
+        # A star gives no positive evidence for send, only a possible
+        # veto for the explicit child import. Never run these sources.
+        for i, (body, allowed) in enumerate([
+            (public, True),
+            ("__all__ = ['jobs']\njobs = None\n", False),
+            (public + "if flag: __all__ += ('jobs',)\n", False),
+            (public + "if flag: __all__ += ('other',)\n", True),
+            ("__all__ = ['send']\n__all__.append('jobs')\n", False),
+            ("__all__ = [dynamic()]\n", False),
+            ("__all__ = ('j\\x6fbs',)\n", False),
+            ("__all__ = ('__getattr__',)\n", False),
+            ("from elsewhere import *\n", False),
+            ("__all__ = (\n", False),
+            (None, False),
+            (public, True),
+        ]):
+            with self.subTest(body=body):
+                if body is None:
+                    (self.root / "service/public.py").unlink()
+                else:
+                    self.put("service/public.py", body)
+                cli(self.root, "sync" if i else "index")
+                graph = canonical(self.root)
+                sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+                calls = [(sym[e[1]][1], *sym[e[2]]) for e in graph["edges"]
+                         if e[3] == "calls" and sym[e[1]][1] in ("dispatch", "direct", "missing")]
+                self.assertCountEqual(calls, [(name, "service/jobs.py", "send")
+                                               for name in ("dispatch", "direct")] if allowed else [])
+                cli(self.root, "index")
+                self.assertEqual(graph, canonical(self.root))
+
+    def test_python_package_star_constant_provider_cannot_mask_an_unrelated_module(self):
+        self.put("menu/__init__.py", "from menu.constants import *\n")
+        self.put("menu/actions.py", "def run(): pass\n")
+        self.put("app.py", "from menu import actions\ndef select(): actions.run()\n")
+        for i, (source, visible) in enumerate([
+            ("YES = ON = 1\nNO = 'off'\n", True),
+            ("YES = actions = 1\n", False),
+            ("YES = compute()\n", False),
+            ("YES = 1\n__all__ = other\n", False),
+            ("YES = ON = 1\n", True),
+        ]):
+            self.put("menu/constants.py", source)
+            cli(self.root, "sync" if i else "index")
+            self.assertEqual([x["path"] for x in cli(self.root, "callees", "select")],
+                             ["menu/actions.py"] if visible else [])
+            graph = canonical(self.root)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root))
+
+    def test_python_package_star_distinguishes_global_reads_from_dynamic_writes(self):
+        self.put("panel/__init__.py", "")
+        self.put("panel/actions.py", "def run(): pass\n")
+        self.put("panel/flags.py", "ON = 1\n")
+        self.put("app.py", "from panel import actions\ndef select(): actions.run()\n")
+        for i, (extra, expected) in enumerate([
+            ("keys = [k for k, v in globals().items()]", True),
+            ("def setup(code):\n    sandbox = {}\n    exec(code, sandbox)", True),
+            ("globals().update(dynamic)", False),
+            ("vars().update(dynamic)", False),
+            ("locals().update(dynamic)", False),
+            ("exec(code)", False),
+            ("def setup(code):\n    exec(code, globals())", False),
+            ("def setup(code, env):\n    exec(code, env)", False),
+            ("actions = None", False),
+            ("", True),
+        ]):
+            with self.subTest(extra=extra):
+                self.put("panel/__init__.py", "from .flags import *\n" + extra + "\n")
+                cli(self.root, "sync" if i else "index")
+                self.assertEqual([x["path"] for x in cli(self.root, "callees", "select")],
+                                 ["panel/actions.py"] if expected else [])
+                graph = canonical(self.root)
+                cli(self.root, "index")
+                self.assertEqual(graph, canonical(self.root))
+
     def test_python_package_self_import_requires_a_real_unmasked_child(self):
         self.put("entry.py", "from pkg import child\ndef run(): child.visit()\n")
         self.put("pkg/child.py", "def visit(): pass\n")

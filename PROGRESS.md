@@ -2,6 +2,12 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Explicit children of star packages — format 74
+
+[CPython subset](benchmarks/AGENT-REVIEW.md#star-packages): 1,005/1,022 imports, 2,502/2,504 local. +76 selected pairs over format 73, no lost call row. Three new contracts cover masks, writes, restoration and rebuilds. The two pager misses versus f3a61b0 and four excluded pairs remain open.
+
+Staged offline make test passed, including 135 contracts and 109 benchmark tests. Separate staged development checks: 17 native tests, both exact 1,500-call controls, Python clients, 492 opens, 984 live reads, 73→74 sync and 1,444-file graph equivalence. Evidence: `.build/stars74/evidence.json`. [PY-COST](benchmarks/AGENT-REVIEW.md#cold-index-diagnostic) flags a 2.27× elapsed cost versus 68, already present on 72. No superiority or release claim.
+
 ## January reviewer replay — format 73
 
 [Package and assignment repairs](benchmarks/AGENT-REVIEW.md) recovered ten selected CPython pairs over c40f497 with no lost call row. 929/1,022 imports, 2,502/2,504 local. Two previously found dynamic pager relationships remain missing versus f3a61b0. Four pairs require the unavailable exact ssl.py. No lost JS/TS pair or exact site. Only 6/18 cross-file controls pass in both layouts.

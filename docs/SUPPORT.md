@@ -144,3 +144,7 @@ refused the upgraded graph. The new graph matched a clean rebuild.
 with an attribute write. Status rejected the old graph first, ownership
 survived sync, the previous writer refused the new index, and a clean
 index matched. This is a local development test only.
+
+**Format 74.** In a disposable 73→74 rehearsal the reader rejected the
+old graph. Explicit sync recovered an unmasked Python child, kept the
+owner and matched a clean rebuild. The previous writer rejected it.

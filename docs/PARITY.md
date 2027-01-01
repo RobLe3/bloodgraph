@@ -172,3 +172,7 @@ are local correctness controls, not a peer precision comparison.
 The [January handoff](../benchmarks/AGENT-REVIEW.md) adds a separate
 two-layout gate. Format 73 found 6/18 external relationships in both
 layouts. The 35 basic controls do not establish cross-file parity.
+
+[Format 74](../benchmarks/AGENT-REVIEW.md#star-packages) improved explicit
+Python child imports, not arbitrary star imports. The external probe score
+remains 6/18. The two missing local pager relationships remain open.

@@ -74,3 +74,49 @@ with the prepared sources. The separate reviewer pair comparison removes
 the invocation line and compares identities to the positive rows in
 `diagnostics/js-ts-pairs.csv`. Start with the 51 omissions found by both
 peers, but check each against compiler evidence.
+
+## Star packages
+
+Format 74 on the same 683 files: **1,005/1,022 imported, 2,502/2,504
+local**. The first candidate recovered 54 asyncio pairs. It still blocked
+a package reading its globals view or passing a local dictionary to a
+function-local execution statement. It also missed two synthetic vetoes
+for dynamic writes through `vars()` and `locals()`. The second candidate
+fixed those false targets and recovered 22 more pairs in tkinter.
+
+Against format 73: 76 new selected identities, none lost, 93 added call
+rows and none removed. A separate Python 3.12 AST check matched 91 rows
+to module-level imports, invocation sites and destination declarations.
+The remaining two use function-local imports in `idlelib/run.py`:
+`show_socket_error` imports `showerror` at line 210 and invokes it at
+214; `fix_scaling` imports `tkinter.font` at 324 and calls `names` at
+327. This is source support, not runtime certification. The three
+`test_python_package_star` contracts check exact targets, negative cases
+and sync/rebuild equality. The earlier two pager omissions still stand.
+
+17 imported positives remain missing: multiprocessing (4), unittest (6),
+re (3), zoneinfo (2), importlib and inspect (1 each). Do not infer
+precision from these counts. No change to either nine-language layout.
+The 1,444 earlier inputs matched format 73 on eight graph table multisets,
+including JS/TS call identities. Staged offline `make test` passed separately.
+These are development builds with different worker hashes, not release artifacts.
+
+### Cold-index diagnostic
+
+On macOS ARM64, six fresh indexes per build in all six permutations,
+one at a time. Same 683 input hashes, no installed workspace. Timed CLI
+through exit, child CPU, process-tree RSS sampled every 50 ms, index bytes
+before opening SQLite. Each trial matched its own full call multiset.
+Filesystem cache was not flushed. Raw records and driver:
+`.build/stars74/cost.jsonl` and `.build/stars74/cost.py`.
+
+| Format | Median elapsed ms | CPU ms | Sampled peak bytes | Index bytes |
+|---|---:|---:|---:|---:|
+| 68 | 1,059.02 | 1,817.93 | 67,633,152 | 28,893,184 |
+| 72 | 2,416.42 | 4,181.44 | 73,007,104 | 30,441,472 |
+| 74 | 2,404.54 | 4,170.26 | 73,023,488 | 30,560,256 |
+
+Format 74 took 2.27× the time and 2.29× the CPU of format 68, already
+visible on format 72. Its small median difference from 72 is inside the
+observed spread. Different call coverage precludes crediting any speed
+win. No CodeGraph or CBM rerun. Profile extraction and linking separately.

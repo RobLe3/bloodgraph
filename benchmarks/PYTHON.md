@@ -199,3 +199,10 @@ digests. Each still scored 1,500/1,500 with no extras. Eight table
 multisets matched format 71 on 1,233 application and 211 language files.
 No new depth classifications or performance claims. Worker SHA-256:
 `aa0a7e963ab9affb87f933161768a4990401da441fd2187ca4c1b3b0be5b3e26`.
+
+## Larger CPython control
+
+[Formats 68, 72, 73 and 74](AGENT-REVIEW.md) use the January positive
+pairs. The partial 683-file replay does not replace the two 1,000-file
+controls or certify the missing file. See [ADR 105](../docs/adr/105.md)
+for the boundary between explicit children and wildcard imports.

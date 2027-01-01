@@ -416,6 +416,10 @@ fn decode(
             "py_unresolved_call"
         } else if r[4] == 224 {
             "py_value"
+        } else if r[4] == 226 {
+            "py_star"
+        } else if r[4] == 227 {
+            "py_export_bound"
         } else if r[4] == 225 {
             diagnostic.get_or_insert_with(|| {
                 "Python syntax tree contains errors; partial results".into()

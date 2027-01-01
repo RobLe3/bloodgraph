@@ -137,3 +137,7 @@ does not reconstruct a hidden binding from its spelling.
 [Package prefixes](adr/104.md) belong to Python lexical extraction.
 The linker resolves explicit child paths against indexed files; query
 clients do not infer missing edges from names.
+
+[Python star masks](adr/105.md) are negative evidence. Extraction bounds
+possible provider names; the linker checks every provider before allowing
+an explicit, non-conflicting package child.

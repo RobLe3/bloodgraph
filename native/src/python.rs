@@ -14,6 +14,8 @@ enum Item {
 struct Module {
     names: HashMap<String, Item>,
     opaque: bool,
+    stars: Vec<String>,
+    bound: Option<String>,
 }
 
 #[derive(Default)]
@@ -55,6 +57,12 @@ impl Modules {
             let file = self.0.get_key_value(&format!("{prefix}.py"));
             match (package, file) {
                 (Some((p, m)), None) if !m.opaque => {
+                    if !m.stars.is_empty() && prefix != path {
+                        let child = path[prefix.len() + 1..].split('/').next()?;
+                        if m.names.contains_key(child) || m.names.contains_key("__getattr__") {
+                            return None;
+                        }
+                    }
                     if path == prefix {
                         return Some(p);
                     }
@@ -70,6 +78,43 @@ impl Modules {
             }
         }
         None
+    }
+
+    // Only direct, non-package children of this initializer can supply
+    // exclusion evidence. An absent, opaque or ambiguous provider vetoes
+    // the whole package. Union all alternatives, including conditional ones.
+    fn restrict_packages(&mut self) {
+        let packages: Vec<_> = self
+            .0
+            .iter()
+            .filter(|(_, m)| !m.stars.is_empty())
+            .map(|(p, _)| p.clone())
+            .collect();
+        for path in packages {
+            let directory = path.strip_suffix("__init__.py").unwrap_or("");
+            let masks = self.0[&path]
+                .stars
+                .iter()
+                .try_fold(Vec::new(), |mut keys, spec| {
+                    let target = self.locate(&path, spec)?;
+                    if directory.is_empty()
+                        || target.rsplit_once('/')?.0 != directory.trim_end_matches('/')
+                    {
+                        return None;
+                    }
+                    let bound = self.0[target].bound.as_deref()?.strip_prefix("bound ")?;
+                    keys.extend(bound.split_ascii_whitespace().map(str::to_owned));
+                    Some(keys)
+                });
+            let module = self.0.get_mut(&path).unwrap();
+            if let Some(keys) = masks {
+                for key in keys {
+                    module.names.insert(key, Item::Blocked);
+                }
+            } else {
+                module.opaque = true;
+            }
+        }
     }
 
     fn destination(&self, caller: &str, call: &str) -> Option<&str> {
@@ -130,7 +175,7 @@ pub fn link(db: &Connection) -> Res<()> {
     let mut paths = db.prepare("SELECT path,error FROM files WHERE lang='python' ORDER BY path")?;
     let mut facts = db.prepare_cached(
         "SELECT name,kind,line FROM refs INDEXED BY refs_path
-         WHERE path=? AND kind IN ('py_import','py_function','py_blocked')",
+         WHERE path=? AND kind IN ('py_import','py_function','py_blocked','py_star','py_export_bound')",
     )?;
     let mut definition = db.prepare_cached(
         "SELECT min(id) FROM symbols WHERE path=? AND name=? AND kind='function' AND start=?
@@ -154,6 +199,14 @@ pub fn link(db: &Connection) -> Res<()> {
         while let Some(r) = refs.next()? {
             let name = r.get_ref(0)?.as_str()?;
             let (key, item) = match r.get_ref(1)?.as_str()? {
+                "py_star" => {
+                    module.stars.push(name.into());
+                    continue;
+                }
+                "py_export_bound" => {
+                    module.bound = Some(name.into());
+                    continue;
+                }
                 "py_function" => {
                     let id = definition
                         .query_row(params![path, name, r.get::<_, i64>(2)?], |r| r.get(0))
@@ -181,6 +234,7 @@ pub fn link(db: &Connection) -> Res<()> {
                 .or_insert(item);
         }
     }
+    files.restrict_packages();
     let mut calls = db.prepare_cached(
         "SELECT path,src,name,line,kind FROM refs WHERE kind IN ('py_import_call','py_scoped_call') AND src IS NOT NULL ORDER BY rowid",
     )?;
