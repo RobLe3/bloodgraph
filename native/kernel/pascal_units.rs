@@ -202,3 +202,44 @@ impl<'t> Walker<'t> {
         }
     }
 }
+
+impl<'t> Walker<'t> {
+    fn bg_type(&mut self, row: usize, decl: Node<'t>, body: Node<'t>) {
+        let Some(section) = self.anc.last().copied() else {
+            return;
+        };
+        if section.kind() != "declTypes"
+            || self.nodes[row].qn != self.nodes[row].name
+            || decl.has_error()
+        {
+            return;
+        }
+        let Some(first) = body.named_child(0) else {
+            return;
+        };
+        let role = match (body.kind(), first.kind()) {
+            ("declClass", "kClass") if body.named_child_count() == 1 => "forward",
+            ("declClass", "kClass") => "class",
+            ("declClass", "kRecord") => "record",
+            ("declHelper", "kClass") => "class_helper",
+            ("declHelper", "kRecord") => "record_helper",
+            _ => return,
+        };
+        if role != "forward"
+            && !body
+                .named_children(&mut body.walk())
+                .any(|n| n.kind() == "kEnd")
+        {
+            return;
+        }
+        let name = format!("{role} {}", section.start_byte());
+        self.charge_names(name.len());
+        self.refs.push(RefRec {
+            from: row,
+            kind: 254,
+            name,
+            line: self.line_of(decl),
+            col: self.col_of(decl),
+        });
+    }
+}

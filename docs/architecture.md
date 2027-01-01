@@ -230,3 +230,7 @@ The Dart analyzer runs separately on test data, never in the installed core.
 facts in the syntax adapter. The worker applies ordered visibility to the
 indexed manifest. Finding a unit is weaker evidence than resolving a
 call. The Free Pascal compiler is a development oracle only.
+
+[Pascal type evidence](adr/125.md) distinguishes a forward from the
+class body while the syntax tree is available. The worker resolves
+inheritance and helper ownership before considering implicit helper calls.

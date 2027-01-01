@@ -654,6 +654,95 @@ struct Blue {
             (("a.py", "Red::paint"), ("a.py", "color"), "calls"), self.edges()
         )
 
+    def test_pascal_helper_live_queries(self):
+        from coexist import BG, client
+        import os
+
+        source = (Path(__file__).parent / "fixtures/pascal/forward/sample.lpr").read_text()
+        callback = source.replace("type\n", "type\n  TProc = procedure;\n").replace(
+            "procedure Step;", "procedure Step(Walk: TProc);").replace(
+            "procedure TTools.Step;", "procedure TTools.Step(Walk: TProc);")
+        self.put("sample.lpr", source)
+        cli(self.root, "index")
+        with TemporaryDirectory() as home, client(
+            [BG, "serve", "--mcp"], self.root, dict(os.environ, HOME=home, PATH=""), native=True
+        ) as send:
+            for n, body in enumerate((source, callback, source)):
+                self.put("sample.lpr", body)
+                cli(self.root, "sync")
+                for i, (op, symbol, target) in enumerate((
+                    ("callers", "Walk", "TTools::Step"),
+                    ("callees", "Step", "TBase::Walk"),
+                    ("impact", "Walk", "TTools::Step"),
+                )):
+                    rows = cli(self.root, op, symbol)
+                    self.assertEqual([r["qualified"] for r in rows], [target] if n != 1 else [])
+                    result = send("tools/call", {"name": "bloodgraph_" + op,
+                                                "arguments": {"symbol": symbol}}, 10 + 3*n + i)
+                    self.assertFalse(result.get("isError"), result)
+                    text = result["content"][0]["text"].strip()
+                    if n == 1:
+                        self.assertEqual(text, "No matches.")
+                    else:
+                        self.assertIn("method " + target, text)
+
+    def test_pascal_helper_receiver_and_callback_shadow(self):
+        source = (Path(__file__).parent / "fixtures/pascal/forward/sample.lpr").read_text()
+        callback = source.replace("type\n", "type\n  TProc = procedure;\n").replace(
+            "procedure Step;", "procedure Step(Walk: TProc);").replace(
+            "procedure TTools.Step;", "procedure TTools.Step(Walk: TProc);")
+        for i, (body, count) in enumerate([
+            (source, 1),
+            (callback, 0),
+            (source.replace("  Walk;", "  with obj do Walk;"), 0),
+            (source.replace("  Walk;", "  Walk; Walk;"), 2),
+            (source.replace("  Walk;", "  wAlK;"), 1),
+            (source.replace("helper for TBase", "helper for Missing"), 0),
+            (source, 1),
+        ]):
+            self.put("sample.lpr", body)
+            cli(self.root, "index" if i == 0 else "sync")
+            before = canonical(self.root)
+            q = {s[0]: s[4] for s in before["symbols"]}
+            got = [(q[y], line) for _, x, y, k, line, _ in before["edges"]
+                   if k == "calls" and q[x] == "TTools::Step"]
+            self.assertEqual(got, [("TBase::Walk", 26)] * count, i)
+            cli(self.root, "index")
+            self.assertEqual(before, canonical(self.root))
+
+    def test_pascal_forward_and_helper_ownership(self):
+        source = (Path(__file__).parent / "fixtures/pascal/forward/sample.lpr").read_text()
+        decl = "  TBase = class;"
+        complete = "  TBase = class\n    procedure Walk;\n  end;"
+        child = ("TChild", "extends", "TBase", 7, 10)
+        tools = ("TTools", "references", "TBase", 7, 12)
+        pair = ("TExtra", "references", "TPair", 15, 18)
+        wanted = [child, tools, pair]
+        self.put("other.pas", "unit Other; interface type TBase = class end; implementation end.")
+        for i, (body, expected) in enumerate([
+            (source, wanted),
+            (source.replace(decl, ""), wanted),
+            (source.replace(decl, "  TBase = class end;"), [pair]),
+            (source.replace(decl, decl + " TBase = class;"), [pair]),
+            (source.replace(complete, "\n\n"), [pair]),
+            (source.replace(decl, decl + " type"), [pair]),
+            (source.replace("helper for TPair", "helper for TBase"), [child, tools]),
+            (source.replace("class(TBase)", "class(TPair)"), [tools, pair]),
+            (source.replace("helper for TBase", "helper for TPair"), [child, pair]),
+            (source, wanted),
+        ]):
+            self.put("sample.lpr", body)
+            cli(self.root, "index" if i == 0 else "sync")
+            before = canonical(self.root)
+            q = {s[0]: (s[4], s[5]) for s in before["symbols"]}
+            got = [(q[x][0], k, q[y][0], q[y][1], line)
+                   for path, x, y, k, line, _ in before["edges"]
+                   if path == "sample.lpr" and k in ("extends", "references")
+                   and q[x][0] in ("TChild", "TTools", "TExtra")]
+            self.assertCountEqual(got, expected, i)
+            cli(self.root, "index")
+            self.assertEqual(before, canonical(self.root))
+
     def test_pascal_unit_calls(self):
         for file in (Path(__file__).parent / "fixtures/pascal/units").iterdir():
             self.put(file.name, file.read_text())

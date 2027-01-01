@@ -12,7 +12,7 @@ python3 benchmarks/dispatch_sites.py --node "$NODE24" --diagnose
 
 All inputs live in disposable copies. No downloaded project is run. Read the CSV values: successful execution means the audit ran, not that parity passed.
 
-[Latest depth review (v93)](#pascal-unit-visibility) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
+[Latest depth review (v94)](#pascal-forward-classes-and-helpers) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
 
 ## Three different questions
 
@@ -694,3 +694,46 @@ Run calls in TortureProgram.dpr. A confirmed [forward-class defect](../docs/BLOC
 also block strict review. The development evidence under
 `.build/pascal93/` includes assembly, failed attempts, both baselines
 and the final worker under `candidate/`. No timing comparison was made.
+
+## Pascal forward classes and helpers
+
+[Matrix](depth-v94.csv) · [Sites](pascal-uses-v94.csv) ·
+[Recovered pairs](pascal-resolved-v94.csv) · [ADR 125](../docs/adr/125.md)
+
+The [new control](pascal_types.py) uses the same macOS ARM64 compiler
+and reference pins as the unit comparison. Free Pascal's annotated
+assembly shows TChild's parent table and the direct Step → Walk call.
+The two helper targets are explicit in the source. When a callback
+parameter shadows Walk, the compiler emits an indirect call instead.
+
+| Layout | Format 93 | Format 94 | Release | Development |
+|---|---:|---:|---:|---:|
+| Direct | 0/4 | 4/4 | 4/4 | 4/4 |
+| Callback shadow | 0/3 | 3/3 | 3/3 | 3/3 |
+
+No engine added extra links among the measured calls, references and
+inheritance edges. The first format-94 build recovered the three type
+relationships but missed the direct call. It failed the new routing
+test. The revised helper rule passed that test, including repeated calls
+on one line, case differences, callback shadowing and a with block.
+
+The CLI and a persistent MCP connection returned Step as a caller of
+Walk, removed it when the parameter shadowed the method and restored
+it after repair. Callees and impact agreed. A separate local SDK check
+followed the same three states through one reader, including path
+traversal. All edits used explicit sync, not a freshness deadline.
+
+```sh
+python3 benchmarks/pascal_types.py --compiler "$FPC/ppca64" --rtl "$FPC/units/aarch64-darwin/rtl" --bin-dir dist --builds "$BUILDS" --node "$NODE24" --assembly types94
+python3 tests/test_routes.py -k test_pascal
+python3 benchmarks/language_depth.py --node "$NODE24" --oracle "$CODEGRAPH_SRC" --release-dist "$BUILDS/release/dist" --pascal-uses > types.csv
+cmp types.csv benchmarks/pascal-uses-v94.csv
+```
+
+In Torture.pas, TDerived at 57 and TBaseHelper at 83 now reach the
+definition at 31, not the forward at 22. TRecHelper at 93 refers to
+the record at 87. Each matches both pins by endpoint, line and count.
+No other directed pairs changed. The 21-file warning count stayed
+unchanged. Of 1,970 total differences, **828 release and 818 development**
+remain unexplained. Five unsupported relationships per pin still block
+strict review. Evidence is under `.build/forward94/`.

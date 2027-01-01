@@ -22,8 +22,11 @@ pub fn link(db: &Connection) -> Res<()> {
                OR a.kind='interface' AND t.kind='interface' AND r.kind='extends'
                OR f.lang='rust' AND a.kind='trait' AND t.kind='trait' AND r.kind='extends'
                OR f.lang='scala' AND a.kind IN ('class','module') AND t.kind='trait' AND r.kind='extends')
-             AND (f.lang!='pascal' OR
-               (SELECT count(*) FROM symbols s WHERE s.path=r.path AND s.name=t.name COLLATE NOCASE)=1)
+             AND (f.lang!='pascal' OR (
+               (SELECT count(*) FROM symbols s WHERE s.path=r.path AND s.name=t.name COLLATE NOCASE)=1
+               AND NOT EXISTS (SELECT 1 FROM refs z INDEXED BY refs_path
+                 WHERE z.path=t.path AND z.src=t.id AND z.kind='pascal_type'
+                   AND (z.name GLOB 'forward *' OR z.name GLOB 'record *'))))
          )
          INSERT INTO edges
          SELECT path,src,min(dst),relation,line,1 FROM candidates

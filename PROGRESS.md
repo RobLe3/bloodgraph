@@ -2,6 +2,12 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Pascal forward classes and helpers — format 94, local only
+
+[Compiler and source checks](benchmarks/DEPTH.md#pascal-forward-classes-and-helpers): 0/4 → 4/4 direct and 0/3 → 3/3 with a callback shadow, matching both pins without extra links. The 211-file comparison now agrees on three more relationships per pin, including the missing forward-class parent. Strict review remains open: 828/818 unresolved differences, including 52 Pascal relationships per pin, plus five unsupported per pin.
+
+Offline `make test` passed, including 119 benchmark harness tests. The expanded routing suite passed 28 tests including 17 type and helper states and a live CLI/MCP check. Also verified 153 contracts, 19 native tests, 93→94 sync and downgrade refusal, both Python controls, 492 SDK opens and 984 live responses. All three Pascal unit layouts stayed 16/16. Basic and dispatch controls remain 35/35 and 18/18. Local evidence: `.build/forward94/helper/`. Next: the unresolved Pascal receiver and overload sites. No release or performance qualification.
+
 ## Pascal unit visibility — format 93, local only
 
 [Free Pascal assembly check](benchmarks/DEPTH.md#pascal-unit-visibility): 0/16 → 16/16 in each of three layouts, no extras. Both CodeGraph pins found 11/16 in each. Three rejected calls stayed absent. The broader comparison recovered two calls and two imports per pin. A previously silent Pascal error raised the warning count to 21. Strict review remains open with 830/820 unexplained differences, including 54 Pascal relationships per pin, plus a confirmed forward-class defect and five unsupported relationships per pin.

@@ -475,6 +475,8 @@ fn decode(
             "dart_library"
         } else if r[4] == 253 {
             "pascal_unit"
+        } else if r[4] == 254 {
+            "pascal_type"
         } else if r[4] == 225 {
             diagnostic.get_or_insert_with(|| {
                 "Python syntax tree contains errors; partial results".into()

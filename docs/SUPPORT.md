@@ -251,3 +251,9 @@ Pascal calls and five imports, and matched clean reindexing. The older
 writer refused the upgraded database without changing the checked
 tables. Restore the matching pair and pre-upgrade backup to roll back.
 This was a disposable source workspace, not a distribution test.
+
+**Format 94.** A disposable macOS ARM64 93→94 upgrade added inheritance,
+two helper references and one method call. The reader refused the old
+index before sync. The previous writer refused the upgraded one. The
+owner and checked graph tables matched a clean reindex. Use a matching
+pre-upgrade binary pair and consistent backup for rollback.

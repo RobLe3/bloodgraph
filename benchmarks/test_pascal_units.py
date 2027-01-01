@@ -34,6 +34,28 @@ class PascalUnits(unittest.TestCase):
             self.assertEqual({(name, int(n)) for _, _, name, n in actual},
                              {("Torture", 7), ("TortureMore", 8), ("Local", 24), ("RunExample", 3)})
 
+    def test_pascal_type_sites_match_definition_not_forward(self):
+        with Path(__file__).with_name("pascal-uses-v94.csv").open() as f:
+            sites = list(csv.DictReader(f))
+        with Path(__file__).with_name("pascal-resolved-v94.csv").open() as f:
+            resolved = list(csv.DictReader(f))
+        for peer in ("release", "development"):
+            pairs = {(r["source_id"], r["target_id"], r["relation"]) for r in resolved
+                     if r["reference"] == peer}
+            self.assertEqual(len(pairs), 3)
+            def hits(engine):
+                return Counter((r["source_id"], r["target_id"], r["relation"],
+                                r["line"], r["occurrences"]) for r in sites
+                               if r["engine"] == engine and
+                               (r["source_id"], r["target_id"], r["relation"]) in pairs)
+            found = hits("bloodgraph")
+            self.assertEqual(found, hits(peer))
+            self.assertEqual({key[:3] for key in found}, pairs)
+            self.assertCountEqual([(key[3], key[4]) for key in found.elements()],
+                                  [("57", "1"), ("83", "1"), ("93", "1")])
+            self.assertEqual({(r["source_line"], r["target_line"]) for r in resolved
+                              if r["reference"] == peer}, {("57", "31"), ("83", "31"), ("93", "87")})
+
     def test_pascal_site_filter_and_multiplicity(self):
         db = sqlite3.connect(":memory:")
         self.addCleanup(db.close)

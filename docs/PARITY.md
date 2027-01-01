@@ -269,3 +269,8 @@ reference. Precedence, private declarations and explicit qualification
 are covered for the selected forms. The wider audit still has 54
 unexplained Pascal relationships per pin, a missing inheritance edge
 and an unsupported package case.
+
+[Format 94](../benchmarks/DEPTH.md#pascal-forward-classes-and-helpers)
+matches both references on a simple forward declaration and two helper
+controls, including a callback shadow. The Pascal inventory still has
+52 unexplained differences and one unsupported case per reference.

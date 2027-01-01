@@ -355,3 +355,20 @@ but the graph has no parent. This can hide derived types from impact
 analysis. Distinguish a same-section forward from two full bodies. Require
 the definition as the only target, no fallback to another file, and
 rebuild-equivalent updates after removal, conflicting bodies and repair.
+
+**Format 94 retest:** the [forward-class control](../benchmarks/DEPTH.md#pascal-forward-classes-and-helpers)
+now selects the definition at line 31 and both helper targets. Ten
+type states pass with clean rebuilds, including an absent definition,
+multiple forwards, competing bodies, separate sections and a foreign
+decoy. The reported failure is fixed locally, not a general Delphi pass.
+
+### PASCAL-HELPER · #29 · missing implicit method call
+
+On macOS ARM64, index [sample.lpr](../tests/fixtures/pascal/forward/sample.lpr).
+Format 93 and the first type-only build missed Step → Walk at line 26.
+A caller query could omit the class helper because the worker never
+connected the bare statement to the extended class. Format 94 uses a
+resolved class-helper reference and a unique matching method. Seven
+edit states passed with rebuild comparisons. Free Pascal confirmed
+the direct call and an indirect call after adding a same-name callback.
+Keep overloads and dynamic dispatch open.

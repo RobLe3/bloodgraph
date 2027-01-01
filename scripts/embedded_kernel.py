@@ -50,7 +50,14 @@ def apply(kernel: Path, adapter: Path):
 
     readers(kernel, "cfml", CFML_PIN, CFML_FILES)
     readers(kernel, "ruby", RUBY_PIN, RUBY_FILES)
-    edit("pascal.rs", ("w.visit_node(root, None);", "w.visit_node(root, None);\n    w.bg_units(root);"))
+    edit(
+        "pascal.rs",
+        ("w.visit_node(root, None);", "w.visit_node(root, None);\n    w.bg_units(root);"),
+        (
+            "if let Some(c) = decl_class {\n                    self.extract_inheritance(c, row);",
+            "self.bg_type(row, node, body);\n                if let Some(c) = decl_class {\n                    self.extract_inheritance(c, row);",
+        ),
+    )
     with (kernel / "src/pascal.rs").open("a") as out:
         out.write("\n" + (adapter.parent / "pascal_units.rs").read_text())
 

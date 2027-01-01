@@ -208,5 +208,62 @@ pub(super) fn link(db: &Connection) -> Res<()> {
             insert.execute(params![site.path, site.owner, target, "calls", site.line])?;
         }
     }
+    type_links(db)
+}
+
+// Keep the forward symbol for navigation, never as the implementation.
+// A single earlier forward can accompany one complete class in the same
+// type section. Additional declarations or different sections are ambiguous.
+fn type_links(db: &Connection) -> Res<()> {
+    db.execute_batch(
+        "WITH shapes AS MATERIALIZED (
+           SELECT s.path,s.id,s.name,s.start,s.col,
+                  substr(r.name,1,instr(r.name,' ')-1) role,
+                  substr(r.name,instr(r.name,' ')+1) section
+           FROM files f CROSS JOIN refs r INDEXED BY refs_path ON r.path=f.path
+           JOIN symbols s ON s.id=r.src AND s.path=r.path
+           WHERE f.lang='pascal' AND r.kind='pascal_type' AND s.kind='class' AND s.q=s.name
+         ), bodies AS (
+           SELECT b.*,count(*) AS declarations,
+                  sum(CASE WHEN t.role='forward' AND t.section=b.section
+                      AND (t.start,t.col)<(b.start,b.col) THEN 1 ELSE 0 END) AS forwards
+           FROM shapes b
+           JOIN symbols s INDEXED BY sym_path ON s.path=b.path AND s.name=b.name COLLATE NOCASE
+           LEFT JOIN shapes t ON t.id=s.id
+           WHERE b.role IN ('class','record')
+           GROUP BY b.id
+         )
+         INSERT INTO edges
+         SELECT r.path,r.src,min(b.id),r.kind,r.line,1
+         FROM shapes a JOIN refs r INDEXED BY refs_path ON r.path=a.path AND r.src=a.id
+         JOIN bodies b ON b.path=r.path AND b.name=r.name COLLATE NOCASE
+         WHERE (b.start,b.col)<(a.start,a.col)
+           AND (b.declarations=1 OR (b.role='class' AND b.declarations=2 AND b.forwards=1))
+           AND ((r.kind='references' AND a.role=b.role||'_helper')
+                OR (r.kind='extends' AND a.role='class' AND b.role='class'
+                    AND (b.declarations=2 OR b.name!=r.name)))
+         GROUP BY r.rowid HAVING count(*)=1;"
+    )?;
+    // A bare statement in a simple class helper may target a method on
+    // the extended class. The walker excludes locals and with scopes.
+    // Require one body, not a match against every method in the project.
+    db.execute_batch(
+        "INSERT INTO edges
+         SELECT r.path,r.src,min(m.id),'calls',r.line,1
+         FROM files f CROSS JOIN refs r INDEXED BY refs_path ON r.path=f.path
+         JOIN symbols a ON a.id=r.src AND a.path=r.path AND a.kind='method' AND a.sig=''
+         JOIN symbols h ON h.path=r.path AND h.q=substr(a.q,1,length(a.q)-length(a.name)-2)
+           AND h.kind='class' AND lower(h.sig) LIKE 'class helper for %'
+         JOIN edges e ON e.src=h.id AND e.kind='references' AND e.path=h.path
+         JOIN symbols b ON b.id=e.dst AND b.path=r.path AND b.kind='class'
+         JOIN symbols m ON m.path=r.path AND m.kind='method'
+           AND m.q=b.q||'::'||m.name AND m.sig=''
+         WHERE f.lang='pascal' AND coalesce(f.error,'')='' AND r.kind='references'
+           AND r.name GLOB '{call@*}.*'
+           AND r.name=('{call@'||h.q||'}.'||m.name) COLLATE NOCASE
+           AND NOT EXISTS (SELECT 1 FROM symbols x INDEXED BY sym_path
+               WHERE x.path=r.path AND x.name=m.name COLLATE NOCASE AND x.id!=m.id)
+         GROUP BY r.rowid HAVING count(*)=1;"
+    )?;
     Ok(())
 }
