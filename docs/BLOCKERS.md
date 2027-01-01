@@ -757,3 +757,36 @@ both orders without new speculative calls. Test conditional writes,
 later reassignments, closures, alias cycles, source edits and provider
 removal. Preserve prior Python targets by identity. Retain the warning.
 Local replay: `.build/header113/python.log`.
+
+**Format 114:** [12/12 without extras](../benchmarks/PYTHON.md#saved-python-imports)
+in both creation orders. The initial patch retained three wrong targets
+after member writes. A second trial still linked three callers after
+tuple assignment, nested unpacking and multi-target deletion through a
+different alias. The direct-attribute check skipped nested targets.
+The revised walker checks target containers too. Require no links from
+these mutations and preserve both unrelated-member positives in
+`test_python_assigned_import_rejects_mutated_members`. The reproduced cases pass. Keep #29 open:
+conditional aliases, arbitrary mutation and dynamic targets remain
+incomplete. The 683-file CPython replay still misses three pairs.
+
+### PHP-USE-FUNCTION · #29 · imported functions missing
+
+Format 114 on macOS ARM64, both PHP layouts in the format 108 review.
+Require a sibling file with `require_once __DIR__ . '/tariff.php'`,
+import two functions using `use function Tariff\zone_rate;` and call them by
+short name. Add an unrelated function under `Other` with either the
+same or a distinct name. Only the local call resolves (1/3 per layout).
+The import and call references and qualified declarations are present,
+but no binding connects them. Callers and impact therefore omit users.
+
+PHP 8.6.1 OPcache compilation with `-n` and pre-optimization output
+confirms both Tariff destinations and the required file. No fixture
+code was executed. Both CodeGraph pins select the wrong namespace for
+the duplicate, despite finding both imports in the distinct layout.
+Local evidence: `.build/php115/probe/`.
+
+Require 3/3 in each layout with no wrong targets or parameter reads
+reported as calls. Bind explicit imports to the unique qualified
+provider rather than searching by short name. Test aliases, ambiguous
+or conditional providers, duplicate names, provider edits and removal
+against clean rebuilds. Keep dynamic includes and autoloading separate.

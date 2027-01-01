@@ -312,3 +312,7 @@ without executing project code.
 
 [Header visibility](adr/144.md) joins file-owned prototypes to source
 calls at relink time. No preprocessor runs in the installed core.
+
+[Saved Python imports](adr/145.md) retain lexical provenance during
+extraction. The linker resolves the imported destination as before.
+A saved name alone never establishes a cross-file relationship.

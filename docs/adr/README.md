@@ -144,3 +144,4 @@
 - [142 Scope import exclusions to the names they introduce](142.md)
 - [143 Require source ownership for imported package calls](143.md)
 - [144 Join simple C and C++ calls through a visible declaration](144.md)
+- [145 Trace saved Python imports at the assignment site](145.md)

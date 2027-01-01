@@ -3291,6 +3291,179 @@ def register():
             cli(self.root, "index")
             self.assertEqual(graph, canonical(self.root))
 
+    def test_python_assigned_import_scope_and_rebinding(self):
+        import ast
+        import symtable
+
+        self.put("pair/__init__.py", "")
+        self.put("pair/left.py", "def ping(): return 11\n")
+        self.put("pair/right.py", "def ping(): return 22\n")
+        source = """from .right import ping
+from . import left
+import pair.left as mod
+import pair.right
+def use_named():
+    use = ping
+    return use(), use()
+def use_field():
+    ping = left.ping
+    return ping()
+def use_module():
+    mod = pair.right
+    return mod.ping()
+def use_chain():
+    owner = mod
+    read = owner.ping
+    invoke = read
+    return invoke()
+def outer():
+    saved = ping
+    def inner():
+        return saved()
+    return inner
+def conditional(ok):
+    if ok:
+        use = ping
+    return use()
+def changed():
+    use = ping
+    use = other
+    return use()
+def not_yet():
+    use()
+    use = ping
+def cyclic():
+    a = b
+    b = a
+    return a()
+def shadow(ping):
+    use = ping
+    return use()
+def nested():
+    saved = ping
+    def replace():
+        nonlocal saved
+        saved = other
+    return saved()
+def dynamic():
+    fn = choose(ping)
+    return fn()
+def masked():
+    mod = pair.right
+    mod.ping = other
+    return mod.ping()
+def delayed():
+    def before():
+        return later()
+    later = ping
+    return before
+def local():
+    from .left import ping
+    call = ping
+    return call()
+"""
+        functions = {s.get_name(): s for s in symtable.symtable(source, "client.py", "exec").get_children()}
+        self.assertTrue(functions["use_field"].lookup("ping").is_local())
+        self.assertTrue(functions["use_module"].lookup("mod").is_local())
+        self.assertTrue(functions["outer"].get_children()[0].lookup("saved").is_free())
+        self.assertTrue(functions["local"].lookup("ping").is_imported())
+        sites = {n.name: n.body[-1].lineno for n in ast.walk(ast.parse(source))
+                 if isinstance(n, ast.FunctionDef)}
+        self.put("pair/client.py", source)
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+        self.assertCountEqual(
+            [(sym[x][1], line, *sym[y]) for _, x, y, kind, line, _ in graph["edges"]
+             if kind == "calls" and sym[y][1] == "ping"],
+            [(name, sites[name], f"pair/{target}.py", "ping") for name, target in [
+                ("use_named", "right"), ("use_named", "right"), ("use_field", "left"),
+                ("use_module", "right"), ("use_chain", "left"), ("inner", "right"),
+                ("local", "left")]])
+
+    def test_python_assigned_import_rejects_mutated_members(self):
+        self.put("lib.py", "def start(): return 1\n")
+        self.put("client.py", """import lib
+def saved():
+    alias = lib
+    def inner():
+        lib.start = other
+        return alias.start()
+    return inner
+def competing():
+    alias = lib
+    other_alias = lib
+    other_alias.start = other
+    return alias.start()
+def reflected():
+    alias = lib
+    setattr(lib, 'start', other)
+    return alias.start()
+def removed():
+    alias = lib
+    del lib.start
+    return alias.start()
+def unpacked(other):
+    alias = lib
+    twin = lib
+    twin.start, val = other, 2
+    return alias.start()
+def deleted():
+    alias = lib
+    twin = lib
+    del twin.start, twin.work
+    return alias.start()
+def nested_write(other):
+    alias = lib
+    twin = lib
+    [val, (twin.start, flag)] = [2, (other, True)]
+    return alias.start()
+def unrelated(other):
+    alias = lib
+    twin = lib
+    twin.work, val = other, 2
+    return alias.start()
+def untouched():
+    alias = lib
+    lib.version = 2
+    return alias.start()
+""")
+        cli(self.root, "index")
+        self.assertCountEqual([x["name"] for x in cli(self.root, "callers", "start")],
+                              ["untouched", "unrelated"])
+
+    def test_python_assigned_import_relinks_on_provider_and_alias_changes(self):
+        self.put("left.py", "def ping(): return 1\n")
+        src = "from right import ping\ndef run():\n    call = ping\n    return call()\n"
+        provider = "def ping(): return 2\n"
+        for stage, (text, body, expected) in enumerate([
+            (src, provider, "right.py"),
+            (src, None, None),
+            (src, "def pong(): pass\n", None),
+            (src, "from left import ping\n", "left.py"),
+            (src, provider, "right.py"),
+            (src.replace("call = ping", "call = other"), provider, None),
+            (src.replace("call = ping", "call = ping\n    del call"), provider, None),
+            (src.replace("call = ping", "call = ping\n    if flag: call = other"), provider, None),
+            (src.replace("from right", "from left"), provider, "left.py"),
+            (src, provider, "right.py"),
+        ]):
+            self.put("client.py", text)
+            if body is None:
+                (self.root / "right.py").unlink()
+            else:
+                self.put("right.py", body)
+            result = cli(self.root, "index" if not stage else "sync")
+            self.assertFalse(result["callCoverage"]["exhaustive"])
+            self.assertEqual(result["callCoverage"]["unresolvedPythonImportCalls"],
+                             int(stage in (1, 2)), stage)
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+            self.assertEqual([(sym[x][1], *sym[y]) for _, x, y, k, _, _ in graph["edges"]
+                              if k == "calls"], [("run", expected, "ping")] if expected else [], stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root))
+
     def test_python_imports_january_review_variants(self):
         # Same eight spellings and same-line local calls as import_probe.py.
         expected = []

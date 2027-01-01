@@ -231,3 +231,51 @@ known errors, and do not have the same denominator as the 17 missed
 imported pairs in the positive subset. All 44,862 edges and 89,799
 reference rows matched format 74. [ADR 106](../docs/adr/106.md) records
 the rejected per-reference design. Local evidence: `.build/coverage75/`.
+
+## Saved Python imports
+
+Format 114, macOS ARM64. The [scope comparison](python-aliases-v114.jsonl)
+uses the same 16 files for all four builds. Both archived runtime orders
+agree on the 12 targets. Python AST and symbol tables confirm that the
+three assignments introduce locals. We count call rows by caller and
+callee path and name, including duplicates. No reviewer script runs.
+
+| Build | Correct | Missing | Extra |
+| --- | ---: | ---: | ---: |
+| Bloodgraph 113 | 9 | 3 | 0 |
+| Bloodgraph 114 | 12 | 0 | 0 |
+| CodeGraph release pin | 9 | 3 | 1 |
+| CodeGraph development pin | 9 | 3 | 1 |
+
+Both pins linked `ping()` to the outer import after `ping = left.ping`.
+The two other misses saved a function or replaced a module alias.
+In both creation orders 113→114 sync added exactly these three calls
+and matched a clean index. Ten edit states cover alias changes, deletion,
+provider removal, re-export and restoration. Direct and saved imports
+passed CLI, MCP and live SDK checks for ordinary and namespace modules.
+
+The first patch incorrectly retained a module target after mutation
+through a closure, another alias or `setattr`. The next trial missed
+mutations through tuple writes, nested unpacking and multi-target
+deletion. Negative controls now reject these links without suppressing
+the two unrelated-field positives. See [ADR 145](../docs/adr/145.md) for the limits.
+
+Both 1,000-file Python controls still recover 1,500/1,500 calls each
+without extras. On the [683 matched CPython files](AGENT-REVIEW.md#python-targets),
+all 13,797 call rows match 113, including multiplicity. Imports remain
+1,021/1,022 and locals 2,502/2,504. Sixteen more indirect calls now
+reach the import resolver without a proven destination (5,934 → 5,950
+unresolved), including native and chained calls. No resolved row was
+lost. This is not proof of completeness or a performance comparison.
+
+Use the original format-108 archive, paired binaries for each format
+and the two pinned builds in `release` and `development`:
+
+```sh
+python3 -B benchmarks/python_aliases.py --archive "$ARCHIVE" --node "$NODE24" \
+  --builds "$BUILDS" --baseline-dir "$V113" --bin-dir "$V114"
+python3 -B tests/python_clients.py --node "$NODE24"
+```
+
+The first command reports observations for all builds, including failures.
+The second tests the current checkout's built pair and matching SDK.

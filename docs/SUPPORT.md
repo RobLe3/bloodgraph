@@ -367,3 +367,9 @@ binaries and data together.
 preserved ownership. Older writers were refused without graph changes.
 Use the matching SDK and binary pair. Restore a matching backup to roll
 back. A header can change the graph even if no implementation changed.
+
+**Format 114.** Two isolated 113→114 syncs preserved ownership, added
+three Python calls apiece and matched clean rebuilds. The 114 reader
+refused the old format before sync. The 113 writer refused the upgraded
+index without graph changes. Use the matching SDK and binary pair.
+Restore the previous pair and consistent backup together for rollback.

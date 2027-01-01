@@ -366,3 +366,7 @@ in each layout. These are separate controls.
 [113 header cases](../benchmarks/DEPTH.md#header-visibility) match both
 pins on 24 selected calls. This does not cover conditional compilation
 or arbitrary include paths.
+
+[114 Python scope cases](../benchmarks/PYTHON.md#saved-python-imports):
+12/12 with no extra calls versus 9/12 and one incorrect target per pin.
+This comparison covers saved imports, not arbitrary assignment flow.

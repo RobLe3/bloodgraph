@@ -8,6 +8,9 @@ struct PyNames<'t> {
     local: HashMap<usize, PyScope<'t>>,
     values: HashSet<(u32, usize)>,
     import_writes: HashMap<(usize, &'t str), HashSet<&'t str>>,
+    // A module may have multiple local aliases. Member names alone
+    // are a veto for a saved alias, never evidence for a new target.
+    alias_writes: HashSet<(usize, &'t str)>,
     assigned_members: HashSet<(usize, &'t str)>,
     packages: Vec<HashMap<&'t str, Node<'t>>>,
     stars: Vec<(&'t str, Node<'t>)>,
@@ -24,6 +27,7 @@ enum PyValue<'t> {
     Decorated,
     Class,
     LocalDict,
+    Alias,
     Receiver,
     Method,
     Import(&'t str, &'t str),
@@ -148,6 +152,31 @@ impl<'t> PyNames<'t> {
         }
     }
 
+    fn alias_mutated(&self, mut node: Node, selector: &str) -> bool {
+        if self.alias_writes.is_empty() || !selector.contains('.') {
+            return false;
+        }
+        loop {
+            let scope = if node.kind() == "module" {
+                0
+            } else {
+                node.id()
+            };
+            if self.alias_writes.contains(&(scope, ""))
+                || selector
+                    .split('.')
+                    .skip(1)
+                    .any(|member| self.alias_writes.contains(&(scope, member)))
+            {
+                return true;
+            }
+            let Some(parent) = node.parent() else {
+                return false;
+            };
+            node = parent;
+        }
+    }
+
     fn collect(src: &'t str, root: Node<'t>) -> Self {
         let mut names = Self::default();
         names.malformed = root.has_error();
@@ -194,6 +223,11 @@ impl<'t> PyNames<'t> {
                                 Some((func, PyValue::Function)) if func.id() == scope);
                         names.directory_read |= read_only;
                         names.dynamic |= !reads_items && !read_only;
+                    }
+                    "setattr" | "delattr" => {
+                        if n.parent().is_some_and(|p| p.kind() == "call") {
+                            names.alias_writes.insert((scope, ""));
+                        }
                     }
                     "exec" => executions.push((scope, n)),
                     "locals" | "vars" | "eval" => names.dynamic = true,
@@ -265,6 +299,11 @@ impl<'t> PyNames<'t> {
                 _ => None,
             };
             if let Some(pattern) = mask {
+                if pattern.kind() == "attribute" {
+                    if let Some(attr) = pattern.child_by_field_name("attribute") {
+                        names.alias_writes.insert((scope, &src[attr.byte_range()]));
+                    }
+                }
                 if matches!(pattern.kind(), "parameters" | "lambda_parameters") {
                     // Defaults and annotations are expressions, not binding targets.
                     for parameter in pattern.named_children(&mut pattern.walk()) {
@@ -303,14 +342,30 @@ impl<'t> PyNames<'t> {
                     if scope != 0
                         && pattern.kind() == "identifier"
                         && n.kind() == "assignment"
-                        && n.child_by_field_name("right")
-                            .is_some_and(|value| value.kind() == "dictionary")
+                        && n.parent()
+                            .is_some_and(|p| p.kind() == "expression_statement")
                         && n.parent()
                             .and_then(|p| p.parent())
                             .and_then(|p| p.parent())
                             .is_some_and(|p| p.id() == scope && p.kind() == "function_definition")
                     {
-                        names.bind(scope, &src[pattern.byte_range()], n, PyValue::LocalDict);
+                        // A direct function-body assignment can save a callable
+                        // or a module. Only plain dotted reads carry provenance.
+                        // bind() merges any competing write into Unknown.
+                        let value = match n.child_by_field_name("right") {
+                            Some(rhs) if rhs.kind() == "dictionary" => PyValue::LocalDict,
+                            Some(rhs)
+                                if matches!(rhs.kind(), "identifier" | "attribute")
+                                    && src[rhs.byte_range()].split('.').all(|word| {
+                                        !word.is_empty()
+                                            && word.chars().all(|c| c.is_alphanumeric() || c == '_')
+                                    }) =>
+                            {
+                                PyValue::Alias
+                            }
+                            _ => PyValue::Unknown,
+                        };
+                        names.bind(scope, &src[pattern.byte_range()], n, value);
                     } else if pattern.kind() == "attribute"
                         && pattern
                             .child_by_field_name("object")
@@ -358,6 +413,37 @@ impl<'t> PyNames<'t> {
                         // An index expression and the factory producing a
                         // subscripted object are read, not bound.
                     } else {
+                        // A destructured write or multi-target deletion may
+                        // mutate a saved module through a different alias.
+                        // Walk target containers only: an index is a read.
+                        if src[pattern.byte_range()].contains('.') {
+                            let mut targets = vec![pattern];
+                            while let Some(target) = targets.pop() {
+                                match target.kind() {
+                                    "attribute" => {
+                                        if let Some(attr) = target.child_by_field_name("attribute")
+                                        {
+                                            names
+                                                .alias_writes
+                                                .insert((scope, &src[attr.byte_range()]));
+                                        }
+                                    }
+                                    "pattern_list"
+                                    | "tuple_pattern"
+                                    | "list_pattern"
+                                    | "list_splat_pattern"
+                                    | "expression_list"
+                                    | "tuple"
+                                    | "list"
+                                    | "parenthesized_expression"
+                                    | "as_pattern_target"
+                                    | "delete_statement" => {
+                                        targets.extend(target.named_children(&mut target.walk()));
+                                    }
+                                    _ => {}
+                                }
+                            }
+                        }
                         // A veto, never positive evidence. Attributes
                         // and nested destructuring may conservatively hide a name.
                         for word in src[pattern.byte_range()]
@@ -589,6 +675,49 @@ impl<'t> Walker<'t> {
         self.push_ref_at(from, &format!("{kind} {line} {key}"), 224, node);
     }
 
+    // Chase only single-write locals. Resolve each RHS where it was read,
+    // not in a closure or comprehension that later calls the saved value.
+    // The strictly decreasing position also rules out alias cycles.
+    fn assigned_import(
+        &self,
+        mut assignment: Node<'t>,
+        call: Node<'t>,
+        callee: &str,
+    ) -> Option<String> {
+        let mut selector = callee.to_owned();
+        let mut before = call.start_byte();
+        for _ in 0..32 {
+            if assignment.end_byte() > before {
+                return None;
+            }
+            before = assignment.start_byte();
+            let rhs = assignment.child_by_field_name("right")?;
+            let value = self.text(rhs);
+            let (_, tail) = selector.split_once('.').unwrap_or((&selector, ""));
+            selector = if tail.is_empty() {
+                value.to_owned()
+            } else {
+                format!("{value}.{tail}")
+            };
+            let key = value.split('.').next()?;
+            if self.bg_names.wrote_member(assignment, key, &selector) {
+                return None;
+            }
+            let (origin, binding) = self.bg_names.selected(assignment, key, &selector)?;
+            match binding {
+                PyValue::Alias => assignment = origin,
+                PyValue::Import(module, member) if origin.end_byte() <= before => {
+                    // A write in a capturing closure or through a second
+                    // alias may never touch the original import spelling.
+                    return (!self.bg_names.alias_mutated(call, &selector))
+                        .then(|| format!("{selector} {module} {member}"));
+                }
+                _ => return None,
+            }
+        }
+        None
+    }
+
     fn emit_python_call(
         &mut self,
         from: u32,
@@ -608,6 +737,15 @@ impl<'t> Walker<'t> {
             kind = 223;
         } else if simple && !self.bg_names.malformed && !self.bg_names.wildcard {
             match self.bg_names.selected(node, key, callee) {
+                Some((stmt, PyValue::Alias)) => {
+                    if let Some(spec) = self.assigned_import(stmt, node, callee) {
+                        self.push_ref_at(from, &spec, 221, node);
+                        return;
+                    }
+                    if bare {
+                        kind = 223;
+                    }
+                }
                 Some((stmt, PyValue::Import(module, member))) => {
                     if self.bg_names.wrote_member(node, key, callee) {
                         self.push_ref_at(from, callee, 223, node);

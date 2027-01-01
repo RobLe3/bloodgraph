@@ -2,6 +2,25 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Saved Python imports — format 114
+
+[Python replay](benchmarks/PYTHON.md#saved-python-imports): 9/12 → 12/12,
+no extras. Both CodeGraph pins missed three and added one wrong target.
+Both file orders upgraded cleanly. The CLI, MCP and SDK agreed before
+and after provider changes. All 13,797 matched CPython call rows survived.
+The broader matrix is unchanged: 16/40 complete projects, 29/40 full
+symbol sets in both layouts, 35/35 direct and 18/18 dispatch controls.
+Strict depth remains blocked at 709/699 unresolved and six unsupported
+per pin. SDK checks: 492 opens and 984 live responses passed. No new
+speed, memory, freshness or platform qualification. Next: the
+[PHP namespace gap](docs/BLOCKERS.md#php-use-function--29--imported-functions-missing)
+and missing language coverage.
+
+Offline `make test` passed, including 157 contracts and 145 benchmark
+tests. Local evidence: `.build/alias114/evidence.json`. The comparison
+worker and the separate scratch build have different hashes. These are
+development builds, not a reproducibility check.
+
 ## C and C++ visibility — format 113
 
 [Clang-backed review](benchmarks/DEPTH.md#header-visibility): 8/24 → 24/24

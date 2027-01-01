@@ -1,4 +1,4 @@
-"""Two disposable Python graphs, read through CLI, MCP and a live Node SDK."""
+"""Disposable Python graphs, read through CLI, MCP and a live Node SDK."""
 import argparse
 import json
 import os
@@ -14,18 +14,20 @@ def main():
     parser.add_argument("--node", required=True, type=Path)
     node = parser.parse_args().node.resolve()
     for namespace in (False, True):
-        exercise(node, namespace)
+        for saved in (False, True):
+            exercise(node, namespace, saved)
 
 
-def exercise(node, namespace):
+def exercise(node, namespace, saved):
     with TemporaryDirectory() as tmp:
         root = Path(tmp).resolve() / "project"
         root.mkdir()
         module = "acme.jobs.lib" if namespace else "lib"
         provider = root.joinpath(*module.split(".")).with_suffix(".py")
         provider.parent.mkdir(parents=True, exist_ok=True)
+        body = "    dispatch = push\n    return dispatch()" if saved else "    return push()"
         (root / "app.py").write_text(
-            f"from {module} import tick as push\ndef use(): return push()\n"
+            f"from {module} import tick as push\ndef use():\n{body}\n"
             "def dynamic(obj): return getattr(obj, 'tick')()\n"
         )
         provider.write_text("def tick(): return 42\ndef unused(): pass\n")
@@ -68,7 +70,7 @@ def exercise(node, namespace):
             cli("sync")
             assert json.loads(read(15, "status"))["callCoverage"]["unresolvedPythonImportCalls"] == 0
             assert "function use" in read(13, "callers", symbol="tick")
-        print(f"Python {mode}: CLI, MCP and live SDK controls passed")
+        print(f"Python {mode} (saved={saved}): CLI, MCP and live SDK controls passed")
 
 
 if __name__ == "__main__":
