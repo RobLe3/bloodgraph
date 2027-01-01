@@ -386,3 +386,7 @@ agreement with an empty graph, determines correctness here.
 [118 Tcl scripts](../benchmarks/DEPTH.md#tcl-script-visibility) are an
 extension. Neither pin discovered the review files. The check covers
 literal Tcl commands and sources, not runtime execution.
+
+[119 Bash function calls](../benchmarks/DEPTH.md#bash-script-visibility)
+are an extension. Both pins skipped the fixtures. Bare PATH-dependent
+sources and dynamically generated commands are not resolved.

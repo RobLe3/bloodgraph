@@ -1,0 +1,65 @@
+# Format 114 review and portable Quickcheck
+
+The owner supplied the Linux review, its evidence ZIP and the portable
+Quickcheck ZIP. All 228 manifest entries matched. Both standalone files
+were byte-identical to their archived counterparts. These checks test
+consistency, not authorship. Local audit: `.build/review114/`.
+
+## Matched macOS ARM64 replay
+
+The same unmodified ZIP ran serially against isolated development pairs
+with one job, no network and disposable Git projects. Each column below
+is the result **in each layout**. The second layout removes the decoy
+name collision. It is not a second set of independent projects.
+
+| Format | Complete projects | Exact calls | Full symbol sets | Python assignments | Guard |
+|---|---:|---:|---:|---:|---|
+| 114 | 16/40 | 61/120 | 29/40 | 7/12 | pass |
+| 118 | 20/40 | 71/120 | 31/40 | 7/12 | pass |
+| 119 | 21/40 | 74/120 | 32/40 | 7/12 | pass |
+
+All three passed the original 12 Python scope checks in each file
+creation order, 4/4 inert expressions, and 22/22 cross-language edit
+comparisons. No unexpected assignment targets. The full assignment
+states matched the reviewer’s 114 observations, including provider swap,
+clean build and restore. The same five misses remained. All 80 matrix
+rows matched the separate breadth replay on both 118 and 119. The guard
+is not strict success. The kit filters names and collapses duplicate
+destinations. Keep full call-multiset controls and graph comparisons.
+
+The supplied 113/114 pair tables agree on all 42,654 rows, including
+1,023/1,024 imported and 2,504/2,506 local CPython hits. This is an
+archive check, not a local rerun of the full corpus. Do not combine it
+with the 683-file local subset. The review used a different development
+reference for its depth comparison. Our two reference pins did not change.
+
+## Repeat before keeping a candidate
+
+Use the reviewed ZIP only (SHA-256
+`d86b3b6bb388955ebd22ba91348cbd2f89317a3cc9c9796b81c936238fa41f79`).
+It runs Python code, including generated fixture modules, and makes
+temporary Git commits. Never substitute arbitrary project inputs.
+Use a scratch directory, an isolated home, no network, Git and a
+matching launcher/worker pair. Choose a new JSON filename. Use the
+duplicate layout for triage and both layouts before retaining a build.
+
+```sh
+python3 -I -B "$QUICKCHECK" --bg "$V119/bloodgraph" --format 119 \
+  --jobs 1 --guard --both --out "$OUT/119.json"
+python3 -B benchmarks/quickcheck.py "$OUT/118.json" "$OUT/119.json"
+```
+
+Generate the earlier file with its own pair and format number. The
+additional comparison checks case identity, project Git trees, lost
+definitions, previous positives and negative controls. Use the immediately
+preceding verified report as well as 114. Add `--strict` to the ZIP
+command to require full coverage. Do not treat kit wall time as engine
+performance.
+
+On this Mac, Python 3.12.8 with SQLite 3.54.0 failed at read-only
+`PRAGMA user_version` on a fresh index without sidecars. A one-file
+control reproduced `SQLITE_CANTOPEN` outside the kit. The already
+installed Python 3.12.16 with SQLite 3.55.0 read it correctly and ran
+all three reports. These builds differ in more than SQLite version.
+Do not switch the reader to writable or count a failed run as a score.
+Local evidence: `.build/bash119/{reader,quick,quick-brew}/`.

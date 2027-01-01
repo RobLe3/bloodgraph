@@ -908,3 +908,34 @@ require 8/8 definitions, three exact calls, no link to the unsourced
 same-name function and no edge for a variable read. Verify removal,
 renaming and restoration against rebuilds. Keep shell startup, expansion
 and project execution out of the indexer. Open.
+
+**Format 119:** [Both Bash layouts](../benchmarks/DEPTH.md#bash-script-visibility)
+passed 8/8 definitions and 3/3 expected calls, zero extra targets.
+The independent variable-read control, source removal, conflicting paths,
+rename and restoration checks passed. This does not resolve dynamic
+loading or shell execution order. Keep #31 open.
+
+### PY-REBINDS · #29 · saved imports after multiple writes
+
+Run the [114 Quickcheck](../benchmarks/QUICKCHECK.md) with both layouts.
+Linux 114 and macOS ARM64 114, 118 and 119 returned 7/12 positive
+assignments and 4/4 clear negatives. The two rebind calls, two saved
+values before rebinding and one module-level alias had no target.
+The missing callers can make live imports appear unused. These patterns
+fall outside [ADR 145](adr/145.md). Trace the most recent proven write
+at each read, not the last write in the function. Reject conditional
+or ambiguous values and preserve mutation vetoes. Require 12/12 and
+4/4 with no extras on initial, swap, clean and restore; preserve all
+earlier answers. Open. Local evidence: `.build/bash119/quick-brew/`.
+
+### QUICKCHECK-RO · diagnostic reader compatibility
+
+A one-file format 114 index on macOS ARM64 had no SQLite sidecars after
+the worker exited. The default local Python/SQLite pair could not read
+the format in read-only mode. The same reproduction passed using another
+installed pair. [Versions and workaround](../benchmarks/QUICKCHECK.md).
+The failure occurs before scoring and is not an SDK regression. Keep the
+reader read-only. Determine the build or filesystem dependency before
+claiming portability. Require a positive format check, integrity check
+and wrong-format rejection on each supported diagnostic environment.
+Local evidence: `.build/bash119/reader.log`. Open.

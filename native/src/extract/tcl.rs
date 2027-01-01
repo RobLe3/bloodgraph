@@ -1,6 +1,5 @@
 //! Tcl: resolve literal commands, never evaluate scripts or run a Tcl interpreter.
 use super::*;
-use std::collections::{BTreeMap, BTreeSet};
 use tree_sitter::Node;
 
 fn children(n: Node<'_>) -> impl Iterator<Item = Node<'_>> {
@@ -23,7 +22,7 @@ fn name<'s>(n: Node<'_>, src: &'s str) -> Option<&'s str> {
     .then_some(value)
 }
 
-fn qualify(ns: &str, word: &str) -> String {
+pub(super) fn qualify(ns: &str, word: &str) -> String {
     if word.starts_with("::") {
         word.to_owned()
     } else {
@@ -255,88 +254,4 @@ pub(super) fn store(db: &Connection, path: &str, src: &str) -> Res<String> {
         }
     }
     Ok(String::new())
-}
-
-#[derive(Default)]
-struct Script {
-    sources: Vec<String>,
-    definitions: Vec<(String, String)>,
-    sites: Vec<(String, String, String, usize)>,
-}
-
-// The same source can occur in unrelated workspaces inside a monorepo.
-// Build a namespace table per caller script, not a project-wide name index.
-pub(crate) fn link(db: &Connection) -> Res<()> {
-    let mut scripts = BTreeMap::<String, Script>::new();
-    let mut defs = db.prepare(
-        "SELECT s.path,s.q,s.id FROM files f JOIN symbols s ON s.path=f.path
-        WHERE f.lang='tcl' AND f.error='' AND s.kind='function'",
-    )?;
-    let mut rows = defs.query([])?;
-    while let Some(r) = rows.next()? {
-        scripts
-            .entry(r.get(0)?)
-            .or_default()
-            .definitions
-            .push((r.get(1)?, r.get(2)?));
-    }
-    let mut refs = db.prepare(
-        "SELECT r.path,r.src,s.q,r.name,r.line,r.kind FROM refs r
-        JOIN symbols s ON s.id=r.src WHERE r.kind IN ('tcl_apply','tcl_source')",
-    )?;
-    let mut rows = refs.query([])?;
-    while let Some(r) = rows.next()? {
-        let script = scripts.entry(r.get(0)?).or_default();
-        if r.get_ref(5)?.as_str()? == "tcl_source" {
-            script.sources.push(r.get(3)?);
-        } else {
-            script
-                .sites
-                .push((r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?));
-        }
-    }
-    let mut insert = db.prepare("INSERT INTO edges VALUES(?,?,?,'calls',?,1)")?;
-    for (path, caller) in &scripts {
-        if caller.sites.is_empty() {
-            continue;
-        }
-        let mut visible = BTreeMap::new();
-        let mut seen = BTreeSet::new();
-        let mut stack = vec![path];
-        while let Some(script) = stack.pop() {
-            if !seen.insert(script) {
-                continue;
-            }
-            if let Some(unit) = scripts.get(script) {
-                stack.extend(&unit.sources);
-                for (q, id) in &unit.definitions {
-                    visible
-                        .entry(q.as_str())
-                        .and_modify(|slot| *slot = None)
-                        .or_insert(Some(id));
-                }
-            }
-        }
-        for (id, q, word, line) in &caller.sites {
-            if visible.get(q.as_str()) != Some(&Some(id)) {
-                continue;
-            }
-            let Some((ns, _)) = q.rsplit_once("::") else {
-                continue;
-            };
-            let primary = qualify(ns, word);
-            // An ambiguous local command is not permission to fall back.
-            let target = visible.get(primary.as_str()).or_else(|| {
-                if ns.is_empty() || word.starts_with("::") {
-                    None
-                } else {
-                    visible.get(qualify("", word).as_str())
-                }
-            });
-            if let Some(Some(dst)) = target {
-                insert.execute(params![path, id, dst, line])?;
-            }
-        }
-    }
-    Ok(())
 }

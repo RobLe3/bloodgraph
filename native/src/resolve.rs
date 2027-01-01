@@ -1781,8 +1781,11 @@ fn derive(db: &Connection, paths: &[String], staged: bool) -> Res<()> {
     if present("go")? || present("java")? {
         dispatch::packages::link(db)?;
     }
+    if present("bash")? {
+        extract::scripts::link(db, extract::scripts::Dialect::Bash)?;
+    }
     if present("tcl")? {
-        extract::tcl::link(db)?;
+        extract::scripts::link(db, extract::scripts::Dialect::Tcl)?;
     }
     if present("ocaml")? {
         extract::ocaml::link(db)?;

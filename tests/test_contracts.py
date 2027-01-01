@@ -3417,6 +3417,103 @@ function prop($x) { return $x->bill(); }
             cli(self.root, "index")
             self.assertEqual(graph, canonical(self.root), stage)
 
+    def test_bash_visible_functions_and_source_edits(self):
+        main = """#!/usr/bin/env bash
+source ./library/provider.sh
+echo_local() { echo main; }
+variable_only() { local charge=42; echo "$charge"; }
+run() {
+  local sum=$(local_total)
+  echo_local
+  charge
+  variable_only
+  echo "$sum"
+}
+"""
+        library = "local_total() { echo 13; }\ncharge() { echo provider; }\n"
+        self.put("other.sh", "charge() { echo wrong; }\n")
+        self.put("shared.sh", ". './library/provider.sh'\n")
+        self.put("never.sh", "echo script-executed > BG_NOT_EXECUTED\n")
+        for stage, (caller, provider, remote) in enumerate([
+            (main, library, ["local_total", "charge"]),
+            (main.replace("./library/provider.sh", "./shared.sh"), library, ["local_total", "charge"]),
+            (main.replace("source ./library/provider.sh", ""), library, []),
+            (main.replace("./library/provider.sh", "$provider"), library, []),
+            (main.replace("./library/provider.sh", "../provider.sh"), library, []),
+            (main, library.replace("charge", "changed"), ["local_total"]),
+            (main, None, []),
+            (main, library, ["local_total", "charge"]),
+        ]):
+            self.put("entry.sh", caller)
+            if provider is None:
+                (self.root / "library/provider.sh").unlink()
+            else:
+                self.put("library/provider.sh", provider)
+            cli(self.root, "sync" if stage else "index")
+            self.assertFalse((self.root / "BG_NOT_EXECUTED").exists())
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+            self.assertCountEqual(
+                [(sym[x][1], *sym[y]) for _, x, y, kind, _, _ in graph["edges"] if kind == "calls"],
+                [("run", "entry.sh", "echo_local"), ("run", "entry.sh", "variable_only")] +
+                [("run", "library/provider.sh", name) for name in remote], stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_bash_command_positions_and_dynamic_words(self):
+        self.put("main.bash", """cost() { echo 3; }
+function ask {
+  cost
+  MODE=dev cost arg
+  echo 'cost'
+  echo "$cost"
+  command cost
+  builtin cost
+  ./cost
+  "$fn"
+  cost"$suffix"
+  echo "$(cost)"
+  # cost
+  inner() { cost; }
+}
+""")
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        sym = {s[0]: s[3] for s in graph["symbols"]}
+        self.assertCountEqual(
+            [(sym[x], sym[y], line) for _, x, y, kind, line, _ in graph["edges"] if kind == "calls"],
+            [("ask", "cost", line) for line in (3, 4, 12)])
+
+    def test_bash_load_boundaries_and_repair(self):
+        main = "source ./fees.sh\nquote() { price; price; }\n"
+        lib = "price() { echo 7; }\n"
+        self.put("other.sh", lib)
+        self.put("other.tcl", "proc price {} {return 1}\n")
+        for stage, (app, provider, count) in enumerate([
+            (main, lib, 2),
+            (main.replace("./fees", "fees"), lib, 0),  # PATH-dependent
+            ("cd subdir\n" + main, lib, 0),
+            (main.replace("fees.sh", "fees.sh &"), lib, 0),
+            (main.replace("source ./fees.sh", "if ok; then source ./fees.sh; fi"), lib, 0),
+            (main + "source ./other.sh\n", lib, 0),
+            (main.replace("fees.sh", "other.tcl"), lib, 0),
+            (main + "unset -f price\n", lib, 0),
+            (main, lib[:-2], 0),
+            (main, lib, 2),
+        ]):
+            self.put("app.sh", app)
+            self.put("fees.sh", provider)
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+            self.assertCountEqual(
+                [(sym[x], sym[y]) for _, x, y, kind, _, _ in graph["edges"] if kind == "calls"],
+                [(("app.sh", "quote"), ("fees.sh", "price"))] * count, stage)
+            self.assertEqual([r[0] for r in graph["files"] if r[3]],
+                             ["fees.sh"] if stage == 8 else [], stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
     def test_tcl_final_command_without_newline(self):
         main = "source real.tcl\nproc quote {} {return [cost]}"
         body = "proc cost {} {return 7}"

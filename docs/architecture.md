@@ -332,3 +332,7 @@ edit can change visibility without reparsing the caller.
 [Tcl script visibility](adr/149.md) joins literal source dependencies
 to indexed files only. The worker keeps command substitutions separate
 from variable reads. The installed pair does not require Tcl.
+
+[Bash and Tcl](adr/150.md) share a per-caller source dependency traversal.
+They retain separate syntax, lookup and shadowing rules. Neither language
+requires executing project scripts to discover a provider.

@@ -2,6 +2,30 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Bash function visibility and the 114 review — format 119
+
+[Bash](benchmarks/DEPTH.md#bash-script-visibility) improved from zero
+files to 8/8 definitions and 3/3 calls per layout without extras. Both
+layouts have 21/40 complete projects and 32/40 full symbol sets, eight
+and seven short of the respective CBM floors. Worker +1,395,984 bytes.
+No new memory, speed or freshness qualification.
+
+[Quickcheck](benchmarks/QUICKCHECK.md) reproduced the 114 assignment
+result on 118 and 119. All three passed the guard, not strict coverage.
+Next: [five missing Python calls](docs/BLOCKERS.md#py-rebinds--29--saved-imports-after-multiple-writes).
+The 119 pair passed three Bash contracts, four isolated upgrades,
+CLI/MCP/live SDK replay, 51 routes, both 1,500-call Python controls,
+35/35 direct and 18/18 dispatch controls, 492 SDK opens and 984 live
+responses. All six depth comparisons were unchanged from 118. Strict
+review still blocks on 709/699 unresolved and six unsupported per pin.
+Local evidence: `.build/bash119/evidence.json` and `.build/review114/`.
+
+Offline `make test` passed (175 contracts, 20 worker tests, 156
+benchmark tests). Quickcheck rejected 119 when 118 was requested
+without issuing a score. The full-suite worker (`cccad84b…`) and
+comparison worker (`a047f4cf…`) are separate development builds,
+not distribution reproducibility evidence.
+
 ## Tcl script visibility — format 118
 
 [Both Tcl layouts](benchmarks/DEPTH.md#tcl-script-visibility) moved from

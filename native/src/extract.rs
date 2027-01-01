@@ -1,4 +1,6 @@
+mod bash;
 pub(crate) mod ocaml;
+pub(crate) mod scripts;
 pub(crate) mod tcl;
 use crate::*;
 use codegraph_kernel::buffers::*;
@@ -86,7 +88,7 @@ impl Parsed {
 
     pub fn prepare(mut self, path: &str) -> Self {
         if let Ok(src) = &self.data {
-            if !matches!(self.lang, "blood" | "ocaml" | "tcl") {
+            if !matches!(self.lang, "blood" | "ocaml" | "tcl" | "bash") {
                 self.kernel = Some(extract(path, src, self.lang));
             }
         }
@@ -96,6 +98,9 @@ impl Parsed {
     pub fn store(self, db: &Connection, path: &str, staged: bool) -> Res<String> {
         let src = self.data?;
         let lang = self.lang;
+        if lang == "bash" {
+            return bash::store(db, path, &src);
+        }
         if lang == "tcl" {
             return tcl::store(db, path, &src);
         }

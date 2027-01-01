@@ -149,3 +149,4 @@
 - [147 Link Objective-C class messages through a shared header](147.md)
 - [148 Resolve OCaml applications by compilation unit](148.md)
 - [149 Resolve Tcl commands through literal sources](149.md)
+- [150 Share source visibility, not language semantics](150.md)

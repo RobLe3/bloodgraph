@@ -396,3 +396,10 @@ and matching binaries together. This does not qualify a live migration.
 ownership and refused the earlier writer without changing the graph.
 Use a matching SDK and binary pair. Roll back with a consistent 117
 backup and the corresponding binaries, not a downgrade in place.
+
+**Format 119.** Adds Bash discovery. Four disposable 118→119 syncs
+matched clean rebuilds, preserved ownership and rejected the older
+writer without graph changes. Use the same-format SDK. Roll back with
+the complete previous pair and a consistent copy of the earlier index.
+See [Quickcheck reader compatibility](../benchmarks/QUICKCHECK.md)
+if a development check fails before it can read the index format.

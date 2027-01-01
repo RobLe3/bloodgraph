@@ -1877,3 +1877,35 @@ removal and restoration) and four contracts covering these failures,
 physical positions, ambiguity and damaged input. The [worker](../docs/adr/149.md)
 grew from 102,471,584 to 102,591,616 bytes (+120,032). These are macOS
 development executables, not RSS, index storage or distribution sizes.
+
+## Bash script visibility
+
+[Format 119](bash-calls-v119.jsonl) recovers all 8 definitions and
+3 directed calls per layout without extras. 118 and both CodeGraph pins
+discover 0/3 files. That is a coverage gap, not a comparable speed result.
+Only Bash changed in the [80 rows](breadth-v119.csv) versus
+[118](breadth-v118.csv). Each layout improved from 20 to 21 complete
+projects, 31 to 32 full symbol sets and 71 to 74 exact calls.
+
+The script sources `./tariff.sh`, not `other.sh`. A variable named
+`zone_rate` is not a call. The review files were parsed with
+`/bin/bash --noprofile --norc -n` in an empty environment, not run.
+The expected targets come from the source. A separate hand-written
+runtime control exercised local calls, command substitution, an explicit
+provider, an unloaded duplicate and a variable read. The shell trace
+selected the provider and printed the variable without another call.
+
+Use the format 108 archive, Node 24, both pinned builds and the two
+development pairs. Choose a new evidence path.
+
+```sh
+python3 -B benchmarks/bash_calls.py --archive "$ARCHIVE" --node "$NODE24" \
+  --builds "$BUILDS" --baseline-dir "$V118" --bin-dir "$V119" \
+  --evidence "$OUT/syntax" > "$OUT/bash.jsonl"
+python3 -B tests/test_contracts.py -k test_bash
+```
+
+The measured worker grew from 102,591,616 to 103,987,600 bytes.
+This measures executable size only. See [ADR 150](../docs/adr/150.md)
+for resolution limits and the [114 Quickcheck replay](QUICKCHECK.md)
+for a separate check on the same fixtures.

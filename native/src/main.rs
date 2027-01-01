@@ -35,7 +35,7 @@ use std::{
     path::{Component, Path},
 };
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
-const INDEX_VERSION: i32 = 118;
+const INDEX_VERSION: i32 = 119;
 const FIRST_OWNED_INDEX: i32 = 59;
 const SCHEMA: &str = concat!(
     include_str!("schema.sql"),
@@ -51,6 +51,7 @@ fn language(p: &str) -> Option<&'static str> {
         "jsx" => Some("jsx"),
         "py" => Some("python"),
         "ml" | "mli" => Some("ocaml"),
+        "sh" | "bash" => Some("bash"),
         "tcl" => Some("tcl"),
         "go" => Some("go"),
         "java" => Some("java"),
