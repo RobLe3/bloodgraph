@@ -279,3 +279,8 @@ controls, including a callback shadow. The Pascal inventory still has
 pins on six direct Pascal ancestor calls. Four more pairs agree on the
 larger corpus. There are still 48 unexplained Pascal differences and
 one unsupported package relationship per pin.
+
+[Format 96](../benchmarks/DEPTH.md#terraform-module-addresses)
+matches HCL on 12 module-address occurrences. Both pins add four
+loop-local false links. This does not establish Terraform or OpenTofu
+parity. There are still nine unexplained Terraform differences per pin.

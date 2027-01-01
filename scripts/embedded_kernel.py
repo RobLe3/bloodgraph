@@ -51,6 +51,16 @@ def apply(kernel: Path, adapter: Path):
     readers(kernel, "cfml", CFML_PIN, CFML_FILES)
     readers(kernel, "ruby", RUBY_PIN, RUBY_FILES)
     edit(
+        "terraform.rs",
+        ("    error_tree: bool,", "    error_tree: bool,\n    bg_bound: std::collections::HashSet<usize>,"),
+        ("error_tree: tree.root_node().has_error(),", "error_tree: tree.root_node().has_error(),\n        bg_bound: Default::default(),"),
+        ('w.visit(&mut cursor, "", "");', 'w.bg_scopes(tree.root_node());\n    w.visit(&mut cursor, "", "");'),
+        ("if is_builtin_head(head) {", "if is_builtin_head(head) || self.bg_bound.contains(&var_expr.start_byte()) {"),
+    )
+    with (kernel / "src/terraform.rs").open("a") as out:
+        out.write("\n" + (adapter.parent / "terraform_scope.rs").read_text())
+
+    edit(
         "pascal.rs",
         ("w.visit_node(root, None);", "w.visit_node(root, None);\n    w.bg_units(root);"),
         (

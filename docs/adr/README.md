@@ -126,3 +126,4 @@
 - [124 Separate Pascal unit identity from routine visibility](124.md)
 - [125 Resolve Pascal types to their bodies](125.md)
 - [126 Bind Pascal inherited calls by implementation and argument shape](126.md)
+- [127 Resolve Terraform addresses after lexical scope](127.md)

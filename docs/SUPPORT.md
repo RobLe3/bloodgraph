@@ -263,3 +263,9 @@ added six ancestor calls without removing an edge or changing ownership.
 Status refused the old format before sync. The older writer rejected
 the upgraded index without changing the checked tables. A clean reindex
 matched. Roll back with the original binary pair and consistent backup.
+
+**Format 96.** A disposable macOS ARM64 95→96 sync preserved ownership
+and all non-Terraform edges, added eleven references and removed the
+spurious loop-variable link. Status refused the old format before sync
+and the previous writer refused the new one. Checked tables matched a
+clean rebuild. Keep the matching pre-upgrade backup and pair for rollback.

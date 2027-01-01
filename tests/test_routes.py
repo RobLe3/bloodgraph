@@ -929,6 +929,92 @@ begin end.
             {("api.erl", "api::pick/1")},
         )
 
+    def test_terraform_variable_file_is_not_a_module(self):
+        self.put("app/out.tf", 'locals { values = aws_x.y[*].id }')
+        self.put("app/torture.tfvars", 'resource "aws_x" "y" {}')
+        self.put("app/leaf/item.tf", 'resource "aws_x" "y" {}')
+        cli(self.root, "index")
+        self.assertFalse(self.edges())
+        self.put("app/item.tf", 'resource "aws_x" "y" {}')
+        cli(self.root, "sync")
+        self.assertEqual(self.edges(), {
+            (("app/out.tf", "local.values"), ("app/item.tf", "aws_x.y"), "references")
+        })
+        after = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(after, canonical(self.root))
+
+    def test_terraform_module_addresses_and_loop_scopes(self):
+        fixture = Path(__file__).parent / "fixtures/terraform"
+        out = (fixture / "module/out.tf").read_text()
+        decl = (fixture / "module/vars.tf").read_text()
+        expected = [line.split() for line in (fixture / "expected.txt").read_text().splitlines()]
+        self.assertEqual(len(expected), 12)
+        self.put("app/out.tf", out)
+        self.put("app/leaf/vars.tf", decl)
+        self.put("other/vars.tf", decl)
+        self.put("app/test.tfvars", 'region = "dev"')
+        for i, (file, contents, allowed) in enumerate([
+            ("vars.tf", decl, None),
+            ("dup.tf", decl, set()),
+            ("dup.tf", 'locals { prefix = "conflict" }', {"local.rows", "module.worker",
+                                                          "data.example_item.main", "example_item.main", "var.region"}),
+            ("dup.tf", "", None),
+            ("vars.tf", "", set()),
+            ("renamed.tf", decl, None),
+        ]):
+            if contents:
+                self.put("app/" + file, contents)
+            else:
+                (self.root / "app" / file).unlink()
+            cli(self.root, "index" if i == 0 else "sync")
+            before = canonical(self.root)
+            q = {s[0]: (s[1], s[4]) for s in before["symbols"]}
+            got = [(q[x][1], q[y], line) for path, x, y, kind, line, _ in before["edges"]
+                   if kind == "references" and path == "app/out.tf"]
+            dest = "app/renamed.tf" if file == "renamed.tf" else "app/vars.tf"
+            self.assertCountEqual(got, [(src, (dest, target), int(line))
+                                        for src, target, line in expected
+                                        if allowed is None or target in allowed], i)
+            cli(self.root, "index")
+            self.assertEqual(before, canonical(self.root))
+
+    def test_terraform_dynamic_binding_and_missing_name(self):
+        self.put("a.tf", 'locals { rows = [1] }\nvariable "value" {}\n')
+        body = """resource "example_item" "main" {
+  dynamic "var" {
+    for_each = local.rows
+    content {
+      name = var.value
+    }
+  }
+  dynamic "setting" {
+    iterator = var
+    for_each = local.rows
+    content {
+      name = var.value
+    }
+  }
+  region = var.value
+}
+"""
+        for i, (src, sites) in enumerate([
+            (body, [(3, "local.rows"), (10, "local.rows"), (15, "var.value")]),
+            (body.replace("iterator = var", "iterator = x"),
+             [(3, "local.rows"), (10, "local.rows"), (12, "var.value"), (15, "var.value")]),
+            (body.replace("local.rows", "local.missing"), [(15, "var.value")]),
+            (body, [(3, "local.rows"), (10, "local.rows"), (15, "var.value")]),
+        ]):
+            self.put("b.tf", src)
+            cli(self.root, "index" if i == 0 else "sync")
+            before = canonical(self.root)
+            q = {s[0]: s[4] for s in before["symbols"]}
+            got = [(line, q[y]) for path, x, y, kind, line, _ in before["edges"]
+                   if kind == "references" and path == "b.tf"]
+            self.assertCountEqual(got, sites, i)
+            cli(self.root, "index")
+            self.assertEqual(before, canonical(self.root))
+
     def test_local_module_and_theme(self):
         self.put("app/out.tf", 'output "result" { value = var.source }')
         self.put("app/vars.tf", 'variable "source" { default = 1 }')

@@ -238,3 +238,7 @@ inheritance and helper ownership before considering implicit helper calls.
 [Pascal inherited calls](adr/126.md) use the immediate parent and
 per-expression argument facts. The worker preserves repeated sites
 on one line. This rule does not predict runtime virtual dispatch.
+
+[Terraform lexical scope](adr/127.md) belongs to the syntax walker.
+The worker binds surviving addresses within one module directory.
+The Go HCL parser runs only in the comparison harness.

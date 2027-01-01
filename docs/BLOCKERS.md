@@ -384,3 +384,23 @@ against implemented signatures. All six calls now match, without extra
 edges. A false positive on duplicate child declarations during development
 is covered by the 14-state rebuild test. Other overload sets, longer
 ancestor chains and ordinary virtual receivers remain open.
+
+### TF-ADDRESS · #29 · missing module references
+
+On macOS ARM64, format 95 resolved just one of twelve
+[HCL traversals](../benchmarks/DEPTH.md#terraform-module-addresses).
+The SQL selector accepted only variables, including for locals that
+the extractor stores as constants. It skipped modules and resources.
+Dependency queries could therefore omit an entire input. Format 96
+matches all twelve by directory, address, kind, site and count.
+Rebuild comparisons include conflicts, removal, rename and neighboring
+directories. Provider aliases, actual child outputs and overrides remain open.
+
+### TF-SHADOW · #29 · loop variables mistaken for module dependencies
+
+Index the same fixture at format 95. Output nested at line 10 incorrectly
+references var.region. Two dynamic iterators also caused false input
+references in the routing test. The expression walk discarded binding
+scope. Format 96 excludes bound roots without hiding the collection or
+later uses. No extra occurrences remain in the HCL control. Recheck
+more complex dynamic blocks and malformed expressions separately.

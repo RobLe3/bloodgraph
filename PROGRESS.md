@@ -2,6 +2,12 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Terraform module addresses — format 96, local only
+
+[HCL traversal comparison](benchmarks/DEPTH.md#terraform-module-addresses): 1/12 with one extra → 12/12 with none. Both pins had four extras. The full comparison recovered three pairs per pin. Two other reference-only links per pin incorrectly targeted a resource block in a variable assignment file. The declaration audit explained another 27 pairs per pin as conflicting targets, not recovered links. Strict review remains open: 792/782 unexplained overall, nine Terraform differences per pin and five unsupported relationships per pin across all languages.
+
+Offline `make test` passed, including 32 route tests. The expanded benchmark suite passed 122 tests. Verified a disposable 95→96 upgrade and downgrade refusal, 153 contracts, 19 native tests, both Python controls, 492 SDK opens and 984 live responses. Basic and advanced controls stayed 35/35 and 18/18. The Pascal site inventory and diagnostics were unchanged. Local evidence: `.build/terraform96/`. Next: audit provider selection and the remaining Terraform self-reference. No speed or release qualification.
+
 ## Pascal inherited calls — format 95, local only
 
 [Compiler comparison](benchmarks/DEPTH.md#pascal-inherited-calls): 0/6 → 6/6 direct ancestor calls without extras. Both pins also found all six. Fourteen edit states match rebuilds. The 211-file audit recovered four pairs and five occurrences per pin. No other pairs changed. Strict review remains open: 824/814 unresolved, including 48 Pascal differences each, plus five unsupported relationships each.

@@ -12,7 +12,7 @@ python3 benchmarks/dispatch_sites.py --node "$NODE24" --diagnose
 
 All inputs live in disposable copies. No downloaded project is run. Read the CSV values: successful execution means the audit ran, not that parity passed.
 
-[Latest depth review (v95)](#pascal-inherited-calls) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
+[Latest depth review (v96)](#terraform-module-addresses) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
 
 ## Three different questions
 
@@ -780,3 +780,83 @@ cmp inherited.csv benchmarks/pascal-uses-v95.csv
 
 Local evidence: `.build/overload95/`, including the two failed attempts,
 compiler listings, comparison inputs, raw results and worker hashes.
+
+## Terraform module addresses
+
+[Matrix](depth-v96.csv) · [Recovered pairs](terraform-resolved-v96.csv) ·
+[ADR 127](../docs/adr/127.md)
+
+On macOS ARM64, the [HCL v2.23.0 oracle](terraform_hcl/main.go) parsed
+ten [output expressions](../tests/fixtures/terraform/module/out.tf)
+and listed their external traversals. The fixture has one declaration
+per address in vars.tf. We compared paths, qualified names, source
+lines and multiplicity. These are **static references**, not a plan,
+a provider check or an independent release evaluation.
+
+| Reader | Correct occurrences | Missing | Extra |
+|---|---:|---:|---:|
+| Bloodgraph 95 | 1/12 | 11 | 1 |
+| Bloodgraph 96 | 12/12 | 0 | 0 |
+| CodeGraph release | 12/12 | 0 | 4 |
+| CodeGraph development | 12/12 | 0 | 4 |
+
+Both pins linked loop-local identifiers on lines 5, 6, 9 and 10
+to unrelated module declarations. Format 95 did this on line 10.
+The collection on each line still needs its own reference. The two
+uses on line 8 and both collection expressions on line 10 must survive.
+
+The [module scope](https://developer.hashicorp.com/terraform/language/files),
+[address forms](https://developer.hashicorp.com/terraform/language/expressions/references)
+and [dynamic block iterator](https://developer.hashicorp.com/terraform/language/expressions/dynamic-blocks)
+rules inform the separate routing tests. They cover duplicate, removed,
+renamed and neighboring declarations, default and explicit iterators,
+and a resource block in a variable assignment file.
+
+In the 211-file comparison, three additional pairs match each pin.
+The module at line 138 is referenced from lines 90 and 123 of torture.tf
+and a file-level reference reaches the resource at 185. No other pair
+changed. The [ledger](depth-reviews.csv) records a separate reference
+defect on lines 250 and 252: aws_x.y cannot be declared by a resource
+block in [a variable assignment file](https://developer.hashicorp.com/terraform/language/values/variables).
+The two rejected targets remain in the comparison. They are not credited
+as recovered links.
+
+The [declaration and site table](terraform-sites-v96.csv) explains
+**27 more pairs per pin, not 27 recovered links**. All three extractors
+recorded two declarations each for var.region, local.name, module.vpc,
+aws_instance.web, aws_s3_bucket.logs and data.aws_ami.ubuntu.
+[Terraform rejects duplicates](https://github.com/hashicorp/terraform/blob/v1.12.2/internal/configs/module.go#L285-L376).
+The [release resolver](https://github.com/colbymchenry/codegraph/blob/1dd70eb2f9987e2110f8962557f467f6107a94ae/src/resolution/frameworks/terraform.ts#L72-L82)
+and [development resolver](https://github.com/colbymchenry/codegraph/blob/84428f9836c126e8fff812c0e4bb592d0bc3f13f/src/resolution/frameworks/terraform.ts#L72-L82)
+select the first same-directory candidate. All 28 occurrences point
+to broken-shapes.tf instead of torture.tf. Bloodgraph declines to
+choose. The ledger records a difference in recovery policy on invalid
+input. It does not claim successful resolution or adequate diagnostics.
+
+To isolate ordering, we duplicated the synthetic declarations in a.tf,
+then in z.tf instead. Both pins moved all 16 links from a.tf to vars.tf.
+Bloodgraph reported no links in either conflict and all 12 expected
+links with only the original file. These checks do not cover override
+files or prove general malformed-source recovery.
+
+**Nine Terraform differences per pin** remain unexplained: eight
+provider references and one self-reference. Across 1,956 differences
+there are **792 release and 782 development** unresolved, plus five
+unsupported relationships each. Diagnostics stayed identical. No
+performance tests were run for this comparison.
+
+Reproduce with Go (tested with 1.27.5), the two pinned builds and the
+current binary pair. Build the oracle in scratch space, never in the
+module being analyzed:
+
+```sh
+WORK=$(mktemp -d)
+(cd benchmarks/terraform_hcl && GOWORK=off GOTOOLCHAIN=local go build -mod=readonly -trimpath -o "$WORK/hcl" .)
+python3 benchmarks/terraform_addresses.py --oracle "$WORK/hcl" --bin-dir dist --builds "$BUILDS" --node "$NODE24" --conflicts
+python3 benchmarks/language_depth.py --node "$NODE24" --oracle "$CODEGRAPH_SRC" --release-dist "$BUILDS/release/dist" --terraform-uses > "$WORK/sites.csv"
+cmp "$WORK/sites.csv" benchmarks/terraform-sites-v96.csv
+python3 tests/test_routes.py -k test_terraform
+```
+
+[Expected traversals](../tests/fixtures/terraform/expected.txt) come
+from HCL, not either graph. Local evidence: `.build/terraform96/`.

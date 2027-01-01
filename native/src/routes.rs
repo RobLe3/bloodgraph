@@ -149,23 +149,42 @@ pub fn link(db: &Connection) -> Res<()> {
         "SELECT r.path,r.src,r.name,r.line FROM files f
          CROSS JOIN refs r INDEXED BY refs_path ON r.path=f.path
          WHERE f.lang='terraform' AND r.kind='references'
-           AND (r.name GLOB 'var.*' OR r.name GLOB 'local.*')",
+           AND (coalesce(f.error,'')='' OR r.name GLOB 'var.*')
+           AND instr(r.name,':')=0",
     )?;
     let mut targets = db.prepare_cached(
-        "SELECT s.path,s.id FROM symbols s INDEXED BY sym_q JOIN files f ON f.path=s.path
-         WHERE s.q=? AND f.lang='terraform' AND s.path NOT GLOB '*.tfvars' AND s.kind='variable'",
+        "SELECT s.path,s.id,coalesce(f.error,'') FROM symbols s INDEXED BY sym_q
+         JOIN files f ON f.path=s.path WHERE s.q=? AND f.lang='terraform'
+           AND lower(s.path) NOT GLOB '*.tfvars' AND s.kind=?",
     )?;
     let mut add = db.prepare_cached("INSERT INTO edges VALUES(?,?,?,'references',?,1)")?;
     let mut rows = refs.query([])?;
     while let Some(row) = rows.next()? {
         let path = row.get_ref(0)?.as_str()?;
-        let mut hits = targets.query([row.get_ref(2)?.as_str()?])?;
+        let address = row.get_ref(2)?.as_str()?;
+        // Use the entire address. A data source and a managed resource
+        // can share both labels. A module output is not a local output.
+        let Some((head, tail)) = address.split_once('.') else {
+            continue;
+        };
+        let kind = match head {
+            "var" => "variable",
+            "local" => "constant",
+            "module" => "module",
+            "data" if tail.contains('.') => "class",
+            "provider" | "output" | "data" => continue,
+            _ => "class",
+        };
+        let mut hits = targets.query([address, kind])?;
         let mut target = None;
         while let Some(hit) = hits.next()? {
             if Path::new(hit.get_ref(0)?.as_str()?).parent() != Path::new(path).parent() {
                 continue;
             }
-            if target.is_some() {
+            if target.is_some()
+                || (head != "var" && !hit.get_ref(2)?.as_str()?.is_empty())
+                || (head != "var" && hit.get_ref(1)?.as_str()? == row.get_ref(1)?.as_str()?)
+            {
                 target = None;
                 break;
             }

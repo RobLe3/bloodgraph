@@ -296,7 +296,23 @@ def pascal_sites(db, native):
                    relation=kind, line=line, occurrences=count)
 
 
-def extract_graph(label, cmd, tree, base, files, *, sites=None, swift=False, values=False, pascal=False):
+def terraform_sites(db, native):
+    """Keep competing declarations, including on files with diagnostics."""
+    table, path, q, src, dst, start = (
+        ("symbols", "path", "q", "src", "dst", "start") if native else
+        ("nodes", "file_path", "qualified_name", "source", "target", "start_line"))
+    rows = db.execute(f"""SELECT s.{path},s.id,e.line,t.{path},t.id,t.{start},t.kind,t.{q}
+        FROM {table} t LEFT JOIN edges e ON t.id=e.{dst} AND e.kind='references'
+        LEFT JOIN {table} s ON s.id=e.{src}
+        WHERE (t.{path} GLOB '*.tf' OR t.{path} GLOB '*.tfvars' OR t.{path} GLOB '*.tofu')
+          AND t.kind IN ('class','variable','constant','module','namespace')""")
+    for row, count in sorted(Counter(rows).items(), key=lambda item: tuple(map(str, item[0]))):
+        file, owner, line, target_path, target, declaration, kind, address = row
+        yield dict(path=file, source_id=owner, line=line, target_path=target_path, target_id=target,
+                   declaration=declaration, kind=kind, address=address, occurrences=count if owner else 0)
+
+
+def extract_graph(label, cmd, tree, base, files, *, sites=None, swift=False, values=False, pascal=False, terraform=False):
     work = base / label
     home = base / (label + "-home")
     home.mkdir()
@@ -314,7 +330,12 @@ def extract_graph(label, cmd, tree, base, files, *, sites=None, swift=False, val
         raise RuntimeError("uncheckpointed index")
     with closing(sqlite3.connect(path.as_uri() + "?immutable=1", uri=True)) as db:
         if sites is not None:
-            selected = pascal_sites(db, bg) if pascal else invocation_sites(db, bg, swift, values)
+            if terraform:
+                selected = terraform_sites(db, bg)
+            elif pascal:
+                selected = pascal_sites(db, bg)
+            else:
+                selected = invocation_sites(db, bg, swift, values)
             sites.extend(dict(engine=label, **row) for row in selected)
         return snapshot(db, bg, files)
 
@@ -335,6 +356,11 @@ def main():
         "--differences",
         action="store_true",
         help="emit one record per unshared directed relationship",
+    )
+    reports.add_argument(
+        "--terraform-uses",
+        action="store_true",
+        help="retain Terraform declarations and references, including competing targets",
     )
     reports.add_argument(
         "--pascal-uses",
@@ -369,11 +395,12 @@ def main():
         files = corpus(repo, tree)
         graphs = {}
         swift = args.swift_sites or args.swift_uses
-        sites = [] if args.dart_sites or args.dart_uses or swift or args.pascal_uses else None
+        sites = [] if args.dart_sites or args.dart_uses or swift or args.pascal_uses or args.terraform_uses else None
         for label, cmd in references(args).items():
             graph = extract_graph(
                 label, cmd, tree, base, files, sites=sites, swift=swift,
                 values=args.swift_uses or args.dart_uses, pascal=args.pascal_uses,
+                terraform=args.terraform_uses,
             )
             graphs[label] = graph
             if label == "bloodgraph":
