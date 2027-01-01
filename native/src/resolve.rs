@@ -1781,6 +1781,9 @@ fn derive(db: &Connection, paths: &[String], staged: bool) -> Res<()> {
     if present("go")? || present("java")? {
         dispatch::packages::link(db)?;
     }
+    if present("objc")? {
+        objc::link(db)?;
+    }
     if present("php")? {
         php::link(db)?;
     }

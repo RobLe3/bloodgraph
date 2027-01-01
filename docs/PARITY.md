@@ -374,3 +374,7 @@ This comparison covers saved imports, not arbitrary assignment flow.
 [115 PHP imports](../benchmarks/DEPTH.md#php-function-imports): 3/3 in
 each layout. Both pins select the wrong file for one duplicate name.
 Use the compiler destination rather than reproducing that choice.
+
+[116 Objective-C class messages](../benchmarks/DEPTH.md#objective-c-class-messages)
+match both pins on 3/3 calls per layout. The rule requires a shared
+quoted header. An instance message cannot establish a class-method call.

@@ -17,6 +17,7 @@ mod modules;
 mod namespace_alias;
 mod next;
 mod node;
+mod objc;
 mod php;
 mod python;
 mod resolve;
@@ -34,7 +35,7 @@ use std::{
     path::{Component, Path},
 };
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
-const INDEX_VERSION: i32 = 115;
+const INDEX_VERSION: i32 = 116;
 const FIRST_OWNED_INDEX: i32 = 59;
 const SCHEMA: &str = concat!(
     include_str!("schema.sql"),

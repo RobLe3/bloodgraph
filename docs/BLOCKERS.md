@@ -818,3 +818,32 @@ class versus instance methods, duplicate implementations, categories,
 shadowing, selector arguments and competing build targets. Require
 incremental equivalence after header edits and removals. A compiler
 declaration alone does not establish the runtime implementation.
+
+**Format 116:** [3/3 per layout](../benchmarks/DEPTH.md#objective-c-class-messages)
+with no extras. Clang confirmed two false targets and one omission
+in the first candidate due to receiver scope. The second lost unlabelled
+selector positions and linked `rate::` to `rate:`. The final candidate
+checks lexical lifetimes and records every colon. Four contracts cover
+these cases and incremental rebuilds. Keep #29 open for conditional
+headers, search paths, build configurations, inheritance, Objective-C++
+and runtime dispatch.
+
+### OCAML-UNITS · #31 · compilation units not discovered
+
+The format 116 macOS ARM64 replay reported zero files, symbols, calls
+and diagnostics for all eleven languages missing from BREADTH-40, in
+both layouts. The current extension map has no route for those fixture
+suffixes. A clean extraction report does not mean they were analyzed.
+
+On each OCaml layout, 116 and both CodeGraph pins indexed none of
+the three files. OCaml 5.5.2 typed them with `-nopervasives -nostdlib
+-stop-after typing -dtypedtree -c`. Compile the provider and decoy
+before the caller. The typed tree distinguishes the local application,
+two applications through `Paints` and an unrelated parameter read
+shadowing the local function. Local evidence: `.build/ocaml117/probe/`.
+
+Require 8/8 definitions, 3/3 exact calls and no edge for the parameter
+read in each layout. Resolve compilation units, not global names.
+Check ambiguous units, nested scopes, recursion, interface visibility
+and invalidation on edits, renames and deletion. Keep unsupported
+build configurations visible. Do not execute project build scripts.

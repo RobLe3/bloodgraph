@@ -2,6 +2,27 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Objective-C class messages — format 116
+
+[Clang replay](benchmarks/DEPTH.md#objective-c-class-messages): 1/3 → 3/3
+in each layout, matching both pins. All four isolated upgrades and 22
+contract states matched clean builds. The first two candidates had
+receiver and selector errors that the new contracts caught. Both
+40-project layouts now have 18 complete projects and 29 full symbol sets,
+still 11 and 10 short respectively. No new resource, freshness or
+distribution qualification. The [four new differences per pin](benchmarks/DEPTH.md#selector-identity-in-depth-v116csv)
+are the two sides of a corrected selector identity. Strict review still
+blocks on 709/699 unresolved and six unsupported per pin. Direct 35/35,
+dispatch 18/18, both Python controls 1,500/1,500 each, SDK opens 492/492
+and live responses 984/984 passed. Next: [OCaml compilation units](docs/BLOCKERS.md#ocaml-units--31--compilation-units-not-discovered).
+The compiler confirms three applications, but neither Bloodgraph nor
+the pinned references discovered the files.
+
+Offline `make test` passed (165 contracts, 51 routes and 149 benchmark
+tests). The separate full-suite and comparison builds are development
+checks, not a reproducible release pair. Local evidence:
+`.build/objc116/evidence.json`.
+
 ## PHP function imports — format 115
 
 [OPcache-checked PHP calls](benchmarks/DEPTH.md#php-function-imports):

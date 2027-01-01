@@ -320,3 +320,7 @@ A saved name alone never establishes a cross-file relationship.
 [PHP function imports](adr/146.md) separate compile-time names from
 explicit file loads. The worker joins these facts inside the existing
 transaction. It does not invoke PHP or a project autoloader.
+
+[Objective-C class messages](adr/147.md) require receiver scope,
+a shared visible declaration and a unique class-method body. The
+worker resolves these facts without loading any application code.

@@ -378,3 +378,9 @@ Restore the previous pair and consistent backup together for rollback.
 preserved ownership and refused downgrade without graph changes.
 Use the matching SDK. Restore the previous binary pair and consistent
 backup together to roll back. PHP is needed only for compiler checks.
+
+**Format 116.** Four disposable 115→116 upgrades matched rebuilds and
+preserved ownership. Older writers were refused without graph changes.
+Use the matching SDK and binary pair. Restore a consistent backup and
+the old pair together for rollback. Recheck stored selector names:
+`rate:` and `rate::` now have distinct identities.

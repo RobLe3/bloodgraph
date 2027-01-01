@@ -1,20 +1,16 @@
 """Verify PHP imports with OPcache and compare matched graphs without running project code."""
-import argparse
 import ast
 from collections import Counter
 import gzip
 import hashlib
 import json
-from pathlib import Path
 import re
 import subprocess as sp
-from tempfile import TemporaryDirectory
 from textwrap import dedent
 import zipfile
 
-from competitive import PINS
-from edit_guards import ARCHIVE, ROOT, digest
-from language_cells import indexed
+from edit_guards import ARCHIVE, ROOT
+from review_calls import arguments, compare
 
 EXPECTED = Counter([
     ("ask_local", "entry.php", "base_rate"),
@@ -72,46 +68,9 @@ def verify(tree, evidence):
 
 
 def run(args):
-    readers = {"baseline": args.baseline_dir, "bloodgraph": args.bin_dir}
-    commands = {k: [p.resolve() / "bloodgraph"] for k, p in readers.items()}
-    for label, rev in PINS.items():
-        repo = (args.builds / label).resolve()
-        if sp.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip() != rev:
-            raise ValueError("wrong reference")
-        commands[label] = [args.node, repo / "dist/bin/codegraph.js"]
-    print(json.dumps(dict(archive=ARCHIVE, pins=PINS, workers={
-        k: digest(p / "bloodgraph-worker") for k, p in readers.items()},
-        php=sp.check_output(["php", "-n", "-r", "echo PHP_VERSION;"], text=True))))
-    args.evidence.mkdir()
-    for variant, files in fixtures(args.archive):
-        with TemporaryDirectory() as td:
-            tmp = Path(td)
-            tree = tmp / "src"
-            tree.mkdir()
-            for rel, text in files.items():
-                (tree / rel).write_text(text)
-            verify(tree, args.evidence / variant)
-            for label, cmd in commands.items():
-                engine = "bloodgraph" if label in readers else label
-                with indexed(engine, cmd, tree, tmp / label) as (db, bg):
-                    if {p for p, in db.execute("SELECT path FROM files")} != set(files):
-                        raise ValueError("file coverage mismatch")
-                    nodes = {i: (p, n) for i, p, n in db.execute(
-                        "SELECT id,path,name FROM symbols" if bg else
-                        "SELECT id,file_path,name FROM nodes")}
-                    edges = db.execute("SELECT src,dst FROM edges WHERE kind='calls'" if bg else
-                                       "SELECT source,target FROM edges WHERE kind='calls'")
-                    actual = Counter((*nodes[x], *nodes[y]) for x, y in edges)
-                    expected = Counter(("entry.php", *row) for row in EXPECTED.elements())
-                    print(json.dumps(dict(engine=label, variant=variant,
-                                          matched=sum((expected & actual).values()),
-                                          missing=sorted((expected-actual).elements()),
-                                          extra=sorted((actual-expected).elements()))), flush=True)
+    version = sp.check_output(["php", "-n", "-r", "echo PHP_VERSION;"], text=True)
+    compare(args, fixtures, verify, "entry.php", EXPECTED, {"php": version})
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("archive", "baseline-dir", "bin-dir", "builds", "evidence"):
-        parser.add_argument("--" + name, type=Path, required=True)
-    parser.add_argument("--node", required=True)
-    run(parser.parse_args())
+    run(arguments(__doc__))

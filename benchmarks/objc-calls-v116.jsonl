@@ -1,0 +1,9 @@
+{"archive": "5caa37e579a6c8cc9abc1690f03610f1d51b5edc0eb0136405bca9f15b0a3d42", "pins": {"release": "1dd70eb2f9987e2110f8962557f467f6107a94ae", "development": "84428f9836c126e8fff812c0e4bb592d0bc3f13f"}, "workers": {"baseline": "8b86585358dbaa0dc6f184de25fc928ceaa35e375d01274352d4dfb8d638c0f4", "bloodgraph": "8bb0e075e2c38a2fe6260d2a06e14fe8bea059c8100cf3efac81374774475d99"}, "clang": "Apple clang version 21.0.0 (clang-2100.5.3.3)"}
+{"engine": "baseline", "variant": "duplicate", "matched": 1, "missing": [["Counter.m", "mintFresh", "Quarry.m", "freshStone"], ["Counter.m", "mintNamed", "Quarry.m", "commonStone"]], "extra": []}
+{"engine": "bloodgraph", "variant": "duplicate", "matched": 3, "missing": [], "extra": []}
+{"engine": "release", "variant": "duplicate", "matched": 3, "missing": [], "extra": []}
+{"engine": "development", "variant": "duplicate", "matched": 3, "missing": [], "extra": []}
+{"engine": "baseline", "variant": "distinct", "matched": 1, "missing": [["Counter.m", "mintFresh", "Quarry.m", "freshStone"], ["Counter.m", "mintNamed", "Quarry.m", "commonStone"]], "extra": []}
+{"engine": "bloodgraph", "variant": "distinct", "matched": 3, "missing": [], "extra": []}
+{"engine": "release", "variant": "distinct", "matched": 3, "missing": [], "extra": []}
+{"engine": "development", "variant": "distinct", "matched": 3, "missing": [], "extra": []}

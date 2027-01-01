@@ -378,8 +378,23 @@ fn decode(
         {
             return Err("invalid reference flags".into());
         }
-        let kind = if (188..=191).contains(&r[4]) && language(path) == Some("php") {
-            ["php_conditional", "php_require", "php_declaration", "php_call"][(r[4] - 188) as usize]
+        let kind = if (182..=187).contains(&r[4]) && (path.ends_with(".h") || path.ends_with(".m"))
+        {
+            [
+                "objc_owner",
+                "objc_blocked",
+                "objc_import",
+                "objc_declaration",
+                "objc_definition",
+                "objc_site",
+            ][(r[4] - 182) as usize]
+        } else if (188..=191).contains(&r[4]) && language(path) == Some("php") {
+            [
+                "php_conditional",
+                "php_require",
+                "php_declaration",
+                "php_call",
+            ][(r[4] - 188) as usize]
         } else if r[4] == 192 && matches!(language(path), Some("c" | "cpp")) {
             "c_header_site"
         } else if r[4] == 193 && matches!(language(path), Some("c" | "cpp")) {

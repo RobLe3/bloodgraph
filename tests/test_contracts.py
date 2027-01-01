@@ -3417,6 +3417,171 @@ function prop($x) { return $x->bill(); }
             cli(self.root, "index")
             self.assertEqual(graph, canonical(self.root), stage)
 
+    def test_objc_selector_preserves_unlabelled_argument_positions(self):
+        self.put("Meter.h", """__attribute__((objc_root_class))
+@interface Meter
++ (int)rate:(int)x;
++ (int)rate:(int)x :(int)y;
++ (int)rate:(int)x :(int)y zone:(int)z;
+@end
+""")
+        self.put("Provider.m", """#import "Meter.h"
+@implementation Meter
++ (int)rate:(int)x { return x; }
++ (int)rate:(int)x :(int)y { return x+y; }
++ (int)rate:(int)x :(int)y zone:(int)z { return x+y+z; }
+@end
+""")
+        caller = """#import "Meter.h"
+int one(void) { return [Meter rate:1]; }
+int two(void) { return [Meter rate:1 :2]; }
+int three(void) { return [Meter rate:1 :2 zone:3]; }
+"""
+        for stage, args in enumerate(["rate:1 :2", "rate:2", "rate:1 :2"]):
+            self.put("Use.m", caller.replace("rate:1 :2]", args + "]"))
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            sym = {s[0]: (s[3], s[5]) for s in graph["symbols"]}
+            self.assertCountEqual(
+                [(sym[x][0], *sym[y]) for _, x, y, kind, _, _ in graph["edges"] if kind == "calls"],
+                [("one", "rate:", 3), ("two", "rate:", 3) if stage == 1 else ("two", "rate::", 4),
+                 ("three", "rate::zone:", 5)], stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_objc_class_receivers_respect_local_lifetimes(self):
+        header = """__attribute__((objc_root_class))
+@interface Meter
++ (int)rate;
+- (int)rate;
+@end
+"""
+        self.put("Provider.m", """#import "Meter.h"
+@implementation Meter
++ (int)rate { return 12; }
+- (int)rate { return 11; }
+@end
+""")
+        self.put("Use.m", """#import "Meter.h"
+int readLoop(id list) {
+    for (id Meter in list) { return [Meter rate]; }
+    return [Meter rate];
+}
+int readCatch(void) {
+    @try { return [Meter rate]; }
+    @catch(id Meter) { return [Meter rate]; }
+}
+int readBlock(void) {
+    { Meter *Meter = 0; [Meter rate]; }
+    return [Meter rate];
+}
+int readArg(Meter *Meter) { return [Meter rate]; }
+""")
+        for stage, prefix in enumerate(["", "#pragma once\n", "#define Meter Other\n", ""]):
+            self.put("Meter.h", prefix + header)
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[3], s[5]) for s in graph["symbols"]}
+            expected = [] if stage == 2 else [
+                ("readLoop", 4, "Provider.m", "rate", 3),
+                ("readCatch", 7, "Provider.m", "rate", 3),
+                ("readBlock", 12, "Provider.m", "rate", 3),
+            ]
+            self.assertCountEqual(
+                [(sym[x][1], line, *sym[y]) for _, x, y, kind, line, _ in graph["edges"]
+                 if kind == "calls"], expected, stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_objc_class_messages_require_visible_header_and_implementation(self):
+        header = """__attribute__((objc_root_class))
+@interface Meter
++ (int)rate;
+@end
+"""
+        source = """#import "Meter.h"
+int report(void) { return [Meter rate] + [Meter rate]; }
+"""
+        provider = """#import "Meter.h"
+@implementation Meter
++ (int)rate { return 12; }
+@end
+"""
+        self.put("Other.m", header.replace("Meter", "Other") +
+                 provider[provider.index("@implementation"):].replace("Meter", "Other"))
+        for stage, (decl, body, caller, expected) in enumerate([
+            (header, provider, source, 2),
+            (None, provider, source, 0),
+            (header.replace("+ (int)", "- (int)"), provider, source, 0),
+            (header, provider.replace("+ (int)", "- (int)"), source, 0),
+            (header, provider, source.replace("report(void)", "report(id Meter)"), 0),
+            (header, None, source, 0),
+            (header, provider, source, 2),
+        ]):
+            for name, text in [("Meter.h", decl), ("Meter.m", body), ("Report.m", caller)]:
+                if text is not None:
+                    self.put(name, text)
+                else:
+                    (self.root / name).unlink()
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+            self.assertCountEqual(
+                [(sym[x][1], *sym[y]) for _, x, y, kind, _, _ in graph["edges"] if kind == "calls"],
+                [("report", "Meter.m", "rate")] * expected, stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_objc_selector_signature_and_build_boundaries(self):
+        header = """__attribute__((objc_root_class))
+@interface Ledger
++ (int)fee:(int)base zone:(int)zone;
++ (int)fee:(int)base;
+@end
+"""
+        impl = """#import "Ledger.h"
+@implementation Ledger
++ (int)fee:(int)x zone:(int)y { return x + y; }
++ (int)fee:(int)x { return x; }
+@end
+"""
+        caller = """#import "Ledger.h"
+int outer(void) { return [Ledger fee:1 zone:2]; }
+int shortFee(void) { return [Ledger fee:4]; }
+int local(void) { id Ledger = 0; return [Ledger fee:3]; }
+"""
+        self.put("second/Ledger.h", header)
+        self.put("second/Impl.m", impl)
+        self.put("app/Ledger.h", header)
+        self.put("app/Impl.m", impl)
+        ok = [("outer", "app/Impl.m", "fee:zone:"), ("shortFee", "app/Impl.m", "fee:")]
+        category = """#import "Ledger.h"
+@implementation Ledger (Override)
++ (int)fee:(int)x { return x; }
+@end
+"""
+        for stage, (extra, src, decl, expected) in enumerate([
+            ("", caller, header, ok),
+            (impl, caller, header, []),
+            (category, caller, header, []),
+            ("", caller.replace('#import "Ledger.h"', ''), header, []),
+            ("", caller.replace('#import "Ledger.h"', '#import <Ledger.h>'), header, []),
+            ("", caller, header.replace("zone:(int)", "zone:(long)"), ok[1:]),
+            ("", caller, header.replace("+ (int)fee:(int)base;", ""), ok[:1]),
+            ("", caller, header, ok),
+        ]):
+            self.put("app/Extra.m", extra)
+            self.put("app/Report.m", src)
+            self.put("app/Ledger.h", decl)
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+            self.assertCountEqual(
+                [(sym[x][1], *sym[y]) for _, x, y, kind, _, _ in graph["edges"]
+                 if kind == "calls" and sym[x][0] == "app/Report.m"], expected, stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
     def test_python_assigned_import_scope_and_rebinding(self):
         import ast
         import symtable

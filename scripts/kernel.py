@@ -117,6 +117,7 @@ stamp = hashlib.sha256(
     + (adapter.parent / "swift_stored.rs").read_bytes()
     + (adapter.parent / "c_linkage.rs").read_bytes()
     + (adapter.parent / "php_functions.rs").read_bytes()
+    + (adapter.parent / "objc_messages.rs").read_bytes()
 ).hexdigest()
 if not marker.exists() or marker.read_text() != stamp:
     marker.unlink(missing_ok=True)
@@ -127,6 +128,32 @@ if not marker.exists() or marker.read_text() != stamp:
     if proc.wait():
         raise SystemExit("missing pinned CodeGraph revision")
     embedded_kernel.apply(out, adapter)
+    objc = out / "src/objc.rs"
+    source = objc.read_text()
+    for before, after in (
+        ("pub struct Walker<'t> {", "    bg_objc: ObjcMessages,"),
+        ("    let mut w = Walker {", "        bg_objc: ObjcMessages::default(),"),
+        # Each parameter contributes one colon even without a label.
+        # Preserve its position in both declarations and message sends.
+        ("        let mut has_parameters = false;", "        let mut bg_arity = 0;"),
+        ("                        has_parameters = true;",
+         '                        bg_arity += 1; if ids.len() < bg_arity && !node.has_error() { ids.push(""); }'),
+        ("        let mut has_colon = false;", "        let mut bg_arity = 0;"),
+        ("                    has_colon = true;",
+         '                    bg_arity += 1; if keywords.len() < bg_arity && !node.has_error() { keywords.push(""); }'),
+        ('        let Some(row) = self.create_node("method", &name, node, extra) else { return };',
+         "        self.bg_objc_method(node, row);"),
+        ('                            callee_name = format!("{receiver_name}.{method_name}");',
+         "                            if self.bg_objc.sites.contains(&node.id()) { self.push_ref_at(caller_row, &callee_name, 187, node); }"),
+    ):
+        if source.count(before) != 1:
+            raise SystemExit("Objective-C message anchor changed: " + before)
+        source = source.replace(before, before + "\n" + after)
+    visit = "    w.visit_node(tree.root_node());"
+    if source.count(visit) != 1:
+        raise SystemExit("Objective-C walk anchor changed")
+    source = source.replace(visit, "    w.bg_objc = w.bg_objc_scope(tree.root_node());\n" + visit)
+    objc.write_text(source + "\n" + (adapter.parent / "objc_messages.rs").read_text())
     php = out / "src/php.rs"
     source = php.read_text()
     for before, after in (

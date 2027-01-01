@@ -1728,3 +1728,71 @@ python3 -B tests/php_clients.py --node "$NODE24"
 
 The comparison emits observations including misses. The client test
 uses the current checkout's built binaries and matching Node SDK.
+
+## Objective-C class messages
+
+The [Clang replay](objc_calls.py) checks the format 108 archive hash
+and individual hashes of all four files in both layouts. It parses
+each translation unit without executing any program. The AST identifies
+the class receiver, selector, visible declaration and corresponding
+implementation body. The negative control reads a same-named integer.
+The [full call multisets](objc-calls-v116.jsonl) include path, caller,
+destination and multiplicity.
+
+| Engine | Duplicate selector | Distinct selectors | Extra calls |
+| --- | ---: | ---: | ---: |
+| Bloodgraph 115 | 1/3 | 1/3 | 0 |
+| Bloodgraph 116 | 3/3 | 3/3 | 0 |
+| CodeGraph release pin | 3/3 | 3/3 | 0 |
+| CodeGraph development pin | 3/3 | 3/3 | 0 |
+
+All four isolated upgrades (two layouts × two creation orders) added
+only the expected two calls and matched clean indexes. In the
+[80-row matrix](breadth-v116.csv), only Objective-C changed from
+[115](breadth-v115.csv). Each layout rose from 17 to 18 complete
+projects and 63 to 65 exact calls out of 120. Full symbol coverage
+stayed at 29/40. The shared comparison runner also reproduced the
+previous PHP results byte for byte with the same binaries.
+
+The first candidate misread two instance receivers in a loop and
+a catch block as classes. It also missed a valid class message after
+an inner binding went out of scope. The next candidate linked
+`rate::` to `rate:` because the second parameter had no label.
+Clang distinguished the receivers and selectors. Four permanent
+contracts now check 22 graph states against rebuilds, including
+header removal, selector arity, categories, ambiguous implementations,
+signature conflicts, shadowing and separate directories. An isolated
+CLI, MCP and live SDK check also exercised class selection and removal.
+These results do not prove which method runs after dynamic replacement.
+
+Use the original format 108 archive, Clang, Node 24, both pinned builds
+and the 115/116 development binary pairs. Choose a new evidence path:
+
+```sh
+python3 -B benchmarks/objc_calls.py --archive "$ARCHIVE" --node "$NODE24" \
+  --builds "$BUILDS" --baseline-dir "$V115" --bin-dir "$V116" \
+  --evidence "$OUTPUT/objc-ast"
+python3 -B tests/test_contracts.py -k test_objc
+```
+
+The first command reports observations for all builds, including misses.
+The second tests the built pair in this checkout.
+
+### Selector identity in depth-v116.csv
+
+[The 116 matrix](depth-v116.csv) has four more differences per pin
+than 115. All four are opposite sides of two relationships in
+`__tests__/fixtures/kernel-parity/torture.m`. At lines 89 and 184 the
+second parameter has no label. Clang parsed the isolated declaration
+and body as `setValue::`. Both pins and 115 used `setValue:`.
+The method ID changed from `49fe5a67…` to `6948d990…`. A separate
+one-file replay confirmed the same containing class, `TortureObject`,
+and the same call to `handlerA` at line 185 on all four builds.
+
+The [ledger](depth-reviews.csv) records these as reference selector
+errors, not recovered or lost calls. The 1,888 differences include
+709/699 unresolved against release/development and six unsupported
+per pin. Strict review remains blocked. Recreate the matrix and
+differences with the pinned development fixtures, then run
+`python3 benchmarks/depth_review.py differences.csv --matrix benchmarks/depth-v116.csv --strict`.
+Use the ledger from the matching revision for previous matrices.
