@@ -2,6 +2,10 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## SDK path checkpoint — 2027-01-01, format 70 unchanged
+
+[One-reader path diagnostic](benchmarks/SDK.md#format-70-sdk-paths): selective hydration cut the paired wide three-hop median from 1,154.8 to 519.8 µs. The separate comparison against both pins reached 2× on 6/15 latency cells and halved CPU on 3/5. Short paths lost. Neither search latency nor peak RSS was requalified. Path oracle: 196 ordered endpoint/filter combinations plus missing and newly reachable targets. Ownership, lifecycle, ranking, Python clients, 492 SDK cycles and 984 live reads passed. Evidence: `.build/paths70/evidence.json`. Next: SDK-PATH fixed costs, SDK-WARM hot IDs and #27 shared writer latency.
+
 ## Latest development build — 2027-01-01, format 70
 
 [Python value references and recovery](benchmarks/PYTHON.md#value-references-and-syntax-recovery): all four missing value references per pin are now shared. No new graph differences. Three malformed Python files now warn; CPython rejected all three originals. The 211-file recovery audit matched clean graphs after damage and repair. Fresh MCP refused a partial update and recovered on the same connection. No relaxation of the 936/926 unclassified relationship gate.

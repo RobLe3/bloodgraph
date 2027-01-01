@@ -49,3 +49,9 @@ Run `make test-sdk NODE24=/absolute/path/to/node` after [preparing the pinned pe
 `graph.getCallCoverage()` returns `{ exhaustive: false, warning: string }` in a validated read. For Python the warning names incomplete call resolution. Caller and callee arrays still report recorded relationships only. A missing target, unsupported dispatch and an unused declaration may all yield an empty array. Check imports, registrations and source independently before removal. [Live checks](../../tests/python_clients.py) cover deletion and restoration.
 
 A stored Python function value is a reference, not a caller. The SDK reads the committed index and does not repair malformed Python. Resolve syntax warnings and sync before relying on live answers.
+
+`findPath(fromId, toId, ["calls"])` returns one shortest path in the
+current read snapshot, including the starting node with a null edge. It
+returns null for an absent endpoint or an unreachable target. An empty
+filter permits all indexed edge kinds. [Measured path costs](../../benchmarks/SDK.md#format-70-sdk-paths)
+vary considerably by graph shape.

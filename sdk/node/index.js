@@ -367,21 +367,34 @@ class Bloodgraph {
     const allowed = new Set(edgeKinds);
     return this.#read(() => {
       const first = this.#lookup(from);
-      if (!first || !this.#lookup(to)) return null;
-      const path = new Map([[from, { node: first, edge: null }]]);
+      if (!first) return null;
+      if (from === to) return [{ node: first, edge: null }];
+      const last = this.#lookup(to);
+      if (!last) return null;
+      // Preserve endpoint visibility and ordering, but avoid decoding every
+      // declaration in a dense frontier. Hydrate only the selected path.
+      const links = this.#stmt(`SELECT e.src,e.dst,e.kind,e.line FROM edges e
+        JOIN symbols s ON s.id=e.dst JOIN files f ON f.path=s.path
+        WHERE e.src=? ORDER BY e.line,e.src,e.dst,e.kind`, true);
+      const path = new Map([[from, null]]);
       const queue = [from];
       for (const id of queue) {
-        if (id === to) {
-          const steps = [];
-          for (let step = path.get(id); step; step = step.edge && path.get(step.edge.source)) {
-            steps.push(step);
+        for (const row of links.iterate(id)) {
+          const next = row[1];
+          if (path.has(next)) continue;
+          const edge = edgeOf(row);
+          if (allowed.size && !allowed.has(edge.kind)) continue;
+          // BFS fixes the predecessor at first discovery, not on dequeue.
+          if (next === to) {
+            const steps = [{ node: last, edge }];
+            for (let prev = path.get(id); prev; prev = path.get(prev.source)) {
+              steps.push({ node: this.#lookup(prev.target), edge: prev });
+            }
+            steps.push({ node: first, edge: null });
+            return steps.reverse();
           }
-          return steps.reverse();
-        }
-        for (const step of this.#links(id, false, "1")) {
-          if (path.has(step.node.id) || (allowed.size && !allowed.has(step.edge.kind))) continue;
-          path.set(step.node.id, step);
-          queue.push(step.node.id);
+          path.set(next, edge);
+          queue.push(next);
         }
       }
       return null;

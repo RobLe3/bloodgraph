@@ -207,3 +207,62 @@ On macOS ARM64 with the matching reader, the 1/8/32-reader controls passed all 4
 ## Format 69 reader checks
 
 The Python [live client fixture](../tests/python_clients.py) verified ordered one-edge traversal, impact, deletion and restoration, missing and unused targets and the coverage signal. The isolated Node 24 reader passed 492 open/query/close cycles and 984 live answers at 1, 8 and 32 readers, ownership, lifecycle, ranking and type checks. No warm speed retest or broader Linux equivalence is implied. See the [archived hot-ID finding](../docs/REVIEW-2027-01-01.md#p1-sdk-warm--explain-the-linux-sdk-losses-by-operation).
+
+## Format 70 SDK paths
+
+[Matrix](sdk-paths-v70.csv) · [Runner](sdk-paths.cjs) · [Scoring](sdk_paths.py) · [ADR 098](../docs/adr/098.md)
+
+The January reader review motivated this diagnostic. It does **not** replay
+the Linux graph. On macOS ARM64, Node 24.20.0, use a single warm reader,
+a synthetic TypeScript file, 55 functions and 651 directed calls including
+cycles. The harness verifies the directed call multiset per engine and
+matches paths by node name, file, declaration line, edge kind and call
+line. It also checks IDs against that engine's endpoints. Paired adapters
+must return identical complete objects. This does not compare response
+bytes or claim identical validation overhead across products.
+
+| Path | Previous → current p50 µs, paired | Current / release / dev p50 µs, separate comparison |
+|---|---:|---:|
+| One edge | 36.0 → 32.6 | 30.83 / 5.92 / 5.79 |
+| Three-edge chain | 41.0 → 39.5 | 37.04 / 15.13 / 14.83 |
+| Three edges through two 24-wide layers | 1,154.8 → 519.8 | 523.25 / 1,163.88 / 1,162.17 |
+| Unreachable across a cycle | 1,160.6 → 575.3 | 605.96 / 1,198.33 / 1,187.83 |
+| Direct destination in a wide layer | 778.6 → 41.8 | 43.96 / 787.83 / 794.79 |
+
+Against the stronger pin per cell, six latency cells reached 2×, three
+won below target and six lost. Mean process CPU met the target on three
+of five cases. One request at a time, two warm-up rounds, twelve measured
+rounds of twenty calls per engine and case. Reverse paired order or rotate
+through all six three-engine orders twice. CPU includes the measurement
+loop, not result verification. Nearest-rank p99 has only 240 observations
+per cell. These are diagnostic colors, not confidence bounds.
+
+Profiled separately: early discovery cut the wide direct lookup from 19
+expansions and 456 rows to one and 19. The unreachable case still read
+648 edges but no longer decoded their full node records. The three-hop
+case read 601 rows instead of 648. The first paired run with narrow rows
+improved the wide median from 1,197.5 to 532.2 µs. The final paired run
+above also showed adverse short-path tails: chain p99 142.4 → 180.7 µs,
+one-edge p99 143.0 → 144.6 µs and one-edge CPU 48.6 → 50.8 µs. With 3,072
+observations per sparse case and both starting orders, neither tail loss
+repeated. Chain p99 was 88.7 → 50.7 and 48.9 → 47.5 µs. Keep short paths
+open: even the faster adapter is slower than either pin.
+
+Run each command serially. BASE is the isolated 927e29d build. BG is a
+matching build with the new adapter and identical launcher and worker.
+Set CG_RELEASE and CG_DEV to the [built pinned checkouts](LOOKUPS.md).
+Preserve stdout as JSONL. Single-build mode counts scans without timing.
+Two-build mode compares adapters. Three-build mode compares both pins.
+
+```sh
+"$NODE24" tests/sdk_paths.cjs
+"$NODE24" benchmarks/sdk-paths.cjs "$BG"
+"$NODE24" benchmarks/sdk-paths.cjs "$BASE" "$BG"
+BG_PATH_SPARSE=1 "$NODE24" benchmarks/sdk-paths.cjs "$BG" "$BASE"
+"$NODE24" benchmarks/sdk-paths.cjs "$BG" "$CG_RELEASE" "$CG_DEV" > .build/paths.jsonl
+python3 -B benchmarks/sdk_paths.py .build/paths.jsonl
+```
+
+Local raw evidence: `.build/paths70/`, including failed-to-repeat tails,
+the early-return experiment, input and binary identities. No new memory,
+storage, multi-reader or maximum-load qualification.

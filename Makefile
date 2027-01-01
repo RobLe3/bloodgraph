@@ -77,6 +77,7 @@ test-sdk:
 	python3 tests/call_targets.py --node "$(NODE24)"
 	"$(NODE24)" tests/sdk_lifecycle.cjs
 	"$(NODE24)" tests/sdk_ownership.cjs
+	"$(NODE24)" tests/sdk_paths.cjs
 	"$(NODE24)" tests/sdk_ranking.cjs
 	"$(NODE24)" benchmarks/sdk-open.cjs > .build/sdk-open.jsonl
 	"$(NODE24)" benchmarks/sdk-open.cjs . --live > .build/sdk-live.jsonl

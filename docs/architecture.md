@@ -109,3 +109,7 @@ The [optional SDK search boundary](adr/076.md) lets a session retrieve a single 
 [TypeScript selections and factory results](adr/095.md) distinguish a use-site assertion from the origin of a value. The compiler diagnostic reports expression spans separately from the graph's line-level edges.
 
 [Python value references](adr/097.md) are file-owned and committed in the extraction savepoint. Replacing the source replaces those edges. Cross-file call edges remain resolver-owned. Automatic refresh rejects incomplete results instead of replacing a committed graph with a partial one.
+
+The [optional SDK traversal](adr/098.md) keeps only predecessor edges
+until it finds a shortest route. It reads the selected nodes in the same
+verified snapshot. The installed Blood CLI does not load this adapter.

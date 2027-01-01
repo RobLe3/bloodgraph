@@ -1,0 +1,181 @@
+"use strict";
+
+// Diagnostic, not peer qualification. Time one reader at a time on the same
+// immutable input. With only BASE, count BFS work outside any timed run.
+const assert = require("node:assert/strict");
+const { execFileSync } = require("node:child_process");
+const { createHash } = require("node:crypto");
+const { DatabaseSync } = require("node:sqlite");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+
+const roots = process.argv.slice(2).map(p => fs.realpathSync(p));
+assert.ok([1, 2, 3].includes(roots.length), "usage: node sdk-paths.cjs BASE [CANDIDATE | RELEASE DEV]");
+const peers = roots.length === 3;
+const pins = [null, "1dd70eb2f9987e2110f8962557f467f6107a94ae", "84428f9836c126e8fff812c0e4bb592d0bc3f13f"];
+const suffix = process.platform === "win32" ? ".exe" : "";
+const hash = data => createHash("sha256").update(data).digest("hex");
+function identity(root, slot) {
+  const digest = name => hash(fs.readFileSync(path.join(root, name)));
+  if (peers && slot) {
+    const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+    assert.equal(git("rev-parse", "HEAD"), pins[slot]);
+    assert.equal(git("status", "--porcelain", "--untracked-files=no"), "");
+    return { pin: pins[slot], sdk: digest("dist/index.js"), cli: digest("dist/bin/codegraph.js"),
+      traversal: digest("dist/graph/traversal.js") };
+  }
+  return {
+    launcher: digest("dist/bloodgraph" + suffix),
+    worker: digest("dist/bloodgraph-worker" + suffix),
+    sdk: digest("sdk/node/index.js"),
+  };
+}
+const builds = roots.map(identity);
+const profile = roots.length === 1;
+let scans = 0, rows = 0;
+if (profile) {
+  const prepare = DatabaseSync.prototype.prepare;
+  DatabaseSync.prototype.prepare = function (sql) {
+    const stmt = prepare.call(this, sql);
+    if (/FROM edges e/i.test(sql)) {
+      const iterate = stmt.iterate.bind(stmt);
+      stmt.iterate = function* (...args) {
+        scans++;
+        for (const row of iterate(...args)) {
+          rows++;
+          yield row;
+        }
+      };
+    }
+    return stmt;
+  };
+} else if (!peers) {
+  assert.equal(builds[0].launcher, builds[1].launcher);
+  assert.equal(builds[0].worker, builds[1].worker);
+  assert.notEqual(builds[0].sdk, builds[1].sdk);
+}
+
+const emit = row => console.log(JSON.stringify(row));
+const width = 24;
+const layer = prefix => Array.from({ length: width }, (_, i) => prefix + i);
+const functions = new Map([
+  ["entry", layer("left")],
+  ...layer("left").map(n => [n, layer("right")]),
+  ...layer("right").map(n => [n, ["entry", "finish"]]),
+  ["finish", []], ["isolated", []],
+  ["a", ["b"]], ["b", ["c"]], ["c", ["d"]], ["d", []],
+]);
+const source = [...functions].map(([name, calls]) =>
+  `export function ${name}(){${calls.map(n => n + "();").join("")}}\n`).join("");
+const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "bg-path-")));
+const cwd = path.join(dir, "project");
+const readers = [];
+try {
+  fs.mkdirSync(cwd);
+  fs.writeFileSync(path.join(cwd, "routes.ts"), source);
+  const out = JSON.parse(execFileSync(path.join(roots[0], "dist/bloodgraph" + suffix),
+    ["index", "--json"], { cwd, env: { HOME: dir, PATH: "" }, timeout: 15000 }));
+  assert.equal(out.incomplete, 0);
+  assert.equal(out.calls, [...functions.values()].reduce((n, xs) => n + xs.length, 0));
+  const expectedCalls = [...functions].flatMap(([name, calls]) =>
+    calls.map(next => name + ":" + next)).sort();
+  function verify(work, peer) {
+    assert.equal(fs.readFileSync(path.join(work, "routes.ts"), "utf8"), source);
+    const file = peer ? ".codegraph/codegraph.db" : ".bloodgraph/index.sqlite";
+    const db = new DatabaseSync(path.join(work, file), { readOnly: true });
+    try {
+      const [table, a, b] = peer ? ["nodes", "source", "target"] : ["symbols", "src", "dst"];
+      const calls = db.prepare(`SELECT s.name || ':' || t.name AS pair FROM edges e
+        LEFT JOIN ${table} s ON s.id=e.${a} LEFT JOIN ${table} t ON t.id=e.${b}
+        WHERE e.kind IN ('calls','callback_calls')`).all();
+      assert.deepEqual(calls.map(r => r.pair).sort(), expectedCalls);
+    } finally { db.close(); }
+  }
+  verify(cwd, false);
+  if (peers) {
+    const home = path.join(dir, "home");
+    fs.mkdirSync(home);
+    Object.assign(process.env, { HOME: home, CODEGRAPH_NO_DOWNLOAD: "1",
+      CODEGRAPH_TELEMETRY: "0", CODEGRAPH_NO_DAEMON: "1", CODEGRAPH_NO_WATCH: "1",
+      CODEGRAPH_NO_UPDATE_CHECK: "1", XDG_CACHE_HOME: home, XDG_CONFIG_HOME: home });
+  }
+  for (const [slot, root] of roots.entries()) {
+    if (!peers || slot === 0) {
+      readers.push(require(path.join(root, "sdk/node")).openSync(cwd));
+    } else {
+      const work = path.join(dir, "peer" + slot);
+      fs.mkdirSync(work);
+      fs.writeFileSync(path.join(work, "routes.ts"), source);
+      execFileSync(process.execPath, [path.join(root, "dist/bin/codegraph.js"),
+        "init", "--local-only", "-y", "."], { cwd: work, timeout: 30000 });
+      verify(work, true);
+      const { CodeGraph } = require(path.join(root, "dist/index.js"));
+      readers.push(CodeGraph.openSync(work, { readOnly: true, repairGitignore: false }));
+    }
+  }
+  const names = readers.map(reader => {
+    const nodes = reader.getNodesByKind("function");
+    const ids = new Map(nodes.map(n => [n.name, n.id]));
+    assert.equal(nodes.length, functions.size);
+    assert.deepEqual([...ids.keys()].sort(), [...functions.keys()].sort());
+    return ids;
+  });
+  const sparse = process.env.BG_PATH_SPARSE === "1";
+  const count = sparse ? 128 : 20, rounds = sparse ? 24 : 12;
+  emit({ builds, node: process.version, os: process.platform, arch: process.arch,
+    input: hash(source), width, count, rounds, profile, sparse });
+  for (const [label, start, end, size] of [
+    ["one", "a", "b", 2], ["chain", "a", "d", 4], ["fan", "entry", "finish", 4],
+    ["cycle", "entry", "isolated", 0], ["near", "entry", "left0", 2],
+  ]) {
+    if (sparse && label !== "one" && label !== "chain") continue;
+    const args = names.map(ids => [ids.get(start), ids.get(end), ["calls"]]);
+    scans = rows = 0;
+    const routes = readers.map((reader, i) => reader.findPath(...args[i]));
+    const projection = steps => steps?.map(s => [s.node.name, s.node.filePath,
+      s.node.startLine, s.edge?.kind, s.edge?.line]);
+    for (const [i, route] of routes.entries()) {
+      if (!peers) assert.deepEqual(route, routes[0]);
+      else assert.deepEqual(projection(route), projection(routes[0]));
+      assert.equal(route?.length ?? 0, size);
+      if (route) {
+        assert.equal(route[0].node.name, start);
+        assert.equal(route.at(-1).node.name, end);
+        for (let j = 1; j < route.length; j++) {
+          const { node, edge } = route[j], prev = route[j - 1].node;
+          assert.ok(functions.get(prev.name).includes(node.name));
+          assert.deepEqual([edge.source, edge.target, edge.kind], [prev.id, node.id, "calls"]);
+        }
+      }
+      emit({ route: projection(route) ?? null, workload: label, slot: i });
+    }
+    if (profile) {
+      assert.ok(scans > 0 && rows > 0);
+      emit({ label, scans, rows, returned: size });
+      continue;
+    }
+    for (let round = -2; round < rounds; round++) {
+      const order = peers ? [[0,1,2],[2,1,0],[1,2,0],[0,2,1],[2,0,1],[1,0,2]][(round+6)%6]
+        : round % 2 ? [1, 0] : [0, 1];
+      for (const slot of order) {
+        const times = [], results = [];
+        const cpu = process.cpuUsage();
+        for (let j = 0; j < count; j++) {
+          const begin = process.hrtime.bigint();
+          const result = readers[slot].findPath(...args[slot]);
+          times.push(Number(process.hrtime.bigint() - begin));
+          results.push(result);
+        }
+        const { user, system } = process.cpuUsage(cpu);
+        for (const result of results) assert.deepEqual(result, routes[slot]);
+        if (round >= 0) emit({ label, round, slot, times_ns: times, cpu_us: user + system });
+      }
+    }
+  }
+  assert.deepEqual(roots.map(identity), builds);
+  emit({ verified: true });
+} finally {
+  for (const g of readers) g.close();
+  fs.rmSync(dir, { recursive: true, force: true });
+}

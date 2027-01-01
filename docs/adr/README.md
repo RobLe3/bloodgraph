@@ -97,3 +97,4 @@
 - [095 Preserve the type of the selected expression](095.md)
 - [096 Resolve Python calls from scoped import evidence](096.md)
 - [097 Keep Python value references distinct from calls](097.md)
+- [098 Hydrate only the selected SDK path](098.md)

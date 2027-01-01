@@ -57,3 +57,20 @@ These findings concern macOS ARM64 and the pinned language kit on Node 24.20.0. 
 - **P0 #28:** [Pilot](DAILY.md). The approved scope remains the pinned public CLI copy only. No private workspaces, client changes or migration.
 - **P1 #30–#32, #38, #40:** preserve [answer identities](../benchmarks/RECEIVERS.md), distinguish conditional callbacks, adjudicate [language differences](../benchmarks/DEPTH.md) and 16 diagnostics, and validate Shopify status. Use the current ledger rather than older issue-title counts.
 - **P1 #33–#37:** verify [CLI and integration behavior](PARITY.md), matched costs, a fresh independent evaluation and [six platform distributions](SUPPORT.md). Local builds do not qualify artifacts.
+
+## SDK-PATH · P1 · #34 and #35
+
+Reproduce the [format-70 comparison](../benchmarks/SDK.md#format-70-sdk-paths)
+with both pins on macOS ARM64. One-edge and three-edge chain p50s were
+30.83 and 37.04 µs vs 5.79 and 14.83 for the faster peer. Dense paths
+benefited from selective hydration, but small requests still pay fixed
+costs. A separate two-node control measured median batch averages of
+21.76 µs for a checked node, 26.31 µs for the path, 8.70 µs for canonical
+path resolution alone and 1.52 µs for a raw prepared ID read. These
+different operations are not additive or equivalent.
+
+Investigate validation and transaction boundaries without dropping any
+checks. Retain all [path controls](../tests/sdk_paths.cjs), reader isolation,
+restoration, generation changes and ordered metadata. Require 2× per
+percentile and half the CPU on each matched path. Replay both starting
+orders and multi-reader tails before treating short-path cost as resolved.
