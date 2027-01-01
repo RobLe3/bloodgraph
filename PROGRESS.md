@@ -2,7 +2,13 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
-## Latest development build — 2027-01-01, format 63
+## Latest development build — 2027-01-01, format 64
+
+[Dart constructions](benchmarks/DEPTH.md#dart-construction-sites-on-format-64): five missed explicit sites recovered. Rejected a first pass that credited a nested construction to its enclosing function. Reviewed 38 further label differences per pin; 943 release and 933 development relationships remain unresolved. Strict review fails. No change to the 31 differing language groups or 16 diagnostics. Controls: 35/35 basic, 18/18 advanced, 18/18 Ruby.
+
+Staged pair: `.build/next61/dart2/dist/`. Local `.build/next61/evidence-manifest-64.json`: 712 SHA-256 entries rechecked. 17 native, 111 contract and 16 route/heritage tests passed. [Reader checks](benchmarks/SDK.md#format-64-reader-controls) and [isolated upgrade](docs/SUPPORT.md) passed. Keep the edit and TypeScript preservation evidence attributed to format 63. Keep #27, #29 and #41 open. No live upgrade, pilot or publication.
+
+## Prior development build — 2027-01-01, format 63
 
 [Plain parameters](benchmarks/RECEIVERS.md#plain-parameters-on-format-63): 51 incorrectly bound Microsoft TypeScript call occurrences removed on 50 lines. All 45,709 prior correct development sites retained by identity, no new competing targets. All four Excalidraw inventories matched. No inference of actual callback arguments. 111 contract tests, 20 compiler checks, 17 native tests, [reader controls](benchmarks/SDK.md#format-63-reader-controls) and an isolated 62 → 63 upgrade passed. Eight-reader Microsoft add, rename and removal each matched a clean build (570.287, 566.707, 575.715 ms). This was a separate one-cycle smoke test.
 

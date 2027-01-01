@@ -136,6 +136,31 @@ pub fn link(db: &Connection) -> Res<()> {
     Ok(())
 }
 
+fn column_parts(line: &str, column: usize) -> Option<(&str, &str)> {
+    let mut units = 0;
+    for (at, c) in line.char_indices() {
+        if units == column {
+            return Some(line.split_at(at));
+        }
+        units += c.len_utf16();
+    }
+    None
+}
+
+// The pinned walker reduces named and qualified construction to a single
+// identifier as well. Never bind a shortened spelling to a local class.
+pub fn dart_new(line: &str, column: usize, name: &str) -> bool {
+    let Some((_, tail)) = column_parts(line, column) else {
+        return false;
+    };
+    resolve::identifier(name)
+        && tail
+            .strip_prefix("new")
+            .filter(|s| s.starts_with(char::is_whitespace))
+            .and_then(|s| s.trim_start().strip_prefix(name))
+            .is_some_and(|s| s.trim_start().starts_with('('))
+}
+
 // Some upstream walkers collapse super.run(), factory().run() and
 // run() to the same spelling. Check the original UTF-16 column before
 // treating a bare name as a call on the declaring owner.
@@ -143,15 +168,9 @@ pub fn owner_site(line: &str, column: usize, name: &str, path: &str) -> bool {
     if matches!(name, "this" | "super") || !resolve::identifier(name) {
         return false;
     }
-    let mut units = 0;
-    let Some((at, _)) = line.char_indices().find(|(_, c)| {
-        let here = units == column;
-        units += c.len_utf16();
-        here
-    }) else {
+    let Some((before, after)) = column_parts(line, column) else {
         return false;
     };
-    let (before, after) = line.split_at(at);
     if path.ends_with(".dart") && after.starts_with('(') {
         // The Dart walker attaches a bare call to its argument selector.
         return before.trim_end().strip_suffix(name).is_some_and(|p| {
@@ -218,6 +237,19 @@ pub fn dart_scope(db: &Connection, path: &str) -> Res<()> {
     for (id, kind) in updates {
         update.execute(params![kind, id])?;
     }
+    // A second pass of the walker revisits the same new expression
+    // under the file or class. Only the executable owner supplies a site.
+    // These are file-local facts: replacing this file replaces every edge.
+    db.prepare_cached(
+        "INSERT INTO edges
+         SELECT r.path,r.src,min(t.id),'instantiates',r.line,0
+         FROM refs r JOIN symbols a ON a.id=r.src AND a.path=r.path
+         JOIN symbols t ON t.path=r.path AND t.q=r.name
+         WHERE r.path=? AND r.kind='dart_local_new' AND a.kind IN ('function','method')
+           AND r.line BETWEEN a.start AND a.end
+         GROUP BY r.rowid HAVING count(*)=1 AND min(t.kind)='class'",
+    )?
+    .execute([path])?;
     Ok(())
 }
 

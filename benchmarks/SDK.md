@@ -149,3 +149,7 @@ An experimental separate 64-entry map retained only successful single-hit identi
 ## Format 63 reader controls
 
 On macOS ARM64, Node 24.20.0: lifecycle and ownership passed, 492/492 open-query-close cycles at 1/8/32 readers and 984/984 correct live observations across uncommitted and committed states. Use `benchmarks/sdk-open.cjs BUILD` and repeat with `--live` under Node 24. These controls check synthetic indexes, not latency or daily use.
+
+## Format 64 reader controls
+
+Repeated the [format-63 procedure](#format-63-reader-controls) on the staged Dart build with matching SDK. Lifecycle and workspace checks passed. At 1, 8 and 32 readers: 492/492 open-query-close cycles, 492/492 uncommitted and 492/492 committed observations. The format constant changed, not the ranking algorithm. Do not assign prior performance measurements to this build.

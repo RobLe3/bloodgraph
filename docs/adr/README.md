@@ -89,3 +89,4 @@
 - [087 Retain nonlexical calls after isolated declaration changes](087.md)
 - [088 Track Ruby block bindings during extraction](088.md)
 - [089 Keep plain parameter calls out of module resolution](089.md)
+- [090 Resolve explicit local Dart constructions once](090.md)

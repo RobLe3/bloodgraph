@@ -339,6 +339,7 @@ fn decode(
         )
     )
     .then(|| source.lines().collect::<Vec<_>>());
+    let mut dart_new = std::collections::BTreeMap::new();
     let mut type_sites = Vec::new();
     let mut rust_sites = Vec::new();
     let rust_file = language(path) == Some("rust");
@@ -400,6 +401,31 @@ fn decode(
         if matches!(typed, Some("go" | "dart")) && kind == "references" {
             type_sites.push((owner, name, line, column));
         }
+        if typed == Some("dart")
+            && kind == "instantiates"
+            && line > 0
+            && lines
+                .as_ref()
+                .and_then(|v| v.get(line as usize - 1))
+                .is_some_and(|s| routes::dart_new(s, column, name))
+        {
+            // The same expression can be revisited under both its local
+            // function and an enclosing function. Preserve the UTF-16
+            // column until those visits have been reconciled.
+            let index = word(r, 0)?;
+            if index != u32::MAX {
+                let row = &out.nodes[index as usize * 96..][..96];
+                if matches!(NODE_KINDS[row[0] as usize], "method" | "function") {
+                    let start = (word(row, 4)?, word(row, 12)?);
+                    let end = (word(row, 8)?, word(row, 16)?);
+                    dart_new
+                        .entry((line, column))
+                        .or_insert_with(Vec::new)
+                        .push((start, end, owner, name));
+                }
+            }
+            continue;
+        }
         let owner_site = kind == "calls"
             && line > 0
             && !path.ends_with(".rb")
@@ -435,6 +461,20 @@ fn decode(
         }
         if owner_site {
             refs.execute(params![path, owner, name, "owner_call", line])?;
+        }
+    }
+    for ((line, _), visits) in dart_new {
+        // Require one owner nested within every other visit. A tie
+        // between different owners is not evidence for either one.
+        if let Some(&(_, _, owner, name)) = visits.iter().find(|&&(start, end, id, name)| {
+            visits.iter().all(|&(left, right, other, callee)| {
+                name == callee
+                    && left <= start
+                    && end <= right
+                    && (left != start || end != right || id == other)
+            })
+        }) {
+            refs.execute(params![path, owner, name, "dart_local_new", line])?;
         }
     }
     if rust_file {

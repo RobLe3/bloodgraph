@@ -258,3 +258,20 @@ On macOS ARM64, Ruby Ripper classified the first bare identifier inside the bloc
 The first draft inspected the peers' unresolved references. It found zero because resolved calls need not remain there. That comparison was invalid and is excluded. The [corrected harness](ruby_blocks.py) reads actual method edges for every engine and also checks Bloodgraph's raw references. Reproduce in a disposable environment with both pinned builds and the isolated release CLI on PATH: `python3 -B benchmarks/ruby_blocks.py --node NODE24 --oracle DEV --bin-dir BUILD/dist --strict`. Ripper parses authored fixtures without executing them. Use `ruby_appends.py` with the same flags for the separate 18 controls.
 
 The append replay was byte-identical to [the previous report](ruby-appends-v60.csv), 18/18. The four graph comparisons against 15466d2 were unchanged, including 16 diagnostics. These new fixtures do not retire any of the 986/976 unresolved ledger entries.
+
+## Dart construction sites on format 64
+
+On macOS ARM64, worker SHA-256 `6579b26ba4eba387b73b091b7775571b33876cbfebfa3eaa6decb526e63c4ffa`. [Matrix](depth-v64.csv) · [Dart sites](dart-sites-v64.csv) · [Decisions](depth-reviews.csv) · [ADR 090](../docs/adr/090.md).
+
+The format-63 matrix matched v56 byte for byte. At `TortureMini.dart:22–23`, Bloodgraph recorded the implicit call but missed the explicit construction. The new [fixture](../tests/test_routes.py) went from 0/5 to 5/5 explicit sites. It checks same-line repetitions, UTF-16 columns, ambiguous and foreign classes, named and prefixed constructors, removal, restoration and rebuilds.
+
+The first fix added seven occurrences for five expressions. At `TortureDoubleWalk.dart:15`, the walker visited the nested constructor twice inside the local function and once under its host. The two pins also include the host. A second fixture reproduced three edges instead of one. Rejecting that build cost one apparently shared endpoint but restored the correct inner owner. Final additions: that local function, the method on line 28, `TortureMini.dart:23`, `TortureReadsTypes.dart:121` and `torture.dart:75`. All previous class-use occurrences remained. Shared non-call, non-containment Dart pairs rose 96 → 101 against each pin. No other matrix rows changed.
+
+Separately, 21 implicit construction expressions on 20 caller/class pairs have the same endpoints, lines and counts but different labels: Bloodgraph reports calls, the pins report instantiations. Two pairs now also have a shared explicit construction, so there are 20 candidate-only and 18 reference-only rows per pin. Reviewed these 38 differences as representation, **not** feature parity or 38 fixed calls. A client asking only for instantiations still sees less. Excluded the ambiguous concise-constructor sample and the non-const Holder used with const. This is a source and graph audit; no Dart compiler ran.
+
+| Pin | Raw pairs | CodeGraph defect | Semantic difference | Unsupported | Unresolved |
+|---|---:|---:|---:|---:|---:|
+| Release | 1,014 | 15 | 52 | 4 | 943 |
+| Development | 1,004 | 15 | 52 | 4 | 933 |
+
+Strict review still fails; 31 differing language groups and 16 diagnostics remain. Basic 35/35, advanced 18/18 and Ruby 18/18 results matched the prior CSVs byte for byte. Follow the [worklist procedure](#delphi-packages-and-relationship-review-v48) with the matching build and both pins. Run the same language-depth command with `--dart-sites` instead of `--differences` and compare to the site CSV. Run `python3 -B -m unittest test_depth_review test_language_depth` in this directory. The reviewer now defaults to v64. Use the v56 matrix and its matching historical ledger for earlier inventories.

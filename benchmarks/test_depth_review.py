@@ -1,4 +1,5 @@
 import csv
+from collections import Counter
 from pathlib import Path
 import unittest
 
@@ -28,6 +29,36 @@ class EndpointReview(unittest.TestCase):
             review(self.samples, [decision, decision])
         with self.assertRaises(ValueError):
             review(self.samples + [decision], [])
+
+    def test_reviewed_dart_links_preserve_site_identity_and_multiplicity(self):
+        with Path(__file__).with_name("dart-sites-v64.csv").open() as f:
+            sites = list(csv.DictReader(f))
+        for peer in ("release", "development"):
+            reviewed = [
+                r
+                for r in self.samples
+                if r["reference"] == peer and "dart-sites-v64.csv" in r["evidence"]
+            ]
+            self.assertEqual(len(reviewed), 38)
+            pairs = {(r["source_id"], r["target_id"]) for r in reviewed}
+            self.assertEqual(len(pairs), 20)
+            for pair in pairs:
+                def occurrences(engine):
+                    rows = Counter()
+                    for r in sites:
+                        key = (r["source_id"], r["target_id"])
+                        if r["engine"] != engine or key != pair:
+                            continue
+                        allowed = ("instantiates",)
+                        if engine == "bloodgraph":
+                            allowed += ("calls",)
+                        self.assertIn(r["relation"], allowed)
+                        rows[r["path"], r["name"], r["line"]] += int(r["occurrences"])
+                    return rows
+
+                native = occurrences("bloodgraph")
+                self.assertTrue(native)
+                self.assertEqual(native, occurrences(peer))
 
     def test_reviewed_subset_is_not_the_inventory(self):
         with Path(__file__).with_name("depth-v48.csv").open() as matrix:

@@ -148,6 +148,77 @@ end
         cli(self.root, "index")
         self.assertEqual(after, canonical(self.root))
 
+    def test_dart_local_new_sites_are_not_file_or_class_calls(self):
+        source = """class Box { Box(int value); Box.named(); }
+class Maker {
+  Box from() => new Box(0);
+}
+Box build() { final old = Box(1);
+  return new Box(2);
+}
+Box twin() { var x = new Box(4); return new Box(5); }
+Box named() => new Box.named();
+Box qualified() => new lib.Box(1);
+Box unicode() { var title = '🍏'; return new Box(7); }
+"""
+
+        def constructions():
+            data = canonical(self.root)
+            names = {r[0]: r[4] for r in data["symbols"]}
+            return sorted(
+                (names[src], names[dst], line)
+                for _, src, dst, kind, line, _ in data["edges"]
+                if kind == "instantiates"
+            )
+
+        self.put("a.dart", source)
+        self.put("b.dart", "class Box {}\nclass lib {}\n")
+        cli(self.root, "index")
+        self.assertEqual(
+            constructions(),
+            [
+                ("Maker::from", "Box", 3),
+                ("build", "Box", 6),
+                ("twin", "Box", 8),
+                ("twin", "Box", 8),
+                ("unicode", "Box", 11),
+            ],
+        )
+        self.assertIn((("a.dart", "build"), ("a.dart", "Box"), "calls"), self.edges())
+        removed = "\n".join(source.splitlines()[1:])
+        for changed in (removed, source + "class Box {}\n", source):
+            self.put("a.dart", changed)
+            cli(self.root, "sync")
+            self.assertEqual(len(constructions()), 5 if changed == source else 0)
+            after = canonical(self.root)
+            cli(self.root, "index")
+            self.assertEqual(after, canonical(self.root))
+
+    def test_dart_local_new_keeps_only_the_innermost_walker_visit(self):
+        self.put(
+            "nested.dart",
+            """class Item { Item(int value); }
+void host() {
+  int inner() {
+    final x = new Item(1);
+    return 3;
+  }
+  inner();
+}
+""",
+        )
+        cli(self.root, "index")
+        data = canonical(self.root)
+        names = {row[0]: row[4] for row in data["symbols"]}
+        self.assertEqual(
+            [
+                (names[src], names[dst], line)
+                for _, src, dst, kind, line, _ in data["edges"]
+                if kind == "instantiates"
+            ],
+            [("inner", "Item", 4)],
+        )
+
     def test_dart_function_parameter_and_owner(self):
         self.put(
             "a.dart",

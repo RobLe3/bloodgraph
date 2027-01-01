@@ -1,7 +1,7 @@
 """Audit README routes and directed graph differences; not a correctness oracle."""
 
 import argparse
-from collections import defaultdict
+from collections import Counter, defaultdict
 from contextlib import closing
 import csv
 from io import BytesIO
@@ -261,7 +261,28 @@ def diagnostics(files, graphs):
             )
 
 
-def extract_graph(label, cmd, tree, base, files):
+def dart_sites(db, native):
+    """Keep actual class-use lines and multiplicity, not just endpoint sets."""
+    rows = db.execute(
+        """SELECT s.path,e.src,e.dst,t.name,e.kind,e.line FROM edges e
+           JOIN symbols s ON s.id=e.src JOIN symbols t ON t.id=e.dst
+           WHERE s.path GLOB '*.dart' AND t.kind='class'
+             AND e.kind IN ('calls','instantiates')"""
+        if native
+        else """SELECT s.file_path,e.source,e.target,t.name,e.kind,e.line FROM edges e
+           JOIN nodes s ON s.id=e.source JOIN nodes t ON t.id=e.target
+           WHERE s.file_path GLOB '*.dart' AND t.kind='class'
+             AND e.kind IN ('calls','instantiates')"""
+    )
+    counts = Counter(rows)
+    for (path, src, dst, name, kind, line), n in sorted(counts.items()):
+        yield dict(
+            path=path, source_id=src, target_id=dst, name=name,
+            relation=kind, line=line, occurrences=n,
+        )
+
+
+def extract_graph(label, cmd, tree, base, files, *, sites=None):
     work = base / label
     home = base / (label + "-home")
     home.mkdir()
@@ -278,6 +299,8 @@ def extract_graph(label, cmd, tree, base, files):
     if wal.exists() and wal.stat().st_size:
         raise RuntimeError("uncheckpointed index")
     with closing(sqlite3.connect(path.as_uri() + "?immutable=1", uri=True)) as db:
+        if sites is not None:
+            sites.extend(dict(engine=label, **row) for row in dart_sites(db, bg))
         return snapshot(db, bg, files)
 
 
@@ -298,6 +321,11 @@ def main():
         action="store_true",
         help="emit one record per unshared directed relationship",
     )
+    reports.add_argument(
+        "--dart-sites",
+        action="store_true",
+        help="retain Dart class calls and constructions by owner, target and line",
+    )
     args = parser.parse_args()
     repo = Path(os.environ.get("CODEGRAPH_SRC", ROOT.parent / "codegraph")).resolve()
     with TemporaryDirectory() as tmp:
@@ -305,8 +333,9 @@ def main():
         tree = base / "inputs"
         files = corpus(repo, tree)
         graphs = {}
+        sites = [] if args.dart_sites else None
         for label, cmd in references(args).items():
-            graph = extract_graph(label, cmd, tree, base, files)
+            graph = extract_graph(label, cmd, tree, base, files, sites=sites)
             graphs[label] = graph
             if label == "bloodgraph":
                 print(
@@ -325,7 +354,7 @@ def main():
             if args.differences
             else compare
         )
-        rows = list(report(files, graphs))
+        rows = sites if sites is not None else list(report(files, graphs))
         if not rows:
             return
         writer = csv.DictWriter(

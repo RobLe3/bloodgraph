@@ -95,3 +95,5 @@ CodeGraph's [explore state](https://github.com/colbymchenry/codegraph/blob/84428
 | Evaluation → release | Score a pinned comparison separately from release eligibility. Require an independent reference, not just equal counts. | Do not accept proposed ADRs as verified features. |
 
 The [optional SDK search boundary](adr/076.md) lets a session retrieve a single candidate from its own snapshot. Blood owns every ordering decision. Sessions may retain bounded ordered identities for one committed generation, never mutable response objects or source.
+
+[Dart construction ownership](adr/090.md) stays in the extraction adapter. It has the original syntax positions needed to distinguish duplicate visits from separate expressions. Same-file construction edges are replaced with their file; they do not depend on global name lookup.
