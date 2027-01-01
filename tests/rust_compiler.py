@@ -120,6 +120,7 @@ class RustCompiler(unittest.TestCase):
                 "pub fn request() -> i32 { jobs::send() + jobs::send() }\n"
                 "pub fn indirect() -> i32 { use spare as jobs; jobs::send() }\n"
                 "pub fn disabled() { #[cfg(any())] jobs::send(); }\n"
+                "pub fn later() -> i32 { let n = jobs::send(); use spare as jobs; n }\n"
             )
             (work / "jobs.rs").write_text("pub fn send() -> i32 { 3 }\n")
             (work / "spare.rs").write_text("pub fn send() -> i32 { 9 }\n")
@@ -131,6 +132,8 @@ class RustCompiler(unittest.TestCase):
             indirect = mir.split("fn indirect(", 1)[1].split("\n}", 1)[0]
             self.assertEqual(request.count(" = jobs::send() ->"), 2)
             self.assertIn(" = spare::send() ->", indirect)
+            later = mir.split("fn later(", 1)[1].split("\n}", 1)[0]
+            self.assertIn(" = spare::send() ->", later)
             disabled = mir.split("fn disabled(", 1)[1].split("\n}", 1)[0]
             self.assertNotIn("jobs::send()", disabled)
             sp.run([APP, "index"], cwd=work, check=True, capture_output=True)
@@ -144,6 +147,9 @@ class RustCompiler(unittest.TestCase):
             self.assertNotIn(("indirect", "jobs.rs", "send", 4), rows)
             self.assertNotIn(("request", "spare.rs", "send", 3), rows)
             self.assertFalse(any(row[0] == "disabled" for row in rows))
+            self.assertCountEqual(rows, [("request", "jobs.rs", "send", 3)] * 2
+                                  + [("indirect", "spare.rs", "send", 4),
+                                     ("later", "spare.rs", "send", 6)])
 
     def test_local_values_are_not_runtime_calls(self):
         src = """#![allow(dead_code)]

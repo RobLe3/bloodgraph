@@ -180,3 +180,26 @@ alias; this is a remaining omission, not a successful resolution. Tests
 cover 11 module states with visibility, ambiguity, removal, both paths,
 attributes and clean rebuilds. [ADR 107](../docs/adr/107.md) defines the
 limits. Local evidence: `.build/rust76/`.
+
+### Rust local aliases
+
+On 39036b4 the root and a function-local alias disagreed on the target.
+Rust MIR attributed two calls to the other child, including one above
+the textual import. Both were missing from the graph. Format 77 matches
+all four emitted calls in the fixture, preserving multiplicity and rejecting
+the disabled statement. In ten edit states the earlier build failed five
+positive transitions; format 77 matches every expected target and clean
+rebuild. The original probes are unchanged. Run
+`python3 -B tests/rust_compiler.py` and
+`python3 -B tests/test_contracts.py -k test_rust_child_alias`.
+
+[Six alternating pairs against 551201e](python-scope-v77.csv) checked
+the subsequent format changes on 683 CPython files. Format 77 reports
+5,931 unresolved import-call occurrences in all six trials. All call rows
+matched in every trial and the first pair matched all eight graph tables.
+Median elapsed 1,453.17→1,462.12 ms, CPU 2,496.19→2,524.16 ms, sampled RSS
+73,957,376→73,375,744 bytes, storage 30,560,256→30,564,352 bytes.
+CPU rose in six pairs (0.17–1.13%) and elapsed in five. RSS moved in
+both directions. The added summary accounts for one page. The remaining
+differences are adverse observations, not proof of their cause. Compare
+the Python summary change alone before blaming the alias resolver.

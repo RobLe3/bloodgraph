@@ -158,3 +158,7 @@ clean indexing agreed on graph and count.
 a Rust file-module call while preserving the unresolved Python count.
 The prior writer refused the upgraded graph. Ownership and the clean
 rebuild matched. No installed workspace was migrated.
+
+**Format 77.** Explicit 76→77 sync restored a Rust alias call in a
+disposable Python/Rust tree. The owner and Python summary survived.
+Both wrong-version checks rejected the graph and the rebuild agreed.

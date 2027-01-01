@@ -186,3 +186,7 @@ real work is still unqualified.
 8/18 external targets on each handoff layout. Both pinned CodeGraph
 builds reached 18/18. All three kept 9/9 local targets. Rust local import
 aliases and the other five external probe families remain open.
+
+Format 77 preserves [both Rust probe layouts](../benchmarks/AGENT-REVIEW.md#rust-child-modules)
+and resolves direct function-block aliases. This does not cover nested
+imports, glob expansion or general Cargo configuration.

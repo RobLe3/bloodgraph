@@ -714,6 +714,32 @@ class Worker {
         cli(self.root, "sync")
         self.assertEqual(initial, canonical(self.root))
 
+    def test_rust_child_alias_scope_is_not_a_file_binding(self):
+        self.put("jobs.rs", "pub fn send() {}\n")
+        self.put("spare.rs", "pub fn send() {}\n")
+        root = "mod jobs;\nmod spare;\npub fn ordinary() { jobs::send(); }\n"
+        for i, (body, target) in enumerate([
+            ("use spare as jobs; jobs::send();", "spare.rs"),
+            ("let _ = jobs::send(); use spare as jobs;", "spare.rs"),
+            ("use crate::jobs as tasks; tasks::send();", "jobs.rs"),
+            ("use spare as tasks; tasks::send();", "spare.rs"),
+            ("use missing as jobs; jobs::send();", None),
+            ("use spare as jobs; use spare as jobs; jobs::send();", None),
+            ("{ use spare as jobs; jobs::send(); }", None),
+            ("#[cfg(any())] use spare as jobs; jobs::send();", None),
+            ("jobs::send();", "jobs.rs"),
+            ("use spare as jobs; jobs::send();", "spare.rs"),
+        ]):
+            with self.subTest(body=body):
+                self.put("lib.rs", root + "pub fn edited() { " + body + " }\n")
+                cli(self.root, "sync" if i else "index")
+                graph = canonical(self.root)
+                for caller, path in (("ordinary", "jobs.rs"), ("edited", target)):
+                    self.assertEqual([x["path"] for x in cli(self.root, "callees", caller)],
+                                     [path] if path else [])
+                cli(self.root, "index")
+                self.assertEqual(graph, canonical(self.root))
+
     def test_rust_external_module_requires_visible_function_and_unambiguous_file(self):
         self.put("src/spare.rs", "pub fn send() {}\n")
         self.put("src/jobs.rs", "pub fn send() {}\n")

@@ -2,6 +2,12 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Rust block aliases — format 77
+
+[Two more compiler-backed calls](benchmarks/AGENT-REVIEW.md#rust-local-aliases) recovered without changing siblings or the two-layout results. All ten edit states matched rebuilds. Staged checks: 139 contracts, 17 native tests, three Rust compiler controls, both 1,500-call Python controls, 492 SDK opens, 984 live reads, 76→77 upgrade and 1,444 earlier inputs passed.
+
+Evidence: `.build/alias77/evidence.json`. The 683-file Python control preserved all calls; median CPU rose 1.1% against 551201e. No causal attribution. Next: cross-file Java and Go package resolution, preserving decoy rejection and caller scope.
+
 ## Rust file modules — format 76
 
 [Cross-file handoff](benchmarks/AGENT-REVIEW.md#rust-child-modules): 8/18 external targets in both layouts, up from 6/18. Both pinned CodeGraph builds got 18/18. All three got 9/9 local with no extra targets. A compiler-backed test caught and excluded an intermediate false call on a disabled statement. A local alias remains unresolved.

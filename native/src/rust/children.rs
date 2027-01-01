@@ -1,6 +1,6 @@
 //! Direct file modules, not a path search. Root syntax establishes the
 //! caller's namespace; child syntax establishes parent-visible functions.
-use super::{params, Connection, HashSet, Node, Path, Res};
+use super::{params, Connection, HashMap, HashSet, Node, Path, Res};
 
 fn plain(mut item: Node) -> bool {
     while let Some(prev) = item.prev_named_sibling() {
@@ -78,6 +78,37 @@ pub(super) fn declarations<'a>(
 
 pub(super) fn eligible(item: Node) -> bool {
     item.child_by_field_name("type_parameters").is_none() && plain(item)
+}
+
+// A block item is in scope throughout the block, even above its textual
+// declaration. Only accept simple aliases of a declared root child. A
+// nested use, glob or competing alias is not permission to fall back.
+pub(super) fn aliases<'a>(
+    body: Node,
+    src: &'a str,
+    children: &HashSet<&str>,
+) -> Option<HashMap<&'a str, &'a str>> {
+    let mut aliases = HashMap::new();
+    for item in body
+        .named_children(&mut body.walk())
+        .filter(|n| n.kind() == "use_declaration")
+    {
+        let clause = item.child_by_field_name("argument")?;
+        if clause.kind() != "use_as_clause" {
+            return None;
+        }
+        let name = &src[clause.child_by_field_name("alias")?.byte_range()];
+        let path = &src[clause.child_by_field_name("path")?.byte_range()];
+        let module = path.strip_prefix("crate::").unwrap_or(path);
+        if name == "_" || !children.contains(module) || aliases.insert(name, module).is_some() {
+            return None;
+        }
+    }
+    // Chained aliases need a separate name-resolution pass.
+    if aliases.values().any(|target| aliases.contains_key(target)) {
+        return None;
+    }
+    Some(aliases)
 }
 
 pub(crate) fn link(db: &Connection, files: &HashSet<&str>) -> Res<()> {

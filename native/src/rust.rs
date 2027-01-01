@@ -138,7 +138,18 @@ fn calls(
             }
         }
     }
+    let aliases = if child_calls && text(body).contains("use") {
+        let Some(map) = children::aliases(body, src, modules) else {
+            return Vec::new();
+        };
+        map
+    } else {
+        HashMap::new()
+    };
     for statement in body.named_children(&mut body.walk()) {
+        if !aliases.is_empty() && statement.kind() == "use_declaration" {
+            continue;
+        }
         let binding = statement.kind() == "let_declaration";
         let value = if binding {
             statement.child_by_field_name("value")
@@ -159,9 +170,10 @@ fn calls(
                             .filter(|f| f.kind() == "scoped_identifier")
                         {
                             if let Some((module, member)) = text(f).split_once("::") {
+                                let module = aliases.get(module).copied().unwrap_or(module);
                                 if modules.contains(module) && resolve::identifier(member) {
                                     out.push((
-                                        text(f).to_owned(),
+                                        format!("{module}::{member}"),
                                         f.start_position().row + 1,
                                         "rust_child_call",
                                     ));
@@ -235,6 +247,11 @@ fn calls(
             }
             locals.insert(key);
         }
+    }
+    if !aliases.is_empty() {
+        // A local import can change trait lookup too. Do not opt these
+        // bodies into the independent receiver and contract solvers.
+        out.retain(|(_, _, kind)| *kind == "rust_child_call");
     }
     out
 }

@@ -149,3 +149,6 @@ with its edges. Client adapters read it without inferring graph completeness.
 [Rust file modules](adr/107.md) combine caller-owned module and call facts
 with target-owned visibility evidence. A caller never acquires an import
 solely because a same-named sibling file exists.
+
+[Block aliases](adr/107.md#local-aliases-in-format-77) belong to the
+declaring Rust body, not the workspace import map.
