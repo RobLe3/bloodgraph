@@ -1283,3 +1283,35 @@ five unsupported per pin. The 67 unexplained Dart pairs per pin remain.
 
 Local evidence: `.build/receiver103/corrected/`, macOS ARM64, worker
 SHA-256 `4c4927de0d8b2805fb9f3d983bc18b92f466e498aebb35cf7a14568192965cfd`.
+
+## Cross-file typed receivers
+
+[Five-language probe](typed_receivers.py) · [Format 103 results](typed-receivers-v103.csv)
+
+Each case declares two methods called score with the same signature in a
+second file. Change only the parameter type from Alpha to Beta. Each
+compiler accepts both variants and rejects renaming just the method
+selected by the parameter. Compare caller file, query name, use line,
+destination file, name, declaration line and occurrence count. Each
+engine extracted both declarations. This tests static binding, not
+runtime dispatch, indexing speed or whole-language quality.
+
+| Language | Bloodgraph 103 | Release | Development |
+|---|---:|---:|---:|
+| Dart | 2/2 | 2/2 | 2/2 |
+| Go | 0/2 | 2/2 | 2/2 |
+| Java | 0/2 | 2/2 | 2/2 |
+| Rust | 0/2 | 2/2 | 2/2 |
+| Swift | 0/2 | 2/2 | 2/2 |
+
+The eight missing links had call references and no incomplete file.
+Two runs gave the same CSV. This is separate from the 18 same-file
+dispatch controls and the 211-file review. Local evidence: `.build/typed103/`.
+With javac, go, rustc and swiftc on PATH and the pinned setup above:
+
+```sh
+python3 benchmarks/typed_receivers.py --dart "$DART" --bin-dir "$AFTER" --builds "$BUILDS" --node "$NODE24" > typed.csv 2> typed.log
+```
+
+Check the exact column. The command succeeds when the audit runs,
+even if a graph is wrong. Keep compiler diagnostics in the log.

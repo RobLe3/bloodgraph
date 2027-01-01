@@ -565,3 +565,23 @@ collisions, shadowing, visibility changes, signature edits and
 restoration. All states matched clean rebuilds. The narrow import
 case now passes. Inherited methods, optional parameters, additional
 library layouts and nontrivial control flow are not qualified.
+
+### Typed parameters across files · #29 · four open reproductions
+
+On macOS ARM64, 605dc1a found item.score in each caller and both
+declarations, but no edge in the four cases below. Both pins got both
+receivers right per language. [Reproduce](../benchmarks/DEPTH.md#cross-file-typed-receivers)
+with the compiler and rename checks. Missing callers can mislead
+impact analysis. For each issue require 2/2 typed destinations,
+no extra targets, negative controls for scope and competing types,
+and incremental equality on edits, removals and restoration.
+
+- **JAVA-PARAM:** same-package classes. Extend the current static
+  member join to declared instance methods. Respect visibility and overloads.
+- **GO-PARAM:** same-directory structs. The parameter lookup is file-local.
+  Require a matching package, receiver, argument count and build scope.
+- **RUST-PARAM:** explicit sibling module and inherent method.
+  Preserve the parameter's module path through lookup. Test aliases and privacy.
+- **SWIFT-PARAM:** two structs in one compilation. Preserve the parameter
+  type across files only with evidence of a shared module. Never assume
+  that an arbitrary workspace is one Swift module.

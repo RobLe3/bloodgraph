@@ -2,6 +2,10 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Cross-file typed receiver audit — format 103
+
+[Five-language controls](benchmarks/DEPTH.md#cross-file-typed-receivers) found four new #29 blockers. Both pins passed 10/10; Bloodgraph passed 2/10 (Dart only). Java, Go, Rust and Swift each missed both calls. All ten compiler-positive controls passed and renaming the selected method invalidated every call. Do not treat 18/18 same-file controls as evidence of cross-file parity.
+
 ## Imported Dart parameter calls — format 103, local only
 
 [Typed receiver control](benchmarks/DEPTH.md#dart-imported-receivers): 1/2 → 2/2 valid calls. Both incompatible calls remained absent. Both pins linked both valid and both invalid calls. Sixteen fixture states matched clean rebuilds. The 211-file matrix and Dart sites did not change. Strict review remains open: 718/708 unexplained, including 67 Dart pairs per pin, plus five unsupported each.
