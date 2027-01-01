@@ -2,6 +2,10 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Trial storage guard — development tools only
+
+[Disposable trials](docs/STORAGE.md) check free space before starting. Nine storage tests passed, including refusal below the configured threshold. The offline format-104 test workspace and Cargo outputs were removed automatically. The complete development evidence retained in `.build/package104/` occupies about 93 MiB logically, including one worker. The separate full-suite build and controlled worker have different hashes. This is not a reproducible-build result.
+
 ## Go and Java parameter calls — format 104, local only
 
 [Cross-file calls](benchmarks/DEPTH.md#package-parameter-calls) improved from 2/10 to 6/10. Java and Go gained two each, Dart stayed exact. Rust and Swift missed both each. Both pins scored 10/10. The expanded package control improved from 5/9 to 9/9, with no extras. Strict review remains blocked at 718/708 unexplained plus five unsupported per pin.

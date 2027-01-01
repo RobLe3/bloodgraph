@@ -13,6 +13,13 @@ For new isolated diagnostics, run a trusted, foreground command:
 python3 scripts/trial.py -- sh -c 'python3 -B tests/test_storage.py >"$BG_EVIDENCE/tests.log" 2>&1'
 ```
 
+The wrapper checks for **5 GiB free before launch**. For a larger test
+put `--min-free-gib 20` before `--` to require 20 GiB. Choose enough
+space for the expected peak plus room for normal work. This is a
+preflight check, not a reservation or running quota. If it fails, the
+command never starts and no trial directory is created. Check available
+space and preview cleanup before retrying.
+
 The wrapper prints the path of a new retained run under `.build/trials/`.
 Write measurements and manifests to `BG_EVIDENCE` during the run, including
 failure evidence. It does not automatically copy stdout or stderr.

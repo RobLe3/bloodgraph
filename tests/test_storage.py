@@ -7,6 +7,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import storage
@@ -31,6 +32,30 @@ sys.exit(int(sys.argv[1]))
             results = list((root / ".build/trials").glob("run-*/log"))
             self.assertEqual(len(results), 2)
             self.assertTrue(all(not Path(p.read_text()).exists() for p in results))
+
+    def test_low_space_refuses_before_creating_trial_or_starting_child(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work).resolve()
+            with patch("shutil.disk_usage") as disk, patch.object(trial.subprocess, "run") as child:
+                disk.return_value.free = (5 << 30) - 1
+                with self.assertRaisesRegex(ValueError, "free space"):
+                    trial.run(root, ["ignored"])
+                child.assert_not_called()
+                self.assertFalse((root / ".build").exists())
+                disk.return_value.free = 5 << 30
+                child.return_value.returncode = 0
+                self.assertEqual(trial.run(root, ["ignored"]), 0)
+                child.assert_called_once()
+
+    def test_custom_headroom_rejects_an_oversized_trial(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work).resolve()
+            with patch("shutil.disk_usage") as disk:
+                disk.return_value.free = 8 << 30
+                for minimum in (9, 0, -1):
+                    with self.assertRaises(ValueError):
+                        trial.run(root, ["ignored"], min_free_gib=minimum)
+                self.assertFalse((root / ".build").exists())
 
     def test_redirected_trial_root_is_rejected(self):
         with tempfile.TemporaryDirectory() as work:
