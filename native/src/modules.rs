@@ -444,6 +444,7 @@ pub fn bind(
     db: &Connection,
     files: &HashSet<&str>,
     staged: Option<&[String]>,
+    resolve_namespaces: bool,
 ) -> Res<QualifiedTypes> {
     let mut exports = Exports::default();
     // A public object member can carry the exported flag without being a
@@ -755,7 +756,9 @@ pub fn bind(
     for path in remaining {
         publish_bindings(db, path, &mut batch)?;
     }
-    namespace_calls(db, &exports, spaces, &public)?;
+    if resolve_namespaces {
+        namespace_calls(db, &exports, spaces, &public)?;
+    }
     Ok(QualifiedTypes {
         roots: type_spaces,
         public,

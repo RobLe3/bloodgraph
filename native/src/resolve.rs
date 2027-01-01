@@ -1626,8 +1626,21 @@ fn blood_contracts(db: &Connection) -> Res<()> {
     Ok(())
 }
 
-// Do not prune dependencies in a dense component. Resolve every file,
-// but avoid rewriting all three edge indexes for unchanged callers.
+// Only after leaf::eligible has proved nonlexical inputs unchanged.
+// Rebind every importer and publish the dirty lexical calls atomically.
+pub fn refresh_leaf(db: &Connection, paths: &[String], changed: &HashSet<String>) -> Res<()> {
+    lexical_inputs(db, changed)?;
+    let all = paths.iter().map(String::as_str).collect();
+    modules::bind(db, &all, Some(paths), false)?;
+    db.execute_batch(
+        "INSERT INTO main.edges SELECT * FROM temp.before_edges WHERE derived IN (1,3);
+        DELETE FROM main.edges WHERE derived=4 AND path IN temp.lexical_dirty;",
+    )?;
+    db.execute_batch(DIRTY_CALLS)?;
+    db.execute_batch("DROP TABLE temp.lexical_dirty;")?;
+    Ok(())
+}
+
 pub fn refresh(
     db: &Connection,
     paths: &[String],
@@ -1691,7 +1704,7 @@ fn publish(db: &Connection, paths: &[String]) -> Res<()> {
     let mut erase = db.prepare(&format!("DELETE FROM main.edges WHERE {replaced}"))?;
     let mut insert = db.prepare("INSERT INTO main.edges SELECT * FROM temp.edges WHERE path=?")?;
     for path in paths {
-        if !same_edges(old.query([path])?, new.query([path])?)? {
+        if !same_rows(old.query([path])?, new.query([path])?)? {
             erase.execute([path])?;
             insert.execute([path])?;
         }
@@ -1699,12 +1712,16 @@ fn publish(db: &Connection, paths: &[String]) -> Res<()> {
     Ok(())
 }
 
-fn same_edges(mut old: rusqlite::Rows<'_>, mut new: rusqlite::Rows<'_>) -> Res<bool> {
+pub(super) fn same_rows(mut old: rusqlite::Rows<'_>, mut new: rusqlite::Rows<'_>) -> Res<bool> {
     loop {
         match (old.next()?, new.next()?) {
             (None, None) => return Ok(true),
             (Some(l), Some(r)) => {
-                for i in 0..5 {
+                let width = l.as_ref().column_count();
+                if width != r.as_ref().column_count() {
+                    return Ok(false);
+                }
+                for i in 0..width {
                     if l.get_ref(i)? != r.get_ref(i)? {
                         return Ok(false);
                     }
@@ -1742,7 +1759,7 @@ fn derive(db: &Connection, paths: &[String], staged: bool) -> Res<()> {
     if present("blood")? {
         blood_contracts(db)?;
     }
-    let types = modules::bind(db, &all, staged.then_some(paths))?;
+    let types = modules::bind(db, &all, staged.then_some(paths), true)?;
     ancestry::prepare(db)?;
     receivers(db, types)?;
     owner_calls(db, staged)?;

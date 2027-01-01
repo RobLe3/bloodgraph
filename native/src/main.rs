@@ -8,6 +8,7 @@ mod dispatch;
 mod evidence;
 mod extract;
 mod jsdoc;
+mod leaf;
 mod listing;
 mod modules;
 mod namespace_alias;
@@ -280,6 +281,7 @@ fn index(tx: rusqlite::Transaction<'_>, full: bool, automatic: bool) -> Res<Valu
         workspace::replace(&tx, &entries)?;
     }
     let mut changed = HashSet::new();
+    let mut snapshot = false;
     load(&paths, full, |p, mut parsed| {
         let lang = parsed.lang;
         let hash = std::mem::take(&mut parsed.hash);
@@ -290,6 +292,17 @@ fn index(tx: rusqlite::Transaction<'_>, full: bool, automatic: bool) -> Res<Valu
         let reuse = !full
             && old.contains_key(p)
             && matches!(lang, "typescript" | "tsx" | "javascript" | "jsx");
+        if reuse
+            && changed.len() == 1
+            && paths.len() > 32
+            && paths.len() == old.len()
+            && !remap
+            && entries.is_empty()
+            && roots.is_empty()
+            && matches!(lang, "typescript" | "tsx")
+        {
+            snapshot = leaf::snapshot(&tx, p)?;
+        }
         if !fresh {
             forget(&tx, p, reuse)?;
         }
@@ -336,7 +349,17 @@ fn index(tx: rusqlite::Transaction<'_>, full: bool, automatic: bool) -> Res<Valu
             && !modules::isolated(&tx, &old, &paths, &changed)?
             && !component::refresh(&tx, &old, &paths, &changed)?)
     {
-        resolve::refresh(&tx, &paths, full, &changed)?
+        let lexical_only =
+            snapshot && changed.len() == 1 && leaf::eligible(&tx, changed.iter().next().unwrap())?;
+        if lexical_only {
+            resolve::refresh_leaf(&tx, &paths, &changed)?;
+        } else {
+            resolve::refresh(&tx, &paths, full, &changed)?
+        }
+    }
+    if snapshot {
+        tx.execute_batch("DROP TABLE temp.before_symbols; DROP TABLE temp.before_edges;
+         DROP TABLE temp.before_refs; DROP TABLE temp.before_static_members; DROP TABLE IF EXISTS temp.leaf_ids;")?;
     }
     let previous = next::stored(&tx)?;
     if roots != previous || (!roots.is_empty() && (full || remap || !changed.is_empty())) {

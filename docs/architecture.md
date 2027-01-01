@@ -70,6 +70,8 @@ See the [decision register](adr/README.md) for individual proposals and verifica
 
 [ADR 084](adr/084.md) keeps clean lexical calls in the database. Factory resolution reads them alongside new calls in the same writer transaction. The publication filter and the comparison filter must stay identical.
 
+[ADR 087](adr/087.md) puts proof of an isolated declaration delta in the incremental context. Resolution still owns binding and target selection. If the proof fails, the writer runs the ordinary resolver in the same transaction.
+
 [ADR 086](adr/086.md) keeps the empty-export check inside resolution. It reads the current construction set, never a previous generation.
 
 [ADR 085](adr/085.md) uses lexical provenance to separate a direct local initializer from explicit method calls on its line. This belongs to call resolution, not ranking. Upgrade checks now verify the existing owner before schema initialization for all formats that record it.

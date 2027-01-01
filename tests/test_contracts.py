@@ -1442,6 +1442,106 @@ function wrong(w: Worker = new Other(new Context())){w.execute()}
         self.assertTrue({"Worker::spawn","Worker::execute"} <= hits, hits)
         self.assertFalse([row for row in cli(self.root, "callees", "wrong") if row["name"]=="execute"])
 
+    def test_dense_leaf_reuses_nonlexical_calls_and_preserves_multiplicity(self):
+        for i in range(40):
+            self.put(f"c{i}.ts", """import {processPacket} from './lib'
+class Task { execute(){} }
+function run(t: Task) { t.execute(); processPacket(); processPacket() }
+""")
+        lib = "class Channel { flush(){} }\nfunction use(c: Channel){c.flush()}\n"
+        self.put("lib.ts", lib)
+        cli(self.root, "index")
+        for declaration, count in [
+            ("export function processPacket(){}", 80),
+            ("export function sendPacket(){}", 0),
+            ("", 0),
+            ("export function processPacket(a: number){}", 80),
+            ("function processPacket(){}", 0),
+        ]:
+            with closing(sqlite3.connect(self.root / ".bloodgraph/index.sqlite")) as db:
+                db.execute("""CREATE TRIGGER keep_receiver BEFORE DELETE ON edges
+                    WHEN old.path GLOB 'c*.ts' AND old.derived IN (1,3)
+                    BEGIN SELECT RAISE(ABORT,'unchanged receiver rewritten'); END""")
+                self.put("lib.ts", lib + declaration)
+                cli(self.root, "sync")
+                db.execute("DROP TRIGGER keep_receiver")
+            actual = canonical(self.root)
+            calls = [e for e in actual["edges"] if e[3] == "calls"]
+            self.assertEqual(sum(e[5] == 4 for e in calls), count)
+            self.assertEqual(sum(e[5] == 1 for e in calls), 41)
+            cli(self.root, "index")
+            self.assertEqual(actual, canonical(self.root))
+
+    def test_dense_leaf_reconsiders_namespaces_factories_and_alias_conflicts(self):
+        for i in range(40):
+            self.put(f"c{i}.ts", "import * as net from './lib'; function run(){net.openChannel()}")
+        self.put("alias.ts", """import {openChannel as connect} from './lib'
+function run(){connect()}
+""")
+        self.put("caller.ts", """import {openChannel} from './lib'
+function start(){const c = openChannel(); c.flush()}
+""")
+        self.put("lib.ts", "export class Channel {flush(){}}")
+        cli(self.root, "index")
+        decl = "export function openChannel(): Channel {throw 0}"
+        for suffix in [decl, decl + "\n" + decl, "", decl, "function openChannel(){}"]:
+            self.put("lib.ts", "export class Channel {flush(){}}\n" + suffix)
+            cli(self.root, "sync")
+            actual = canonical(self.root)
+            calls = [e for e in actual["edges"] if e[3] == "calls"]
+            self.assertEqual(len(calls), 43 if suffix == decl else 0)
+            cli(self.root, "index")
+            self.assertEqual(actual, canonical(self.root))
+
+    def test_dense_leaf_rolls_back_partial_publication_and_retries(self):
+        for i in range(40):
+            self.put(f"c{i}.ts", "import {submitJob} from './lib'; function run(){submitJob()}")
+        lib = "export function stable(){}\n"
+        self.put("lib.ts", lib)
+        cli(self.root, "index")
+        initial = canonical(self.root)
+        self.put("lib.ts", lib + "export function submitJob(){}")
+        with closing(sqlite3.connect(self.root / ".bloodgraph/index.sqlite")) as db:
+            db.execute("""CREATE TRIGGER stop_job BEFORE INSERT ON edges
+                WHEN new.path='c9.ts' AND new.derived=4
+                BEGIN SELECT RAISE(ABORT,'interrupted publication'); END""")
+            with self.assertRaisesRegex(RuntimeError, "interrupted publication"):
+                cli(self.root, "sync")
+            self.assertEqual(initial, canonical(self.root))
+            db.execute("DROP TRIGGER stop_job")
+        cli(self.root, "sync")
+        restored = canonical(self.root)
+        self.assertEqual(sum(e[5] == 4 for e in restored["edges"]), 40)
+        cli(self.root, "index")
+        self.assertEqual(restored, canonical(self.root))
+
+    def test_dense_leaf_rechecks_star_ambiguity_and_factory_siblings(self):
+        for i in range(40):
+            self.put(f"c{i}.ts", "import {dispatchJob} from './barrel'; function run(){dispatchJob()}")
+        self.put("barrel.ts", "export * from './lib'; export * from './other'")
+        self.put("other.ts", "export function dispatchJob(){}")
+        self.put("caller.ts", """import {registerJob} from './lib'
+class Queue { flush(){} }
+function open(): Queue {throw 0}
+function start(){const q = open(); registerJob()
+  q.flush()
+}
+""")
+        lib = "export function stable(){}\n"
+        self.put("lib.ts", lib)
+        cli(self.root, "index")
+        for extra in ("dispatchJob", "", "registerJob", ""):
+            self.put("lib.ts", lib + (f"export function {extra}(){{}}" if extra else ""))
+            cli(self.root, "sync")
+            actual = canonical(self.root)
+            calls = [e for e in actual["edges"] if e[3] == "calls"]
+            imported = [e for e in calls if e[0] != "caller.ts"]
+            self.assertEqual(len(imported), 0 if extra == "dispatchJob" else 40)
+            flush = next(s[0] for s in actual["symbols"] if s[3] == "flush")
+            self.assertEqual(sum(e[2] == flush for e in calls), int(extra != "registerJob"))
+            cli(self.root, "index")
+            self.assertEqual(actual, canonical(self.root))
+
     def test_dense_first_and_last_exported_instance_keep_local_calls(self):
         clients = {f"reader{i}.ts" for i in range(40)}
         for path in clients:

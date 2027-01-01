@@ -86,3 +86,4 @@
 - [084 Keep unchanged lexical evidence in place](084.md)
 - [085 Separate local factory evidence from explicit method calls](085.md)
 - [086 Skip imported-instance resolution only for an empty export set](086.md)
+- [087 Retain nonlexical calls after isolated declaration changes](087.md)

@@ -437,7 +437,7 @@ def load_progress(rows, *, maximum=False):
 def recorded_edits(root):
     doc = (root / "PROGRESS.md").read_text()
     matches = re.findall(
-        r"\[Recorded edit matrix\]\(benchmarks/edits-([0-9a-f]{7,40}|v[0-9]+-(?:replay|staged|retained))\.csv\)",
+        r"\[Recorded edit matrix\]\(benchmarks/edits-([0-9a-f]{7,40}|v[0-9]+-(?:replay|staged|retained|leaf))\.csv\)",
         doc,
     )
     if len(matches) != 1:

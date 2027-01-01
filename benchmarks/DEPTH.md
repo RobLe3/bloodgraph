@@ -234,3 +234,19 @@ The format-60 depth matrix was byte-identical to [v56](depth-v56.csv). The stric
 The [basic fixture](links-v60.csv) scored 35/35 against 33/35 on each reference. [Advanced dispatch](dispatch-v60.csv) scored 18/18 against 15/18. The [Ruby append fixture](ruby-appends-v60.csv) scored 18/18 against 6/18. These are narrow correctness checks. They do not adjudicate the existing graph ledger, certify language depth or count Blood among the 35 README routes.
 
 Use the pinned CodeGraph source, isolated launcher and development distribution described above. Run `language_links.py`, `dispatch_sites.py` and `ruby_appends.py --strict` from this directory, each with `--node "$NODE24" --oracle "$DEV" --bin-dir "$BIN"`. The [edit report](EDITS.md#standard-replay-on-format-60) identifies the worker. Compare the exact column for each engine; a successful process exit alone is insufficient.
+
+### Ruby block parameter, development control
+
+A new case motivated by [upstream #4060](https://github.com/colbymchenry/codegraph/pull/4060), separate from the depth ledger and retired holdouts. In a class with a method named `route`, put the following inside another method:
+
+```ruby
+route
+queue.each do |route|
+  route
+  route()
+  self.route
+end
+route
+```
+
+On macOS ARM64, Ruby Ripper classified the first bare identifier inside the block as a variable read. The format-61 declaration-only worker reported all five occurrences as calls to the method. The pinned extractor's bare-identifier check recognizes a statement position without checking block parameters. Keep the four genuine calls, including both explicit forms. This is a new false positive, not evidence that the earlier 18 control scores changed.

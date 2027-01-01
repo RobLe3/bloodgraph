@@ -2,13 +2,19 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Development checkpoint — 2027-01-01, format 61
+
+[Declaration-only refresh](benchmarks/EDITS.md#declaration-only-refresh) now retains proven unchanged nonlexical calls. [Recorded edit matrix](benchmarks/edits-v61-leaf.csv): 270/270 timely and correct, 9/9 rebuilds, maximum 614.873 ms. [Maximum load](benchmarks/stress-v61-leaf.csv): 30/30 timely and fully covered, 3/3 rebuilds, maximum 1,162.498 ms. [Maximum load](benchmarks/stress-v61-leaf-repeat.csv) repeated 30/30 with full coverage and 3/3 rebuilds, maximum 1,683.772 ms. [Staggered](benchmarks/stress-v61-leaf-staggered.csv): 30/30, 3/3 rebuilds. All eight readers stayed connected. These local runs are not independent release qualification.
+
+Ten matched Microsoft edits cut median explicit sync 27.4% and CPU 28.7% vs 8bc5392. [Open costs](docs/BLOCKERS.md): +3.2% sampled RSS and +16 KiB index directory. The [#39 recheck](docs/PARITY.md#upstream-drift-on-2027-01-01) passed. New [Ruby block parameter defect](benchmarks/DEPTH.md#ruby-block-parameter-development-control) and 29 upstream commits need follow-up. Keep #27 open for sustained sessions, #41 for matched linked edits and #29 for semantic correctness.
+
 ## Resumed from ed33c1b — 2027-01-01
 
-The [empty-export guard](benchmarks/EDITS.md#empty-exported-instance-set) cut median explicit sync by 5.1% and CPU by 5.6% on the dense Microsoft edit. All 105 contract tests, 17 native tests, four graph comparisons and four workspace inventories passed. #27 remains open. Next cut repeated work in the writer and recheck under full overlap. Keep #41 and #29 separate; #28 still needs owner approval.
+The [empty-export guard](benchmarks/EDITS.md#empty-exported-instance-set) cut median explicit sync by 5.1% and CPU by 5.6% on the dense Microsoft edit. All 105 contract tests, 17 native tests, four graph comparisons and four workspace inventories passed. #27 remains open. The follow-up above tests a narrow incremental path. Keep #41 and #29 separate; #28 still needs owner approval.
 
 ## Prior pause — 2026-12-31, format 61
 
-Local development checkpoint, not a release or cutover. [Recorded edit matrix](benchmarks/edits-v61-replay.csv): 270/270 timely, 9/9 rebuilds, maximum 848.016 ms. Clean local build passed the test suite, 19 compiler checks, [SDK controls](benchmarks/SDK.md#format-61-local-recheck) and 4/4 relocation checks. No independent platform qualification. Accuracy is workload-specific, not a verified overall win over CodeGraph.
+Local development checkpoint, not a release or cutover. [Prior matrix](benchmarks/edits-v61-replay.csv): 270/270 timely, 9/9 rebuilds, maximum 848.016 ms. Clean local build passed the test suite, 19 compiler checks, [SDK controls](benchmarks/SDK.md#format-61-local-recheck) and 4/4 relocation checks. No independent platform qualification. Accuracy is workload-specific, not a verified overall win over CodeGraph.
 
 Retained local evidence: `.build/m5-next/evidence-manifest.json`; tested pair: `.build/m5-next/verified61/dist/`. Existing installations and client registrations remain unchanged. No background work scheduled.
 
