@@ -1,5 +1,7 @@
 """Preserve source-site identity and scope across the Pascal comparison."""
 import csv
+import hashlib
+import json
 from collections import Counter
 from pathlib import Path
 import sqlite3
@@ -71,6 +73,35 @@ class PascalUnits(unittest.TestCase):
         self.assert_recovery(109, {(148, 141, "calls"), (182, 201, "calls"),
                                    (240, 245, "calls"), (176, 146, "calls"),
                                    (181, 151, "calls")}, [154, 187, 242, 178, 183])
+
+    def test_arity_preserves_all_other_pascal_sites(self):
+        self.assert_recovery(110, {(171, 176, "calls"), (305, 310, "calls")}, [173, 307])
+
+        def hits(v):
+            with Path(__file__).with_name(f"pascal-uses-v{v}.csv").open() as f:
+                return Counter(tuple(r.values()) for r in csv.DictReader(f)
+                               if r["engine"] == "bloodgraph")
+
+        old, new = hits(109), hits(110)
+        self.assertEqual(sum((new - old).values()), 2)
+        removed, = (old - new).elements()
+        self.assertEqual(removed[-4:], ("Area2", "calls", "184", "1"))
+
+    def test_compiler_variants_check_both_pins_and_preserve_multiplicity(self):
+        path = Path(__file__).with_name("pascal-arity-v110.jsonl")
+        meta, *rows = map(json.loads, path.read_text().splitlines())
+        fixture = path.parents[1] / "tests/fixtures/pascal/arity/sample.lpr"
+        self.assertEqual(rows[0]["source"], hashlib.sha256(fixture.read_bytes()).hexdigest())
+        self.assertEqual(len(rows), 30)
+        for i in range(0, len(rows), 5):
+            control, *records = rows[i:i+5]
+            results = {r["engine"]: r for r in records}
+            self.assertEqual(set(results), {"bloodgraph", "baseline", *meta["pins"]})
+            result = results["bloodgraph"]
+            self.assertEqual(result["matched"], len(control["expected"]))
+            self.assertEqual((result["missing"], result["extra"]), ([], []))
+            for peer in meta["pins"]:
+                self.assertIn([24, 4, 26], results[peer]["extra"])
 
     def test_pascal_site_filter_and_multiplicity(self):
         db = sqlite3.connect(":memory:")

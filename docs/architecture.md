@@ -298,3 +298,7 @@ evidence for the current graph, not cached project configuration.
 markers together. The adapter returns a same-file symbol row, which the
 worker validates and publishes with that file. Imported calls remain
 the responsibility of the unit linker.
+
+[Pascal argument checks](adr/141.md) use declaration signatures before
+the generic lexical pass. A rejected or ambiguous call retains reference
+evidence without authorizing the generic join to pick a destination.

@@ -82,6 +82,15 @@ def review(differences, decisions):
     return list(results.values())
 
 
+def latest_matrix(directory):
+    # Compare versions numerically: v99 sorts after v110 as text.
+    matrices = [(int(path.stem[7:]), path) for path in directory.glob("depth-v*.csv")
+                if path.stem[7:].isdigit() and path.is_file()]
+    if not matrices:
+        raise ValueError("no recorded language-depth matrix")
+    return max(matrices)[1]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("differences", type=Path)
@@ -92,7 +101,7 @@ def main():
         "--strict", action="store_true", help="reject unresolved evidence, Bloodgraph defects and unsupported constructs"
     )
     parser.add_argument(
-        "--matrix", type=Path, default=Path(__file__).with_name("depth-v102.csv")
+        "--matrix", type=Path, default=latest_matrix(Path(__file__).parent)
     )
     args = parser.parse_args()
     with args.differences.open() as data, args.reviews.open() as notes:

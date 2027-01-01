@@ -2,14 +2,24 @@ import csv
 from collections import Counter
 from pathlib import Path
 import unittest
+from tempfile import TemporaryDirectory
 
-from depth_review import check_inventory, review, UNRESOLVED
+from depth_review import check_inventory, latest_matrix, review, UNRESOLVED
 
 
 class EndpointReview(unittest.TestCase):
     def setUp(self):
         with Path(__file__).with_name("depth-reviews.csv").open() as f:
             self.samples = list(csv.DictReader(f))
+
+    def test_default_matrix_uses_latest_numbered_snapshot(self):
+        with TemporaryDirectory() as work:
+            folder = Path(work)
+            for name in ("depth-v99.csv", "depth-v110.csv", "depth-v111-diagnostic.csv"):
+                (folder / name).touch()
+            self.assertEqual(latest_matrix(folder), folder / "depth-v110.csv")
+        self.assertIn(latest_matrix(Path(__file__).parent).name,
+                      Path(__file__).with_name("DEPTH.md").read_text())
 
     def test_reviewed_defects_do_not_clear_the_quality_gate(self):
         from depth_review import blocks_parity

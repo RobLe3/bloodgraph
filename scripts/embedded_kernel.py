@@ -84,7 +84,33 @@ def apply(kernel: Path, adapter: Path):
 
     edit(
         "pascal.rs",
-        ("w.visit_node(root, None);", "w.visit_node(root, None);\n    w.bg_units(root);\n    w.bg_implicit_statements(root);"),
+        ("w.visit_node(root, None);", "w.visit_node(root, None);\n    w.bg_units(root);\n    w.bg_implicit_statements(root);\n    w.bg_explicit_calls(root);"),
+        ("struct Candidate<'t> {", "struct Candidate<'t> {\n    bg_header: Node<'t>,"),
+        ("let cand = Candidate {", "let cand = Candidate {\n            bg_header: header,"),
+        (
+            "    cands: Vec<Candidate<'t>>,",
+            "    cands: Vec<Candidate<'t>>,\n"
+            "    bg_parens: Vec<(usize, Node<'t>, bool)>,\n"
+            "    bg_nested: Vec<(usize, usize, Node<'t>)>,",
+        ),
+        (
+            "        cands: Vec::new(),",
+            "        cands: Vec::new(),\n        bg_parens: Vec::new(),\n        bg_nested: Vec::new(),",
+        ),
+        (
+            "self.walk_routine(node, row, class_qn, name.to_lowercase(), qn);",
+            "self.bg_nested.push((self.top(), row, decl_proc));\n"
+            "        self.walk_routine(node, row, class_qn, name.to_lowercase(), qn);",
+        ),
+        (
+            'if !callee.is_empty() && !vague_link && !with_member {',
+            """if !callee.is_empty() && !vague_link && !with_member {
+            if first.kind() == "identifier" {
+                let masked = self.with_depth > 0
+                    || self.local_type(&callee.to_ascii_lowercase(), None).is_some();
+                self.bg_parens.push((self.refs.len(), node, masked));
+            }""",
+        ),
         (
             "if let Some(c) = decl_class {\n                    self.extract_inheritance(c, row);",
             "self.bg_type(row, node, body);\n                if let Some(c) = decl_class {\n                    self.extract_inheritance(c, row);",
@@ -92,6 +118,7 @@ def apply(kernel: Path, adapter: Path):
     )
     with (kernel / "src/pascal.rs").open("a") as out:
         out.write("\n" + (adapter.parent / "pascal_units.rs").read_text())
+        out.write("\n" + (adapter.parent / "pascal_calls.rs").read_text())
 
     edit(
         "dart.rs",

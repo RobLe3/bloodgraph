@@ -668,3 +668,27 @@ Area2 at TortureMore.pas:184. A false caller can distort impact analysis.
 Require a compiler-backed regression covering wrong and correct counts,
 overloads, defaults, shadowing, duplicates on a single line and sync.
 Preserve unresolved syntax without publishing a false relationship.
+
+**Format 110:** [Scoped fix](../benchmarks/DEPTH.md#pascal-explicit-calls).
+The reproducer, grouped parameters, overloads and shadowing now have
+regression coverage. Keep #29 open for unsupported signatures, implicit
+conversions and type checking outside the selected overloads.
+
+### DEPTH-DEFAULT · #31 · stale comparison matrix
+
+The format 109 review tool defaulted to format 102 without an explicit
+matrix. This could reject current results as inconsistent. Select the
+highest numeric version by default; pass the matching matrix explicitly
+for older data. The version-selection regression runs in the benchmark suite.
+
+### EDIT-GUARDS · #29 · unrelated edits hide six calls
+
+The independent Linux [format 108 review](../benchmarks/DEPTH.md#linux-review-of-format-108)
+reported two lost calls each after adding a blank Go import, unrelated
+Java type import or Rust lint attribute. Both CLI directions went from
+12/12 to 0/12 and back on removal. Rebuilds agreed. File-wide exclusions
+in package and Rust child extraction can understate impact even with no
+parser warnings. Narrow the exclusions, preserve decoys, conflicts,
+conditional modules and unknown attributes, and check exact endpoints,
+both directions, sync, rebuild and upgrade. Track imported targets and
+C/C++ header visibility separately.

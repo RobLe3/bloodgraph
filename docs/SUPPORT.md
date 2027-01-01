@@ -344,3 +344,9 @@ a fresh test copy for comparisons, not a production index.
 Pascal calls, lost no edge, preserved workspace identity and matched
 a clean rebuild. The previous binary rejected downgrade. This does
 not qualify an installed upgrade or a distribution build.
+
+**Format 110.** Re-extract Pascal signatures with the matching worker.
+An isolated 109→110 sync added four direct calls and removed a callback
+false positive. It preserved workspace ownership, matched a clean build
+and refused a 109 downgrade without changing the graph. Use a matching
+backup for rollback.

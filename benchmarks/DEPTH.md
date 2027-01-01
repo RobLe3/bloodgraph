@@ -12,7 +12,7 @@ python3 benchmarks/dispatch_sites.py --node "$NODE24" --diagnose
 
 All inputs live in disposable copies. No downloaded project is run. Read the CSV values: successful execution means the audit ran, not that parity passed.
 
-[Latest depth review (v107)](#swift-extension-ownership) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
+[Latest depth review (v110)](#pascal-explicit-calls) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
 
 ## Three different questions
 
@@ -1520,3 +1520,58 @@ python3 -B tests/test_routes.py -k pascal_implicit
 python3 -B benchmarks/language_depth.py --node "$NODE24" --oracle "$CODEGRAPH_SRC" --release-dist "$BUILDS/release/dist" --pascal-uses > implicit109.csv
 cmp implicit109.csv benchmarks/pascal-uses-v109.csv
 ```
+
+## Linux review of format 108
+
+The supplied 1 January Linux review is separate from our pinned comparisons.
+All 529 SHA-256 entries matched, including the supplied Markdown (archive
+SHA-256 `5caa37e579a6c8cc9abc1690f03610f1d51b5edc0eb0136405bca9f15b0a3d42`).
+This checks internal consistency, not authenticity. The reviewer found
+45,743/45,890 selected JS/TS sites, 1,023/1,024 CPython imports and
+18/18 external targets, but only 13/40 complete competing-name projects.
+The 35 basic controls cannot substitute for these projects.
+
+We replayed the six source variants in `b108/quick/isolate.json` on macOS
+ARM64 without running archive scripts. Formats 108 and 109 both returned
+12/12 exact CLI directions before the edits, **0/12** with the unrelated
+lines, then 12/12 after removal, on sync and rebuild. See
+[EDIT-GUARDS](../docs/BLOCKERS.md#edit-guards--29--unrelated-edits-hide-six-calls).
+The review also reports 0/8 global C/C++ header calls and 0/8 explicitly
+qualified C++ calls, 0/8 mixed-package Java/Go and 9/12 Python alias cases.
+Verify each separately. The review's SDK targets (0/12 ID, 7/20 path)
+use different peer distributions and do not replace our qualification.
+
+## Pascal explicit calls
+
+[ADR 141](../docs/adr/141.md) · [Results](pascal-arity-v110.jsonl) ·
+[Corpus sites](pascal-uses-v110.csv) · [Recovered pairs](pascal-resolved-v110.csv)
+· [211 files](depth-v110.csv).
+
+On ARM64 macOS, Free Pascal 3.2.4 assembly identifies the direct branches,
+including two identical calls on one line. The callback is indirect.
+Format 109 found 4/8 and 4/7 with one extra each. Format 110 found
+8/8 and 7/7 without extras. Both CodeGraph pins found all selected calls
+but added the callback. Four invalid variants each produced a compiler
+diagnostic. Compare the remaining calls to the valid control, not to
+assembly for a failed build. Format 110 preserved 8, 7, 7 and 7 with
+no extras. All 21 edit states matched rebuilds.
+
+The first prototypes missed grouped arguments or selected a global
+overload over a nested declaration. Two later attempts dropped a valid
+Normalize call. Preserve the existing lexical route for a single
+uncontested compatible nested name. Relative to 109 the only changes
+are new calls at Torture.pas:307 and TortureMore.pas:173 and removal
+of the invalid five-argument Area2 call at TortureMore.pas:184. Both
+pins still emit it. This is a source comparison backed by a smaller
+compiler rejection, not a successful build of the corpus.
+
+Use disposable indexes, the same references as above, and a fresh output directory:
+
+```sh
+python3 benchmarks/pascal_arity.py --compiler "$FPC/ppca64" \
+  --rtl "$FPC/units/aarch64-darwin/rtl" --bin-dir dist --baseline-dir "$V109" \
+  --node "$NODE24" --builds "$BUILDS" --evidence "$OUT/compiler"
+```
+
+The depth reviewer now selects the highest numbered matrix by default.
+Use `--matrix` for older inputs. Strict review remains blocked.

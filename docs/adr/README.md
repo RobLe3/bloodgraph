@@ -140,3 +140,4 @@
 - [138 Distinguish a Swift extension from a type declaration](138.md)
 - [139 Limit Swift name conflicts to possible peers](139.md)
 - [140 Resolve bare Pascal statements inside the declaring file](140.md)
+- [141 Check Pascal direct calls before lexical resolution](141.md)

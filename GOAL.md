@@ -16,6 +16,19 @@ Use Blood for the application core and documented native adapters where justifie
 
 During active work, post inline progress bars every 15 minutes. Separate verified milestones from development accuracy and individual workload completion. Record the revision, checks and regressions in PROGRESS.md and #26. Recheck upstream documentation, source and behavior regularly. A timer or a completed benchmark does not close a gate.
 
+## Engineering priorities after the format 108 review
+
+Compiler and runtime evidence outrank competitor output. First close
+semantic and language gaps, then check compatibility and reliability,
+then optimize resource use on equivalent graphs. On the [reviewer's
+40 projects](benchmarks/DEPTH.md#linux-review-of-format-108), require
+at least 39/40 with all expected symbols and 29/40 complete projects
+(CBM breadth). Exceed CBM on semantic quality. Compare speed, CPU
+and storage to Veins and compatibility and SDK latency to both
+CodeGraph pins. Preserve Bloodgraph's JS/TS identities and memory
+advantages. Historical scores guide triage, not release claims.
+Keep the stricter release thresholds and reproduce every claimed gain.
+
 ## Make each verified format available for benchmarking
 
 After each verified development format, push the **tested commit** to both

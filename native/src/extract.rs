@@ -378,7 +378,9 @@ fn decode(
         {
             return Err("invalid reference flags".into());
         }
-        let kind = if r[4] == 195 && path.rsplit('/').next() == Some("Package.swift") {
+        let kind = if r[4] == 194 && language(path) == Some("pascal") {
+            "pascal_checked"
+        } else if r[4] == 195 && path.rsplit('/').next() == Some("Package.swift") {
             "swift_independent_target"
         } else if r[4] == 196 && path.ends_with(".swift") {
             "swift_extension"

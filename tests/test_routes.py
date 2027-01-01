@@ -1075,6 +1075,49 @@ struct Blue {
             cli(self.root, "index")
             self.assertEqual(before, canonical(self.root))
 
+    def test_pascal_arity_and_typed_overloads(self):
+        src = (Path(__file__).parent / "fixtures/pascal/arity/sample.lpr").read_text()
+        # The callback Size at line 26 is indirect, never a call to line 4.
+        exact = [(20, 17, 22), (28, 4, 30), (28, 4, 30), (28, 8, 31),
+                 (28, 8, 32), (28, 11, 33), (28, 14, 33), (28, 20, 34)]
+        for stage, (text, calls) in enumerate([
+            (src, exact),
+            (src.replace("Size(); Size();", "Size(); Size(1,2,3,4,5); Size();"), exact),
+            (src.replace("Size(); Size();", "Size(1);"), exact[:1]+exact[3:]),
+            (src.replace("Size(); Size();", "sIZe(); Size({note});"), exact),
+            (src.replace("1, 2, 3", "1, 2, 3, 4"), exact[:4]+exact[5:]),
+            (src.replace("1, 2)", "1)"), exact[:3]+exact[4:]),
+            (src.replace("Level: Integer = 0", "Level: Integer"), exact[:3]+exact[4:]),
+            (src.replace("1, 2)", "1, {nested} (2))"), exact),
+            (src.replace("Stamp(7)", "Stamp(7, 9)"), exact[:6]+exact[7:]),
+            (src.replace("Stamp(7)", "Stamp('wrong')"), exact[:6]+exact[7:]),
+            (src.replace("Stamp(7)", "Stamp(value)"), exact[:6]+exact[7:]),
+            (src.replace("Stamp(7)", "sTaMp(7)"), exact),
+            (src.replace("Size: TCallback", "Other: TCallback").replace("Size(1)", "Size()"),
+             exact+[(24, 4, 26)]),
+            (src.replace("Log('ready')", "Log('ready', 1)"), exact[:-1]+[(28, 17, 34)]),
+            (src.replace("Stamp(); Stamp(7);", "Stamp(); Stamp(7); Stamp(8);"), exact+[exact[6]]),
+            (src.replace("Stamp(Value: Integer)", "Stamp(Value: Integer = 0)"), exact[:5]+exact[6:]),
+            (src.replace("procedure Work;", "procedure Stamp(S: string); overload; begin end; procedure Work;")
+                .replace("Stamp(7);", "Stamp(7); Stamp('text');"), exact+[(28, 28, 33)]),
+            (src.replace("procedure Work;", "procedure Work; procedure Stamp(V: Integer); begin end;")
+                .replace("Stamp(); Stamp(7);", "Stamp(7);"), exact[:5]+[(28, 28, 33)]+exact[7:]),
+            (src.replace("procedure Work;", "procedure Work; procedure Stamp(V: Integer); begin end;")
+                .replace("Stamp(); Stamp(7);", "Stamp();"), exact[:5]+exact[7:]),
+            (src.replace("procedure Work;", "procedure Work(Arg: Integer); procedure Forwarded(V: Integer); begin end;")
+                .replace("Stamp(); Stamp(7);", "Stamp(); Forwarded(Arg);"), exact[:6]+[(28, 28, 33)]+exact[7:]),
+            (src, exact),
+        ]):
+            self.put("sample.lpr", text)
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            lines = {row[0]: row[5] for row in graph["symbols"]}
+            got = [(lines[x], lines[y], line) for _, x, y, kind, line, _ in graph["edges"]
+                   if kind == "calls"]
+            self.assertCountEqual(got, calls, stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root))
+
     def test_pascal_implicit_statement_ownership(self):
         src = (Path(__file__).parent / "fixtures/pascal/implicit/sample.lpr").read_text()
         expected = [(15, 23, 19), (15, 27, 20), (41, 37, 43), (41, 37, 43), (51, 46, 55)]

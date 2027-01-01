@@ -351,3 +351,7 @@ with an unrelated extension. Neither result closes the source-only gaps.
 both pins on two five-call Pascal programs and recovered five corpus
 pairs. Shared errors, including the suspect Area2 call, are not evidence
 of correctness.
+
+[Format 110](../benchmarks/DEPTH.md#pascal-explicit-calls) checks a subset of
+Pascal signatures. Both pins also select an indirect callback as a direct
+call in the compiler fixture. Agreement alone is not the acceptance test.

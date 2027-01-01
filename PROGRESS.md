@@ -2,6 +2,21 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Pascal signatures and independent review — format 110
+
+[Compiler checks](benchmarks/DEPTH.md#pascal-explicit-calls) now match
+8/8 and 7/7 without extras. Rejected two candidates that lost Normalize.
+The final corpus gained two valid pairs and lost one invalid call per
+comparison. Strict review remains open: 709/699 unresolved and six
+unsupported per pin. Verified 51 route tests, 153 contracts, 19 worker
+tests, both language controls, two 1,500-call Python sets, 492 SDK opens
+and 984 responses. Evidence: `.build/arity110/`.
+
+[Independent format 108 review](benchmarks/DEPTH.md#linux-review-of-format-108):
+verified all 529 entries and reproduced six edit-sensitive losses in
+108 and 109. Fix Java, Go and Rust first. Index success is not proof
+of dependency coverage.
+
 ## Pascal statement calls — format 109
 
 [Compiler check](benchmarks/DEPTH.md#pascal-implicit-statements): 0/5 → 5/5 on
