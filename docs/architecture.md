@@ -126,3 +126,6 @@ public exports. The resolver discards them with the transaction.
 [Batch endpoint reads](adr/101.md) use the optional SDK's read-only
 connection. One validated transaction covers all chunks. The graph
 context still owns IDs; the adapter owns map assembly, not ranking.
+
+[Endpoint page reuse](adr/102.md) stays inside one SDK reader. Validation
+precedes lookup, including on hits. Public nodes never become cache entries.

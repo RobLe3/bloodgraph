@@ -101,3 +101,4 @@
 - [099 Skip unused annotation targets during proven lexical refresh](099.md)
 - [100 Resolve indexed Python namespace portions under one root](100.md)
 - [101 Read SDK endpoint batches in a single checked snapshot](101.md)
+- [102 Keep one bounded page of SDK endpoint rows](102.md)

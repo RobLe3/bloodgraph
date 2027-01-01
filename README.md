@@ -10,7 +10,7 @@ See the [language audit](benchmarks/DEPTH.md), [TypeScript call checks](benchmar
 
 The [SDK path comparison](benchmarks/SDK.md#format-70-sdk-paths) found faster wide traversals but slower short paths than both CodeGraph pins. It does not measure CLI or MCP traversal.
 
-The [optional SDK](sdk/node/README.md) batches broad search results and supports `getNodesByIds` in one verified snapshot. [Warm ID lookups](benchmarks/SDK.md#format-71-id-reads) remain slower than CodeGraph. [Warm page tests](benchmarks/SDK.md#format-64-page-hydration) compare two Bloodgraph readers, not CodeGraph.
+The [optional SDK](sdk/node/README.md) batches broad search results and supports `getNodesByIds` in one verified snapshot. [Reusing endpoint rows](benchmarks/SDK.md#format-71-page-reuse) sped up repeated batches, but warm ID lookups remain slower than CodeGraph. [Warm page tests](benchmarks/SDK.md#format-64-page-hydration) compare two Bloodgraph readers, not CodeGraph.
 
 The [short language benchmark](benchmarks/LANGUAGE-KIT.md) checks why an unrelated file can change TypeScript refresh behavior and compares search by interface. It does not establish a general speed advantage.
 

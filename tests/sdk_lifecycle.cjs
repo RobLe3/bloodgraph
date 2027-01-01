@@ -67,6 +67,18 @@ async function checkWriter(graph, id) {
     assert.throws(() => graph.getNodesByIds([]), /workspace mismatch/);
     assert.throws(() => graph.getNodesByIds([id]), /workspace mismatch/);
     writer.prepare("INSERT INTO project_identity(slot, owner) VALUES(1, ?)").run(owner);
+    // Keep the ID unchanged. A row cache must ignore uncommitted data
+    // and invalidate the same key on each external commit.
+    const readName = () => graph.getNodesByIds([id]).get(id).name;
+    assert.equal(readName(), query);
+    const change = writer.prepare("UPDATE symbols SET name=? WHERE id=?");
+    writer.exec("BEGIN IMMEDIATE");
+    change.run("changedInPlace", id);
+    assert.equal(readName(), query);
+    writer.exec("COMMIT");
+    assert.equal(readName(), "changedInPlace");
+    change.run(query, id);
+    assert.equal(readName(), query);
     const recovered = Graph.openSync(work, readOnly);
     try {
       assert.equal(recovered.getNode(id).name, query);

@@ -294,3 +294,57 @@ approach clock resolution. Do not extrapolate precise speedup ratios.
 "$NODE24" --no-warnings benchmarks/sdk-paths.cjs --ids "$BG" "$CG_RELEASE" "$CG_DEV" > .build/ids.jsonl
 python3 -B benchmarks/sdk_paths.py .build/ids.jsonl
 ```
+
+## Format 71 page reuse
+
+[Adapter comparison](sdk-batches-v71.csv) against 7478e2e. One reader,
+same native pair, 55 nodes, serial trials with both starting orders. A
+prototype cached only identical ordered pages. Reversing the IDs or adding
+one absent ID made it 2.9% or 2.4% slower with the baseline first; neither
+loss was conclusive with the candidate first. One separate peer trial of
+that prototype returned a zero-nanosecond release hot-ID duration. The
+scorer rejected the run; no flooring or timing substitution.
+
+[Keyed rows](../docs/adr/102.md) reduced the median of 14 batch means
+(128 requests each, two warmup rounds) in both orders:
+
+| Repeated input | Baseline first, µs | Candidate first, µs |
+|---|---:|---:|
+| Same IDs | 90.70 → 24.27 | 92.26 → 23.96 |
+| Alternating directions | 93.47 → 24.53 | 91.02 → 23.26 |
+| One extra missing ID | 89.01 → 27.73 | 91.32 → 27.26 |
+
+This fixture includes map iteration. The separate [pinned comparison](sdk-ids-v71.csv)
+times the public method only. All 12 cells are **red**. BG batch p50
+was 24.000 µs vs 4.042 release and 3.916 development. Hot and sweeping
+single-ID p50s were 21.584 and 21.167 µs. Do not compare a batch to
+one single-ID query or treat clock-resolution differences as precise
+ratios. Bound memory and validate every read before trying a larger cache.
+
+[Regular pages](sdk-pages-v71.csv) against 9056529, same launcher and worker:
+checked ID batch means fell from 21.58 to 20.30 µs and 22.73 to 19.95 µs.
+[Individual latencies](sdk-page-latency-v71.csv), a separate 1,792 requests
+per operation per adapter per order: 19 p50s fell, one tied and nine of 40
+p95/p99 cells rose. The largest p99 loss was empty search with the new
+adapter first, 32.042 → 45.084 µs. Caller, file, top-eight and top-20
+tails also rose in at least one order. No individual adverse cell repeated
+in both orders. These are short one-reader diagnostics, not the
+eight-reader transport test, a Linux replay or proof of a stable tail win.
+
+Use 7478e2e as BASE for `--batches`. Compare to 9056529 for regular
+pages, omitting the flag for batch means or using `--latency` for
+individual samples. Do not mix the two. The scorer reports 95% paired
+bootstrap ratio intervals only for batch means. Run the separate
+[ID comparison](#format-71-id-reads) for both pins.
+
+```sh
+"$NODE24" --no-warnings benchmarks/sdk-pages.cjs --batches "$BASE" "$BG" > .build/first.jsonl
+"$NODE24" --no-warnings benchmarks/sdk-pages.cjs --batches "$BG" "$BASE" > .build/second.jsonl
+python3 -B benchmarks/sdk_pages.py .build/first.jsonl .build/second.jsonl
+```
+
+Local evidence: `.build/reader71/`. Node 24.20.0 on macOS ARM64.
+Final SDK SHA-256 `3eea5faac1d7ac288e62e85db57ed27a373067309ef2f71225ba96c2ca616051`.
+No change to the worker or on-disk format. No RSS or multi-reader
+speed claim. A shell wrapper failed on an unbound empty option array
+after the first two pairs; only the outstanding default pair was rerun.

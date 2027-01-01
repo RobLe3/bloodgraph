@@ -64,3 +64,9 @@ snapshot. Keys follow first occurrence in the input. Duplicate IDs
 collapse; missing IDs are absent. A missing workspace or owner is still
 an error, even with an empty list. [ID timings](../../benchmarks/SDK.md#format-71-id-reads)
 are separate from traversal and search measurements.
+
+The reader keeps up to one small page of ID rows for the current
+generation. A subsequent call returns fresh objects, not shared mutable
+nodes. The [comparison](../../benchmarks/SDK.md#format-71-page-reuse)
+shows faster repeated batches than the uncached adapter, still slower
+than CodeGraph. This is not a cache of source text or missing IDs.

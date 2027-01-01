@@ -2,6 +2,12 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## SDK page reuse — 2027-01-01, format 71 unchanged
+
+[One checked page](benchmarks/SDK.md#format-71-page-reuse) reduced repeated 55-ID batch means from 90.70 to 24.27 µs (reversed start: 92.26 to 23.96 µs). All 12 ID cells **still lose** to the stronger pin. Nine single-reader latency tails rose against 9056529, none in both starting orders. No claim for eight-reader tails or total memory.
+
+Local evidence: `.build/reader71/evidence.json`. Both staged adapters passed 492 open cycles and 984 live reads each. The new reader passed ownership, recovery, same-ID updates, ordering, ranking, traversal, Python clients and TypeScript checks. All 109 benchmark tests passed. Next: measure cache cost with disjoint working sets and isolate filesystem verification without weakening it.
+
 ## SDK endpoint batches — 2027-01-01, format 71
 
 [ID controls](benchmarks/SDK.md#format-71-id-reads): added the missing `getNodesByIds` API. Both references and BG returned the requested endpoints, but all 12 internal competitive cells lost. Next: isolate safe reuse within one generation.
