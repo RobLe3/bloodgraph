@@ -167,3 +167,10 @@ never fall back to a same-named method in another class. Require all
 three lookups, no lost factory edges or links through ordinary
 constructor parameters, static members, generic shadows or conflicting
 owners. Recheck alternate imports, removal, sync and clean rebuilds.
+
+**Format 86, local fix.** All three lookups and all three inner calls
+now match the compiler. Imported aliases retargeted correctly across
+edits, removal and restoration. Negative controls and clean rebuilds
+passed. [Six source-tree additions](../benchmarks/RECEIVERS.md#instance-fields-on-factory-results)
+match compiler targets. This does not resolve deeper projections,
+overloads or every same-line ambiguity. Keep #29 open.

@@ -462,6 +462,9 @@ impl<'t> Walker<'t> {
     // Preserve the inner factory's own call site; do not use peel_receiver
     // here, since it also crosses awaits, assertions and binary expressions.
     fn const_initializer(&self, value: Node<'t>) -> Option<Init<'t>> {
+        if let Some(init) = self.projected_field(value) {
+            return Some(init);
+        }
         if value.kind() != "non_null_expression" || !self.variant.is_ts() {
             return self.initializer(value);
         }
@@ -889,6 +892,59 @@ impl<'t> Walker<'t> {
         false
     }
 
+    // A this-method projection needs the same owner and overload
+    // checks whether it is read inline, assigned or destructured.
+    fn instance_context(&self, binding: Node<'t>, method: Option<&str>) -> Option<()> {
+        let mut parent = binding;
+        while parent.kind() != "method_definition" {
+            if parent != binding && super::is_function_type(parent.kind()) {
+                return None;
+            }
+            parent = parent.parent()?;
+        }
+        let class = parent.parent()?;
+        if class.kind() != "class_body"
+            || class.named_child_count() > 2048
+            || self.is_static(parent).unwrap_or(false)
+            || method.is_some_and(|method| {
+                class.named_children(&mut class.walk()).any(|n| {
+                    n.kind() == "method_signature"
+                        && n.child_by_field_name("name")
+                            .is_some_and(|k| self.text(k) == method)
+                })
+            })
+        {
+            return None;
+        }
+        Some(())
+    }
+
+    // Only an immediate property of this.method() qualifies. Use the
+    // original AST, not the receiver after stripping casts or awaits.
+    fn projected_field(&self, value: Node<'t>) -> Option<Init<'t>> {
+        if !self.variant.is_ts() || value.kind() != "member_expression" {
+            return None;
+        }
+        let call = value.child_by_field_name("object")?;
+        let key = value.child_by_field_name("property")?;
+        if call.kind() != "call_expression"
+            || key.kind() != "property_identifier"
+            || value.has_error()
+            || [value, call].iter().any(|n| n.child_by_field_name("optional_chain").is_some())
+        {
+            return None;
+        }
+        let Init::Factory(line, name) = self.initializer(call)? else {
+            return None;
+        };
+        let method = name.strip_prefix("this.")?;
+        if method.contains('.') {
+            return None;
+        }
+        self.instance_context(value, Some(method))?;
+        Some(Init::FactoryField(line, name, self.text(key)))
+    }
+
     // Keep the property name and the new local name distinct. Require
     // the whole object pattern to be flat, without defaults or rest.
     fn instance_pattern(
@@ -916,27 +972,7 @@ impl<'t> Walker<'t> {
             }
             Some((line, call, method))
         };
-        let mut parent = binding;
-        while parent.kind() != "method_definition" {
-            if parent != binding && super::is_function_type(parent.kind()) {
-                return None;
-            }
-            parent = parent.parent()?;
-        }
-        let class = parent.parent()?;
-        if class.kind() != "class_body"
-            || class.named_child_count() > 2048
-            || self.is_static(parent).unwrap_or(false)
-            || source.is_some_and(|(_, _, method)| {
-                class.named_children(&mut class.walk()).any(|n| {
-                    n.kind() == "method_signature"
-                        && n.child_by_field_name("name")
-                            .is_some_and(|k| self.text(k) == method)
-                })
-            })
-        {
-            return None;
-        }
+        self.instance_context(binding, source.map(|(_, _, method)| method))?;
         let mut fields = Vec::new();
         for field in pattern.named_children(&mut pattern.walk()) {
             let (key, name) = match field.kind() {

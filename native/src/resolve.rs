@@ -1322,8 +1322,8 @@ fn factory_calls(db: &Connection, staged: bool) -> Res<()> {
             AND NOT EXISTS (SELECT 1 FROM static_members WHERE id IN (caller.id,factory.id))
             AND f.src=host.id AND f.field=?3 HAVING count(*)=1",
     )?;
-    // A flat object pattern selects a field in the result interface's
-    // module. The local name is not necessarily the property spelling.
+    // Resolve the property type in the result owner's declaration module.
+    // Only instance fields qualify, never a same-named constructor argument.
     let mut picked_field = db.prepare_cached(
         "WITH candidates(path,name) AS (
            SELECT ?1,?2 UNION SELECT target,name FROM temp.type_bindings WHERE path=?1 AND alias=?2
@@ -1331,7 +1331,7 @@ fn factory_calls(db: &Connection, staged: bool) -> Res<()> {
            SELECT t.id,t.path,t.kind FROM candidates b CROSS JOIN symbols t INDEXED BY sym_q
            ON t.path=b.path AND t.q=b.name AND t.kind IN ('interface','class','type_alias')
          ) SELECT min(o.path),min(f.ty) FROM owners o CROSS JOIN temp.instance_fields f
-           ON f.src=o.id AND f.field=?3 WHERE o.kind='interface' AND (SELECT count(*) FROM owners)=1
+           ON f.src=o.id AND f.field=?3 WHERE o.kind IN ('interface','class') AND (SELECT count(*) FROM owners)=1
            AND EXISTS (SELECT 1 FROM symbols caller CROSS JOIN symbols factory
              WHERE caller.id=?4 AND factory.id=?5 AND caller.path=?1
                AND caller.kind='method' AND factory.kind='method'

@@ -44,6 +44,43 @@ def compiler_calls(base, files, caller, lines, mode="call-targets"):
 
 
 class CallTargets(unittest.TestCase):
+    def test_result_field_targets_and_nested_factory_spans(self):
+        files = {"field.ts": """class Catalog {
+    lookup() {}
+}
+class ResultPage {
+    constructor(readonly catalog: Catalog) {}
+}
+class Consumer {
+    fetch(): ResultPage { return new ResultPage(new Catalog()) }
+    process() {
+        const c = this.fetch().catalog;
+        c.lookup();
+        this.fetch().catalog.lookup();
+    }
+    destructured() {
+        const {catalog} = this.fetch();
+        catalog.lookup();
+    }
+}
+"""}
+        with TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            answers = compiler_calls(base, files, "field.ts", [10, 11, 12, 15, 16], "call-spans")
+            expected = [(line, *target) for _, line, target, _, _ in answers]
+            self.assertCountEqual(expected,
+                [(n, "field.ts", "lookup", 2) for n in (11, 12, 16)] +
+                [(n, "field.ts", "fetch", 8) for n in (10, 12, 15)])
+            root = base / "probe"
+            cli(root, "index")
+            with closing(sqlite3.connect(root / ".bloodgraph/index.sqlite")) as db:
+                rows = db.execute("""
+                    SELECT e.line,s.path,s.name,s.start
+                    FROM edges e JOIN symbols s ON s.id=e.dst
+                    WHERE e.kind IN ('calls','callback_calls')
+                """).fetchall()
+            self.assertCountEqual(rows, expected)
+
     def test_lazy_module_receivers_against_checker(self):
         files = {"cache.ts": """class Pool {
     seal() {}

@@ -2,6 +2,12 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## TypeScript result fields — format 86, local only
+
+[Preservation](benchmarks/RECEIVERS.md#instance-fields-on-factory-results): 45,743/45,890 (+2 Microsoft TypeScript), no previously exact answer lost. The graph gained six compiler-supported direct calls without removing edges. [Improvement kit](benchmarks/AGENT-REVIEW.md#result-field-recovery-on-format-86): 37,495/37,624 JS/TS pairs, 107/107 exclusive retained, 19 three-peer misses remain. Python unchanged.
+
+Verified 149 contracts, 30 compiler checks, 17 native tests, six typed-dispatch tests, both 1,500-call Python controls, 492 SDK opens, 984 live reads and 85→86 sync. Development replays held 284/300 and 294/300. Offline `make test` passed, including 111 benchmark harness tests. Evidence: `.build/field86/`. No timing requalification or public update. Keep #29 open.
+
 ## macOS reader checks — format 85, local only
 
 [Paired SDK replay](benchmarks/SDK.md#format-85-macos-path-checks): ID p50 fell about 15% in both orders vs 7227707. All 20 p50 and p95 cells improved. Two candidate-first p99s rose. The smaller top-four loss repeated. Both pins still beat all 12 ID metrics. The change retains per-read validation and passed ancestor replacement and recovery, ownership, schema, lifecycle, ranking, traversal, 492 opens and 984 live reads. No new platform or release gate. Evidence: `.build/identity85/`.

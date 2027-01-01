@@ -225,3 +225,8 @@ has [25 three-peer misses](../benchmarks/AGENT-REVIEW.md#namespace-recovery-on-f
 six more Microsoft TypeScript sites. Development deficits are 110 there,
 28 in CodeGraph TypeScript and 11 in Excalidraw TypeScript. These are
 site counts, not the [21 remaining three-peer pairs](../benchmarks/AGENT-REVIEW.md#module-cache-recovery-on-format-85).
+
+[Format 86](../benchmarks/RECEIVERS.md#instance-fields-on-factory-results)
+adds six TypeScript edges, including four outer calls on lines with a
+nested factory call. The [kit](../benchmarks/AGENT-REVIEW.md#result-field-recovery-on-format-86)
+still has 19 shared competitor pairs missing. No new parity gate passed.

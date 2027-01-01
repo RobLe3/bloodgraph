@@ -189,3 +189,7 @@ claim that the object exists or that the call executes at runtime.
 [SDK path validation](adr/116.md) caches canonical ancestor names on
 macOS, not identity results. Every public graph read still checks the
 current path and opens a transaction on the reader's connection.
+
+[TypeScript result fields](adr/117.md) reuse the factory reference and
+instance field evidence. The walker records syntax and scope. The resolver
+checks each declaration in its own module before adding the outer call.

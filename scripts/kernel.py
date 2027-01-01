@@ -465,6 +465,10 @@ if not marker.exists() or marker.read_text() != stamp:
                         callee_name = format!("super.{method_name}");
                     } else if let Some(ty) = self.asserted_selection(func) {
                         callee_name = format!("<asserted {ty}>.{method_name}");
+                    } else if let Some(Init::FactoryField(line, name, key)) =
+                        func.child_by_field_name("object").and_then(|r| self.projected_field(r))
+                    {
+                        callee_name = format!("<factory {line} pick {key} {name}>.{method_name}");
                     } else if let Some(path) = receiver.and_then(|r| self.nested_self_path(r)) {
                         callee_name = format!("{path}.{method_name}");
                     """

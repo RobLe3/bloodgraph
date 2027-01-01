@@ -1818,6 +1818,58 @@ function unknown(){hidden.act()}
         cli(self.root, "index")
         self.assertEqual(changed, canonical(self.root))
 
+    def test_result_field_requires_unique_instance_evidence(self):
+        for module in ("one", "two"):
+            self.put(module + ".ts", "export class Stream { write(){} }")
+        self.put("use.ts", """import type {Product as Box} from './shapes'
+class Channel { write(){} }
+class App {
+  open(): Box { throw 0 }
+  run(){
+    const saved = this.open().output
+    saved.write()
+    this.open().output.write()
+    const {output: dest} = this.open()
+    dest.write()
+    function nested(){ saved.write() }
+    function blocked(saved: any){ saved.write() }
+    (this.open().output as any).write()
+  }
+}
+class Static {
+  static open(): Box { throw 0 }
+  static check(){ this.open().output.write() }
+}
+class Overloaded {
+  open(): Channel;
+  open(): Box { throw 0 }
+  run(){ this.open().output.write() }
+}
+""")
+        for i, (module, declaration, positive) in enumerate([
+            ("one", "class Product { constructor(readonly output: Channel){} }", True),
+            ("two", "class Product { output: Channel }", True),
+            ("two", "class Product { constructor(output: Channel){} }", False),
+            ("two", "class Product { static output: Channel }", False),
+            ("two", "class Product<Channel = any> { output: Channel }", False),
+            ("two", "class Product { output: Channel | Date }", False),
+            ("two", "class Product { output: Channel }\nexport interface Product {}", False),
+            ("two", "class Product {}", False),
+            ("one", "class Product { readonly output: Channel }", True),
+        ]):
+            with self.subTest(declaration=declaration):
+                self.put("shapes.ts", f"import type {{Stream as Channel}} from './{module}'\n"
+                         f"export {declaration}\n")
+                cli(self.root, "sync" if i else "index")
+                graph = canonical(self.root)
+                targets = {s[0]: s[1] for s in graph["symbols"] if s[3] == "write"}
+                actual = sorted((line, targets[dst]) for path, _, dst, relation, line, _ in graph["edges"]
+                                if path == "use.ts" and relation in ("calls", "callback_calls")
+                                and dst in targets)
+                self.assertEqual(actual, [(n, module + ".ts") for n in (7, 8, 10, 11)] if positive else [])
+                cli(self.root, "index")
+                self.assertEqual(graph, canonical(self.root))
+
     def test_destructured_factory_result_uses_property_declaration_module(self):
         self.put("remote.ts", "export class Stream { write(){} }")
         self.put("shapes.ts", """import type {Stream as Channel} from './remote'

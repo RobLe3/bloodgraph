@@ -418,3 +418,12 @@ with 21 still missing. Bloodgraph retained 107/107 previously exclusive
 pairs and all 37,489 previously matched JS/TS pairs. The new total is
 37,493/37,624. The Python report is unchanged. The full gate still fails.
 See `.build/lazy-typed85/rc/kit85.json`.
+
+### Result field recovery on format 86
+
+The [six new calls](RECEIVERS.md#instance-fields-on-factory-results)
+recover two more of the original 35 three-peer misses. The kit now
+records 16/35 recovered, 19 missing. All 37,493 previous JS/TS hits
+survive, including 107/107 exclusive pairs. Total: 37,495/37,624.
+The Python report is unchanged and the full gate still fails. See
+`.build/field86/rc/kit86.json`. These are endpoint pairs, not sites.

@@ -588,3 +588,30 @@ their declared types include unindexed platform and library APIs. No
 rows changed in the depth sample. Repeat `call_delta.py` with formats
 84 and 85 using both `--preservation` and `--spans` separately. Local
 evidence: `.build/lazy-typed85/`. No timing conclusion.
+
+## Instance fields on factory results
+
+Formats 85 → 86, macOS ARM64. TypeScript 5.9.3 selects three
+`Catalog.lookup` calls through a constructor parameter property in the
+[fixture](../tests/call_targets.py). Format 85 retained the three
+`fetch` calls but missed every lookup. Format 86 matches all six calls.
+[Retargeting tests](../tests/test_contracts.py) follow an imported field
+type across two modules, remove it and restore it. Sync matches a clean
+index after each change. Ordinary parameters, static members, generic
+shadows, overloads and conflicting owners produce no new target.
+
+[Preservation by identity](preservation-v86.csv): Microsoft TypeScript
+2,956 → 2,958/3,066, total **45,743/45,890**. No previously exact
+site was lost or gained a competing answer. The wider
+[graph comparison](call-delta-v86.csv) added six direct calls in
+`src/server/scriptVersionCache.ts`. On lines 343 and 344 there is just
+one expression. On 330, 334, 338 and 370 the compiler selects both
+`_getSnapshot` and the outer method on its `index` field. The latter four
+are not four additional single-expression control answers.
+
+No edge was removed. Two reference changes in CodeGraph's
+`src/db/queries.ts` (2474, 5150) concern `includes` on a string, not a
+project method. Neither created an edge. Excalidraw and the language
+sample were unchanged. Repeat `call_delta.py` with `--preservation` and
+`--spans` separately on these two formats. Local evidence:
+`.build/field86/rc/`. [Decision](../docs/adr/117.md).

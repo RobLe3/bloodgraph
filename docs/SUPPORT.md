@@ -197,3 +197,10 @@ changing the checked rows. Use a separate source copy for comparisons.
 and matched a clean rebuild. Workspace identity was unchanged. Attempts
 to read the old index with the new binary or downgrade the new index with
 the old writer failed without changing checked rows.
+
+**Format 86.** In a disposable mixed-language workspace, the new reader
+rejected format 85 before sync. Explicit sync retained the workspace owner,
+added three result-field calls (17 → 20 direct calls) and matched a clean
+index. The old binary refused reverse sync without changing the compared
+tables. Restore the matching binary and backup to roll back. This test
+does not qualify a distribution or change your existing installation.
