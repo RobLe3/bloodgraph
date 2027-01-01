@@ -111,14 +111,25 @@ impl<'t> PyNames<'t> {
         let mut executions = Vec::new();
         let mut todo = vec![(root, 0usize)];
         while let Some((n, mut scope)) = todo.pop() {
-            let decorated = n.parent().filter(|p| p.kind() == "decorated_definition");
-            let direct = decorated.unwrap_or(n).parent().is_some_and(|p| {
-                p.kind() == "module"
-                    || (p.kind() == "block"
-                        && p.parent().is_some_and(|owner| {
-                            owner.id() == scope && owner.kind() == "function_definition"
-                        }))
-            });
+            // Tree-sitter reconstructs the parent from the root. Only imports
+            // and declarations need to classify their containing statement.
+            let placement = || {
+                let parent = n.parent();
+                let decorated = parent.is_some_and(|p| p.kind() == "decorated_definition");
+                let owner = if decorated {
+                    parent.and_then(|p| p.parent())
+                } else {
+                    parent
+                };
+                let direct = owner.is_some_and(|p| {
+                    p.kind() == "module"
+                        || (p.kind() == "block"
+                            && p.parent().is_some_and(|owner| {
+                                owner.id() == scope && owner.kind() == "function_definition"
+                            }))
+                });
+                (direct, decorated)
+            };
             if n.kind() == "identifier" {
                 match &src[n.byte_range()] {
                     "globals" => {
@@ -145,29 +156,28 @@ impl<'t> PyNames<'t> {
             }
             let mask = match n.kind() {
                 "import_statement" | "import_from_statement" => {
-                    names.import(src, n, scope, direct);
+                    names.import(src, n, scope, placement().0);
                     continue;
                 }
                 "class_definition" | "function_definition" => {
                     if let Some(key) = n.child_by_field_name("name") {
-                        let value =
-                            if direct && decorated.is_some() && n.kind() == "function_definition" {
-                                PyValue::Decorated
-                            } else if direct && n.kind() == "function_definition" {
-                                PyValue::Function
-                            } else if direct {
-                                PyValue::Class
-                            } else if n.kind() == "function_definition"
-                                && n.parent().is_some_and(|p| {
-                                    p.kind() == "block"
-                                        && p.parent()
-                                            .is_some_and(|c| c.kind() == "class_definition")
-                                })
-                            {
-                                PyValue::Method
-                            } else {
-                                PyValue::Unknown
-                            };
+                        let (direct, decorated) = placement();
+                        let value = if direct && decorated && n.kind() == "function_definition" {
+                            PyValue::Decorated
+                        } else if direct && n.kind() == "function_definition" {
+                            PyValue::Function
+                        } else if direct {
+                            PyValue::Class
+                        } else if n.kind() == "function_definition"
+                            && n.parent().is_some_and(|p| {
+                                p.kind() == "block"
+                                    && p.parent().is_some_and(|c| c.kind() == "class_definition")
+                            })
+                        {
+                            PyValue::Method
+                        } else {
+                            PyValue::Unknown
+                        };
                         names.bind(scope, &src[key.byte_range()], n, value);
                     }
                     scope = n.id();

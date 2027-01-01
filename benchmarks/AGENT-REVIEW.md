@@ -120,3 +120,30 @@ Format 74 took 2.27× the time and 2.29× the CPU of format 68, already
 visible on format 72. Its small median difference from 72 is inside the
 observed spread. Different call coverage precludes crediting any speed
 win. No CodeGraph or CBM rerun. Profile extraction and linking separately.
+
+### Avoid unrelated parent lookups (format 74)
+
+A two-second macOS sample of the 4cdb9e8 worker showed two hot calls to
+Tree-sitter parent reconstruction in Python scope collection. Every named
+node was checked for declaration placement. Only imports, classes and
+functions consume the result. The revised walker computes placement on
+demand and reuses the first parent on undecorated statements.
+
+[Six alternating pairs](python-scope-v74.csv), same 683 files and timing
+boundary as above. Baseline 4cdb9e8 and the revised format-74 development
+worker:
+
+| Metric | Before | After |
+|---|---:|---:|
+| Median elapsed | 2,365.70 ms | 1,440.69 ms |
+| Median CPU | 4,107.10 ms | 2,455.63 ms |
+| Median sampled peak RSS | 72,843,264 B | 72,540,160 B |
+| Index | 30,560,256 B | 30,560,256 B |
+
+All six elapsed and CPU pairs improved (median reductions 39.1% and
+40.2% by ratio of medians). RSS rose in two pairs, at most 2.16%; no
+memory win claimed. All 13,774 call rows including duplicates matched
+in every run. The first pair also matched every row in the eight graph
+tables, including 89,799 references and 44,862 edges. The earlier, less
+complete format 68 was still faster. Keep PY-COST and peer gates open.
+Profile, raw trials and driver: `.build/pycost74/`.

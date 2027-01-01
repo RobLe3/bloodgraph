@@ -2,6 +2,10 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Python scope collection — format 74 unchanged
+
+[Six matched pairs](benchmarks/AGENT-REVIEW.md#avoid-unrelated-parent-lookups-format-74): skipping unused parent lookups cut median elapsed 39.1% and CPU 40.2% versus 4cdb9e8. No index-size change; RSS rose in two pairs. All 13,774 calls matched in every trial, all eight graph tables matched on the first pair and 1,444 earlier inputs. 135 contracts, 17 native tests, both import generators, SDK and Python clients passed. Evidence: `.build/pycost74/evidence.json`. Still slower than the incomplete format-68 baseline.
+
 ## Explicit children of star packages — format 74
 
 [CPython subset](benchmarks/AGENT-REVIEW.md#star-packages): 1,005/1,022 imports, 2,502/2,504 local. +76 selected pairs over format 73, no lost call row. Three new contracts cover masks, writes, restoration and rebuilds. The two pager misses versus f3a61b0 and four excluded pairs remain open.
