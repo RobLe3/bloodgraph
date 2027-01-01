@@ -522,6 +522,104 @@ func raw() { ready() }
             cli(self.root, "index")
             self.assertEqual(before, canonical(self.root))
 
+    def test_dart_unnamed_extension_is_not_a_class_declaration(self):
+        src = (Path(__file__).parent / "fixtures/dart/extensions.dart").read_text()
+        for i, body in enumerate((src, src.replace("extension on", "extension MapExtras on"),
+                                  "\n" + src, src)):
+            self.put("example.dart", body)
+            cli(self.root, "index" if i == 0 else "sync")
+            before = canonical(self.root)
+            classes = {s[3] for s in before["symbols"] if s[2] == "class"}
+            self.assertFalse(classes & {"Map", "List"})
+            self.assertEqual(len(classes), 3)
+            self.assertEqual("MapExtras" in classes, i == 1)
+            methods = {s[4] for s in before["symbols"] if s[2] == "method"}
+            self.assertIn("Named::total", methods)
+            self.assertEqual({q.split("::")[-1] for q in methods}, {"count", "size", "total"})
+            self.assertFalse(any(k in ("calls", "instantiates") and line == 4 + (i == 2)
+                                 for _, _, _, k, line, _ in before["edges"]))
+            cli(self.root, "index")
+            self.assertEqual(before, canonical(self.root))
+
+    def test_dart_relative_imports(self):
+        fixture = Path(__file__).parent / "fixtures/dart/imports"
+        for file in fixture.rglob("*.dart"):
+            self.put(file.relative_to(fixture), file.read_text())
+        cli(self.root, "index")
+        data = canonical(self.root)
+        names = {s[0]: (s[1], s[4]) for s in data["symbols"]}
+        def expected(file, fn, line, lib="math", target="calc"):
+            return (f"src/{file}.dart", fn), (f"api/{lib}.dart", target), line
+
+        self.assertEqual(
+            sorted((names[x], names[y], line) for _, x, y, kind, line, _ in data["edges"]
+                   if kind == "calls" and names[x][0] != names[y][0]),
+            sorted([
+                expected("direct", "run", 2), expected("direct", "run", 2),
+                expected("prefix", "number", 3), expected("prefix", "text", 4, "words"),
+                expected("retarget", "text", 3, "words"), expected("show", "text", 3, "words"),
+                expected("hide", "number", 2, target="square"),
+                expected("show", "number", 4, target="square"),
+                expected("shadow", "helper", 4, target="square"),
+                expected("indirect", "number", 3, target="square"), expected("indirect", "linked", 4),
+            ]),
+        )
+
+    def test_dart_reexport_and_invalidation(self):
+        origin = "int gear(int a) => a;\n"
+        base = "import 'api.dart';\nint go() => gear(2);\n"
+        self.put("a.dart", origin)
+        self.put("b.dart", origin)
+        self.put("entry.dart", base)
+        self.put("bridge.dart", "export 'api.dart'; export 'a.dart';")
+
+        def verify(target, initial=False):
+            cli(self.root, "index" if initial else "sync")
+            before = canonical(self.root)
+            q = {s[0]: (s[1], s[4]) for s in before["symbols"]}
+            got = [q[y] for _, x, y, kind, _, _ in before["edges"]
+                   if kind == "calls" and q[x] == ("entry.dart", "go") and q[y][0] != "entry.dart"]
+            self.assertEqual(got, [(target, "gear")] if target else [])
+            cli(self.root, "index")
+            self.assertEqual(before, canonical(self.root))
+
+        verify(None, True)
+        for text, target in [
+            ("export 'bridge.dart' show gear;", "a.dart"),
+            ("export 'bridge.dart'; export './a.dart';", "a.dart"),
+            ("export 'bridge.dart'; export 'b.dart';", None),
+            ("export 'bridge.dart' hide gear; export 'b.dart';", "b.dart"),
+            ("export 'a.dart' show gear hide gear;", None),
+            ("export 'a.dart'; export 'missing.dart';", None),
+            ("import 'a.dart';", None),
+            ("export 'a.dart'; " + origin, "api.dart"),
+            ("export 'a.dart' if (dart.library.io) 'b.dart';", None),
+            ("export 'a.dart'", None),
+            ("export 'a.dart';", "a.dart"),
+        ]:
+            self.put("api.dart", text)
+            verify(target)
+        file = self.root / "a.dart"
+        file.rename(self.root / "moved.dart")
+        verify(None)
+        self.put("a.dart", "int gear() => 5;")
+        verify(None)
+        self.put("a.dart", origin)
+        verify("a.dart")
+        for text in [
+            "import '../a.dart';\nint go() => gear(2);",
+            "import 'api.dart';\nint go() { var gear = (int x) => x; return gear(2); }",
+            "import 'api.dart' as u;\nint go(dynamic u) => u.gear(2);",
+            "import 'api.dart' as u;\nint go(dynamic x) => x.u.gear(2);",
+            "import 'api.dart';\nint go() => gear(value: 2);",
+            "import 'api.dart';\npart 'aux.dart';\nint go() => gear(2);",
+            "import 'api.dart';\nint go() => gear(2); int gear(int x) => x;",
+        ]:
+            self.put("entry.dart", text)
+            verify(None)
+        self.put("entry.dart", base)
+        verify("a.dart")
+
     def test_self_not_top_level(self):
         self.put(
             "a.py",

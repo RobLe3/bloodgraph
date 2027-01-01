@@ -256,3 +256,9 @@ recovered those 12 Swift relationships per pin with matching use sites.
 Both references omitted three stored-field reads that Bloodgraph records.
 Seven Swift differences remain uncertain and preview expansion is not
 supported. This is not a general Swift project or framework qualification.
+
+[Format 92](../benchmarks/DEPTH.md#dart-library-calls) recovered 11/11
+Dart cross-library call occurrences without extras. Both pins found
+4/11 with eight extras. This narrow control does not cover package
+resolution or receiver dispatch. The separate 211-file comparison
+still has 132 unexplained Dart differences per pin.

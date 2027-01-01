@@ -1,0 +1,44 @@
+"""Analyzer evidence must cover every possible expression in a pair."""
+import csv
+from pathlib import Path
+import unittest
+
+from dart_evidence import highlighted
+
+
+class DartEvidence(unittest.TestCase):
+    def test_exact_utf16_span_not_partial_or_unmarked_homonym(self):
+        text = "😀 foo foo_ xfoo foo"
+        first = {(4, 3): {"UNDEFINED_METHOD"}}
+        self.assertEqual(highlighted(text, "foo", first), [])
+        self.assertEqual(highlighted(text, "foo", {**first, (18, 3): {"UNUSED_ELEMENT"}}), [])
+        self.assertEqual(highlighted(text, "foo", {**first, (18, 2): {"UNDEFINED_METHOD"}}), [])
+        self.assertEqual(highlighted(text, "foo", {**first, (18, 3): {"UNDEFINED_METHOD"}}),
+                         ["4:UNDEFINED_METHOD", "18:UNDEFINED_METHOD"])
+
+    def test_decisions_match_both_pins_and_exclude_syntax_errors(self):
+        with Path(__file__).with_name("dart-spans-v92.csv").open() as f:
+            spans = list(csv.DictReader(f))
+        with Path(__file__).with_name("depth-reviews.csv").open() as f:
+            reviewed = [r for r in csv.DictReader(f) if "dart-spans-v92.csv" in r["evidence"]]
+
+        def key(row):
+            return row["reference"], row["source_id"], row["target_id"], row["relation"]
+
+        rejected = {"TortureSigs.dart", "TortureGenericCalls.dart", "broken-shapes.dart"}
+        evidence = {key(r): r for r in spans if r["source"] not in rejected}
+        for pin in ("release", "development"):
+            self.assertEqual(sum(r["reference"] == pin for r in spans), 57)
+            self.assertEqual(sum(r["reference"] == pin for r in reviewed), 51)
+        self.assertCountEqual([key(r) for r in reviewed], list(evidence))
+        for r in reviewed:
+            item = evidence[key(r)]
+            self.assertEqual(r["only"], item["engine"])
+            self.assertEqual(Path(r["source_file"]).name, item["source"])
+            self.assertEqual(Path(r["target_file"]).name, item["destination"])
+            self.assertIn(item["diagnostics"], r["evidence"])
+            self.assertEqual(r["classification"], "CodeGraph defect")
+
+
+if __name__ == "__main__":
+    unittest.main()

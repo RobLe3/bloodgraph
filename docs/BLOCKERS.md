@@ -298,3 +298,25 @@ and recovers the independent alias and method use. The edit test verifies
 warning → clean → warning with rebuilt graphs. Keep open: a warning
 does not recover the lost type. Require a grammar-backed check of the
 full type and the surrounding declarations before clearing it.
+
+### DART-LIBRARY · #29 · unresolved relative calls
+
+On macOS ARM64, run the [library check](../benchmarks/DEPTH.md#dart-library-calls)
+on format 91. The old walker and resolver lacked a cross-file route
+for all 11 direct calls, which could hide real callers. Format 92
+stores explicit directives and follows visible exports. The local
+control passed 11/11 with no extras and matched clean rebuilds through
+23 states. Keep package, conditional, deferred and part resolution open.
+Require independent application cases and correct negative controls
+before treating an empty caller list as meaningful.
+
+### DART-EXTENSION · #29 · spurious construction target
+
+Index [extensions.dart](../tests/fixtures/dart/extensions.dart) on macOS
+ARM64. Format 91 used the receiver fallback as a declaration name and
+linked Map construction to an unnamed extension. This could misdirect
+impact queries. Format 92 gives unnamed extensions non-callable owner
+names. Four edit states passed: no false classes or constructor edge,
+all three methods retained, named extensions preserved, sync equal to
+rebuild. The pinned Map case also passed. This does not resolve general
+extension-member dispatch.

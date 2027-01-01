@@ -471,6 +471,8 @@ fn decode(
             "swift_nested"
         } else if r[4] == 251 {
             "swift_field"
+        } else if r[4] == 252 {
+            "dart_library"
         } else if r[4] == 225 {
             diagnostic.get_or_insert_with(|| {
                 "Python syntax tree contains errors; partial results".into()

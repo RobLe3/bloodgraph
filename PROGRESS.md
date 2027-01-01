@@ -2,6 +2,12 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Dart libraries and unnamed extensions — format 92, local only
+
+[Analyzer comparison](benchmarks/DEPTH.md#dart-library-calls): 0/11 → 11/11 imported calls, no extras. Both CodeGraph pins found 4/11 with eight extras. An unrelated Map construction no longer points at an unnamed extension. The 211-file comparison now has 1,984 differences, including changed containment identities. Strict review remains open: 835/825 unexplained differences, including 132 Dart pairs per pin, plus five unsupported relationships per pin.
+
+Offline `make test` passed, including 116 benchmark harness tests. Basic and dispatch controls passed 35/35 and 18/18. Verified 22 routing tests, including 27 Dart edit states, 153 contracts, 19 native tests, 91→92 sync and downgrade refusal, both Python controls, 492 SDK opens and 984 live responses. Each engine passed 27/27 module probes in each layout. Local evidence: `.build/dart92/extension/`. Next: the remaining Dart and Pascal differences. No new performance or release qualification.
+
 ## Swift values and stored receivers — format 91, local only
 
 [Compiler comparisons](benchmarks/DEPTH.md#swift-values-and-stored-receivers): 7/22 → 22/22 with zero extras. Both pins matched 16/22 with four extras. The separate controls passed 6/6 implicit calls, 2/2 shadowed names and 1/1 SwiftUI callback. All 12 known omissions per pin now match by use site. Two additional field-read pairs are intentional. The diagnostic count rose to 20 files because a dropped property suffix now triggers a warning.

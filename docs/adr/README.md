@@ -122,3 +122,4 @@
 - [120 Resolve typed Rust field calls before choosing a method body](120.md)
 - [121 Resolve implicit Swift receivers before global lookup](121.md)
 - [122 Resolve Swift value sites separately from invocations](122.md)
+- [123 Resolve Dart library calls through explicit directives](123.md)

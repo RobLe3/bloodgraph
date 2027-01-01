@@ -237,3 +237,10 @@ matched a clean index, including workspace identity. Format 90 refused
 reverse sync without changing those tables. Use matching binaries and a
 saved index or rebuild a separate copy for rollback. SwiftUI compiler
 controls need full Xcode on macOS, not for ordinary indexing.
+
+**Format 92.** In a disposable macOS ARM64 workspace the new reader
+rejected format 91. Explicit sync retained the workspace identity, added
+11 Dart import calls and removed a false call to an anonymous extension.
+The old writer refused the upgraded database. Reindexing matched the
+checked tables. Restore the matching old pair and consistent backup
+to roll back. This rehearsal did not touch a live client or installer.

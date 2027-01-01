@@ -51,6 +51,21 @@ def apply(kernel: Path, adapter: Path):
     readers(kernel, "cfml", CFML_PIN, CFML_FILES)
     readers(kernel, "ruby", RUBY_PIN, RUBY_FILES)
     edit(
+        "dart.rs",
+        ("w.flush_fn_ref_candidates();", "w.bg_library(tree.root_node());\n    w.flush_fn_ref_candidates();"),
+        (
+            "fn extract_name(&self, node: Node<'t>) -> String {",
+            """fn extract_name(&self, node: Node<'t>) -> String {
+        // The ON type is a receiver constraint, not a local declaration.
+        if node.kind() == "extension_declaration" && node.child_by_field_name("name").is_none() {
+            return format!("<extension@{}:{}>", self.line_of(node), self.col_of(node));
+        }""",
+        ),
+    )
+    with (kernel / "src/dart.rs").open("a") as out:
+        out.write("\n" + (adapter.parent / "dart_library.rs").read_text())
+
+    edit(
         "swift.rs",
         ("    tree_has_error: bool,", "    bg_owner_syntax: bool,\n    tree_has_error: bool,"),
         (

@@ -273,7 +273,7 @@ def invocation_sites(db, native, swift, values=False):
            JOIN nodes s ON s.id=e.source JOIN nodes t ON t.id=e.target
            WHERE s.file_path GLOB ? AND (? OR t.kind='class')
              AND (e.kind IN ('calls','instantiates') OR (? AND e.kind='references'))""",
-        ("*.swift" if swift else "*.dart", swift, swift and values),
+        ("*.swift" if swift else "*.dart", swift or values, values),
     )
     counts = Counter(rows)
     for (path, src, dst, name, kind, line), n in sorted(counts.items()):
@@ -328,6 +328,11 @@ def main():
         help="retain Dart class calls and constructions by owner, target and line",
     )
     reports.add_argument(
+        "--dart-uses",
+        action="store_true",
+        help="retain Dart calls, constructions and references for every target kind",
+    )
+    reports.add_argument(
         "--swift-sites",
         action="store_true",
         help="retain Swift calls and constructions by owner, target and line",
@@ -345,10 +350,10 @@ def main():
         files = corpus(repo, tree)
         graphs = {}
         swift = args.swift_sites or args.swift_uses
-        sites = [] if args.dart_sites or swift else None
+        sites = [] if args.dart_sites or args.dart_uses or swift else None
         for label, cmd in references(args).items():
             graph = extract_graph(
-                label, cmd, tree, base, files, sites=sites, swift=swift, values=args.swift_uses
+                label, cmd, tree, base, files, sites=sites, swift=swift, values=args.swift_uses or args.dart_uses
             )
             graphs[label] = graph
             if label == "bloodgraph":

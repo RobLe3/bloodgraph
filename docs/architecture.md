@@ -220,3 +220,8 @@ for the compiler comparison, not a runtime dependency.
 tree is available. The walker distinguishes first-class functions, types,
 stored fields and a limited set of method receivers. The worker checks
 their current declaration paths at publication, not by global spelling.
+
+[Dart library resolution](adr/123.md) separates syntax from visibility.
+The walker stores imports, exports and per-expression facts. At publication
+the worker walks only visible export paths inside the indexed manifest.
+The Dart analyzer runs separately on test data, never in the installed core.

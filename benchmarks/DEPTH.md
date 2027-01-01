@@ -12,7 +12,7 @@ python3 benchmarks/dispatch_sites.py --node "$NODE24" --diagnose
 
 All inputs live in disposable copies. No downloaded project is run. Read the CSV values: successful execution means the audit ran, not that parity passed.
 
-[Latest depth review (v91)](#swift-values-and-stored-receivers) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
+[Latest depth review (v92)](#dart-library-calls) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
 
 ## Three different questions
 
@@ -543,3 +543,94 @@ protocol suffix in preparse-composition.swift. The additional warning
 now makes that visible. **Strict review still fails:** 889/879 unresolved
 differences and five unsupported relationships per pin. Raw evidence:
 `.build/swift91/member/`; intermediate failures are retained separately.
+
+## Dart library calls
+
+[Matrix](depth-v92.csv) · [Analyzer spans](dart-spans-v92.csv) ·
+[Decisions](depth-reviews.csv) · [ADR 123](../docs/adr/123.md)
+
+On macOS ARM64, the [15-file control](../tests/fixtures/dart/imports)
+compares all cross-file call occurrences, including two on one line.
+The denominator excludes same-file calls and other relationship kinds.
+
+| Engine | Matched | Extra |
+|---|---:|---:|
+| Bloodgraph 91 | 0/11 | 0 |
+| Bloodgraph 92 | 11/11 | 0 |
+| CodeGraph release | 4/11 | 8 |
+| CodeGraph development | 4/11 | 8 |
+
+The [Dart analyzer](https://dart.dev/get-dart/archive) 3.14.5 rejected
+three unavailable functions and one ambiguous import. The harness
+changed each of three declaration arities separately and checked the
+affected lines and counts. An initial mutation also produced a secondary
+error in the ambiguous caller. Exclude that file only for mutations.
+All three indexers saw the same original files, including negative cases.
+The [library rules](https://dart.dev/language/libraries) distinguish
+exports from imports, private names, prefixes and visibility filters.
+
+Use an absolute Dart executable path and the two [pinned builds](LOOKUPS.md):
+
+```sh
+python3 benchmarks/dart_imports.py --dart "$DART" --node "$NODE24" --builds "$BUILDS" --bin-dir dist
+python3 tests/test_routes.py -k test_dart
+```
+
+The broader basic and dispatch controls were also repeated on this
+worker: 35/35 and 18/18 versus 33/35 and 15/18 for each pin. Each
+engine matched 27/27 module cases on both original and renamed inputs.
+Those small controls do not establish full language support.
+
+The edit controls cover 23 import states and four extension states.
+The analyzer accepted [extensions.dart](../tests/fixtures/dart/extensions.dart)
+without diagnostics. Format 91 and the first import fix treated two
+unnamed extensions as local classes and linked a Map construction
+to the extension. The revised walker retains all three methods without
+creating those two class names or that call.
+
+### Reviewing the pinned Dart differences
+
+The import fix alone did not change the 211-file matrix. The extension
+correction removed one wrong call per pin at TortureReadsTypes.dart:68.
+Two anonymous owners now differ from the pins, as do the qualified
+names of their methods. Eight directed containment differences per pin
+record the changed owner IDs, not eight missing members. The raw
+two-pin inventory rose from 1,970 to 1,984. Only Dart changed.
+
+To repeat, use a fresh directory for the 21 Dart sources. Set
+`CODEGRAPH_SRC` to the development checkout and use the pinned release
+CLI on PATH. The analyzer is expected to reject the intentionally
+incomplete sources. It never needs a package install.
+
+```sh
+export CODEGRAPH_SRC="$BUILDS/development"
+python3 benchmarks/language_depth.py --node "$NODE24" --oracle "$CODEGRAPH_SRC" --release-dist "$BUILDS/release/dist" --dart-uses > uses.csv
+python3 benchmarks/language_depth.py --node "$NODE24" --oracle "$CODEGRAPH_SRC" --release-dist "$BUILDS/release/dist" --differences > diff.csv
+mkdir dart-only
+git -C "$CODEGRAPH_SRC" archive 84428f9836c126e8fff812c0e4bb592d0bc3f13f '__tests__/fixtures/kernel-parity/*.dart' | tar -xf - -C dart-only --strip-components=3
+(cd dart-only && "$DART" analyze --format=machine .) > analyzer.log || test $? = 3
+python3 benchmarks/dart_evidence.py dart-only analyzer.log uses.csv diff.csv > spans.csv
+cmp spans.csv benchmarks/dart-spans-v92.csv
+python3 benchmarks/depth_review.py diff.csv --strict > review.csv
+```
+
+The [span check](dart_evidence.py) requires a rejection at every
+same-spelling token on every reported line, using UTF-16 columns.
+It does not assign verdicts. Of 57 candidates per pin, six had syntax
+errors in the source file and stay open. For the other 51, the directives
+also provide no path to the specific local destination selected by the
+pin. Those 13 calls, ten constructions and 28 references are incorrect
+on this manifest. Missing packages alone would not prove this. This
+says nothing about which external declarations a complete project uses.
+
+For the local call in TortureInitializers.dart:18, adding a required
+argument to the local declaration on line 15 produced one new arity
+error there. Changing the other declaration selected by both pins at
+TortureAnnotatedComments.dart:173 affected only line 174 of that file.
+The ledger counts the right and wrong destinations separately.
+
+Strict review **still fails**: 835 release and 825 development differences
+lack evidence, including 132 Dart differences per pin. Five unsupported
+relationships per pin remain. Local measurements, failed trials and
+binary identities: `.build/dart92/`, final worker under `extension/`.
+No speed, memory or language-wide parity claim follows from these checks.
