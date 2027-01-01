@@ -92,3 +92,4 @@
 - [090 Resolve explicit local Dart constructions once](090.md)
 - [091 Hydrate ordered SDK pages in one snapshot](091.md)
 - [092 Follow destructured parameter bindings, not property spellings](092.md)
+- [093 Respect the scope of local pattern bindings](093.md)

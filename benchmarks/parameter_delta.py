@@ -1,4 +1,4 @@
-"""Audit removed TS calls against lexical parameter declarations, not signatures."""
+"""Audit removed TS calls against lexical declarations, not signatures."""
 
 from argparse import ArgumentParser
 from collections import Counter, defaultdict
@@ -34,6 +34,9 @@ def audit(args):
     project = args.project
     kinds = ("parameter_call", "default_parameter_call" if args.patterns else "parameter_call")
     mode = "call-parameter-patterns" if args.patterns else "call-parameters"
+    if args.locals:
+        kinds = ("local_pattern_call", "local_pattern_call")
+        mode = "call-local-patterns"
     manifest = check_inputs(args.source)
     with TemporaryDirectory() as tmp:
         base = Path(tmp).resolve()
@@ -76,7 +79,10 @@ if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--project", choices=("typescript", "codegraph", "excalidraw"),
                         default="typescript")
-    parser.add_argument("--patterns", action="store_true",
+    controls = parser.add_mutually_exclusive_group()
+    controls.add_argument("--locals", action="store_true",
+                          help="require lexical patterns, loop or catch declarations")
+    controls.add_argument("--patterns", action="store_true",
                         help="require binding elements inside formal parameters, including defaults")
     parser.add_argument("--previous", required=True, type=Path)
     parser.add_argument("--candidate", required=True, type=Path)

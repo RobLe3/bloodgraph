@@ -99,3 +99,5 @@ The [optional SDK search boundary](adr/076.md) lets a session retrieve a single 
 [Dart construction ownership](adr/090.md) stays in the extraction adapter. It has the original syntax positions needed to distinguish duplicate visits from separate expressions. Same-file construction edges are replaced with their file; they do not depend on global name lookup.
 
 [Parameter patterns](adr/092.md) belong to the TS/JS extraction adapter. It supplies a lexical witness, not a prediction of the runtime argument. The SDK [hydrates ranked pages](adr/091.md) without reimplementing Blood ordering.
+
+[Lexical pattern witnesses](adr/093.md) are scoped to a block, loop or catch. The parser drops its block cache with the file. The graph retains an unresolved local reference rather than a guessed global or callback target.

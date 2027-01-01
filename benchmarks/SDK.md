@@ -191,3 +191,7 @@ Retained scripts and raw evidence in `.build/sdk64/`. Use the clean local candid
 ## Format 65 reader controls
 
 Only the SDK format gate changed from 17bf866. On the staged pair, ownership, schema, lifecycle, ranking, page hydration, traversal, context, source, cycles and reopen passed. Separate 1/8/32-reader controls passed all 492 openings and queries plus 492 uncommitted and 492 committed observations. No new latency claim.
+
+## Format 66 reader controls
+
+On the isolated macOS ARM64 pair, ownership, lifecycle, ranking, batch counts, lookup, traversal, context, source, cycles and reopen passed. Initializations and queries: 492/492. Live responses: 984/984. The matching SDK changed the format gate only, with no speed claim.

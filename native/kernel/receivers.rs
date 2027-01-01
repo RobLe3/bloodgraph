@@ -136,10 +136,52 @@ impl<'t> Walker<'t> {
         }
     }
 
+    // Cache only direct lexical pattern declarations per block. A
+    // sibling block's names do not escape, and var needs its own
+    // function-scope analysis. Never inspect a computed key for names.
+    fn local_pattern_call(&mut self, scope: Node<'t>, name: &str) -> bool {
+        let pattern = match scope.kind() {
+            "catch_clause" => scope.child_by_field_name("parameter"),
+            "for_in_statement" if scope.child_by_field_name("kind")
+                .is_some_and(|k| matches!(k.kind(), "const" | "let")) =>
+            {
+                scope.child_by_field_name("left")
+            }
+            "statement_block" => {
+                let patterns = self.bg_patterns.entry(scope.id()).or_insert_with(|| {
+                    let mut patterns = Vec::new();
+                    for stmt in scope.named_children(&mut scope.walk()) {
+                        if stmt.kind() != "lexical_declaration" {
+                            continue;
+                        }
+                        for decl in stmt.named_children(&mut stmt.walk()) {
+                            if let Some(p) = decl.child_by_field_name("name").filter(|p| {
+                                matches!(p.kind(), "array_pattern" | "object_pattern") && !p.has_error()
+                            }) {
+                                patterns.push(p);
+                            }
+                        }
+                    }
+                    patterns
+                });
+                if patterns.is_empty() {
+                    return false;
+                }
+                return self.bg_patterns[&scope.id()].iter().any(|&p| {
+                    self.text(p).contains(name) && self.parameter_pattern(p, name, false, 0).is_some()
+                });
+            }
+            _ => None,
+        };
+        pattern.is_some_and(|p| {
+            !p.has_error() && self.parameter_pattern(p, name, false, 0).is_some()
+        })
+    }
+
     // A bare call through a parameter belongs to that binding, not to
     // the same-named module declaration. A default is conditional, not
     // evidence of the actual argument. Preserve the distinction.
-    fn parameter_call(&mut self, callee: Node<'t>) -> Option<u8> {
+    fn scoped_call(&mut self, callee: Node<'t>) -> Option<u8> {
         if callee.kind() != "identifier" {
             return None;
         }
@@ -147,13 +189,14 @@ impl<'t> Walker<'t> {
         let mut current = callee;
         while let Some(owner) = current.parent() {
             current = owner;
-            if !super::is_function_type(owner.kind()) && owner.kind() != "method_definition" {
+            let lexical = self.local_pattern_call(owner, name);
+            if !lexical && !super::is_function_type(owner.kind()) && owner.kind() != "method_definition" {
                 continue;
             }
-            let mut slot = owner
+            let mut slot = if lexical { Some(216) } else { owner
                 .child_by_field_name("parameter")
                 .filter(|p| p.kind() == "identifier" && self.text(*p) == name)
-                .map(|_| 215);
+                .map(|_| 215) };
             if let Some(params) = owner.child_by_field_name("parameters") {
                 if params.has_error() {
                     return None;

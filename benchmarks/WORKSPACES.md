@@ -114,3 +114,7 @@ Against [the format-60 source baseline](#nested-receiver-audit-on-format-60), th
 ## Format 65 parameter replay
 
 Compared the source-only Excalidraw inventory with the retained format-63 output before using the new baseline. Exactly one [compiler-supported correction](RECEIVERS.md#destructured-parameters-on-format-65), no additions. The same occurrence disappeared in all four inventories: source, metadata added by sync, clean enriched rebuild and workspace removal. With metadata, 4,627 additions and 1,540/1,540 positives; no losses relative to that build's source-only graph. After removal the complete stored graph matched the starting graph. No new claim about the 37 binding-only additions. Local reproducer: `.build/params65/checkworkspace.py`.
+
+## Local scope replay
+
+A single Excalidraw call occurrence disappeared in the format 65 → 66 source comparison. Checked the exact removed occurrence against all four inventories: source, enriched sync, enriched rebuild and removal. All four had the same removal and no additions relative to their previous counterparts. All 1,540 enriched compiler-backed sites remained; adding and removing metadata produced the expected clean graphs. The result does not adjudicate the 37 binding-only additions.

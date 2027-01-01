@@ -118,3 +118,5 @@ A development build on macOS ARM64 exited with signal 9 from `dist`. The freshly
 **Format 64.** On macOS ARM64 a disposable format-63 Dart index rejected reads from the newer pair before sync. Explicit sync recovered the missing construction without editing the source, kept the original owner and matched reindexing. The older writer refused the upgraded index. This did not test a packaged installer or a live workspace.
 
 **Format 65.** On macOS ARM64, an isolated 64 → 65 upgrade rejected a stale read, rebuilt the parameter facts on explicit sync without a source change, preserved ownership, refused the old writer and matched a clean reindex. Use a disposable copy for testing.
+
+**Format 66.** A synthetic format-65 loop fixture on macOS ARM64 rejected a stale read, re-extracted the file on explicit sync while retaining the workspace owner, refused the old writer and matched a clean build. It did not touch a live project.

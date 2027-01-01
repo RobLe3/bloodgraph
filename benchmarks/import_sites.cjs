@@ -35,7 +35,7 @@ const program = ts.createProgram([...files.keys()], options, {
 });
 const checker = program.getTypeChecker();
 const mode = process.argv[5] ?? "imports";
-if (mode === "call-targets" || mode === "call-implementations" || mode === "call-fields" || mode === "call-bindings" || mode === "call-parameters" || mode === "call-parameter-patterns") {
+if (mode === "call-targets" || mode === "call-implementations" || mode === "call-fields" || mode === "call-bindings" || mode === "call-parameters" || mode === "call-parameter-patterns" || mode === "call-local-patterns") {
   // Inspect the property symbol independently. A field can hold a wrapped
   // function or implement a contract without owning the selected signature.
   function fieldOrigin(expr) {
@@ -101,7 +101,7 @@ if (mode === "call-targets" || mode === "call-implementations" || mode === "call
             decl = bindings?.length === 1 && ts.isParameter(bindings[0]) &&
               ts.isIdentifier(bindings[0].name) ? bindings[0] : undefined;
           }
-          if (mode === "call-parameter-patterns") {
+          if (mode === "call-parameter-patterns" || mode === "call-local-patterns") {
             // A binding element may instead be a local declarator. Walk
             // only through enclosing patterns up to a formal parameter.
             const bindings = ts.isIdentifier(node.expression)
@@ -109,8 +109,21 @@ if (mode === "call-targets" || mode === "call-implementations" || mode === "call
             const value = bindings?.length === 1 ? bindings[0] : undefined;
             let owner = value;
             while (owner && ts.isBindingElement(owner)) owner = owner.parent.parent;
-            decl = value && ts.isBindingElement(value) && ts.isIdentifier(value.name) &&
-              owner && ts.isParameter(owner) ? value : undefined;
+            if (mode === "call-parameter-patterns") {
+              decl = value && ts.isBindingElement(value) && ts.isIdentifier(value.name) &&
+                owner && ts.isParameter(owner) ? value : undefined;
+            } else {
+              decl = undefined;
+              if (owner && ts.isVariableDeclaration(owner) && ts.isIdentifier(value.name)) {
+                const list = owner.parent;
+                const lexical = ts.isVariableDeclarationList(list) &&
+                  (list.flags & (ts.NodeFlags.Let | ts.NodeFlags.Const));
+                if (ts.isCatchClause(list) || (lexical && (ts.isBindingElement(value) ||
+                    ts.isForInStatement(list.parent) || ts.isForOfStatement(list.parent)))) {
+                  decl = value;
+                }
+              }
+            }
           }
           const dest = decl?.getSourceFile();
           const target = dest && decl.name?.text ? [

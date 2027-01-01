@@ -2,7 +2,15 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
-## Latest development build — 2027-01-01, format 65
+## Latest development build — 2027-01-01, format 66
+
+[Local pattern scopes](benchmarks/RECEIVERS.md#local-pattern-scopes-on-format-66): two more compiler-supported corrections, one Microsoft and one Excalidraw. 45,709/45,890 identities retained; 1,540/1,540 enriched workspace positives. Local draft IMPORT-PATTERN records unresolved destructured namespace calls. No claim about runtime callback targets.
+
+Staged pair `.build/locals66/lexical1/dist/`. 113 contract tests, 22 compiler tests, 17 native tests, [reader controls](benchmarks/SDK.md#format-66-reader-controls) and an isolated upgrade passed. No installation or registration changes. Keep SDK timing and depth evidence tied to format 64 and standard edit evidence tied to format 63.
+
+[Maximum load](benchmarks/stress-v66-locals.csv): 30/30 timely, correct and fully covered, 3/3 rebuilds, slowest 1,059.441 ms. [Unpaired median increase](benchmarks/EDITS.md#format-66-maximum-load). Local evidence: `.build/locals66/evidence.json` and `.build/params65/evidence.json`.
+
+## Prior development build — 2027-01-01, format 65
 
 [Parameter patterns](benchmarks/RECEIVERS.md#destructured-parameters-on-format-65): 11 compiler-supported corrections, 45,709/45,890 prior exact answers preserved by identity. [Workspace positives](benchmarks/WORKSPACES.md#format-65-parameter-replay) 1,540/1,540. New local draft LOCAL-SHADOW: six false calls involving locals, loops or catch parameters. Keep #29 open.
 

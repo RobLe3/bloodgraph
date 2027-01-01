@@ -72,6 +72,40 @@ export class Worker extends Base {
             self.assertCountEqual([[r["path"], r["name"], r["first"]] for r in rows],
                                   [answer[2] for answer in answers])
 
+    def test_block_loop_and_catch_symbols_are_not_module_calls(self):
+        for suffix in ("ts", "js"):
+            source = """function tick() {}
+function destruct(input) {const {tick} = input;tick()}
+function loop(items) {for (const tick of items) tick()
+  tick()}
+function caught() {try{} catch(tick){tick()}
+  tick()}
+function renamed(input) {const {tick: other} = input;tick()}
+function captured(input) {let [{run: tick}] = input;return () => tick()}
+"""
+            name = "probe." + suffix
+            with TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                observed = compiler_calls(
+                    root, {name: source}, name, list(range(2, 9)), "call-local-patterns"
+                )
+                local = [2, 3, 5, 8]
+                self.assertEqual(observed, [
+                    [name, line, [name, "tick", line] if line in local else None]
+                    for line in range(2, 9)
+                ])
+                work = root / "probe"
+                cli(work, "index")
+                with closing(sqlite3.connect(work / ".bloodgraph/index.sqlite")) as db:
+                    refs = db.execute(
+                        "SELECT line FROM refs WHERE name='tick' "
+                        "AND kind='local_pattern_call' ORDER BY line"
+                    ).fetchall()
+                    self.assertEqual(refs, [(line,) for line in local])
+                    self.assertEqual(db.execute(
+                        "SELECT line FROM edges WHERE kind='calls' ORDER BY line"
+                    ).fetchall(), [(4,), (6,), (7,)])
+
     def test_parameter_patterns_exclude_keys_initializers_and_locals(self):
         for suffix in ("ts", "js"):
             source = """function tick() {}

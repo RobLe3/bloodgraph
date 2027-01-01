@@ -298,11 +298,11 @@ if not marker.exists() or marker.read_text() != stamp:
         ),
         (
             "stack: Vec<Scope>,",
-            "stack: Vec<Scope>, callback_owner: Option<u32>, bg_locals: std::collections::HashMap<usize, extractors::Locals<'t>>, bg_type_masks: std::collections::HashMap<usize, std::collections::HashSet<&'t str>>,",
+            "stack: Vec<Scope>, callback_owner: Option<u32>, bg_locals: std::collections::HashMap<usize, extractors::Locals<'t>>, bg_patterns: std::collections::HashMap<usize, Vec<Node<'t>>>, bg_type_masks: std::collections::HashMap<usize, std::collections::HashSet<&'t str>>,",
         ),
         (
             "stack: Vec::new(),",
-            "stack: Vec::new(), callback_owner: None, bg_locals: Default::default(), bg_type_masks: Default::default(),",
+            "stack: Vec::new(), callback_owner: None, bg_locals: Default::default(), bg_patterns: Default::default(), bg_type_masks: Default::default(),",
         ),
         (
             'self.push_ref(self.top_row(), name, edge_kind_index("calls").unwrap(), node);',
@@ -407,7 +407,7 @@ if not marker.exists() or marker.read_text() != stamp:
     if original.count(bare) != 1:
         raise ValueError("unexpected call callee normalization")
     original = original.replace(bare, bare + """
-        if let Some((id, kind)) = func.and_then(|id| self.parameter_call(id).map(|kind| (id, kind))) {
+        if let Some((id, kind)) = func.and_then(|id| self.scoped_call(id).map(|kind| (id, kind))) {
             let name = self.text(id).to_owned();
             self.push_ref(self.top_row(), &name, kind, id);
             return;

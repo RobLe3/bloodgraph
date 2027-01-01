@@ -443,3 +443,13 @@ Against format 64, the 45,709 correct source-only controls remained correct by i
 Reproduce with the [format-63 commands](#plain-parameters-on-format-63) using V64 and V65. Add `--patterns --project typescript` to `parameter_delta.py`, then repeat with `--project excalidraw`. Run the new `destructured_parameter_calls` contract and `tests/call_targets.py` against the matching binaries. These are development controls, not release evaluation.
 
 Separate negative probes still found unrelated global `tick` calls for `const {tick} = input; tick()`, `for (const tick of items) tick()` and `catch (tick) { tick() }` in TS and JS. Each requires its own scope boundary. Keep LOCAL-SHADOW open.
+
+## Local pattern scopes on format 66
+
+[ADR 093](../docs/adr/093.md) · [Preservation](preservation-v66.csv) · [Call changes](call-delta-v66.csv) · [Compiler checks](locals-v66.jsonl).
+
+The expanded regression fixture against format 65 returned thirteen direct relationships instead of seven. Format 66 kept the seven expected links independently in TS and JS, including calls after scope exit and a nearer nested function. Renaming a bound identifier to a property key restored the global link. Both edits matched rebuilds. Separate TypeScript compiler probes checked lexical declarations at seven call lines for each language, including closures. No project code ran.
+
+On the public development inputs, one Microsoft and one Excalidraw occurrence were removed, no other site differences. Both callee identifiers resolve to local bindings in the compiler. This evidence rejects the old name-based target; it does not identify a runtime value. The same 45,709/45,890 identities remain exact. [Workspace replay](WORKSPACES.md#local-scope-replay) retained all 1,540 positives. The 181 non-exact development answers are still open.
+
+Run the [previous procedure](#destructured-parameters-on-format-65) with V65 → V66, substituting `--locals` for `--patterns`. Use `python3 -B tests/test_contracts.py -k scoped_calls` on a matching build. In separate import probes neither build linked bare calls after destructuring a namespace import or a require result. This limitation still needs module evidence.

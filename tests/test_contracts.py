@@ -2587,6 +2587,48 @@ export function start(doc:Page) {doc.print();visit()}
             cli(self.root, "index")
             self.assertEqual(before, canonical(self.root))
 
+    def test_scoped_calls_do_not_reach_a_global_through_local_patterns(self):
+        for suffix in ("ts", "js"):
+            path = "local." + suffix
+            source = """function tick() {}
+function destruct(input) { const {tick} = input; tick() }
+function array(input) { let [{fn: tick}] = input; return () => tick() }
+function loop(items) { for (const tick of items) tick()
+  tick() }
+function loopAlias(items) { for (let {fn: tick} of items) { (()=>tick())() } }
+function caught() { try {} catch (tick) { tick() }
+  tick() }
+function key(input) { const {tick: other} = input; tick() }
+function shadow(items) { for (const tick of items) { { function tick() {} tick() } } }
+function other(items) { for (const {tick: cb} of items) tick() }
+function outer(input) { { const {tick} = input; tick() }
+  tick() }
+function unbound() {tick()}
+"""
+            self.put(path, source)
+
+            def calls():
+                graph = canonical(self.root)
+                targets = {s[0]: s[4] for s in graph["symbols"]}
+                return sorted(
+                    (e[4], targets[e[2]]) for e in graph["edges"]
+                    if e[0] == path and e[3] in ("calls", "callback_calls")
+                )
+
+            cli(self.root, "index")
+            self.assertEqual(calls(), [
+                (5, "tick"), (8, "tick"), (9, "tick"), (10, "shadow::tick"),
+                (11, "tick"), (13, "tick"), (14, "tick"),
+            ], suffix)
+            for changed in (source.replace("const {tick}", "const {tick: other}"), source):
+                self.put(path, changed)
+                cli(self.root, "sync")
+                self.assertEqual((2, "tick") in calls(), changed != source)
+                before = canonical(self.root)
+                cli(self.root, "index")
+                self.assertEqual(before, canonical(self.root))
+            (self.root / path).unlink()
+
     def test_destructured_parameter_calls_follow_values_not_keys(self):
         for suffix in ("ts", "js"):
             path = "source." + suffix
