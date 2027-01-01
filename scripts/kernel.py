@@ -105,6 +105,8 @@ stamp = hashlib.sha256(
     + (adapter.parent / "ruby_relative.rs").read_bytes()
     + (adapter.parent / "ruby_class.rs").read_bytes()
     + (adapter.parent / "swift_owner.rs").read_bytes()
+    + (adapter.parent / "swift_values.rs").read_bytes()
+    + (adapter.parent / "swift_stored.rs").read_bytes()
     + (adapter.parent / "c_linkage.rs").read_bytes()
 ).hexdigest()
 if not marker.exists() or marker.read_text() != stamp:

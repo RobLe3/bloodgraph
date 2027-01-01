@@ -261,19 +261,19 @@ def diagnostics(files, graphs):
             )
 
 
-def invocation_sites(db, native, swift):
+def invocation_sites(db, native, swift, values=False):
     """Keep actual invocation lines and multiplicity, not just endpoint sets."""
     rows = db.execute(
         """SELECT s.path,e.src,e.dst,t.name,e.kind,e.line FROM edges e
            JOIN symbols s ON s.id=e.src JOIN symbols t ON t.id=e.dst
            WHERE s.path GLOB ? AND (? OR t.kind='class')
-             AND e.kind IN ('calls','instantiates')"""
+             AND (e.kind IN ('calls','instantiates') OR (? AND e.kind='references'))"""
         if native
         else """SELECT s.file_path,e.source,e.target,t.name,e.kind,e.line FROM edges e
            JOIN nodes s ON s.id=e.source JOIN nodes t ON t.id=e.target
            WHERE s.file_path GLOB ? AND (? OR t.kind='class')
-             AND e.kind IN ('calls','instantiates')""",
-        ("*.swift" if swift else "*.dart", swift),
+             AND (e.kind IN ('calls','instantiates') OR (? AND e.kind='references'))""",
+        ("*.swift" if swift else "*.dart", swift, swift and values),
     )
     counts = Counter(rows)
     for (path, src, dst, name, kind, line), n in sorted(counts.items()):
@@ -283,7 +283,7 @@ def invocation_sites(db, native, swift):
         )
 
 
-def extract_graph(label, cmd, tree, base, files, *, sites=None, swift=False):
+def extract_graph(label, cmd, tree, base, files, *, sites=None, swift=False, values=False):
     work = base / label
     home = base / (label + "-home")
     home.mkdir()
@@ -301,7 +301,7 @@ def extract_graph(label, cmd, tree, base, files, *, sites=None, swift=False):
         raise RuntimeError("uncheckpointed index")
     with closing(sqlite3.connect(path.as_uri() + "?immutable=1", uri=True)) as db:
         if sites is not None:
-            sites.extend(dict(engine=label, **row) for row in invocation_sites(db, bg, swift))
+            sites.extend(dict(engine=label, **row) for row in invocation_sites(db, bg, swift, values))
         return snapshot(db, bg, files)
 
 
@@ -332,6 +332,11 @@ def main():
         action="store_true",
         help="retain Swift calls and constructions by owner, target and line",
     )
+    reports.add_argument(
+        "--swift-uses",
+        action="store_true",
+        help="include Swift value and type references alongside calls and constructions",
+    )
     args = parser.parse_args()
     repo = Path(os.environ.get("CODEGRAPH_SRC", ROOT.parent / "codegraph")).resolve()
     with TemporaryDirectory() as tmp:
@@ -339,9 +344,12 @@ def main():
         tree = base / "inputs"
         files = corpus(repo, tree)
         graphs = {}
-        sites = [] if args.dart_sites or args.swift_sites else None
+        swift = args.swift_sites or args.swift_uses
+        sites = [] if args.dart_sites or swift else None
         for label, cmd in references(args).items():
-            graph = extract_graph(label, cmd, tree, base, files, sites=sites, swift=args.swift_sites)
+            graph = extract_graph(
+                label, cmd, tree, base, files, sites=sites, swift=swift, values=args.swift_uses
+            )
             graphs[label] = graph
             if label == "bloodgraph":
                 print(

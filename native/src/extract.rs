@@ -450,6 +450,27 @@ fn decode(
             "swift_instance"
         } else if r[4] == 242 {
             "swift_blocked"
+        } else if r[4] == 243 {
+            "swift_value"
+        } else if r[4] == 244 {
+            "swift_type"
+        } else if r[4] == 245 {
+            "swift_local"
+        } else if r[4] == 246 {
+            "swift_alias"
+        } else if r[4] == 247 {
+            "swift_init"
+        } else if r[4] == 248 {
+            diagnostic.get_or_insert_with(|| {
+                "Swift property type composition was not parsed; partial results".into()
+            });
+            continue;
+        } else if r[4] == 249 {
+            "swift_stored"
+        } else if r[4] == 250 {
+            "swift_nested"
+        } else if r[4] == 251 {
+            "swift_field"
         } else if r[4] == 225 {
             diagnostic.get_or_insert_with(|| {
                 "Python syntax tree contains errors; partial results".into()

@@ -215,3 +215,8 @@ from the current index's method identities. A blocked site cannot reenter
 file-level lookup. An extension added in another file can invalidate a
 candidate without a new parse of the caller. Swift is a test dependency
 for the compiler comparison, not a runtime dependency.
+
+[Swift value resolution](adr/122.md) retains individual sites while the
+tree is available. The walker distinguishes first-class functions, types,
+stored fields and a limited set of method receivers. The worker checks
+their current declaration paths at publication, not by global spelling.

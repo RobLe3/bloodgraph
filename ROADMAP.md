@@ -38,7 +38,7 @@ Every row needs executable evidence. A failed comparison is still a result; an u
 
 **First: [language quality and breadth](GOAL.md#language-quality-before-optimization).** Work from confirmed missing and incorrect relationships. Keep independent positive and negative controls for each fix. Review the [language ledger](benchmarks/DEPTH.md) against both pins and verify Blood separately. After this gate passes, profile equivalent workloads and reduce computation and memory. The performance tasks below remain required, not the current work order.
 
-Close the [Swift omissions](benchmarks/DEPTH.md#swift-instance-calls) by separating function values from calls, then checking type references, nested owners and closure receivers. Keep the six compiler-confirmed calls and the callback negative control intact.
+Preserve the [12 recovered Swift relationships](benchmarks/DEPTH.md#swift-values-and-stored-receivers) and negative controls. Check the seven uncertain differences, preview expansion and the unparsed property suffix. Prioritize the larger Dart and Pascal inventories next.
 
 Extend [Rust field resolution](benchmarks/DEPTH.md#rust-field-dispatch) to imported types and borrowed results with compiler-backed controls. Verify default and overridden methods independently. Never promote an unresolved generic bound to a concrete call.
 

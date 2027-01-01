@@ -230,3 +230,10 @@ workspace identity and Python coverage and matched a clean index on
 the checked tables. Format 89 refused reverse sync without changing
 those tables. Roll back with matching binaries and a saved format-89
 index or rebuild a separate copy. This does not qualify distribution upgrades.
+
+**Format 91.** In a disposable 90→91 rehearsal, status rejected the old
+format. Explicit sync added 15 Swift relationships. The checked tables
+matched a clean index, including workspace identity. Format 90 refused
+reverse sync without changing those tables. Use matching binaries and a
+saved index or rebuild a separate copy for rollback. SwiftUI compiler
+controls need full Xcode on macOS, not for ordinary indexing.

@@ -250,3 +250,9 @@ or runtime dispatch, and does not change the 35-family depth matrix.
 six compiler-checked direct calls without inventing a callback target.
 Seven more pairs now agree with each pin. Twelve known omissions per
 pin remain, including five references to functions used as values.
+
+[Format 91](../benchmarks/DEPTH.md#swift-values-and-stored-receivers)
+recovered those 12 Swift relationships per pin with matching use sites.
+Both references omitted three stored-field reads that Bloodgraph records.
+Seven Swift differences remain uncertain and preview expansion is not
+supported. This is not a general Swift project or framework qualification.

@@ -12,7 +12,7 @@ python3 benchmarks/dispatch_sites.py --node "$NODE24" --diagnose
 
 All inputs live in disposable copies. No downloaded project is run. Read the CSV values: successful execution means the audit ran, not that parity passed.
 
-[Latest depth review (v90)](#swift-instance-calls) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
+[Latest depth review (v91)](#swift-values-and-stored-receivers) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
 
 ## Three different questions
 
@@ -428,6 +428,8 @@ was copied into the graph.
 
 ## Swift instance calls
 
+Use checkout 54ea973 for the original v90 commands and ledger.
+
 [Matrix](depth-v90.csv) · [Recovered pairs](swift-resolved-v90.csv) · [Use sites](swift-sites-v90.csv)
 · [Executable comparison](swift_instances.py) · [Decision](../docs/adr/121.md)
 
@@ -478,3 +480,66 @@ no reliable type. Classification is not a fix. Across all languages,
 
 Local evidence: `.build/swift90/`, candidate `scope`. These checks do
 not measure speed, peak memory, or general Swift project resolution.
+
+## Swift values and stored receivers
+
+[Matrix](depth-v91.csv) · [Recovered identities](swift-resolved-v91.csv)
+· [Use sites](swift-uses-v91.csv) · [Decision](../docs/adr/122.md)
+
+Apple Swift 6.4.4 on macOS ARM64, 90 → 91. The compiler type-checked
+the [fixtures](../tests/fixtures/swift) without running the applications.
+Each cell is **matched / expected, extra edges**. Keep the controls
+separate. They do not measure performance.
+
+| Control | Bloodgraph 90 | Bloodgraph 91 | CodeGraph release | CodeGraph development |
+|---|---:|---:|---:|---:|
+| Values, types, construction and calls | 7/22, 0 | 22/22, 0 | 16/22, 4 | 16/22, 4 |
+| Implicit instance calls | 6/6, 0 | 6/6, 0 | 6/6, 1 | 6/6, 1 |
+| SwiftUI computed property → method | 0/1, 0 | 1/1, 0 | 1/1, 0 | 1/1, 0 |
+| Field and alias shadow a global enum | Not compared | 2/2, 0 | 2/2, 0 | 2/2, 0 |
+
+The first control keeps repeated columns and compares calls separately
+from function values. Both pins lost five repeated value occurrences and
+one nested target. They also linked four shadowed names to free functions.
+The first Bloodgraph fix lost the nested method after an unrelated
+conditional. Another build got **0/2 with two extras** on the shadow
+control. Both arms now prefer the declaring scope. A capture initializer
+also exposed a mistake in the test: constructing a local object is valid
+even though the property is no longer the receiver.
+
+Repeat with the [Swift harness](swift_instances.py) and both pinned builds:
+
+```sh
+export CODEGRAPH_SRC="$BUILDS/development"
+for option in --values --shadow; do
+  python3 benchmarks/swift_instances.py --bin-dir dist --builds "$BUILDS" --node "$NODE24" "$option"
+done
+DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer python3 benchmarks/swift_instances.py --bin-dir dist --builds "$BUILDS" --node "$NODE24" --stored
+python3 tests/test_routes.py -k test_swift
+for report in differences swift-uses; do
+  python3 benchmarks/language_depth.py --node "$NODE24" --oracle "$CODEGRAPH_SRC" --bin-dir dist --release-dist "$BUILDS/release/dist" "--$report" > "$report.csv"
+done
+cmp swift-uses.csv benchmarks/swift-uses-v91.csv
+python3 benchmarks/depth_review.py differences.csv --strict
+```
+
+The command-line tools lacked the SwiftUI State macro plugin. Changing
+the deployment target did not help. Full Xcode succeeded when its
+compiler applied its own plugin sandbox. A second outer sandbox prevented
+plugin startup. Both graph tools ran separately under the offline profile.
+No project plugin or downloaded project code was executed.
+
+In the 211-file comparison, all 12 previously missing pairs per pin
+match by directed endpoints, kind, line and multiplicity: nine references,
+two calls and one construction. Bloodgraph also records field reads of
+`store` at 20 and 39 in TortureWrappedCalls.swift and `rootQueue` at 28 in
+torture.swift. The pins omit those two pairs. The raw two-pin inventory
+fell from 1,990 to 1,970. Only the Swift rows changed. Its 32 remaining
+differences per pin comprise 16 reference defects, eight differences in
+representation, one unsupported preview and seven unresolved cases.
+
+The diagnostic count rose from 19 to 20 files. The parser already lost a
+protocol suffix in preparse-composition.swift. The additional warning
+now makes that visible. **Strict review still fails:** 889/879 unresolved
+differences and five unsupported relationships per pin. Raw evidence:
+`.build/swift91/member/`; intermediate failures are retained separately.

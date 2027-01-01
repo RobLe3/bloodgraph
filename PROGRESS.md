@@ -2,6 +2,12 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Swift values and stored receivers — format 91, local only
+
+[Compiler comparisons](benchmarks/DEPTH.md#swift-values-and-stored-receivers): 7/22 → 22/22 with zero extras. Both pins matched 16/22 with four extras. The separate controls passed 6/6 implicit calls, 2/2 shadowed names and 1/1 SwiftUI callback. All 12 known omissions per pin now match by use site. Two additional field-read pairs are intentional. The diagnostic count rose to 20 files because a dropped property suffix now triggers a warning.
+
+Offline `make test` passed, including 114 benchmark harness tests. Verified 19 routing tests, 153 contracts, 17 native tests, 90→91 sync and downgrade refusal, both Python controls, 492 SDK opens and 984 live responses. Strict review remains open: 889/879 unexplained differences and five unsupported relationships per pin. Local evidence: `.build/swift91/member/`. Next: Dart, Pascal and the remaining semantic gaps. Performance and release gates are unchanged.
+
 ## Swift instance lookup — format 90, local only
 
 [Compiler check](benchmarks/DEPTH.md#swift-instance-calls): 1/6 with four wrong targets → 6/6 with none. Both pins found all six with one extra each. Seven more Swift call pairs match each pin in the 211-file audit. Reviewing 35 more differences per pin identified 12 Bloodgraph defects. Strict review remains open: 889/879 unexplained differences, plus those defects and five unsupported relationships per pin.

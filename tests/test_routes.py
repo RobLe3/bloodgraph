@@ -344,6 +344,184 @@ func run(ready fn: () -> Bool) -> Bool { ready() }
             cli(self.root, "index")
             self.assertEqual(before, canonical(self.root))
 
+    def test_swift_values_and_types(self):
+        src = (Path(__file__).parent / "fixtures/swift/Values.swift").read_text()
+        self.put("Values.swift", src)
+        cli(self.root, "index")
+        values = [
+            ("bind", name, "references", line)
+            for name, line in (
+                ("first", 7), ("second", 7), ("first", 7), ("handle", 8),
+                ("second", 9), ("first", 10), ("handle", 11), ("handle", 12),
+            )
+        ]
+        fixed = [
+            ("nested", "nested::handle", "references", 18),
+            ("State::make", "State", "references", 26),
+            ("status", "Packet", "references", 29),
+            ("status", "State", "references", 30),
+            ("Panel", "Panel::Listener", "references", 35),
+            ("Packet", "Packet", "instantiates", 22),
+            ("Panel::Editor::run", "Panel::Editor::validate", "calls", 39),
+        ]
+
+        def verify(expected):
+            data = canonical(self.root)
+            q = {s[0]: s[4] for s in data["symbols"]}
+            got = [(q[x], q[y], kind, line) for _, x, y, kind, line, _ in data["edges"]
+                   if kind in ("calls", "references", "instantiates")
+                   and q[y] not in ("accept", "register")]
+            self.assertEqual(sorted(got), sorted(expected))
+            cli(self.root, "index")
+            self.assertEqual(data, canonical(self.root))
+
+        verify(values + fixed)
+        self.put("More.swift", "func first(_ arg: Int) {}")
+        cli(self.root, "sync")
+        verify(fixed + [r for r in values if r[1] != "first"])
+        (self.root / "More.swift").unlink()
+        cli(self.root, "sync")
+        verify(values + fixed)
+        for edit in [
+            src.replace("func bind()", "func bind(_ handle: () -> Void)"),
+            src.replace("func bind() {", "func bind() { let handle = {};"),
+            src.replace("func handle() {}", "func handle() {}; func handle(_ n: Int) {}", 1),
+            src.replace("func handle() {}", "#if DEBUG\nfunc handle() {}\n#endif", 1),
+        ]:
+            self.put("Values.swift", edit)
+            cli(self.root, "sync")
+            shifted = [(a, b, k, n + edit.count("#") if n > 3 else n)
+                       for a, b, k, n in values + fixed if b != "handle"]
+            verify(shifted)
+        self.put("Values.swift", src)
+        cli(self.root, "sync")
+        verify(values + fixed)
+
+    def test_swift_value_boundaries(self):
+        src = """func ready() {}
+func accept(_ value: () -> Void) {}
+func receive(_ maybe: (() -> Void)?) {
+    if let ready = maybe { accept(ready) }
+}
+func observe(_ ready: () -> Void) {
+    let list = [ready, ready]
+    _ = list
+}
+enum Mode { case on }
+struct Box {
+    static func ready() {}
+    typealias Event = () -> Void
+}
+struct Mail {
+    typealias Event = Int
+    var callback: Box.Event
+}
+func ignore(_ Mode: (on: Int, off: Int)) {
+    let value = Mode.on
+    _ = value
+    accept(Box.ready)
+}
+func raw() { ready() }
+"""
+        self.put("Main.swift", src)
+        cli(self.root, "index")
+        data = canonical(self.root)
+        names = {r[0]: r[4] for r in data["symbols"]}
+        self.assertEqual(
+            sorted((names[x], names[y], k) for _, x, y, k, _, _ in data["edges"]
+                   if k in ("calls", "references", "instantiates") and names[y] != "accept"),
+            [("ignore", "Box", "references"), ("raw", "ready", "calls")],
+        )
+
+    def test_swift_partial_property_recovery(self):
+        src = """extension Host {
+    final class Editor {
+        typealias Delegate = AnyObject
+        var item: (any Delegate)?
+        var other: Thing!
+          & Sendable
+        func ready() -> Bool { true }
+        func run() -> Bool { ready() }
+    }
+}
+"""
+        p = "Edit.swift"
+        for stage, edit in enumerate([src, src.replace("!\n          & Sendable", "?"), src]):
+            self.put(p, edit)
+            summary = cli(self.root, "sync" if stage else "index")
+            self.assertEqual(summary["incomplete"], int(stage != 1))
+            self.assertEqual(self.edges(), {
+                ((p, "Host::Editor"), (p, "Host::Editor::Delegate"), "references"),
+                ((p, "Host::Editor::run"), (p, "Host::Editor::ready"), "calls"),
+            })
+            before = canonical(self.root)
+            cli(self.root, "index")
+            self.assertEqual(before, canonical(self.root))
+
+    def test_swift_stored_receiver(self):
+        src = (Path(__file__).parent / "fixtures/swift/Screen.swift").read_text()
+        other = "final class Archive { func refresh() async throws {} }\n"
+        p = "Screen.swift"
+        for stage, (text, target) in enumerate([
+            (src, "Document"),
+            (src.replace("document = Document()", "document = Archive()"), "Archive"),
+            (src.replace("@State private var", "private let"), "Document"),
+            (src.replace("@State", "@Custom"), None),
+            (src.replace("task {", "task { [document = Archive()] in"), None),
+            (src.replace("task {", "task { let document = Archive();"), None),
+            (src.replace("task {", "task { document in"), None),
+            (src.replace("refresh()", "refresh(_ n: Int)", 1), None),
+            (src.replace("func refresh", "static func refresh"), None),
+            (src.replace("final class Document", "class Document"), None),
+            (src.replace("func refresh", "private func refresh"), None),
+            (src.replace("document.refresh()", "document.refresh(1)"), None),
+            (src.replace("import SwiftUI", "import OtherKit"), None),
+            (src, "Document"),
+        ]):
+            self.put(p, text + other)
+            cli(self.root, "sync" if stage else "index")
+            got = {y for x, y, kind in self.edges() if x == (p, "Screen::body") and kind == "calls"}
+            if stage in (4, 5):
+                # The initializer is a distinct, valid constructor. A local
+                # receiver must never be treated as the property here.
+                self.assertIn((p, "Archive"), got)
+                self.assertLessEqual(got, {(p, "Archive"), (p, "Archive::refresh")})
+            else:
+                self.assertEqual(got, {(p, f"{target}::refresh")} if target else set(), stage)
+            before = canonical(self.root)
+            cli(self.root, "index")
+            self.assertEqual(before, canonical(self.root))
+        self.put("Overload.swift", "extension Document { func refresh(_ n: Int) {} }")
+        cli(self.root, "sync")
+        self.assertNotIn(((p, "Screen::body"), (p, "Document::refresh"), "calls"), self.edges())
+        before = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(before, canonical(self.root))
+        (self.root / "Overload.swift").unlink()
+        cli(self.root, "sync")
+        self.assertIn(((p, "Screen::body"), (p, "Document::refresh"), "calls"), self.edges())
+
+    def test_swift_member_value_and_type_shadow_global(self):
+        src = (Path(__file__).parent / "fixtures/swift/Shadow.swift").read_text()
+        p = "Shadow.swift"
+        for stage, edit in enumerate([
+            src, src.replace("enum State { case waiting }", ""),
+            src.replace("let State =", "let value =").replace("State.waiting", "value.waiting"),
+            src,
+        ]):
+            self.put(p, edit)
+            cli(self.root, "sync" if stage else "index")
+            self.assertEqual(
+                {e for e in self.edges() if e[-1] == "references"},
+                {
+                    ((p, "Screen::current"), (p, "Screen::value" if stage == 2 else "Screen::State"), "references"),
+                    ((p, "Nested::current"), (p, "Nested::State"), "references"),
+                },
+            )
+            before = canonical(self.root)
+            cli(self.root, "index")
+            self.assertEqual(before, canonical(self.root))
+
     def test_self_not_top_level(self):
         self.put(
             "a.py",

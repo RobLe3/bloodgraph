@@ -52,14 +52,34 @@ def apply(kernel: Path, adapter: Path):
     readers(kernel, "ruby", RUBY_PIN, RUBY_FILES)
     edit(
         "swift.rs",
+        ("    tree_has_error: bool,", "    bg_owner_syntax: bool,\n    tree_has_error: bool,"),
+        (
+            "tree_has_error: tree.root_node().has_error(),",
+            "bg_owner_syntax: bg_owner_syntax(tree.root_node(), source),\n        tree_has_error: tree.root_node().has_error(),",
+        ),
+        (
+            "w.visit_node(tree.root_node());",
+            'if w.tree_has_error && w.bg_owner_syntax { w.push_ref_at(0, "composition", 248, tree.root_node()); }\n    w.visit_node(tree.root_node());',
+        ),
+        (
+            "w.flush_fn_ref_candidates();",
+            "w.bg_values(tree.root_node());\n    w.flush_fn_ref_candidates();",
+        ),
+        (
+            'self.push_ref_at(from_row, &type_name, edge_kind_index("references").unwrap(), node);',
+            'self.bg_field_alias(from_row, node);\n                self.push_ref_at(from_row, &type_name, edge_kind_index("references").unwrap(), node);',
+        ),
         (
             'self.push_ref_at(caller, &callee_name.clone(), edge_kind_index("calls").unwrap(), node);',
-            'let kind = self.bg_instance(node, func).unwrap_or_else(|| edge_kind_index("calls").unwrap());'
+            'if let Some(q) = self.bg_stored(node, func) { self.push_ref_at(caller, &q, 249, node); }\n            '
+            'let kind = if self.bg_struct_init(node, func) { 247 } else { self.bg_instance(node, func).unwrap_or_else(|| edge_kind_index("calls").unwrap()) };'
             '\n            self.push_ref_at(caller, &callee_name, kind, node);',
         ),
     )
     with (kernel / "src/swift.rs").open("a") as out:
         out.write("\n" + (adapter.parent / "swift_owner.rs").read_text())
+        out.write("\n" + (adapter.parent / "swift_values.rs").read_text())
+        out.write("\n" + (adapter.parent / "swift_stored.rs").read_text())
 
     edit(
         "ruby.rs",

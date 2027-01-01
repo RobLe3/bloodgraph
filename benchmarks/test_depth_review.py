@@ -101,6 +101,34 @@ class EndpointReview(unittest.TestCase):
                 self.assertEqual(sum(actual.values()), n)
                 self.assertEqual(actual, observed(peer, selected))
 
+    def test_swift_recovered_values_preserve_sites_not_just_pairs(self):
+        with Path(__file__).with_name("swift-uses-v91.csv").open() as f:
+            sites = list(csv.DictReader(f))
+        with Path(__file__).with_name("swift-resolved-v91.csv").open() as f:
+            fixed = list(csv.DictReader(f))
+        for peer in ("release", "development"):
+            pairs = {(r["source_id"], r["target_id"], r["relation"]) for r in fixed if r["reference"] == peer}
+            self.assertEqual(Counter(k for _, _, k in pairs), {"calls": 2, "references": 9, "instantiates": 1})
+
+            def observed(engine):
+                result = Counter()
+                for r in sites:
+                    key = (r["source_id"], r["target_id"], r["relation"])
+                    if r["engine"] == engine and key in pairs:
+                        result[key, r["path"], r["line"]] += int(r["occurrences"])
+                self.assertEqual({key for key, _, _ in result}, pairs)
+                return result
+
+            actual = observed("bloodgraph")
+            self.assertEqual(sum(actual.values()), 12)
+            self.assertEqual(actual, observed(peer))
+        self.assertEqual(
+            sorted((r["name"], r["line"], r["occurrences"]) for r in sites
+                   if r["engine"] == "bloodgraph" and r["relation"] == "references"
+                   and r["name"] in ("store", "rootQueue")),
+            [("rootQueue", "28", "1"), ("store", "20", "1"), ("store", "39", "1")],
+        )
+
     def test_reviewed_subset_is_not_the_inventory(self):
         with Path(__file__).with_name("depth-v48.csv").open() as matrix:
             with self.assertRaises(ValueError):

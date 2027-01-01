@@ -1,10 +1,87 @@
+// Swift's composition rewrite can leave an orphan "& Protocol" after
+// an implicitly unwrapped property type. It cannot change the scopes of
+// sibling declarations. Preserve the warning and reject all other errors.
+fn bg_owner_syntax(root: Node, src: &str) -> bool {
+    if !root.has_error() {
+        return true;
+    }
+    let mut pending = vec![root];
+    let mut found = false;
+    while let Some(n) = pending.pop() {
+        if n.is_missing() {
+            return false;
+        }
+        if n.is_error() {
+            let Some(field) = n.prev_named_sibling() else {
+                return false;
+            };
+            let Some(tail) = src[n.byte_range()].strip_prefix('&') else {
+                return false;
+            };
+            let suffix = tail.trim();
+            if n.parent().is_none_or(|p| p.kind() != "class_body")
+                || field.kind() != "property_declaration"
+                || field.has_error()
+                || !src[field.byte_range()].trim_end().ends_with('!')
+                || !field
+                    .named_children(&mut field.walk())
+                    .any(|c| c.kind() == "type_annotation")
+                || field.child_by_field_name("value").is_some()
+                || !suffix.starts_with(|c: char| c.is_ascii_uppercase())
+                || !suffix
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '_')
+            {
+                return false;
+            }
+            found = true;
+        } else {
+            pending.extend(n.children(&mut n.walk()).filter(|c| c.has_error()));
+        }
+    }
+    found
+}
+
+// Directives surrounding unrelated declarations don't change this owner.
+fn bg_conditional_owner(mut n: Node, src: &str) -> bool {
+    if !src.contains('#') {
+        return false;
+    }
+    while let Some(p) = n.parent() {
+        if p.kind() == "source_file" {
+            break;
+        }
+        n = p;
+    }
+    if src[n.byte_range()].contains('#') {
+        return true;
+    }
+    let mut depth = 0usize;
+    while let Some(prev) = n.prev_named_sibling() {
+        if prev.kind() == "directive" {
+            let d = &src[prev.byte_range()];
+            if d.starts_with("#endif") {
+                depth += 1;
+            }
+            if d.starts_with("#if") {
+                if depth == 0 {
+                    return true;
+                }
+                depth -= 1;
+            }
+        }
+        n = prev;
+    }
+    depth != 0
+}
+
 // Keep bare instance calls out of file-level lexical lookup. The walker
 // still owns the original call node (and can distinguish .name from name).
 impl<'t> Walker<'t> {
     fn bg_instance(&self, call: Node<'t>, func: Node<'t>) -> Option<u8> {
         const INSTANCE: u8 = 241;
         const BLOCKED: u8 = 242;
-        if self.tree_has_error
+        if !self.bg_owner_syntax
             || func.kind() != "simple_identifier"
             || !matches!(self.stack.last()?.kind, "method" | "function")
         {
@@ -37,7 +114,10 @@ impl<'t> Walker<'t> {
         if caller.kind() != "function_declaration"
             || body.kind() != "class_body"
             || owner.kind() != "class_declaration"
-            || owner.parent()?.kind() != "source_file"
+            || !(owner.parent()?.kind() == "source_file"
+                || (owner.parent()?.kind() == "class_body"
+                    && owner.parent()?.parent()?.kind() == "class_declaration"
+                    && owner.parent()?.parent()?.parent()?.kind() == "source_file"))
         {
             return None;
         }
@@ -74,7 +154,7 @@ impl<'t> Walker<'t> {
             || !plain(caller)
             || !(header.starts_with("final class ") || header.starts_with("struct "))
             || header.contains([':', '<', '@'])
-            || self.src.contains('#')
+            || bg_conditional_owner(owner, self.src)
         {
             return Some(BLOCKED);
         }

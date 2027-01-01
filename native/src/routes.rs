@@ -29,6 +29,47 @@ pub fn link(db: &Connection) -> Res<()> {
          SELECT path,src,min(dst),relation,line,1 FROM candidates
          GROUP BY site HAVING count(*)=1;"
     )?;
+    // A reference to a function value is not a call. Require an exact
+    // declaration path, and recheck competing overloads on every sync.
+    db.execute_batch(
+        "INSERT INTO edges
+         SELECT r.path,r.src,min(t.id),
+                CASE WHEN r.kind='swift_init' THEN 'instantiates' ELSE 'references' END,r.line,1
+         FROM files f CROSS JOIN refs r INDEXED BY refs_path ON r.path=f.path
+         JOIN symbols a ON a.id=r.src AND a.path=r.path
+         CROSS JOIN symbols t INDEXED BY sym_path ON t.path=r.path AND t.name=r.name
+         WHERE f.lang='swift' AND r.kind IN ('swift_value','swift_type','swift_local','swift_alias','swift_init','swift_nested','swift_field')
+           AND (r.kind='swift_value' AND t.kind='function' AND t.q=t.name
+             OR r.kind='swift_local' AND t.kind='function' AND t.q=a.q||'::'||t.name
+             OR r.kind='swift_type' AND t.kind IN ('class','enum','struct') AND t.q=t.name
+             OR r.kind='swift_alias' AND t.kind='type_alias' AND t.q=a.q||'::'||t.name
+             OR r.kind='swift_init' AND t.kind='struct' AND t.id=a.id
+             OR a.kind='method' AND t.q=substr(a.q,1,length(a.q)-length(a.name))||t.name
+                AND (r.kind='swift_nested' AND t.kind IN ('type_alias','class','struct','enum')
+                  OR r.kind='swift_field' AND t.kind='field'))
+           AND NOT (r.kind='swift_type' AND a.kind='method' AND EXISTS (
+             SELECT 1 FROM symbols x INDEXED BY sym_q JOIN files z ON z.path=x.path
+             WHERE x.q=substr(a.q,1,length(a.q)-length(a.name))||r.name AND z.lang='swift'))
+           AND NOT EXISTS (SELECT 1 FROM symbols x INDEXED BY sym_q JOIN files z ON z.path=x.path
+             WHERE x.q=t.q AND z.lang='swift' AND x.id!=t.id
+               AND (r.kind!='swift_local' OR x.path=t.path))
+         GROUP BY r.rowid HAVING count(*)=1;"
+    )?;
+    // A competing receiver, method, or shadowed framework attribute
+    // invalidates stored-property dispatch when another Swift file changes.
+    db.execute_batch(
+        "INSERT INTO edges
+         SELECT r.path,r.src,min(t.id),'calls',r.line,1
+         FROM files f CROSS JOIN refs r INDEXED BY refs_path ON r.path=f.path
+         JOIN symbols a ON a.id=r.src AND a.path=r.path AND a.kind='property'
+         CROSS JOIN symbols t INDEXED BY sym_q ON t.q=r.name AND t.path=r.path AND t.kind='method'
+         JOIN symbols c ON c.q=substr(t.q,1,instr(t.q,'::')-1) AND c.kind='class' AND c.path=r.path
+         WHERE f.lang='swift' AND r.kind='swift_stored'
+           AND NOT EXISTS (SELECT 1 FROM symbols x INDEXED BY sym_q JOIN files z ON z.path=x.path
+             WHERE x.q IN (t.q,c.q,'State','Observable',substr(a.q,1,instr(a.q,'::')+1)||c.name)
+               AND z.lang='swift' AND x.id NOT IN (t.id,c.id))
+         GROUP BY r.rowid HAVING count(*)=1;"
+    )?;
     // Limit a bare call to the declaring owner. Overloads require a
     // separate argument-type resolver: never choose by declaration order.
     db.execute_batch(

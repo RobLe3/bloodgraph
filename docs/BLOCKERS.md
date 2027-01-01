@@ -259,7 +259,7 @@ still need separate evidence.
 
 ### SWIFT-DEPTH · #29, #31 · missing values, types and member calls
 
-**Open, format 90, macOS ARM64.** Replay the 211-file comparison and
+**Original finding, format 90, macOS ARM64.** Replay the 211-file comparison and
 filter the [ledger](../benchmarks/depth-reviews.csv) for Swift. Each pin
 exposes the same 12 missing relationships: five function values, four
 type references, a construction and two calls. For example, the array
@@ -271,3 +271,30 @@ Add scope-aware value and type facts and verify them against Swift,
 including shadows, mutations and clean rebuilds. Require exact endpoints
 and relationship kinds. Review the separate preview macro and seven
 uncertain Swift differences before claiming parity.
+
+**Format 91 follow-up.** The [site audit](../benchmarks/DEPTH.md#swift-values-and-stored-receivers)
+matched all 12 previously identified omissions per pin. Keep SWIFT-DEPTH
+open: the seven uncertain differences and the preview macro still need
+work. Compare overloads, unrelated modules and malformed declarations
+before relying on empty callers.
+
+### SWIFT-MEMBER · #29 · global type eclipses a field or nested alias
+
+An intermediate format-91 build on macOS ARM64 linked both reads in
+[Shadow.swift](../tests/fixtures/swift/Shadow.swift) to the top-level
+enum. This overstated impact and obscured the real member. The first
+type pass considered file names without checking the declaring scope.
+The revised walker consults direct members first. Require 2/2 compiler
+targets, no global links, and identical sync and rebuild graphs after
+removing the enum, renaming the field and restoring both. Passed locally.
+Inherited names and extension-defined aliases need broader controls.
+
+### SWIFT-COMPOSITION · #31 · partial property types
+
+On macOS ARM64, index preparse-composition.swift from the pinned audit.
+Format 90 reported no incomplete file despite a dropped protocol suffix
+after an implicitly unwrapped property. Format 91 reports partial results,
+and recovers the independent alias and method use. The edit test verifies
+warning → clean → warning with rebuilt graphs. Keep open: a warning
+does not recover the lost type. Require a grammar-backed check of the
+full type and the surrounding declarations before clearing it.
