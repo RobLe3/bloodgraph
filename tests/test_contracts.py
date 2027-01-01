@@ -551,6 +551,37 @@ class Worker {
         self.assertEqual(cli(other, "query", "here"), [])
         self.assertEqual(cli(self.root, "query", "elsewhere"), [])
 
+    def test_ruby_block_parameters_hide_only_bare_reads(self):
+        def check(body, expected, first=False):
+            self.put("routes.rb", "class Router\n  def route; 1; end\n  def replay(queue)\n"
+                     + body + "  end\nend\n")
+            self.assertEqual(cli(self.root, "index" if first else "sync")["incomplete"], 0)
+            graph = canonical(self.root)
+            [target] = [s[0] for s in graph["symbols"] if s[4] == "Router::route"]
+            self.assertCountEqual([e[4] for e in graph["edges"]
+                                   if e[2] == target and e[3] == "calls"], expected)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root))
+
+        body = """    route
+    queue.each do |route|
+      route
+      route()
+      self.route
+      queue.each do |item|
+        route
+      end
+    end
+    route
+"""
+        check(body, [4, 7, 8, 13], first=True)
+        check(body.replace("|route|", "|other|"), [4, 6, 7, 8, 10, 13])
+        for pattern in ("route", "(route, value)", "*route", "route = fallback", "x; route"):
+            check(f"    queue.each do |{pattern}|\n      route\n      route()\n    end\n    route\n",
+                  [6, 8])
+        check("    queue.each { |route| if queue then route; route() end }\n    route\n",
+              [4, 5])
+
     def test_ruby(self):
         self.put(
             "example.rb",

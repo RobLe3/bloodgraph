@@ -250,3 +250,11 @@ route
 ```
 
 On macOS ARM64, Ruby Ripper classified the first bare identifier inside the block as a variable read. The format-61 declaration-only worker reported all five occurrences as calls to the method. The pinned extractor's bare-identifier check recognizes a statement position without checking block parameters. Keep the four genuine calls, including both explicit forms. This is a new false positive, not evidence that the earlier 18 control scores changed.
+
+### Ruby block controls on format 62
+
+[Format 61](ruby-blocks-v61.csv) and both pinned CodeGraph builds recorded 81 calls where Ruby Ripper found 48 calls and 33 parameter reads. [Format 62](ruby-blocks-v62.csv) retained exactly the 48 call sites and dropped the 33 reads. All nine fixtures matched by line, target file and multiplicity. These are development controls, not a held-out accuracy estimate. Brace blocks here use a conditional body, not every possible bare brace statement.
+
+The first draft inspected the peers' unresolved references. It found zero because resolved calls need not remain there. That comparison was invalid and is excluded. The [corrected harness](ruby_blocks.py) reads actual method edges for every engine and also checks Bloodgraph's raw references. Reproduce in a disposable environment with both pinned builds and the isolated release CLI on PATH: `python3 -B benchmarks/ruby_blocks.py --node NODE24 --oracle DEV --bin-dir BUILD/dist --strict`. Ripper parses authored fixtures without executing them. Use `ruby_appends.py` with the same flags for the separate 18 controls.
+
+The append replay was byte-identical to [the previous report](ruby-appends-v60.csv), 18/18. The four graph comparisons against 15466d2 were unchanged, including 16 diagnostics. These new fixtures do not retire any of the 986/976 unresolved ledger entries.

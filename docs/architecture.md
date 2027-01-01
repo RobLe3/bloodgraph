@@ -38,6 +38,8 @@ The [lexical query](adr/067.md) retains the deepest eligible scope even when tha
 
 For dense JS/TS updates the [SQLite adapter](adr/063.md) still resolves all dependencies. It compares old and new relationship rows per file, including repeated calls, before writing changed groups in the same transaction. The query service never reads the staging table.
 
+[Ruby block scope](adr/088.md) belongs to extraction. It prevents bare parameter reads from entering the call graph without suppressing explicit calls.
+
 The [Ruby parser adapter](adr/064.md) owns bounded recovery before extraction. It can reparse a temporary copy, but locations and text refer to the unmodified source. Ruby’s Ripper parser belongs only to development evaluation.
 
 Extraction also owns [Delphi package recovery](adr/060.md). Recognizing a package records a module and file containment. Neither extraction nor the client should infer calls from the unit list. The [evaluation ledger](../benchmarks/DEPTH.md#delphi-packages-and-relationship-review-v48) records why a relationship differs. Those decisions never feed the resolver.

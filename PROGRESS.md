@@ -2,6 +2,10 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Latest development build — 2027-01-01, format 62
+
+[Explicit Ruby block parameters](benchmarks/DEPTH.md#ruby-block-controls-on-format-62): 9/9 Ripper fixtures exact, 33 false calls removed, all 48 genuine calls retained. Also 18/18 append controls, 17 native tests, 110 contract tests, three append tests, four unchanged graph comparisons, SDK lifecycle, ownership, 492/492 opens and 984/984 live answers. [Upgrade control](docs/SUPPORT.md) passed on an isolated copy. No installation changes. The edit and latency results below remain format-61 evidence. Neither M5 nor M6 is complete.
+
 ## Development checkpoint — 2027-01-01, format 61
 
 [Declaration-only refresh](benchmarks/EDITS.md#declaration-only-refresh) now retains proven unchanged nonlexical calls. [Recorded edit matrix](benchmarks/edits-v61-leaf.csv): 270/270 timely and correct, 9/9 rebuilds, maximum 614.873 ms. [Maximum load](benchmarks/stress-v61-leaf.csv): 30/30 timely and fully covered, 3/3 rebuilds, maximum 1,162.498 ms. [Maximum load](benchmarks/stress-v61-leaf-repeat.csv) repeated 30/30 with full coverage and 3/3 rebuilds, maximum 1,683.772 ms. [Staggered](benchmarks/stress-v61-leaf-staggered.csv): 30/30, 3/3 rebuilds. All eight readers stayed connected. These local runs are not independent release qualification.

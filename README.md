@@ -8,7 +8,7 @@ See the [language audit](benchmarks/DEPTH.md), [TypeScript call checks](benchmar
 
 The [short language benchmark](benchmarks/LANGUAGE-KIT.md) checks why an unrelated file can change TypeScript refresh behavior and compares search by interface. It does not establish a general speed advantage.
 
-[Selected SDK comparisons](benchmarks/SDK.md#identity-guard-scan-at-c05671c) beat both references at the median but missed the 2× goal. With eight clients, pure TypeScript was slower at p95 and p99. The earlier scan found tail losses on mixed TypeScript and Rust.
+[Format 62](benchmarks/DEPTH.md#ruby-block-controls-on-format-62) stops treating explicit Ruby block parameter reads as method calls. The recorded SDK and loaded edit timings below are for format 61, not a speed claim for the new build.
 
 [Format 61](benchmarks/RECEIVERS.md#local-factories-on-shared-lines-format-61) distinguishes a local factory from a separate method call on the same line in a narrow TypeScript case. It does not generally resolve ambiguous calls.
 
@@ -62,7 +62,7 @@ For nested TypeScript calls like `this.app.scene.select()`, the [receiver check]
 
 Close [SDK readers](sdk/node/README.md) before moving a workspace or replacing its index. Reopen them on the intended project afterward.
 
-This checkout writes a Bloodgraph index (format 61). To try it without migrating, index a separate copy of the source. Otherwise, keep the old binary pair and a consistent SQLite backup of the companion index before running `sync`. An upgrade rebuilds facts in a transaction. Format 59 and later must have the original workspace owner record. If it is missing, restore a consistent backup in the original root or index a fresh copy. Do not edit the owner record. Older binaries cannot read the upgraded index. Roll back by restoring the matching pair and backup, not by opening a CodeGraph database. See the [migration rehearsal](docs/SUPPORT.md#local-relocation-rehearsal).
+This checkout writes a Bloodgraph index (format 62). To try it without migrating, index a separate copy of the source. Otherwise, keep the old binary pair and a consistent SQLite backup of the companion index before running `sync`. An upgrade rebuilds facts in a transaction. Format 59 and later must have the original workspace owner record. If it is missing, restore a consistent backup in the original root or index a fresh copy. Do not edit the owner record. Older binaries cannot read the upgraded index. Roll back by restoring the matching pair and backup, not by opening a CodeGraph database. See the [migration rehearsal](docs/SUPPORT.md#local-relocation-rehearsal).
 
 **Workspace mismatch:** do not reuse a copied index in a different project. Restore it to the original root or start with a clean source copy and build a new index there. Close old readers before migration. [Ownership and compatibility](docs/adr/079.md) are local checks, not authentication.
 
@@ -108,7 +108,7 @@ The [warm SDK diagnostic](benchmarks/SDK.md#warm-sdk-diagnostic-on-15466d2) beat
 
 The [empty-export guard](benchmarks/EDITS.md#empty-exported-instance-set) reduced explicit sync time on Microsoft TypeScript. This is a comparison with an earlier Bloodgraph build, not a loaded freshness pass or a win over CodeGraph.
 
-The monitor separates the nine-cell edit matrix, earlier development stress matrix and individual load trials. For [maximum load](benchmarks/EDITS.md#format-61-maximum-load-profile), read three numbers: deadlines met, edits fully covered by two builds and two indexing jobs, and edits meeting both conditions. All three must reach 30/30. A timely answer without full overlap is not a pass. Instrumented runs diagnose delays; they do not qualify release binaries.
+The monitor separates the nine-cell edit matrix, earlier development stress matrix and individual load trials. For [maximum load](benchmarks/EDITS.md#declaration-only-refresh), read three numbers: deadlines met, edits fully covered by two builds and two indexing jobs, and edits meeting both conditions. All three must reach 30/30. A timely answer without full overlap is not a pass. Instrumented runs diagnose delays; they do not qualify release binaries.
 
 Graph bars count languages with identical declaration and relationship sets on the fixtures, not full language support. Refreshing the monitor does not rerun benchmarks. These figures do not measure engineering hours or CodeGraph parity. See the [M1 replay](benchmarks/REPLAY.md). The command does not start development work or install a background service.
 

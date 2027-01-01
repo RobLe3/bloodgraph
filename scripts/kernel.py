@@ -99,6 +99,7 @@ stamp = hashlib.sha256(
     + Path(embedded_kernel.__file__).read_bytes()
     + adapter.read_bytes()
     + (adapter.parent / "ruby_append.rs").read_bytes()
+    + (adapter.parent / "ruby_scope.rs").read_bytes()
 ).hexdigest()
 if not marker.exists() or marker.read_text() != stamp:
     marker.unlink(missing_ok=True)

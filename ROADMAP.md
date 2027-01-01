@@ -36,6 +36,8 @@ Every row needs executable evidence. A failed comparison is still a result; an u
 
 ## Production priorities
 
+Extend [Ruby block scope](docs/adr/088.md) verification to numbered parameters, local assignments and nested definitions. Keep the 9/9 block and 18/18 append controls distinct from the language-depth ledger.
+
 [Pending source changes](docs/adr/083.md) now have a read-only scan. Compare strict health, recovery advice, inaccessible paths, worktree discovery and Shopify owner restoration separately. A clean file count is not a readiness check.
 
 [Format 60 maximum load](benchmarks/EDITS.md#keep-clean-lexical-calls-in-place) still fails. Separate collective misses from single-reader tails. The [format-61 trace](benchmarks/EDITS.md#format-61-maximum-load-profile) puts receiver resolution and module bindings first. The [empty-export guard](benchmarks/EDITS.md#empty-exported-instance-set) removes one setup cost. After two [declaration-only passes](benchmarks/EDITS.md#declaration-only-refresh), check the fallback cost when import or receiver facts change. Require full overlap throughout each edit.

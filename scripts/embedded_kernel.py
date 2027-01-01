@@ -53,6 +53,22 @@ def apply(kernel: Path, adapter: Path):
     edit(
         "ruby.rs",
         (
+            "    fs_values: HashMap<String, u32>,",
+            "    bg_locals: HashMap<&'t str, usize>,\n    fs_values: HashMap<String, u32>,",
+        ),
+        (
+            "        fs_values: HashMap::new(),",
+            "        bg_locals: HashMap::new(),\n        fs_values: HashMap::new(),",
+        ),
+        (
+            "    fn visit_for_calls_and_structure(&mut self, node: Node<'t>) {",
+            "    fn bg_visit_body(&mut self, node: Node<'t>) {",
+        ),
+        (
+            "        is_bare_call(name, node.parent()?.kind()).then_some(name)",
+            "        (is_bare_call(name, node.parent()?.kind()) && !self.bg_locals.contains_key(name)).then_some(name)",
+        ),
+        (
             '    let mut tree = crate::tree::parse(&mut parser, source, "ruby")?;\n    if may_have_quoted_append(source, &tree) {',
             '''    let original = crate::tree::parse(&mut parser, source, "ruby");
     let retry = match &original {
@@ -66,7 +82,8 @@ def apply(kernel: Path, adapter: Path):
         ),
     )
     with (kernel / "src/ruby.rs").open("a") as out:
-        out.write("\n" + (adapter.parent / "ruby_append.rs").read_text())
+        for source in ("ruby_append.rs", "ruby_scope.rs"):
+            out.write("\n" + (adapter.parent / source).read_text())
     (kernel / "src/doc/embedded.rs").write_bytes(adapter.read_bytes())
     edit("doc/mod.rs", ("pub mod astro;", "mod embedded;\npub mod astro;"))
     edit(
