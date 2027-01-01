@@ -2,6 +2,19 @@
 
 [Release tracker #26](https://github.com/RobLe3/bloodgraph/issues/26) remains open. The read-only review on 2027-01-01 found 14 open children and one closed (#39). No remote updates are authorized. The IDs below are local drafts, not GitHub numbers. Check for duplicates and use the [production gap template](../.github/ISSUE_TEMPLATE/production-gap.md) after authorization. Keep CodeGraph primary. Do not start a live pilot on the strength of these diagnostics.
 
+## Independent Linux review — 2027-01-01
+
+[Issue drafts, reproductions and acceptance tests](REVIEW-2027-01-01.md). Reported Linux evidence is for ed33c1b, not the current macOS build. No remote issues changed.
+
+| Priority · draft | Related | Next decision |
+|---|---|---|
+| P0 [PY-IMPORT](REVIEW-2027-01-01.md#p0-py-import--python-imports-lose-caller-and-callee-edges) | #29, #31 | First: recover explicit Python imports. Local 0/8 on formats 67 and 68, 8/8 positive same-file controls. |
+| P0 [EMPTY-CALLERS](REVIEW-2027-01-01.md#p0-empty-callers--distinguish-no-recorded-callers-from-proven-non-use) | #28, #29, #34 | Prevent agents interpreting missing callers as safe deletion evidence. |
+| P1 [SDK-WARM](REVIEW-2027-01-01.md#p1-sdk-warm--explain-the-linux-sdk-losses-by-operation) | #34, #35 | Recover the Linux operation matrix. Keep separate from SDK-TAIL and initialization. |
+| P1 [GRAPH-COVERAGE](REVIEW-2027-01-01.md#p1-graph-coverage--reconcile-fewer-call-rows-before-crediting-speed) | #29, #31, #35, #37 | Reconcile the reported 11.6% row difference. Do not equate it with a recall deficit or a speed advantage. |
+
+The [format-68 maximum-load failure](../benchmarks/EDITS.md#maximum-load-failed-on-format-68) stays under #27. Linked tail losses remain under #41. Neither is a Linux rebenchmark result.
+
 ## Local issue drafts
 
 These findings concern macOS ARM64 and the pinned language kit on Node 24.20.0. The evidence links contain the reproductions, sample sizes and failed attempts.

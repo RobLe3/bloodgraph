@@ -2,6 +2,10 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Independent review triage — 2027-01-01
+
+[Four local issue drafts](docs/BLOCKERS.md#independent-linux-review--2027-01-01) under #26. First priority: Python imports, 0/8 recovered on both 142cf1a and de850d3, against 8/8 same-file controls. Do not infer safe deletion from empty results. The external Linux archive is pending. Local evidence manifests: `.build/namespace67/evidence.json` and `.build/assertions68/evidence.json`, including the independent Python probes under `review/` in the latter. No public changes.
+
 ## Latest development build — 2027-01-01, format 68
 
 [TypeScript receiver fixes](benchmarks/RECEIVERS.md#asserted-selections-and-factory-results-on-format-68) recovered 12 Microsoft answers, reaching 2,941/3,066. All eight groups retained every prior exact identity. Combined: 45,721/45,890; 169 misses remain. A compiler expression review found one compatible target on each of three multi-call lines, not proof of edge coordinates.
