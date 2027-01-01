@@ -169,3 +169,21 @@ Repeated the [format-63 procedure](#format-63-reader-controls) on the staged Dar
 Run `"$NODE24" --no-warnings benchmarks/sdk-pages.cjs BASE CANDIDATE` with checkout roots containing identical format-64 pairs. The runner compares every page including all node fields, order, edges and scores. Two warmups, then 14 alternating pairs of 128 requests per operation: 16,128 measured requests per adapter. Table values are medians of batch means. CSV intervals are paired 95% bootstrap ratios from `score.paired`. No clear change for empty searches. These are **not** per-request tails, CLI startup or CodeGraph comparisons.
 
 SDK SHA-256 `0f37d840c118adc3e6758e17e42acdfe809b2e104b014a87a43e96ec0d89c23a` → `46ae7a0fd4e695077670d6582d316645446cb53995b6c11fe500ae1f9b08a58b`. Raw measurements in `.build/sdk64/pages.jsonl`. Ownership, lifecycle, ranking, traversal, context, source, cycles and reopen passed. Separate 1/8/32-reader rerun: 492/492 opens and queries, 984/984 correct live answers.
+
+## Format 64 reader tails on 17bf866
+
+The [CodeGraph replay](sdk-v64-pages.csv) used the same two public 1,000-file rings, harness, Node and pinned reference builds as the [earlier diagnostic](#warm-sdk-diagnostic-on-15466d2). All 6,144 measured top names and paths matched; all graph audits passed. At 512 timed round trips per engine per cell, **1/12 green, 8/12 yellow, 3/12 red**. All four medians were below both peers but none was half the better peer's time. The only green was one-reader mixed p99.
+
+| Eight clients | Bloodgraph µs | Best peer µs | Target µs |
+|---|---:|---:|---:|
+| TS p99 | 522.042 | 513.750 | 256.875 |
+| TS + Rust p95 | 476.083 | 452.583 | 226.292 |
+| TS + Rust p99 | 543.000 | 516.833 | 258.417 |
+
+A [separate comparison](sdk-v64-reader-pairs.csv) against the pre-change 98c8429 adapter held the two native binaries constant. Six alternating 256-request pairs per workload. All 9,216 answers were correct. Pure TS eight-reader p95 rose in all six batches (400.208 → 421.167 µs pooled, paired ratio of batch p95 medians 1.037, 95% bootstrap interval 1.018–1.078). The other eight paired intervals included equality. The three pooled p99s rose; do not dismiss or extrapolate these small tails. Keep SDK-TAIL open.
+
+The kit requests single matches, so it does not exercise the broad-page SQL. A separate four-pair trace timed the SDK call inside the JSONL adapter; for the candidate the median was 108.1 µs inside vs 265.0 µs end to end. Another instrumented pass found medians of 30.9 µs in canonicalization, 18.1 µs finding candidates and 8.6 µs loading results. The latter was 12.5 µs on the old reader. Instrumentation perturbs timing; these are not additive or causal estimates. No evidence justifies weakening per-read verification.
+
+Rejected two experiments: Darwin native canonicalization improved some pure TS tails but worsened both mixed tails and both 32-reader tails, with all nine intervals including equality. A wider DISTINCT query merging candidate selection and hydration barely changed warm matches (29.24 → 28.90 µs) while empty lookups rose 23.53 → 24.97 µs in process. Neither shipped. Keep the demonstrated broad-page gain separate from the open concurrent-reader regression.
+
+Retained scripts and raw evidence in `.build/sdk64/`. Use the clean local candidate and the earlier kit environment. Rescore using `python3 -B benchmarks/sdk_diagnostic.py .build/sdk64/page-peers.jsonl` and `PYTHONPATH=benchmarks python3 -B .build/sdk64/tails.py .build/sdk64/tail-check.jsonl`. This is a warm development diagnostic, not release or first-call qualification.

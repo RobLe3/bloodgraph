@@ -6,6 +6,8 @@
 
 [Batch hydration](benchmarks/SDK.md#format-64-page-hydration) cut warm 64-result pages from 240.33 to 102.02 µs and 64-caller lookups from 270.53 to 134.65 µs against the prior reader. All 16,128 measured responses per adapter matched. 492/492 opens and 984/984 live answers passed again. No change to the format-64 worker. Keep #35 open: this is not a peer comparison.
 
+[Direct SDK replay](benchmarks/SDK.md#format-64-reader-tails-on-17bf866) on 17bf866: 6,144/6,144 correct top matches. Four median wins, none at target. Of 12 percentile cells, one green, eight yellow and three red. TS eight-reader p95 also rose in six paired batches against our prior adapter. SDK-TAIL remains open. Do not equate faster broad pages with faster concurrent single-result queries.
+
 ## Latest development build — 2027-01-01, format 64
 
 [Dart constructions](benchmarks/DEPTH.md#dart-construction-sites-on-format-64): five missed explicit sites recovered. Rejected a first pass that credited a nested construction to its enclosing function. Reviewed 38 further label differences per pin; 943 release and 933 development relationships remain unresolved. Strict review fails. No change to the 31 differing language groups or 16 diagnostics. Controls: 35/35 basic, 18/18 advanced, 18/18 Ruby.
