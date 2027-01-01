@@ -2,7 +2,7 @@
 //! caller's namespace; child syntax establishes parent-visible functions.
 use super::{params, Connection, HashMap, HashSet, Node, Path, Res};
 
-fn plain(mut item: Node) -> bool {
+pub(super) fn plain(mut item: Node) -> bool {
     while let Some(prev) = item.prev_named_sibling() {
         match prev.kind() {
             "line_comment" | "block_comment" => item = prev,

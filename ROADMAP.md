@@ -36,6 +36,8 @@ Every row needs executable evidence. A failed comparison is still a result; an u
 
 ## Production priorities
 
+**First: [language quality and breadth](GOAL.md#language-quality-before-optimization).** Work from confirmed missing and incorrect relationships. Keep independent positive and negative controls for each fix. Review the [language ledger](benchmarks/DEPTH.md) against both pins and verify Blood separately. After this gate passes, profile equivalent workloads and reduce computation and memory. The performance tasks below remain required, not the current work order.
+
 Extend [Ruby block scope](docs/adr/088.md) verification to numbered parameters, local assignments and nested definitions. Keep the 9/9 block and 18/18 append controls distinct from the language-depth ledger.
 
 [Pending source changes](docs/adr/083.md) now have a read-only scan. Compare strict health, recovery advice, inaccessible paths, worktree discovery and Shopify owner restoration separately. A clean file count is not a readiness check.

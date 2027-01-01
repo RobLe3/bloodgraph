@@ -230,3 +230,8 @@ site counts, not the [21 remaining three-peer pairs](../benchmarks/AGENT-REVIEW.
 adds six TypeScript edges, including four outer calls on lines with a
 nested factory call. The [kit](../benchmarks/AGENT-REVIEW.md#result-field-recovery-on-format-86)
 still has 19 shared competitor pairs missing. No new parity gate passed.
+
+The [language-quality milestone](../GOAL.md#language-quality-before-optimization)
+precedes broad optimization. [Format 87](../benchmarks/DEPTH.md#rust-and-ruby-review)
+improves a Rust compiler control, not the 35-family parity count. Even
+an exact graph match needs independent semantic verification.

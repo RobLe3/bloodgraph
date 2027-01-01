@@ -294,3 +294,52 @@ The 31 differing families did not change. The diagnostic count rose from
 including an unrendered template. The recovery audit cleared all 19
 warnings after edits. Its Delphi program substitution is an additional
 route control, not a twentieth warning or proof of general package support.
+
+## Rust and Ruby review
+
+The format-86 replay used both pinned builds on 211 disposable inputs.
+All 124 rows match [v70](depth-v70.csv), including 19 files with
+diagnostics and 31 differing families. The default review matrix now
+matches that inventory. Strict review rejects unresolved evidence,
+confirmed Bloodgraph defects and unsupported constructs. Recording a
+defect is not a fix. Blood needs its own compiler-backed verification
+outside these 35 CodeGraph families.
+
+[Endpoint decisions](depth-reviews.csv) account for four more differences
+per pin. Both pins link `chains` to `Store::put` at broken-shapes.rs:84
+despite the missing `inner` field. At line 43 they link a pattern to a
+construction. In the [reduced compiler control](../tests/rust_compiler.py)
+rustc rejects the missing field with E0609. The corrected receiver selects
+`Channel::put`. MIR distinguishes a discriminant read from constructing
+the record. These controls do not imply the malformed upstream file
+compiles.
+
+Both pins also expose two genuine Bloodgraph omissions in Ruby: the
+scoped superclass at torture.rb:45 and the class reference at
+broken-shapes.rb:59. The other five Ruby differences per pin still need
+review. See [RB-SCOPED](../docs/BLOCKERS.md#rb-scoped--29--missing-scoped-class-relationships).
+
+| Pin | Bloodgraph defect | CodeGraph defect | Semantic difference | Unsupported | Unresolved |
+|---|---:|---:|---:|---:|---:|
+| Release | 2 | 18 | 54 | 4 | 932 |
+| Development | 2 | 18 | 54 | 4 | 922 |
+
+Strict review fails. The raw inventory remains 2,010 differences across
+both pins. Local inputs, engine identities and actual use lines:
+`.build/depth86/`. The difference CSV's source line identifies the
+caller declaration, not necessarily the expression.
+
+### Rust record variants on format 87
+
+Format 86 missed the positive constructor. The first fix introduced a
+false edge in a disabled function. The revised [rule](../docs/adr/118.md)
+passed the construction, pattern and disabled-function controls.
+The edit fixture retained two identical uses on one line, retargeted
+both to another enum and matched clean rebuilds. The separate typed
+method chain remains unresolved. Run `python3 tests/rust_compiler.py`
+and `python3 tests/test_contracts.py -k test_rust_variant` after building.
+
+Both pins produced the same matrix and exact difference inventory on
+formats 86 and 87. The direct Rust control covers a case that this
+211-file inventory missed. Neither the new constructor nor the two
+reference errors establish general Rust parity.

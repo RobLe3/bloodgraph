@@ -204,3 +204,9 @@ added three result-field calls (17 → 20 direct calls) and matched a clean
 index. The old binary refused reverse sync without changing the compared
 tables. Restore the matching binary and backup to roll back. This test
 does not qualify a distribution or change your existing installation.
+
+**Format 87.** The disposable 86→87 sync added one Rust construction
+and preserved the 20 direct calls, workspace owner and Python coverage.
+The new binary rejected status before sync and the old one refused to
+downgrade. The compared tables matched a clean rebuild. No existing
+installations were changed.

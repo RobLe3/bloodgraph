@@ -193,3 +193,8 @@ current path and opens a transaction on the reader's connection.
 [TypeScript result fields](adr/117.md) reuse the factory reference and
 instance field evidence. The walker records syntax and scope. The resolver
 checks each declaration in its own module before adding the outer call.
+
+[Rust record variants](adr/118.md) use the existing extraction-time
+syntax tree and kernel coordinates. The adapter binds an expression to
+its enum member in the same file. The compiler serves only as a test
+oracle. Scoring a relationship does not require running the project.

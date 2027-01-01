@@ -18,6 +18,11 @@ LABELS = (
 UNRESOLVED = LABELS[-1]
 
 
+def blocks_parity(classification):
+    # Reviewing a defect is not the same thing as fixing it.
+    return classification not in ("CodeGraph defect", "Legitimate semantic difference")
+
+
 def key(row):
     peer = row["reference"]
     if peer not in ("release", "development") or row["only"] not in (
@@ -84,10 +89,10 @@ def main():
         "--reviews", type=Path, default=Path(__file__).with_name("depth-reviews.csv")
     )
     parser.add_argument(
-        "--strict", action="store_true", help="fail if any difference is unresolved"
+        "--strict", action="store_true", help="reject unresolved evidence, Bloodgraph defects and unsupported constructs"
     )
     parser.add_argument(
-        "--matrix", type=Path, default=Path(__file__).with_name("depth-v64.csv")
+        "--matrix", type=Path, default=Path(__file__).with_name("depth-v70.csv")
     )
     args = parser.parse_args()
     with args.differences.open() as data, args.reviews.open() as notes:
@@ -104,8 +109,8 @@ def main():
     counts = Counter((r["reference"], r["classification"]) for r in rows)
     for pin in ("release", "development"):
         print(pin, {k: counts[pin, k] for k in LABELS}, file=sys.stderr)
-    if args.strict and any(r["classification"] == UNRESOLVED for r in rows):
-        sys.exit("unresolved relationship evidence")
+    if args.strict and any(blocks_parity(r["classification"]) for r in rows):
+        sys.exit("language depth blocked: unresolved evidence, defects or unsupported constructs")
 
 
 if __name__ == "__main__":

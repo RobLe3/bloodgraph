@@ -2,6 +2,12 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Language quality first — format 87, local only
+
+[Priority](GOAL.md#language-quality-before-optimization): verify the 35 CodeGraph families and Blood before broad performance work. The [matched depth audit](benchmarks/DEPTH.md#rust-and-ruby-review) on formats 86 and 87 found 31 differing families. Reviewing eight endpoints left 932 unresolved against release and 922 against development. Two confirmed Ruby defects per pin remain. Strict review fails.
+
+[Rust record variants](docs/adr/118.md): format 86 missed valid construction. The first attempt also linked a disabled function. The revised build matched the compiler-backed constructor control and passed scope, multiplicity, sync and rebuild checks. No change in the pinned depth inventory. Offline `make test` passed (150 contract and 112 harness tests). Four Rust compiler tests, 86→87 sync, both Python controls, 492 SDK opens and 984 live reads passed. Evidence: `.build/depth86/` and `.build/switch87/safe/`. Next: [scoped Ruby classes](docs/BLOCKERS.md#rb-scoped--29--missing-scoped-class-relationships) and typed Rust method chains.
+
 ## TypeScript result fields — format 86, local only
 
 [Preservation](benchmarks/RECEIVERS.md#instance-fields-on-factory-results): 45,743/45,890 (+2 Microsoft TypeScript), no previously exact answer lost. The graph gained six compiler-supported direct calls without removing edges. [Improvement kit](benchmarks/AGENT-REVIEW.md#result-field-recovery-on-format-86): 37,495/37,624 JS/TS pairs, 107/107 exclusive retained, 19 three-peer misses remain. Python unchanged.

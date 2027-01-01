@@ -998,6 +998,34 @@ fn nested() { mod m { fn test(b: super::Part){} } }
         cli(self.root, "index")
         self.assertEqual(changed, canonical(self.root))
 
+    def test_rust_variant_construction_requires_the_right_enum_and_scope(self):
+        src = """enum Mode { Ready { x: u32 }, Empty }
+enum Other { Ready { x: u32 } }
+fn build(x: u32) -> Mode { Mode::Ready { x } }
+fn pair(x: u32) { let _ = "🚀"; let _ = (Mode::Ready { x }, Mode::Ready { x }); }
+fn alt(x: u32) { let _ = Other::Ready { x }; }
+fn pattern(v: Mode) { if let Mode::Ready { x } = v {} }
+fn shadow(x: u32) { use elsewhere::Mode; let _ = Mode::Ready { x }; }
+fn nested(x: u32) { let _ = foreign::Mode::Ready { x }; }
+fn hidden<Mode>(x: u32) { let _ = Mode::Ready { x }; }
+fn opaque(x: u32) { let _ = Mode::Empty { x }; }
+"""
+        for i, body in enumerate([src, src.replace("enum Mode", "enum Changed"),
+                                  src.replace("Mode::Ready", "Other::Ready", 3), src]):
+            self.put("items.rs", body)
+            cli(self.root, "sync" if i else "index")
+            graph = canonical(self.root)
+            names = {r[0]: r[4] for r in graph["symbols"]}
+            got = [(names[s], names[d], n) for _, s, d, k, n, _ in graph["edges"]
+                   if k == "instantiates"]
+            expected = [("alt", "Other::Ready", 5)]
+            if i != 1:
+                variant = "Other::Ready" if i == 2 else "Mode::Ready"
+                expected += [("build", variant, 3)] + [("pair", variant, 4)] * 2
+            self.assertCountEqual(got, expected)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root))
+
     def test_rust_local_constructor_paths_ignore_patterns_and_shadows(self):
         self.put("types.rs", """struct Ticket { value: u8 }
 enum State { Open, Waiting { value: u8 } }

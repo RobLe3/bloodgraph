@@ -11,6 +11,14 @@ class EndpointReview(unittest.TestCase):
         with Path(__file__).with_name("depth-reviews.csv").open() as f:
             self.samples = list(csv.DictReader(f))
 
+    def test_reviewed_defects_do_not_clear_the_quality_gate(self):
+        from depth_review import blocks_parity
+
+        for category in ("Unresolved evidence", "Unsupported construct", "Bloodgraph defect"):
+            self.assertTrue(blocks_parity(category))
+        for category in ("CodeGraph defect", "Legitimate semantic difference"):
+            self.assertFalse(blocks_parity(category))
+
     def test_decisions_are_per_pin_and_endpoint(self):
         decision = self.samples[0]
         rows = review(self.samples, [decision])

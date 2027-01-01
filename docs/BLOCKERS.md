@@ -174,3 +174,47 @@ edits, removal and restoration. Negative controls and clean rebuilds
 passed. [Six source-tree additions](../benchmarks/RECEIVERS.md#instance-fields-on-factory-results)
 match compiler targets. This does not resolve deeper projections,
 overloads or every same-line ambiguity. Keep #29 open.
+
+### RS-VARIANT · #29 · record construction
+
+On macOS ARM64, df8682a (format 86) extracted the terminal name `C`
+from `Mode::C { x }` but did not link the constructor. A missing edge
+can hide dependencies. The [MIR control](../tests/rust_compiler.py)
+distinguishes construction from a match arm. The first format-87 build
+also linked a disabled function that rustc excluded. Require exactly one
+live constructor there, no match or disabled edge, and both occurrences
+in the same-line pair in [the scope test](../tests/test_contracts.py).
+The local repair checks the source path, scope and record declaration.
+Attributed contexts remain outside this rule. See [ADR 118](adr/118.md).
+
+### RS-CHAIN · #29 · method result after a field read
+
+On macOS ARM64, format 86, index the Rust compiler control above.
+`s.inner.store().put("k")` has two call references but no edges. rustc
+selects `Channel::put`, not the same-named trait method. Missing callers
+can distort impact analysis. The current local chain rule expects a
+zero-argument inherent factory returning Self. Follow a uniquely typed
+field and method return instead, verifying scope, imports, trait
+precedence and mutable receiver requirements. Require both calls by
+identity, no trait guess, no edge for a missing field, and equivalent
+graphs after type replacement and clean rebuild. Still open.
+
+### RB-SCOPED · #29 · missing scoped class relationships
+
+On macOS ARM64, format 86, replay the [depth inventory](../benchmarks/DEPTH.md#rust-and-ruby-review).
+Both pins link `ScopedSuper < A::B::C` and the class reference in
+`Billing.helper` at `Charge.build.call`. Bloodgraph extracted both
+names but not the edges. This hides inheritance and dependencies.
+Resolve explicit paths and lexical constants independently of method
+dispatch. Require both relationships by identity, reject shadowed and
+reopened ambiguities, and test retargeting and rebuild equivalence.
+Do not infer `call` from the class reference. Still open.
+
+**Clean control, format 87.** The same gap occurs without malformed
+input. In `.build/depth86/classes/cases.rb`, a subclass explicitly
+inherits `Transport::Wire::Packet`. Inside `Service.run`, `Worker.start`
+names the nested class, not `Other::Worker`. Ruby 2.6.10 compiled both
+lookups to instructions without running the source. Bloodgraph retained
+the superclass, constant and call references but published no relationships
+other than containment. Test each independently. A constant reference
+does not by itself prove a singleton method call.

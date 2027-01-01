@@ -110,6 +110,54 @@ REFERENCES = {}
 
 
 class RustCompiler(unittest.TestCase):
+    def test_record_variant_creation_is_not_pattern_matching(self):
+        source = """enum Mode { A, C { x: u32 } }
+fn apply(mode: Mode) -> u32 {
+    match mode {
+        Mode::A => 0,
+        Mode::C { x } => x,
+    }
+}
+fn create(x: u32) -> Mode { Mode::C { x } }
+#[cfg(any())]
+fn disabled(x: u32) -> Mode { Mode::C { x } }
+trait Store { fn put(&mut self, key: &str) {} }
+struct Config { inner: Host }
+struct Host;
+struct Channel;
+impl Host { fn store(&self) -> Channel { Channel } }
+impl Channel { fn put(&mut self, key: &str) {} }
+fn chains(s: &Config) { s.inner.store().put("k"); }
+"""
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            work = root / "probe"
+            work.mkdir()
+            (work / "lib.rs").write_text(source)
+            out = root / "proof.mir"
+            cmd = ["rustc", "-Awarnings", "--edition=2021", "--crate-type=lib",
+                   "--emit=mir", "lib.rs", "-o", out]
+            sp.run(cmd, cwd=work, check=True, timeout=30)
+            mir = out.read_text()
+            apply = mir.split("fn apply(", 1)[1].split("\n}", 1)[0]
+            create = mir.split("fn create(", 1)[1].split("\n}", 1)[0]
+            chains = mir.split("fn chains(", 1)[1].split("\n}", 1)[0]
+            self.assertNotIn("fn disabled(", mir)
+            self.assertIn("discriminant(", apply)
+            self.assertNotIn(" = Mode::C {", apply)
+            self.assertIn(" = Mode::C {", create)
+            self.assertIn(" = Channel::put(", chains)
+            sp.run([APP, "index"], cwd=work, check=True, capture_output=True)
+            with closing(sqlite3.connect(work / ".bloodgraph/index.sqlite")) as db:
+                rows = db.execute("""SELECT a.q,b.q,e.kind,e.line FROM edges e
+                    JOIN symbols a ON a.id=e.src JOIN symbols b ON b.id=e.dst
+                    WHERE e.kind='instantiates' OR (a.q='chains' AND b.q='Store::put')""").fetchall()
+            self.assertEqual(rows, [("create", "Mode::C", "instantiates", 8)])
+            (work / "lib.rs").write_text(source.replace("inner: Host", "retries: u32"))
+            bad = sp.run(cmd, cwd=work, capture_output=True, text=True, timeout=30)
+            self.assertNotEqual(bad.returncode, 0)
+            self.assertIn("E0609", bad.stderr)
+
     def test_external_module_calls_follow_rustc_not_a_public_decoy(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

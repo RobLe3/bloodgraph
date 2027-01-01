@@ -2,6 +2,12 @@
 
 Build, test and optimize Bloodgraph until it is a reliable local replacement for CodeGraph. Work through all six milestones. **Do not stop at a runnable port, a successful benchmark or a release candidate.** Track evidence in [release issue #26](https://github.com/RobLe3/bloodgraph/issues/26). This goal defines the work; it does not start a background process.
 
+## Language quality before optimization
+
+The first open milestone is language coverage and semantic quality. Check all 35 [CodeGraph families](benchmarks/DEPTH.md) against both pins, and Blood against its compiler and source. Verify real callers, callees, negative controls, cross-file and mixed-language resolution, frameworks, malformed input and incremental rebuilds. Preserve known correct identities. Account for every graph difference and resolve required unsupported cases. A shared error, a parse success or an empty worklist cannot establish parity.
+
+Keep correctness, freshness and resource regression checks active. Defer the broad CPU, latency, memory and storage optimization campaign until language quality passes. Then compare equivalent graphs and answers against the strongest eligible reference. All existing superiority and release requirements still apply.
+
 ## How to continue
 
 Read [PROGRESS.md](PROGRESS.md) and [ROADMAP.md](ROADMAP.md). Pick the next unverified requirement with satisfied dependencies. Reproduce the gap, implement the smallest useful fix, run `make test` and the relevant comparison, then record the tested commit, remaining differences and next action. Review changes and scan for secrets before each public checkpoint. Keep private reports, local indexes and user data out of Git.
