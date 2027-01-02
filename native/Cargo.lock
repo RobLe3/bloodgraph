@@ -53,6 +53,7 @@ dependencies = [
  "tree-sitter-language",
  "tree-sitter-ocaml",
  "tree-sitter-rust",
+ "ts-parser-perl",
 ]
 
 [[package]]
@@ -668,6 +669,16 @@ name = "typenum"
 version = "1.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
+
+[[package]]
+name = "ts-parser-perl"
+version = "2.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "84646e613a1fceede83453728d4ee3aa7339b816951e8f81a1ab4fa53a088197"
+dependencies = [
+ "cc",
+ "tree-sitter-language",
+]
 
 [[package]]
 name = "unicode-ident"

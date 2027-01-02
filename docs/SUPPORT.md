@@ -430,3 +430,9 @@ preserved prior edges and workspace identity, matched clean builds and
 rejected the older writer without graph changes. Use the same-format
 SDK. For rollback, restore the 122 pair and consistent backup together
 or rebuild separately from source.
+
+**Format 124.** Adds Perl files and module-use facts. Four isolated
+123→124 syncs (two directory layouts, two creation orders) preserved
+existing Python rows and workspace identity, added the six expected
+Perl calls and matched rebuilds. The older writer rejected the new
+index without mutation. Restore a matching pair and backup to roll back.

@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(crate) enum Dialect {
     Bash,
     Tcl,
+    Perl,
 }
 
 #[derive(Default)]
@@ -20,6 +21,7 @@ struct Script {
 // Build a namespace table per caller script, not a project-wide name index.
 pub(crate) fn link(db: &Connection, dialect: Dialect) -> Res<()> {
     let (language, call, source, mask) = match dialect {
+        Dialect::Perl => ("perl", "perl_apply", "perl_use", None),
         Dialect::Tcl => ("tcl", "tcl_apply", "tcl_source", None),
         Dialect::Bash => ("bash", "bash_apply", "bash_source", Some("bash_mask")),
     };
@@ -54,6 +56,34 @@ pub(crate) fn link(db: &Connection, dialect: Dialect) -> Res<()> {
                 .push((r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?));
         }
     }
+    if matches!(dialect, Dialect::Perl) {
+        // Resolve paths against *all* indexed Perl files, even broken or
+        // empty ones. Never guess @INC ordering or fall through a bad file.
+        let mut files = db.prepare("SELECT path FROM files WHERE lang='perl'")?;
+        let paths = files
+            .query_map([], |r| r.get::<_, String>(0))?
+            .collect::<Result<BTreeSet<_>, _>>()?;
+        for script in scripts.values_mut() {
+            script.sources.retain_mut(|source| {
+                if let Some(literal) = source.strip_prefix("./") {
+                    if !paths.contains(literal) {
+                        return false;
+                    }
+                    source.drain(..2);
+                    return true;
+                }
+                let lib = format!("lib/{source}");
+                match (paths.contains(source), paths.contains(&lib)) {
+                    (true, false) => true,
+                    (false, true) => {
+                        *source = lib;
+                        true
+                    }
+                    _ => false,
+                }
+            });
+        }
+    }
     let mut insert = db.prepare("INSERT INTO edges VALUES(?,?,?,'calls',?,1)")?;
     for (path, caller) in &scripts {
         if caller.sites.is_empty() {
@@ -84,7 +114,7 @@ pub(crate) fn link(db: &Connection, dialect: Dialect) -> Res<()> {
                 continue;
             }
             let target = match dialect {
-                Dialect::Bash => visible.get(word.as_str()),
+                Dialect::Bash | Dialect::Perl => visible.get(word.as_str()),
                 Dialect::Tcl => {
                     let Some((ns, _)) = q.rsplit_once("::") else {
                         continue;

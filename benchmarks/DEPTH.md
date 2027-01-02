@@ -2051,3 +2051,43 @@ class providers, remove and restore fields, introduce a competing
 owner, and check mutable and ambiguous receivers. Some negative
 inputs deliberately lack a valid binding; they are not positive
 compiler evidence. Raw local evidence: `.build/instances123/`.
+
+## Perl package calls
+
+[Decision](../docs/adr/155.md) · [Directed comparisons](perl-calls-v124.jsonl) ·
+[Breadth](breadth-v124.csv) · [Audit](perl_calls.py)
+
+On macOS ARM64, format 123 and both pinned CodeGraph builds discovered
+none of the three Perl files. Format 124 found all eight declarations
+and exactly three calls, including both destinations in the loaded
+module. The scalar read produced no call. Results held with and without
+a duplicate function name. These are two layouts of one project, not
+six independent questions. No reference latency is comparable here.
+
+An independent [fixture](../tests/fixtures/perl/basket.pl) uses package
+blocks, a nested module, a quoted name and a saved reference. System
+Perl 5.34.1 traced six calls within the tested bodies, including two
+identical destinations on one line. The four contract tests also cover
+load cycles, lexical masking, competing packages, changed roots, malformed
+input, provider deletion and recovery. Each edit was checked against a
+clean index. Three tests failed on 123. A fourth caught a missing explicit
+ampersand call through a literal library directory on the first attempt.
+An unintended Cargo lockfile refresh changed unrelated pins in that build.
+It was discarded. Only the new grammar was added to the retained lockfile.
+
+With the reviewed 108 archive, pinned builds, matching binary pairs,
+Node 24 and system Perl on macOS, use disposable output paths:
+
+```sh
+python3 -B benchmarks/perl_calls.py --archive "$ARCHIVE" --builds "$BUILDS" \
+  --node "$NODE24" --baseline-dir "$V123" --bin-dir "$V124" \
+  --evidence "$OUT/perl" > "$OUT/perl.jsonl"
+python3 -B tests/test_contracts.py -k test_perl_
+```
+
+The audit executes only hash-checked in-tree Perl fixtures and its own
+probe. Review inputs are parsed as data. It reports differences; inspect
+each output row. Both layouts of the 40-project panel gained just Perl.
+The six separate depth exports stayed byte-identical to 123. Strict
+review still blocks release: 709/699 unresolved and six unsupported per
+pin. Evidence: `.build/perl124/evidence.json`, measured pair `second`.

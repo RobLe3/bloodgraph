@@ -3514,6 +3514,121 @@ function ask {
             cli(self.root, "index")
             self.assertEqual(graph, canonical(self.root), stage)
 
+    def test_perl_package_scopes_and_static_loads(self):
+        tree = Path(__file__).parent / "fixtures/perl"
+        module = "lib/Market/Cost.pm"
+        body = (tree / module).read_text()
+        main = (tree / "basket.pl").read_text()
+        self.put("other/Market/Cost.pm", body)
+        self.put("names.py", "def net(): pass\n")
+        for stage, (caller, provider, clash, count) in enumerate([
+            (main, body, False, 3),
+            (main.replace("use Market::Cost ();", ""), body, False, 0),
+            (main.replace("use Market::Cost ();", "require $module;"), body, False, 0),
+            (main, body, True, 0),
+            (main, body.replace("Market::Cost", "Fake"), False, 0),
+            (main, body + "sub broken {", False, 0),
+            (main, None, False, 0),
+            (main, body, False, 3),
+        ]):
+            self.put("basket.pl", caller)
+            if provider is not None:
+                self.put(module, provider)
+            else:
+                (self.root / module).unlink()
+            if clash:
+                self.put("Market/Cost.pm", body)
+            else:
+                (self.root / "Market/Cost.pm").unlink(missing_ok=True)
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            sym = {r[0]: (r[1], r[4]) for r in graph["symbols"]}
+            expected = [("Cart::total", "basket.pl", "Cart::cents"),
+                        ("Refund::fee", "basket.pl", "Refund::cents")]
+            expected += [("Cart::total", module, "Market::Cost::net"),
+                         ("Cart::pair", module, "Market::Cost::cents"),
+                         ("Cart::pair", module, "Market::Cost::cents")][:count]
+            for f in graph["files"]:
+                if f[0].endswith(".pm") and not f[3]:
+                    name = "Fake" if f[0] == module and stage == 4 else "Market::Cost"
+                    expected.append((name + "::net", f[0], name + "::cents"))
+            self.assertCountEqual([(sym[x][1], *sym[y]) for _, x, y, kind, _, _ in
+                                   graph["edges"] if kind == "calls"], expected, stage)
+            self.assertEqual([r[0] for r in graph["files"] if r[3]], [module] if stage == 5 else [])
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_perl_explicit_call_and_file_scope(self):
+        self.put("lib/Fees.pm", "package Fees; sub rate { 11 } 1;\n")
+        self.put("other/Fees.pm", "package Fees; sub rate { 12 } 1;\n")
+        main = """use lib 'lib';
+use Fees ();
+package Port;
+sub quote { return &Fees::rate() }
+sub val { return \\&Fees::rate }
+sub ptr { my $cb = shift; return &$cb() }
+sub local_run { my sub rate { 2 } return rate(); }
+sub rate { 4 }
+sub fixed { rate() }
+my sub rate { 3 }
+sub later { rate() }
+1;
+"""
+        for i, inc in enumerate(["'lib'", "'other'", "$folder", "'lib'", "'../lib'"]):
+            self.put("ports.pl", main.replace("'lib'", inc))
+            cli(self.root, "sync" if i else "index")
+            graph = canonical(self.root)
+            self.assertFalse(any(f[3] for f in graph["files"]))
+            sym = {r[0]: (r[1], r[4]) for r in graph["symbols"]}
+            self.assertCountEqual([(sym[a][1], *sym[b]) for _, a, b, k, _, _ in graph["edges"]
+                                   if k == "calls"], [("Port::fixed", "ports.pl", "Port::rate")] +
+                                  ([("Port::quote", ("other" if i == 1 else "lib") + "/Fees.pm",
+                                     "Fees::rate")] if i in (0, 1, 3) else []))
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root))
+
+    def test_perl_lexicals_and_non_calls(self):
+        self.put("app.pm", r"""package App;
+use Fees ();
+sub charge { 2 }
+sub hidden { my sub charge { 3 } return charge(); }
+sub alias { return \&charge }
+sub delayed { return sub { charge() } }
+sub data { return "charge()" }
+sub method { return Fees->charge() }
+sub imp { return missing() }
+sub local_call { return charge() }
+sub explicit { return Fees::charge() }
+""")
+        self.put("Fees.pm", """package Fees;
+BEGIN { die "must not run project code" }
+sub charge { 4 }
+sub missing { 5 }
+1;
+""")
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        sym = {r[0]: r[4] for r in graph["symbols"]}
+        self.assertCountEqual([(sym[a], sym[b]) for _, a, b, k, _, _ in graph["edges"]
+                               if k == "calls"], [("App::explicit", "Fees::charge"),
+                                                  ("App::local_call", "App::charge")])
+        self.assertFalse(any(f[3] for f in graph["files"]))
+
+    def test_perl_conflicting_packages_and_loading_cycles(self):
+        self.put("A.pm", "package A; use B (); sub go { C::sum() } 1;\n")
+        self.put("B.pm", "package B; use A (); use C (); 1;\n")
+        self.put("C.pm", "package C; sub sum { 12 } 1;\n")
+        for i, extra in enumerate(["", "use D ();", ""]):
+            self.put("D.pm", "package C; sub sum { 13 } 1;\n")
+            self.put("B.pm", f"package B; use A (); use C (); {extra} 1;\n")
+            cli(self.root, "sync" if i else "index")
+            graph = canonical(self.root)
+            sym = {r[0]: (r[1], r[4]) for r in graph["symbols"]}
+            self.assertEqual([(sym[a], sym[b]) for _, a, b, k, _, _ in graph["edges"]
+                              if k == "calls"], [] if extra else [(("A.pm", "A::go"), ("C.pm", "C::sum"))])
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root))
+
     def test_tcl_final_command_without_newline(self):
         main = "source real.tcl\nproc quote {} {return [cost]}"
         body = "proc cost {} {return 7}"

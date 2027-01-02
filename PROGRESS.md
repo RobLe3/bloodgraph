@@ -2,6 +2,22 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Experimental Perl — format 124
+
+[Perl package resolution](benchmarks/DEPTH.md#perl-package-calls) brought
+both [Quickcheck layouts](benchmarks/QUICKCHECK.md) to 26/40 complete,
+33/40 with full symbols and 85/120 calls. No measured answers were lost.
+The four upgrade runs matched rebuilds. The measured worker passed 192
+contracts, 51 routing tests, 492 SDK opens and 984 live reads. The
+depth ledger remains blocked. To reach the breadth floors we still
+need six more full symbol sets and three more complete projects.
+
+A separate offline `make test` passed (192 contracts, 166 benchmark
+tests). The launchers matched. The test worker `37d339e2542e` and
+the measured worker `1878bf611ced` differed. Browser and Codex CLI
+integration were not exercised. This is not a reproducible release build.
+Local evidence: `.build/perl124/evidence.json`.
+
 ## Kotlin and Scala instance calls — format 123
 
 The [compiler-backed scope checks](benchmarks/DEPTH.md#declared-jvm-receivers)

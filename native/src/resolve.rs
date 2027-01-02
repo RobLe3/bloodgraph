@@ -1784,6 +1784,9 @@ fn derive(db: &Connection, paths: &[String], staged: bool) -> Res<()> {
     if present("bash")? {
         extract::scripts::link(db, extract::scripts::Dialect::Bash)?;
     }
+    if present("perl")? {
+        extract::scripts::link(db, extract::scripts::Dialect::Perl)?;
+    }
     if present("tcl")? {
         extract::scripts::link(db, extract::scripts::Dialect::Tcl)?;
     }

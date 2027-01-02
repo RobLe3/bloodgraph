@@ -1019,3 +1019,18 @@ Field edits, provider moves and owner conflicts matched rebuilds.
 This resolves the six reproduced omissions, not general JVM dispatch.
 Type arguments, mutable values and runtime overrides remain outside
 the proof. No remote issue was closed.
+
+### PERL-LOAD · #29 · missing Perl module callers
+
+On macOS ARM64 at f7190e4, index the [Perl fixture](../tests/fixtures/perl/basket.pl)
+with its sibling library. The suffix registry ignored both files, so
+dependent callers disappeared without a syntax warning. Require six
+correct call sites, including both repeated calls, no calls from saved
+references or strings, safe ambiguity handling and sync/rebuild equality.
+
+**124:** [Four regressions and two layouts](../benchmarks/DEPTH.md#perl-package-calls)
+passed after adding parser and module-path evidence. The first attempt
+missed an explicit call with a literal library path. Keep broader Perl
+support open: runtime search paths, overloaded imports, object methods,
+dynamic calls and lexical scope are not fully modeled. A missing caller
+does not establish that a function is unused.

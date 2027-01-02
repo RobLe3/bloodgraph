@@ -154,3 +154,4 @@
 - [152 Join returned Lua table keys to local functions](152.md)
 - [153 Resolve package objects before inferring instance calls](153.md)
 - [154 Keep declared instance receivers distinct from package objects](154.md)
+- [155 Resolve Perl functions through indexed module paths](155.md)

@@ -356,3 +356,8 @@ fixed-arity method. An instance shadow is not a singleton target.
 The constructor property or inherited value is rechecked when graph
 facts are published. Clients receive a declared destination, not a
 prediction of runtime overrides.
+
+[Perl extraction](adr/155.md) records package-qualified references and
+module requests. The script linker restricts visibility to indexed paths.
+The worker never needs an installed Perl interpreter. The separate
+development oracle traces only the two approved repository fixtures.

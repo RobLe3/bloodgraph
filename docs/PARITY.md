@@ -424,3 +424,7 @@ tests, not that revision's runtime. Neither pin changed.
 the three previously missing instance calls in each scope fixture.
 These tests verify a declared method, not runtime overrides, language
 bridges or an entire build system.
+
+[Perl, format 124](../benchmarks/DEPTH.md#perl-package-calls): 3/3 expected
+calls and a clear noncall in each layout. Both pinned references discovered
+zero files. This is additional experimental coverage, not a speed win.
