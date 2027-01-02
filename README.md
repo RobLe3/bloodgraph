@@ -5,6 +5,8 @@
 
 **What calls this function? Which tests could a change affect? How does one symbol reach another?** Bloodgraph builds a local SQLite index of your source tree. You can query it from a terminal or let a coding agent explore it over MCP. Neither the CLI nor the MCP server needs Node at runtime.
 
+Thank you to [Colby Mchenry](https://github.com/colbymchenry) for creating [CodeGraph](https://github.com/colbymchenry/codegraph) and sharing it under the MIT license. CodeGraph laid the foundation for Bloodgraph, and we still use its native kernel to parse source code.
+
 [Build and test](#build-and-test) · [Query a workspace](#query-a-workspace) · [Connect an agent](#use-alongside-codegraph) · [Features](#development-highlights) · [Support matrix](#support-matrix) · [Languages](#language-coverage) · [Benchmarks](#benchmarks) · [Progress](PROGRESS.md)
 
 > **Experimental. Keep CodeGraph installed.** Try Bloodgraph in a disposable copy. An empty caller list means the index found no callers, not that a function is unused. Check the source before removing code.
