@@ -19,6 +19,8 @@ Follow a call from a symbol to its definition, see which tests it might affect, 
 
 **C++ constructors:** For local calls such as `Scale(4)` and `Scale(4.5)`, the index can now point to the matching constructor body rather than the class. Format 147 recovered [19/19 review sites and 11/11 separate Clang controls](benchmarks/DEPTH.md#cpp-constructor-bodies), up from zero. These checks cover simple same-file cases, not general C++ overload resolution.
 
+**Mixed-language limits:** A [compiler-checked comparison](benchmarks/DEPTH.md#mixed-language-site-review) found all four JS/TS imports without linking four unbound names. Bloodgraph missed all four JVM relationships, including a real Scala call to a Kotlin method. Verify mixed JVM dependencies independently.
+
 **Version status:** Bloodgraph is on the 0.1.x development line. The CLI reports `0.1.0`; the worker and SDK declare `0.1.0-alpha.1`. The index format tracks compatibility, not release maturity. [Stable promotion](GOAL.md#promote-the-verified-stable-version-to-main) requires one verified product version.
 
 **Java update:** Calls such as `Unit.ONE.size()` now resolve when the static field has the same declared type as its owner in the same file. [Java bytecode confirmed 3/3 calls](benchmarks/DEPTH.md#java-static-field-receivers), up from 0/3. Both CodeGraph builds found all three but also counted an abstract declaration as a call. Bloodgraph retained [all 27 earlier Java calls](benchmarks/DEPTH.md#java-local-and-nested-types). These are small fixtures, not a general Java score.

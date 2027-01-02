@@ -3077,3 +3077,67 @@ endpoints. That source differs from the corrected Clang fixture. Strict
 review still fails: 695/685 unresolved against release/development,
 six unsupported per pin, 32/35 families differing and 25 files with
 Bloodgraph diagnostics. No timing comparison.
+
+## Mixed-language site review
+
+Format 147 on macOS ARM64. The [site export](cross-sites-v147.csv)
+retains direction, owner, destination, declaration start, occurrence line
+and multiplicity. On the 211-file matrix both pins produced 61 occurrences
+across 57 cross-family relationships. Bloodgraph produced none. The
+[ledger](depth-reviews.csv) already explained 21 pairs per pin. Source
+review and reduced compiler checks account for the remaining 36 (38
+occurrences) per pin. These are incorrect endpoints on these inputs,
+not a reason to discard mixed-language edges in general.
+
+For example, a JSX import from `./helper` is another consumer, not the
+module required by the Vue script. The Scala calls to `Registry.register`
+lack the receiver required by the Kotlin object. Three Svelte calls to
+`format` share one endpoint; their source imports from `$lib/utils`,
+not the local function in a Vue component. The review does not infer a
+correct replacement target for an unbound name or a damaged expression.
+
+Strict review remains **blocked**: 659 release and 649 development
+relationships lack evidence, plus six unsupported per pin. There was
+no change to production behavior or the matrix. The following separate
+controls test whether the engine can actually follow genuine bindings.
+
+| Independent fixture | Bloodgraph 147 | Release | Development |
+|---|---:|---:|---:|
+| JS/TS imported calls, initial | 4/4 | 4/4 | 4/4 |
+| JS/TS false calls to unimported names | 0 | 4 | 4 |
+| JVM valid relationships | 0/4 | 4/4 | 4/4 |
+| JVM valid relationships alongside damaged files | 0/4 | 4/4 | 4/4 |
+| JVM extra relationships in that second layout | 0 | 2 | 2 |
+
+[TypeScript 5.9.3](mixed-sites-v147.jsonl) checked imports in both
+directions, including JSX and TSX. The four unbound expressions had
+diagnostic 2304. Changing the imported provider, binding the missing
+names and restoring the original files gave exact call lists and 3/3
+syncs equal to fresh indexes across nine tables. Only the initial state
+compares all engines. Use the [portable depth command](portable/README.md)
+to reproduce both site CSV and JS/TS controls.
+
+[JVM compiler evidence](mixed-jvm-v147.jsonl) uses reduced, independently
+compiled examples, not a build of the damaged upstream fixtures. Kotlin
+2.3.20 accepts the Java annotation on a class but rejects extending it.
+Scala 2.13.18 rejects the bare object calls. Bytecode confirms access
+through `Registry.INSTANCE`, construction of `WidgetK`, the call and the
+annotation. The annotated class starts at line 2. The first scorer used
+the class keyword on line 3; that incorrectly rejected one valid target
+per reference. We also corrected the javac output package directory.
+With both fixes, the Bloodgraph failure remains.
+
+After [reference setup](LOOKUPS.md), place the [pinned JARs](jvm-compilers.urls)
+in `$JVM_TOOLS/jars`. The script verifies their hashes, compiles only fixed
+fixtures with annotation processing disabled for javac and does not run
+their bytecode. The last two commands **should fail** on format 147.
+
+```sh
+python3 -B benchmarks/language_depth.py --node "$NODE24" --cross-sites
+python3 -B benchmarks/language_depth.py --node "$NODE24" --differences > differences.csv
+python3 -B benchmarks/depth_review.py differences.csv --strict
+python3 -B benchmarks/mixed_jvm.py --node "$NODE24" --tools "$JVM_TOOLS"
+```
+
+Local logs: `.build/cross147/`. This is a development diagnosis, not a
+release evaluation, a general precision estimate or a throughput test.

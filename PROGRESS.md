@@ -2,6 +2,19 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Mixed-language review — format 147, revision 2
+
+No binary change. The [review](benchmarks/DEPTH.md#mixed-language-site-review)
+accounts for 36 more relationships per pin, leaving 659/649 unresolved
+and six unsupported per pin. Both references added four incorrect
+unbound calls in a new JS/TS control. Bloodgraph found 4/4 valid calls
+and none of the four unbound names. All three syncs matched rebuilds.
+
+The separate JVM positive control failed: 0/4 versus 4/4 on both pins.
+Keep the strict failure visible and address [JVM-INTEROP](docs/BLOCKERS.md#jvm-interop)
+next. The portable ZIP now emits mixed sites and JS/TS controls.
+It does not include JVM dependencies.
+
 ## C++ constructor bodies and version checks — format 147
 
 The [Clang comparison](benchmarks/DEPTH.md#cpp-constructor-bodies)

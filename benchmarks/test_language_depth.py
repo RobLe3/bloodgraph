@@ -3,11 +3,34 @@
 import sqlite3
 from collections import defaultdict
 import unittest
-from language_depth import routes, group, differences, diagnostics
+from language_depth import routes, group, differences, diagnostics, cross_sites
 from language_links import examples, evaluate
 
 
 class Coverage(unittest.TestCase):
+    def test_cross_sites_preserve_occurrences_and_exclude_same_family_extensions(self):
+        files = {"a.ts": ("TS", ".ts"), "b.mts": ("TS", ".mts"), "c.js": ("JS", ".js")}
+        for native in (True, False):
+            with self.subTest(native=native):
+                db = sqlite3.connect(":memory:")
+                self.addCleanup(db.close)
+                table = "symbols" if native else "nodes"
+                db.execute(f"CREATE TABLE {table} (id, name, " +
+                           ("path, start)" if native else "file_path, start_line)"))
+                db.execute("CREATE TABLE edges (kind, line, " +
+                           ("src, dst)" if native else "source, target)"))
+                db.executemany(f"INSERT INTO {table} VALUES (?,?,?,?)",
+                               [(i, "dup", path, i + 1) for i, path in enumerate(files)])
+                db.executemany("INSERT INTO edges VALUES (?,?,?,?)",
+                               [("calls", 7, 0, 2)] * 2 + [("calls", 7, 0, 1),
+                                ("calls", 9, 0, 2), ("references", None, 2, 0)])
+                rows = list(cross_sites(db, native, files))
+                self.assertEqual(len(rows), 3)
+                self.assertEqual({(r["source_id"], r["target_id"], r["relation"],
+                                   r["line"], r["occurrences"]) for r in rows},
+                                 {(0, 2, "calls", 7, 2), (0, 2, "calls", 9, 1),
+                                  (2, 0, "references", None, 1)})
+
     def test_relationship_audit_keeps_pin_direction_and_missing_endpoints(self):
         files = {"a.ts": ("TypeScript", ".ts"), "b.rs": ("Rust", ".rs")}
         graphs = {

@@ -296,6 +296,24 @@ def pascal_sites(db, native):
                    relation=kind, line=line, occurrences=count)
 
 
+def cross_sites(db, native, files):
+    """Report all mixed-family edges, including shared edges and duplicate sites."""
+    table, path, start, src, dst = (
+        ("symbols", "path", "start", "src", "dst") if native else
+        ("nodes", "file_path", "start_line", "source", "target"))
+    rows = db.execute(f"""SELECT s.{path},s.{start},s.id,s.name,e.kind,e.line,
+                                 t.{path},t.{start},t.id,t.name
+        FROM edges e JOIN {table} s ON s.id=e.{src} JOIN {table} t ON t.id=e.{dst}
+        WHERE s.{path} != t.{path}""")
+    counts = Counter(r for r in rows if files[r[0]][0] != files[r[6]][0])
+    for row, n in sorted(counts.items(), key=lambda item: tuple(map(str, item[0]))):
+        file, owner, src_id, src_name, kind, site, target, decl, dst_id, dst_name = row
+        yield dict(source_file=file, source_line=owner, source_id=src_id,
+                   source_name=src_name, relation=kind, line=site,
+                   target_file=target, target_line=decl, target_id=dst_id,
+                   target_name=dst_name, occurrences=n)
+
+
 def terraform_sites(db, native):
     """Keep competing declarations, including on files with diagnostics."""
     table, path, q, src, dst, start = (
@@ -312,7 +330,7 @@ def terraform_sites(db, native):
                    declaration=declaration, kind=kind, address=address, occurrences=count if owner else 0)
 
 
-def extract_graph(label, cmd, tree, base, files, *, sites=None, swift=False, values=False, pascal=False, terraform=False):
+def extract_graph(label, cmd, tree, base, files, *, sites=None, swift=False, values=False, pascal=False, terraform=False, cross=False):
     work = base / label
     home = base / (label + "-home")
     home.mkdir()
@@ -330,7 +348,9 @@ def extract_graph(label, cmd, tree, base, files, *, sites=None, swift=False, val
         raise RuntimeError("uncheckpointed index")
     with closing(sqlite3.connect(path.as_uri() + "?immutable=1", uri=True)) as db:
         if sites is not None:
-            if terraform:
+            if cross:
+                selected = cross_sites(db, bg, files)
+            elif terraform:
                 selected = terraform_sites(db, bg)
             elif pascal:
                 selected = pascal_sites(db, bg)
@@ -351,6 +371,11 @@ def main():
         "--diagnostics",
         action="store_true",
         help="compare declarations and outgoing edges on every warned file",
+    )
+    reports.add_argument(
+        "--cross-sites",
+        action="store_true",
+        help="retain mixed-language relationships by direction, owner, target and site",
     )
     reports.add_argument(
         "--differences",
@@ -395,12 +420,12 @@ def main():
         files = corpus(repo, tree)
         graphs = {}
         swift = args.swift_sites or args.swift_uses
-        sites = [] if args.dart_sites or args.dart_uses or swift or args.pascal_uses or args.terraform_uses else None
+        sites = [] if args.dart_sites or args.dart_uses or swift or args.pascal_uses or args.terraform_uses or args.cross_sites else None
         for label, cmd in references(args).items():
             graph = extract_graph(
                 label, cmd, tree, base, files, sites=sites, swift=swift,
                 values=args.swift_uses or args.dart_uses, pascal=args.pascal_uses,
-                terraform=args.terraform_uses,
+                terraform=args.terraform_uses, cross=args.cross_sites,
             )
             graphs[label] = graph
             if label == "bloodgraph":

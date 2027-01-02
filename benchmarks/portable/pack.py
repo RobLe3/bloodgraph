@@ -13,7 +13,7 @@ REVIEWED = "d86b3b6bb388955ebd22ba91348cbd2f89317a3cc9c9796b81c936238fa41f79"
 SCRIPTS = """cpp_constructors.py fixtures/cpp147/local.cpp fixtures/cpp147/shadows.cpp
 competitive.py dense.py dispatch_sites.py edit_matrix.py edit_score.py
 edits.py test_edit_score.py timing_guard.py language_cells.py
-language_depth.py language_links.py m1.py pilot.py prepare.py questions.cjs quickcheck.py
+language_depth.py language_links.py mixed_sites.py mixed_sites.cjs m1.py pilot.py prepare.py questions.cjs quickcheck.py
 score.py sdk-open.cjs test_m1.py""".split()
 
 

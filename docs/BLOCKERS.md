@@ -2,6 +2,27 @@
 
 [Release tracker #26](https://github.com/RobLe3/bloodgraph/issues/26) remains open. The read-only review on 2027-01-01 found 14 open children and one closed (#39). Only [verified development checkpoint pushes](../GOAL.md#make-each-verified-format-available-for-benchmarking) are authorized. Do not change remote issues. The IDs below are local drafts, not GitHub numbers. Check for duplicates and use the [production gap template](../.github/ISSUE_TEMPLATE/production-gap.md) after authorization. Keep CodeGraph primary. Do not start a live pilot on the strength of these diagnostics.
 
+## JVM-INTEROP
+
+**Open · #29 / #31 · macOS ARM64, 70fba5e, format 147.**
+Run [the mixed JVM control](../benchmarks/DEPTH.md#mixed-language-site-review)
+with the pinned JARs. Bloodgraph indexes the files and destinations but
+misses all four verified edges in both layouts. Missing callers can hide
+an actual Scala dependency. Both references find four but add two invalid
+implementations when damaged examples are present.
+
+[ADR 153](adr/153.md) resolves objects within one language. The JVM join
+requires identical language keys. Removing that restriction would not
+prove receiver identity, package visibility or whether a Java interface
+is an annotation. Add explicit JVM interop facts for proven compatible
+declarations and receivers. Do not use global name matching.
+
+Require 4/4 exact edges and zero extras in each layout, reject wrong
+packages and shadowed or duplicate owners, preserve same-language
+bindings, and match fresh graphs after changes, removal and restoration.
+Keep the separate 211-file collision guard. Build source sets and other
+JVM interop forms still need evidence.
+
 ## CPP-CTOR · missing constructor calls · #29
 
 The Linux format 146 review reported missing constructors. On macOS

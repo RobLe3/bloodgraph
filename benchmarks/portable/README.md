@@ -142,6 +142,14 @@ sites), `matrix.csv` and `differences.csv`. A graph difference is not a
 verdict. Check caller, destination, kind, site and multiplicity against
 the source or compiler before attributing a defect.
 
+`cross-sites.csv` includes the actual lines and counts of mixed-family
+edges, including any shared by all engines. An engine with no such edges
+has no rows in this file. Check coverage in the matrix first.
+`mixed-sites.jsonl` tests four real imports and four unbound calls with
+the development build’s TypeScript 5.9.3 compiler. Compare all engines on
+the initial state only. The three edits compare Bloodgraph sync with
+a rebuild and the compiler; the command fails on a Bloodgraph mismatch.
+
 ## Freeze the paired workload
 
 ```sh

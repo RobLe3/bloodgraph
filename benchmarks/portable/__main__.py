@@ -196,8 +196,10 @@ def run(args, root, work):
         for name, script, flags in [
             ("links", "language_links", ["--diagnose"]), ("dispatch", "dispatch_sites", ["--diagnose"]),
             ("matrix", "language_depth", []), ("differences", "language_depth", ["--differences"]),
+            ("cross-sites", "language_depth", ["--cross-sites"]),
         ]:
             command(name + ".csv", [*py, scripts / (script + ".py"), *common, *flags])
+        command("mixed-sites.jsonl", [*py, scripts / "mixed_sites.py", *common])
     elif mode == "fresh":
         from m1 import MANIFEST, check_inputs
         source = args.source.resolve()
