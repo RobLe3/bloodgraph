@@ -19,7 +19,9 @@ Follow a call from a symbol to its definition, see which tests it might affect, 
 
 **Java update:** Calls such as `Unit.ONE.size()` now resolve when the static field has the same declared type as its owner in the same file. [Java bytecode confirmed 3/3 calls](benchmarks/DEPTH.md#java-static-field-receivers), up from 0/3. Both CodeGraph builds found all three but also counted an abstract declaration as a call. Bloodgraph retained [all 27 earlier Java calls](benchmarks/DEPTH.md#java-local-and-nested-types). These are small fixtures, not a general Java score.
 
-**SDK speed:** Alternating two 24-result searches took **17 µs** at the median, versus **137–138 µs** for CodeGraph. Looking up one cached ID was much slower: **20 µs** versus **0.125 µs**. These [warm SDK tests](benchmarks/SDK.md#direct-comparison-with-both-pins) used one reader and 55 TypeScript functions on macOS ARM64. They exclude startup. The [shared page budget](benchmarks/SDK.md#format-146-shared-page-budget) improved smaller alternating searches without raising the 64-row limit.
+**SDK speed (portable, format 146 revision 3):** Alternating two 24-result searches took **17 µs** at the median, versus **137–138 µs** for CodeGraph. Looking up one cached ID was much slower: **20 µs** versus **0.125 µs**. These [warm SDK tests](benchmarks/SDK.md#direct-comparison-with-both-pins) used one reader and 55 TypeScript functions on macOS ARM64. They exclude startup. The [shared page budget](benchmarks/SDK.md#format-146-shared-page-budget) improved smaller alternating searches without raising the 64-row limit.
+
+**Optional macOS SDK check:** On Apple Silicon, the [experimental workspace helper](sdk/node/README.md#optional-macos-workspace-check) reduced median ID latency from 17.5 to 10.7 µs in one order and 20.5 to 12.1 µs in reverse. [Direct ID reads still trail CodeGraph](benchmarks/SDK.md#format-146-macos-identity). This local build is off by default. It does not change the CLI or MCP server.
 
 ## Support matrix
 

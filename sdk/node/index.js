@@ -31,6 +31,12 @@ function integer(n, max) {
   return n;
 }
 
+// Opt in only for a trusted, locally built SDK. Never load a helper
+// from the queried workspace or bypass Node's permission model.
+const sameWorkspace = process.platform === "darwin" && !process.permission &&
+  process.env.BLOODGRAPH_SDK_MACOS === "1"
+  ? require("./dist/workspace.node").same : undefined;
+
 // Save paths once, not stat results. A different root can have the same
 // canonical path and even inherit the original, still-open SQLite file.
 function readerIdentity(root) {
@@ -46,15 +52,21 @@ function readerIdentity(root) {
     for (let dir = path.dirname(root); dir !== "/"; dir = path.dirname(dir)) parents.push(dir);
     parents.reverse();
   }
-  function check() {
-    if (process.platform === "darwin") {
+  function check(expected) {
+    let workspace;
+    // Open always uses the full walk. On later reads the kernel must
+    // prove both the entire path and the exact device/inode again.
+    // On any miss use the original checks, including their errors.
+    if (expected && sameWorkspace?.(root, expected.dev, expected.ino)) {
+      workspace = expected;
+    } else if (process.platform === "darwin") {
       for (const dir of parents) {
         if (!fs.lstatSync(dir).isDirectory()) throw Error("unsafe project or index directory");
       }
     } else if (fs.realpathSync(root) !== root) {
       throw Error("unsafe project or index directory");
     }
-    const workspace = fs.lstatSync(root, { bigint: true });
+    workspace ??= fs.lstatSync(root, { bigint: true });
     const folder = fs.lstatSync(dir, { bigint: true });
     if (!workspace.isDirectory() || !folder.isDirectory()) throw Error("unsafe project or index directory");
     for (const side of sides) {
@@ -72,7 +84,7 @@ function readerIdentity(root) {
     : "unix:" + initial.workspace.dev + ":" + initial.workspace.ino;
   const owner = createHash("sha256").update(key).digest("hex");
   return () => {
-    const current = check();
+    const current = check(initial.workspace);
     if (!same(initial.workspace, current.workspace)) throw Error("workspace replaced; reopen");
     if (!same(initial.folder, current.folder) || !same(initial.index, current.index)) {
       throw Error("index replaced; reopen");

@@ -553,3 +553,53 @@ done
 ```
 
 Local evidence: `.build/rotation146/`. These are development diagnostics.
+
+## Format 146 macOS identity
+
+Experimental optional SDK build, macOS ARM64, Node 24.20.0. [Build and
+check the helper](../sdk/node/README.md#optional-macos-workspace-check)
+only in a disposable copy. The default SDK still uses its portable
+path walk. Both modes passed 492 open/query/close cycles and 984 live
+responses, separately, through the [external kit](portable/README.md).
+The native kit requires evidence of the loaded function in every child.
+
+[Paired adapter diagnostic](sdk-pages-v146-r4.csv) against d303db7:
+same CLI and worker. Both orders alternate 14 pairs of batches, 128
+requests per adapter in each pair. The paired intervals for the ID
+batch means exclude equality in both orders. [Individual queries](sdk-page-latency-v146-r4.csv)
+on the same fixture (1,792 per order per adapter):
+
+| By ID, µs | Prior first | Optional first |
+|---|---:|---:|
+| p50 | 17.458 → 10.666 | 20.458 → 12.125 |
+| p95 | 21.708 → 12.958 | 22.625 → 13.834 |
+| p99 | 31.167 → 19.792 | 27.750 → 19.250 |
+
+[Separate probes](sdk-identity-v146-r4.jsonl) measured 10.71 and 10.85 µs
+per hot ID under eight and thirteen ancestors. The ancestor and file
+probes in that script exercise the portable operations independently.
+They are **not** timings of individual native calls.
+
+[Direct ID results](sdk-ids-v146-r4.csv): 12/12 red. Hot p50 was
+14.583 µs vs 0.125 µs on both pins; a 55-ID batch took 23.083 vs
+8.125 µs. [Warm search](sdk-search-v146-r4.csv) met 20/20 diagnostic
+targets on the 55-function graph. An [earlier run](sdk-search-v146-r4-trial.csv)
+with a different build identifier met 19/20. Empty-search p99 was
+28.666 µs vs a 28.105 µs target. That trial also showed some slower
+tails vs the portable reader, including callers p99 (203.625 → 228.583
+µs, prior first). Host load rose sharply around the final checks. Do
+not pool these runs or claim stable tail superiority.
+
+Follow the [page commands](#format-146-ranked-pages) with OLD at
+d303db7 and NEW at this revision, then the [pinned comparisons](#direct-comparison-with-both-pins)
+with BG set to NEW. Set `BLOODGRAPH_SDK_MACOS=1` for these commands
+in a subshell. Verify the candidate's `workspace` hash in each JSONL
+header. The prior checkout does not use this flag. For the control,
+omit the flag. Keep the two modes separate.
+
+Two local builds matched helper SHA-256
+`648bd4e6fe9f6055fd8e9e4a55fddf4494a5493b2149d3d32a6b909215b02fa1`.
+The original temporary output name changed the code signing identifier.
+Using a fixed filename in a new temporary directory removed this source
+of variation. This is not independent distribution qualification.
+Local evidence, including rejected probes: `.build/identity146/`.

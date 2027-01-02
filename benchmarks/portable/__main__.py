@@ -64,6 +64,9 @@ def arguments():
         sub.add_argument("--out", type=Path, required=True, help="new directory, never overwritten")
         if mode != "prepare":
             sub.add_argument("--bin-dir", type=Path, required=True, help="directory with both executables")
+        if mode == "sdk":
+            sub.add_argument("--macos-workspace", action="store_true",
+                             help="require the optional local macOS SDK helper in every reader")
         if mode == "quick":
             sub.add_argument("--format", type=int, required=True)
             sub.add_argument("--previous", type=Path, help="prior result.json for case-by-case checks")
@@ -165,9 +168,17 @@ def run(args, root, work):
         if bins.name != "dist":
             raise ValueError("SDK check requires the candidate checkout's dist directory")
         metadata["sdk"] = sha(bins.parent / "sdk/node/index.js")
+        if args.macos_workspace:
+            if platform.system() != "Darwin":
+                raise ValueError("the SDK workspace helper requires macOS")
+            helper = bins.parent / "sdk/node/dist/workspace.node"
+            metadata["workspace"] = sha(helper)
+            env["BLOODGRAPH_SDK_MACOS"] = "1"
         record()
         for name, flags in [("open", []), ("live", ["--live"])]:
             command(name + ".jsonl", [node, scripts / "sdk-open.cjs", bins.parent, *flags])
+        if args.macos_workspace and sha(helper) != metadata["workspace"]:
+            raise ValueError("workspace helper changed during SDK trial")
     elif mode == "prepare":
         from m1 import MANIFEST, check_inputs
         command("prepare.txt", [*py, scripts / "prepare.py", "--codegraph", dev,

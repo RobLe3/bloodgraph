@@ -65,7 +65,7 @@ cat "$OUT/quick/summary.json"
 Quickcheck runs one job, the format-114 guard, 40 projects with and without
 a decoy name collision, Python scope and assignment cases, and 22 sync versus
 clean-build checks. Report each layout separately. The same 40 projects
-run twice, not 80 independent projects. Format 141 produced **39/40 complete
+run twice, not 80 independent projects. Format 146 produced **39/40 complete
 projects, 118/120 exact calls and 40/40 full symbol sets** in each layout.
 The two missing calls matter. Add `--strict` to fail on incomplete coverage.
 Add `--previous /absolute/path/to/older/quick/result.json` to reject lost
@@ -81,6 +81,18 @@ python3 -I -B "$KIT" sdk --bin-dir "$BG/dist" --node "$NODE24" --out "$OUT/sdk"
 
 Inspect `open.jsonl` and `live.jsonl` for all 492 opens and 984 live reads
 at 1, 8 and 32 readers. This is not a warm-query latency test.
+
+Optional macOS SDK check, format 146 revision 4 or later. In a separate
+trusted checkout with Node 24 headers and the macOS SDK, build only
+the local helper. The kit does not load it unless explicitly requested.
+
+```sh
+(cd "$BG" && NODE24="$NODE24" sh sdk/node/build-workspace.sh)
+python3 -I -B "$KIT" sdk --bin-dir "$BG/dist" --node "$NODE24" --macos-workspace --out "$OUT/sdk-native"
+```
+
+Check the helper hash in `run.json`. Every child must confirm the
+capability is active. Keep these results separate from the default SDK.
 
 ## Prepare both CodeGraph references
 

@@ -24,6 +24,7 @@ function identity(root) {
     launcher: hash("dist/bloodgraph" + suffix),
     worker: hash("dist/bloodgraph-worker" + suffix),
     sdk: hash("sdk/node/index.js"),
+    ...require("./sdk_workspace.cjs")(root),
   };
 }
 const builds = roots.map(identity);

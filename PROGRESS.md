@@ -2,6 +2,21 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## macOS SDK identity — format 146, revision 4
+
+[An optional workspace check](benchmarks/SDK.md#format-146-macos-identity)
+reduced ID p50 in both orders. Still 12/12 ID comparisons red against
+the pins. Search met 20/20 diagnostic targets on the final helper and
+19/20 on an earlier build. Host load spiked. These are not controlled
+release measurements. Stop timed runs until the host is quiet.
+
+The external kit verified 492 opens and 984 live reads separately in
+each mode. Two local builds of the helper matched after fixing the
+signing identifier. No new installation or core dependency.
+Raw evidence: `.build/identity146/`. Keep the portable reader as the
+default. Next examine the independent costs of visibility checks and
+dense traversal without bypassing workspace or snapshot validation.
+
 ## SDK rotating searches — format 146, revision 3
 
 [Two alternating 20-result pages](benchmarks/SDK.md#format-146-shared-page-budget)

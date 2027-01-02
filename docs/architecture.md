@@ -470,3 +470,8 @@ The [ranked page budget](adr/179.md) belongs to one optional SDK reader,
 not the workspace or Blood ranking engine. Rankings share the limit.
 Generation changes discard the pages. No page supplies an answer
 before the ordinary snapshot checks.
+
+[Optional macOS workspace proof](adr/180.md) belongs to the Node
+adapter. It can replace one ancestor walk on a verified match. The
+portable reader still owns all index checks and recovery. No worker,
+schema, watch or registration change.

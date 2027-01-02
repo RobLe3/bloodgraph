@@ -14,6 +14,12 @@ const bin = path.join(root, "dist", process.platform === "win32" ? "bloodgraph.e
 
 function reader() {
   const Graph = require(path.join(root, "sdk/node/index.js"));
+  if (process.env.BLOODGRAPH_SDK_MACOS === "1") {
+    const file = fs.realpathSync(path.join(root, "sdk/node/dist/workspace.node"));
+    if (typeof require.cache[file]?.exports.same !== "function") {
+      throw Error("requested workspace helper is not active in reader");
+    }
+  }
   let graph;
   process.on("message", async phase => {
     try {
@@ -63,7 +69,9 @@ async function run(count, options) {
   let failed = false;
   try {
     await Promise.all(Array.from({ length: count }, () => {
-      const child = fork(__filename, [root], options);
+      const childOptions = process.env.BLOODGRAPH_SDK_MACOS === "1"
+        ? { ...options, env: { ...options.env, BLOODGRAPH_SDK_MACOS: "1" } } : options;
+      const child = fork(__filename, [root], childOptions);
       children.push(child);
       return reply(child);
     }));

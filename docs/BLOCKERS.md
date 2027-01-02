@@ -1614,3 +1614,19 @@ adapter crossings and repeated metadata allocation. Keep all ancestor,
 identity, sidecar, owner, format and generation checks and rerun lifecycle
 and concurrent-reader controls. Require all percentiles and CPU to meet
 the existing targets, not just faster name search.
+
+### SDK-MACOS · opt-in identity checks (#35)
+
+Revision 3's repeated ancestor walk costs more at deeper roots.
+[Revision 4](../benchmarks/SDK.md#format-146-macos-identity) reduces
+hot ID latency with a kernel check. The original directory-open
+experiment was slower at seven ancestors. The initial local addon
+builds also differed by signing identifier. Two fixed-name rebuilds
+matched. Positive access, ancestor and leaf symlink refusal, identity
+mismatch and restoration passed locally. The first reader harness
+stripped the opt-in flag when forking. Do not count that as native
+coverage. The updated kit checks activation in every child.
+
+All 12 direct ID cells remain red. Require equivalent results, original
+checks, controlled-load replication, cross-platform fallback and
+independent build verification. Do not ship the experimental binary.

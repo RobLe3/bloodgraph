@@ -84,3 +84,26 @@ For Python saved imports, check the edge kind on `getCallees()` results.
 Traversal can include a `references` edge for a function value assigned
 but never called. Do not count it as a `calls` edge. The [live reader
 control](../../tests/python_clients.cjs) checks both kinds independently.
+
+## Optional macOS workspace check
+
+Experimental on macOS ARM64. Node 24 headers, a C compiler and a macOS
+SDK with `AT_SYMLINK_NOFOLLOW_ANY` are required. The normal SDK needs
+none of these build steps. Use a disposable trusted checkout with the
+matching CLI and worker already built. From its root:
+
+```sh
+NODE24="$(command -v node)"
+NODE24="$NODE24" sh sdk/node/build-workspace.sh
+BLOODGRAPH_SDK_MACOS=0 "$NODE24" tests/sdk_workspace.cjs
+BLOODGRAPH_SDK_MACOS=1 "$NODE24" tests/sdk_workspace.cjs
+```
+
+The tests check both path modes and reject a replaced ancestor. To use
+the local helper, set `BLOODGRAPH_SDK_MACOS=1` only for the Node process
+that imports the SDK. It loads `sdk/node/dist/workspace.node` at import,
+not from the project being indexed. Never use an untrusted binary.
+Omit the flag and restart the reader to revert. A missing or incompatible
+build can prevent import when requested. The portable walk remains
+in use under Node permissions or when the kernel proof is unavailable.
+See [measurements and limitations](../../benchmarks/SDK.md#format-146-macos-identity).

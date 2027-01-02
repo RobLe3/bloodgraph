@@ -16,7 +16,7 @@ const bin = path.join(dist, process.platform === "win32" ? "bloodgraph.exe" : "b
 const hash = file => createHash("sha256").update(fs.readFileSync(file)).digest("hex");
 const emit = row => console.log(JSON.stringify(row));
 const count = 256;
-emit({ launcher: hash(bin), worker: hash(bin.replace(/(\.exe)?$/, "-worker$1")),
+emit({ ...require("./sdk_workspace.cjs")(project), launcher: hash(bin), worker: hash(bin.replace(/(\.exe)?$/, "-worker$1")),
   sdk: hash(path.join(project, "sdk/node/index.js")), node: process.version,
   platform: process.platform, arch: process.arch, count });
 const work = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "bg-sdk-cost-")));

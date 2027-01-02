@@ -567,3 +567,7 @@ This does not qualify an installation or live session migration.
 **Format 146.** Reindex a disposable copy for [Java static field calls](../benchmarks/DEPTH.md#java-static-field-receivers).
 Four 145 → 146 upgrades matched rebuilds. Keep the older binary pair and
 its matching index for rollback. No live migration was tested.
+
+**Format 146 revision 4.** The [optional SDK workspace helper](../sdk/node/README.md#optional-macos-workspace-check)
+has local macOS ARM64 tests only. It is not a distributed artifact.
+Other platforms retain the existing checks. No index migration.

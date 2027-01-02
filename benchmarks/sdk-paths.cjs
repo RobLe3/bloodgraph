@@ -32,6 +32,7 @@ function identity(root, slot) {
     launcher: digest("dist/bloodgraph" + suffix),
     worker: digest("dist/bloodgraph-worker" + suffix),
     sdk: digest("sdk/node/index.js"),
+    ...require("./sdk_workspace.cjs")(root),
   };
 }
 const builds = roots.map(identity);
