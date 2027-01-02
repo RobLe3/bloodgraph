@@ -36,7 +36,7 @@ def render(old, source, rev):
     intro = source.split("[Build and test]", 1)[0]
     features = part("## Development highlights", "## Build and test")
     benchmarks = part("## Benchmarks", "## Language coverage")
-    return intro + f"""[Latest build]({REPO}/tree/checkpoints/latest) · [Features](#development-highlights) · [Support matrix](#support-matrix) · [Benchmarks](#benchmarks) · [Language guide]({REPO}/blob/{rev}/README.md#language-coverage) · [Progress]({REPO}/blob/{rev}/PROGRESS.md)
+    landing = intro + f"""[Latest build]({REPO}/tree/checkpoints/latest) · [Features](#development-highlights) · [Support matrix](#support-matrix) · [Benchmarks](#benchmarks) · [Language guide]({REPO}/blob/{rev}/README.md#language-coverage) · [Progress]({REPO}/blob/{rev}/PROGRESS.md)
 
 > **Experimental. Keep CodeGraph installed.** The source on `main` is an older snapshot. The features and test results below describe [development format {fmt}]({REPO}/tree/{rev}). An empty caller list does not prove that a symbol is unused.
 
@@ -64,6 +64,10 @@ Record the full commit for comparisons. For a repeatable format {fmt} run, subst
 [Open blockers]({REPO}/blob/{rev}/docs/BLOCKERS.md) include graph completeness and release qualification.
 
 {LEGACY}""" + old.split(LEGACY)[1]
+
+    # GitHub's branch-based raw URLs can serve the old graphic after a
+    # README update. Pin both motion choices to the exact tested assets.
+    return re.sub(r'(src|srcset)="docs/assets/', rf'\1="{REPO}/raw/{rev}/docs/assets/', landing)
 
 
 if __name__ == "__main__":

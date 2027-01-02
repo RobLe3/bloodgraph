@@ -1550,3 +1550,13 @@ With the test view visible, the graph and chart each had four distinct
 frames at 1.0, 2.4, 6.1 and 7.3 seconds. A preview also caught a lost
 graph stroke style. Both the moving and still versions now carry explicit
 stroke and fill attributes, checked by the asset tests.
+
+### README-STALE-CHART · public page loaded the previous SVG
+
+After the first 145 homepage push, a fresh WebKit session fetching the
+branch URL got the old 2,035-byte static chart. All nine samples matched,
+while another request returned the new 2,760-byte SVG. The server sent
+a five-minute cache lifetime. Pin the homepage picture sources to the
+verified development SHA and check the actual public response and frames.
+The [renderer](../scripts/readme_home.py) updates both still and moving
+URLs. Relative paths in a development checkout stay usable offline.

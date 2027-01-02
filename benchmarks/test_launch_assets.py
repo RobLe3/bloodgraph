@@ -75,5 +75,9 @@ class LaunchAssets(unittest.TestCase):
         self.assertIn(f"/{rev}/benchmarks/DEPTH.md", page)
         self.assertIn("Compare with CodeGraph", page)
         self.assertEqual(page.count("<picture>"), 2)
+        for asset in ["bloodgraph", "launch"]:
+            for suffix in ("", "-still"):
+                self.assertIn(f'/raw/{rev}/docs/assets/{asset}{suffix}.svg"', page)
+        self.assertNotIn('src="docs/assets/', page)
         with self.assertRaises(ValueError):
             render("unknown source", source, rev)

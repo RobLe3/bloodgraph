@@ -2,6 +2,13 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Homepage asset pinning — format 145, revision 2
+
+No product change. A [stale chart](docs/BLOCKERS.md#readme-stale-chart--public-page-loaded-the-previous-svg)
+persisted on a branch-based image URL in WebKit. The homepage renderer
+now pins motion and still images to the checkout SHA. The offline explorer
+and benchmark kit are unchanged.
+
 ## Local and nested Java types — format 145
 
 [Three bytecode fixtures](benchmarks/DEPTH.md#java-local-and-nested-types)
