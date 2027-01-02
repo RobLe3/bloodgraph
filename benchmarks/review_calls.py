@@ -102,9 +102,11 @@ def compare(args, fixtures, verify, entry, expected_calls, versions, *, undiscov
                                           extra=sorted((actual-expected).elements()))), flush=True)
 
 
-def arguments(doc, *, ir=False):
+def arguments(doc, *, ir=False, archive=True):
     parser = argparse.ArgumentParser(description=doc)
-    for name in ("archive", "baseline-dir", "bin-dir", "builds", "evidence"):
+    if archive:
+        parser.add_argument("--archive", type=Path, required=True)
+    for name in ("baseline-dir", "bin-dir", "builds", "evidence"):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--node", required=True)
     if ir:

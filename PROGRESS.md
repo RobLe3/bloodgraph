@@ -2,6 +2,23 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## CFScript query boundaries — format 127
+
+[Reference checks](benchmarks/FRAMEWORKS.md#cfscript-query-boundaries)
+improved from 47/57 to 57/57 exact files. Ten extra call references
+were removed. Four upgrades matched rebuilds with no edge changes.
+The measured worker passed 198 contracts, 51 routing tests, 492 SDK
+opens and 984 live reads. Both [Quickcheck layouts](benchmarks/QUICKCHECK.md)
+preserved all 126 results. All six depth exports stayed identical.
+Strict review still blocks release. Next: close the remaining breadth
+gap and check the upstream Ruby heredoc and Swift comment cases.
+
+A separate offline `make test` passed (198 contracts, 173 benchmark
+tests). The launchers matched, but the suite worker `e52e9149fb05`
+and measured worker `823690a940b6` differed. Browser and Codex CLI
+integration were not exercised. This is not a reproducible release build.
+Local evidence: `.build/cf127/evidence.json`.
+
 ## Experimental Zig — format 126
 
 [Zig module resolution](benchmarks/DEPTH.md#zig-module-calls) matched

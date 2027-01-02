@@ -49,6 +49,36 @@ def apply(kernel: Path, adapter: Path):
         target.write_text(text)
 
     readers(kernel, "cfml", CFML_PIN, CFML_FILES)
+    # The pinned CFScript lexer also treats U+200B and U+2060 as
+    # separators. Retain the qualifier across exactly this whitespace.
+    # Inspect the original UTF-8 bytes at char boundaries; never trim or
+    # rewrite the source, which would move subsequent reference columns.
+    edit(
+        "cfscript.rs",
+        (
+            "let mut after_dot = false;",
+            r"""let mut after_dot = false;
+    let bg_cf_space = |c: char| is_js_space(c) || matches!(c, '\u{200b}' | '\u{2060}');""",
+        ),
+        (
+            """if source.is_char_boundary(at) && !source[at..].chars().next().is_some_and(is_js_space) {
+                after_dot = ch == T::from(b'.');
+            }""",
+            """if source.is_char_boundary(at) && !source[at..].chars().next().is_some_and(bg_cf_space) {
+                after_dot = ch == T::from(b'.')
+                    || (ch == T::from(b':') && source[..at].ends_with(':'));
+            }""",
+        ),
+        (
+            """let prev = at.checked_sub(1).map(|i| source.as_bytes()[i]);
+            if !prev.is_some_and(|c| !c.is_ascii() || c.is_ascii_alphanumeric() || matches!(c, b'_' | b'.' | b'$')) {""",
+            r"""let prefix = source[..at].chars().next_back();
+            let identifier = prefix.is_some_and(|c| {
+                !bg_cf_space(c) && (c >= '\u{7f}' || c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '$'))
+            });
+            if !identifier {""",
+        ),
+    )
     readers(kernel, "ruby", RUBY_PIN, RUBY_FILES)
     edit(
         "terraform.rs",

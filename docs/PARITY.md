@@ -445,3 +445,7 @@ This was a static upstream check and a local Bloodgraph reproduction,
 not a new upstream runtime result. The latest release checked was
 1.6.7. Neither comparison pin changed. The intervening Ruby heredoc
 and Swift multiline comment changes need separate checks.
+
+[Format 127](../benchmarks/FRAMEWORKS.md#cfscript-query-boundaries) fixed
+the local CFML-SPACE reproduction and retained all seven prefixed names.
+This comparison uses the original pins, not the changing upstream head.

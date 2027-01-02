@@ -979,6 +979,34 @@ mod tests {
         assert!(decode(&db, "y.dart", &rows, false, "").is_err());
     }
     #[test]
+    fn cfml_query_separators_keep_original_columns() {
+        for gap in [' ', '\u{00a0}', '\u{200a}', '\u{200b}', '\u{2060}', '\u{feff}'] {
+            let line = format!(
+                r#"  log("é🍃"); wrap({gap}queryExecute("SELECT #price(/* # */ rate())#", [amount()])); finish();"#
+            );
+            let src = format!("component {{\r\n function readEntries() {{\r\n{line}\r\n }}\r\n}}");
+            let out = codegraph_kernel::extract_extra("query.cfc", &src, "cfml").unwrap();
+            let mut actual = out
+                .refs
+                .chunks_exact(40)
+                .filter(|r| EDGE_KINDS.get(r[4] as usize) == Some(&"calls"))
+                .map(|r| {
+                    (
+                        word(r, 8).unwrap(),
+                        word(r, 12).unwrap(),
+                        text(r, 16, &out.arena).unwrap(),
+                    )
+                })
+                .collect::<Vec<_>>();
+            actual.sort_unstable();
+            let expected = ["log", "wrap", "price", "rate", "amount", "finish"].map(|name| {
+                let prefix = line.split_once(name).unwrap().0;
+                (3, prefix.encode_utf16().count() as u32, name)
+            });
+            assert_eq!(actual, expected, "gap U+{:04X}", gap as u32);
+        }
+    }
+    #[test]
     fn cfml_nested_argument_positions_are_original_utf16_columns() {
         for newline in ["\n", "\r\n"] {
             let query = r#"    queryExecute("SELECT #formatRow(queryExecute('SELECT é🌿 #outerCall(#lookup(/* # */ ')')#)#'))#, #totalCount()#, SQL_ONLY(0)");"#;

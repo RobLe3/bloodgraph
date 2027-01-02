@@ -1819,6 +1819,49 @@ function wrong({ctx}: Options){ ctx.local.send(); ctx.unknown.send() }
         cli(self.root, "sync")
         self.assertFalse(cli(self.root, "callees", "run"))
 
+    def test_cfml_unicode_query_boundaries(self):
+        for i, gap in enumerate((" ", "\u200a", "\u200b", "\u2060", "\xa0", "\ufeff", " ")):
+            lines = [
+                "component {",
+                " function readEntries() {",
+                '  hello("é🍃"); collect(' + gap + 'queryExecute("SELECT fakeSQL(), #price(/* # */ rate())#", [amount()]));',
+                '  queryExecute("SELECT #wrap(' + gap + """QuErYeXeCuTe('select #innerRate(/* # */ arg())#'))#, #tailItem()#");""",
+                '  store.' + gap + 'queryExecute("text #item(/* # */ value())#");',
+                '  Static::' + gap + 'queryExecute("text #other()#");',
+                '  wrap(' + gap + 'queryExecute(sqlText()));',
+                '  finish();',
+                " }",
+                "}",
+            ]
+            self.put("ledger.cfc", "\r\n".join(lines))
+            cli(self.root, "sync" if i else "index")
+            graph = canonical(self.root)
+            self.assertFalse(any(f[3] for f in graph["files"]))
+            owners = {s[0]: s[3] for s in graph["symbols"]}
+            expected = {3: ["hello", "collect", "price", "rate", "amount"],
+                        4: ["wrap", "innerRate", "arg", "tailItem"],
+                        5: ["store.queryExecute", "item", "value"],
+                        6: ["Static.queryExecute", "other"],
+                        7: ["wrap", "queryExecute", "sqlText"], 8: ["finish"]}
+            self.assertCountEqual([(owners.get(a), b, line) for _, a, b, k, line in graph["refs"]
+                                   if k == "calls"],
+                                  [("readEntries", word, line) for line, words in expected.items()
+                                   for word in words], hex(ord(gap)))
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), hex(ord(gap)))
+
+    def test_cfml_identifier_prefix_is_not_a_query_boundary(self):
+        prefixes = ["$", "é", "A", "_", "\u200c", "\u2061", "🍃"]
+        self.put("prefix.cfc", "component {\n function readEntries() {\n" +
+                 "\n".join(f'  {p}queryExecute("value #piece(/* # */ leaf())#");' for p in prefixes) +
+                 "\n }\n}")
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        self.assertFalse(any(f[3] for f in graph["files"]))
+        self.assertCountEqual([(name, line) for _, _, name, kind, line in graph["refs"]
+                               if kind == "calls"], [(name, line) for line, p in enumerate(prefixes, 3)
+                                                    for name in (p + "queryExecute", "piece", "leaf")])
+
     def test_cfml_query_repair_replaces_old_operands_and_preserves_next_method(self):
         def write(argument):
             self.put("panel.cfc", """component {

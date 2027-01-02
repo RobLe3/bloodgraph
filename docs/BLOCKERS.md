@@ -738,6 +738,13 @@ Fortran, F#, Tcl, Perl, Elixir or Bash. This set extends beyond the
 before assigning causes. Require at least 39/40 complete symbol sets and
 29/40 complete projects per layout, including the negative controls.
 
+**Formats 126–127:** [35/40 full symbol sets and 28/40 complete
+projects](../benchmarks/QUICKCHECK.md) in both layouts. The remaining
+zero-definition cases are Haskell, Julia, Fortran, F# and Elixir.
+C#, Swift, Pascal, Erlang, Visual Basic .NET, Solidity and R have all
+eight expected symbols but miss both external calls. Keep these seven
+resolution problems separate from discovery. [Per-project results](../benchmarks/breadth-v126.csv).
+
 ### PY-ALIAS-WRITE · #29 · assigned imports disappear
 
 Confirmed on format 113, macOS ARM64, against the Linux 108 review's
@@ -832,7 +839,7 @@ and runtime dispatch.
 
 The format 116 macOS ARM64 replay reported zero files, symbols, calls
 and diagnostics for all eleven languages missing from BREADTH-40, in
-both layouts. The current extension map has no route for those fixture
+both layouts. The format 116 extension map had no route for those fixture
 suffixes. A clean extraction report does not mean they were analyzed.
 
 On each OCaml layout, 116 and both CodeGraph pins indexed none of
@@ -1063,7 +1070,7 @@ semantics are not established. Verify absent callers independently.
 
 ### CFML-SPACE · #29 · extra query reference
 
-**Open, reproduced on macOS ARM64.** Format 125 (1cd2fc1) and the
+**Reproduced on macOS ARM64 before 127.** Format 125 (1cd2fc1) and the
 126 Zig worker both treat a bare query inconsistently. In a component
 method index the following with a space at the marker, then substitute
 U+200A, U+200B, U+2060, U+00A0 or U+FEFF.
@@ -1083,3 +1090,9 @@ Require identical references in all six cases after sync and rebuild,
 preserve identifier prefixes, member calls and dynamic arguments, and
 check nested SQL. Reproduction and raw results: `.build/zig126/cf.sh`
 and `.build/zig126/cf.log`. No release credit.
+
+**Format 127 follow-up.** [57/57 exact files](../benchmarks/FRAMEWORKS.md#cfscript-query-boundaries)
+after aligning the boundary check with the pinned lexer. All ten
+extra references disappeared. Four upgrades retained identical edges
+and matched rebuilds. The bounded regression passes. Broader framework
+coverage and the newer upstream behavior remain separate checks.

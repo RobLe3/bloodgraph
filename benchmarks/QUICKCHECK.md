@@ -24,6 +24,11 @@ name collision. It is not a second set of independent projects.
 | 124 | 26/40 | 85/120 | 33/40 | 12/12 | pass |
 | 125 | 27/40 | 88/120 | 34/40 | 12/12 | pass |
 | 126 | 28/40 | 91/120 | 35/40 | 12/12 | pass |
+| 127 | 28/40 | 91/120 | 35/40 | 12/12 | pass |
+
+Format 127 preserved all measured 126 results. The
+[CFScript correction](FRAMEWORKS.md#cfscript-query-boundaries) is a
+separate test, not a breadth gain. Report: `.build/cf127/quick/127.json`.
 
 Format 126 added [Zig](DEPTH.md#zig-module-calls). Each layout gained
 eight symbols and three calls without losing any prior answer. Both
@@ -89,9 +94,9 @@ matching launcher/worker pair. Choose a new JSON filename. Use the
 duplicate layout for triage and both layouts before retaining a build.
 
 ```sh
-python3 -I -B "$QUICKCHECK" --bg "$V126/bloodgraph" --format 126 \
-  --jobs 1 --guard --both --out "$OUT/126.json"
-python3 -B benchmarks/quickcheck.py "$OUT/125.json" "$OUT/126.json"
+python3 -I -B "$QUICKCHECK" --bg "$V127/bloodgraph" --format 127 \
+  --jobs 1 --guard --both --out "$OUT/127.json"
+python3 -B benchmarks/quickcheck.py "$OUT/126.json" "$OUT/127.json"
 ```
 
 Generate the earlier file with its own pair and format number. The

@@ -370,3 +370,7 @@ development control and does not ship with the worker.
 [Zig module resolution](adr/157.md) separates file-relative extraction
 from visibility checks against the indexed file set. The optional
 development compiler audit does not ship with the worker.
+
+[CFScript query detection](adr/158.md) uses the grammar's Unicode
+separator rules in the build-copy adapter. Neither the original source
+bytes nor CodeGraph's checkout are rewritten.

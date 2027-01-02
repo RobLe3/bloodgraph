@@ -448,3 +448,9 @@ mutation. Restore the matching pair and backup to roll back.
 added nine Zig sites and matched clean rebuilds, in both creation
 orders under the root and `src/`. Older writers refused upgraded
 indexes without mutation. Restore a matching pair and backup to revert.
+
+**Format 127.** Re-extracts CFScript references. Four disposable
+126→127 syncs removed the ten incorrect references without changing
+other recorded rows. Each matched a clean rebuild. The previous binary
+rejected the upgraded index without mutation. Restore a consistent
+backup with its older binary pair to roll back.
