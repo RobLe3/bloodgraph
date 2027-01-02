@@ -1,5 +1,9 @@
 # Format 114 review and portable Quickcheck
 
+The [external benchmark ZIP](Bloodgraph-Benchmark.zip) includes the reviewed
+Quickcheck archive unchanged. Follow the [quick run](portable/README.md#check-correctness-first)
+to reproduce both layouts and compare a candidate with an earlier report.
+
 The owner supplied the Linux review, its evidence ZIP and the portable
 Quickcheck ZIP. All 228 manifest entries matched. Both standalone files
 were byte-identical to their archived counterparts. These checks test

@@ -2,6 +2,32 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## External benchmark kit — format 141, revision 2
+
+The [downloadable ZIP](benchmarks/Bloodgraph-Benchmark.zip), [checksum](benchmarks/Bloodgraph-Benchmark.zip.sha256)
+and [run guide](benchmarks/portable/README.md) package the development protocol.
+No product or index change. On macOS ARM64, using the format 141 pair from
+`2f8c699`, both Quickcheck layouts retained 39/40 complete projects,
+118/120 exact calls and 40/40 full symbol sets. The four depth CSVs matched
+the repository runs byte for byte. SDK checks retained 492 opens and 984
+live responses. The standard matrix passed 30/30 in each of nine cells
+(270/270, 618.368 ms worst, 9/9 matching rebuilds). This was not a
+maximum-load rerun.
+
+The paired smoke test rebuilt the frozen 1,233-file manifest and recorded
+360 replies across nine indexes. First-result definition matches:
+
+| Engine | Application | Vendor | Total |
+|---|---:|---:|---:|
+| Bloodgraph | 99/100 | 19/20 | 118/120 |
+| CodeGraph release | 96/100 | 0/20 | 96/120 |
+| CodeGraph development | 96/100 | 0/20 | 96/120 |
+
+Neither reference indexed the six vendor files. This is a coverage difference,
+not evidence of ranking quality on those files. One trial with one client
+does not establish performance superiority. The long paired campaign was
+not repeated. Local evidence: `.build/external141/`.
+
 ## File-scope C++ variables and Objective-C++ ownership — format 141
 
 [Clang controls](benchmarks/DEPTH.md#cpp-file-variables) improved from

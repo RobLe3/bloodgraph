@@ -1,5 +1,19 @@
 # Paired benchmark protocol
 
+## Run outside this checkout
+
+Download the [benchmark ZIP](Bloodgraph-Benchmark.zip) and [checksum](Bloodgraph-Benchmark.zip.sha256) together. The [reviewer guide](portable/README.md) is also inside the ZIP. From the download directory:
+
+```sh
+shasum -a 256 -c Bloodgraph-Benchmark.zip.sha256 && python3 -I -B Bloodgraph-Benchmark.zip verify
+```
+
+Start with `quick` for language coverage. Use `sdk` for reader correctness, `depth` for graph differences, `prepare` and `paired` for the lookup comparison, and `fresh` for the standard edit matrix. The smoke run tests setup, not superiority. Maximum-load stress and private release evaluations are separate.
+
+Maintainers: from the repository root, run `python3 -B benchmarks/portable/pack.py --check` to detect drift. After changing a bundled source, omit `--check` to regenerate the ZIP and checksum. The builder reuses only the digest-pinned Quickcheck archive from the previous ZIP. To bootstrap, supply `--quickcheck /path/to/Bloodgraph-Quickcheck.zip`. Never bundle results, installations or user workspaces.
+
+## Compare matched runs
+
 Pin CodeGraph release 1dd70eb2, development 84428f98 and the candidate. Verify the native kernel actually loads. Use identical public snapshots of CodeGraph, Microsoft TypeScript and Excalidraw with explicit manifests and filter settings. Freeze 40 independently scored questions per project (100 application, 20 vendor overall). Never count skipped subjects as passes.
 
 Alternate A/B and B/A order on the same host. Collect ten paired fresh-index trials and 30 warm repetitions per query after warm-up, separating response caching from index warming. Run one and eight clients. Record revision, hardware, setup failures, CPU, peak RSS, index bytes, exact answers, item precision/recall/F1, definition and edge coverage, emitted source volume and p50/p95/p99 latency per project, language and condition. Test 30 edits including rename and deletion. Report counts and paired intervals, not just percentages. Store raw results locally.
