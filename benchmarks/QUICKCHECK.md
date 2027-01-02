@@ -28,6 +28,15 @@ name collision. It is not a second set of independent projects.
 | 128 | 29/40 | 94/120 | 36/40 | 12/12 | pass |
 | 129 | 30/40 | 97/120 | 37/40 | 12/12 | pass |
 | 130 | 31/40 | 100/120 | 38/40 | 12/12 | pass |
+| 131 | 32/40 | 103/120 | 39/40 | 12/12 | pass |
+
+Format 131 added [Haskell](DEPTH.md#haskell-module-calls). Both layouts
+met the two breadth floors without losing previous correct answers.
+The [remaining 17 calls](breadth-v131.csv) comprise all three F# sites
+and two external calls in each of seven other languages. No wrong targets
+were observed. This is a development panel, not general language parity
+or an independently rerun comparison with CBM.
+Report: `.build/haskell131/quick/131.json`.
 
 Format 130 added [Julia](DEPTH.md#julia-module-calls) in both layouts:
 eight symbols, three calls and the noncall. No prior answer regressed.
@@ -112,9 +121,9 @@ matching launcher/worker pair. Choose a new JSON filename. Use the
 duplicate layout for triage and both layouts before retaining a build.
 
 ```sh
-python3 -I -B "$QUICKCHECK" --bg "$V130/bloodgraph" --format 130 \
-  --jobs 1 --guard --both --out "$OUT/130.json"
-python3 -B benchmarks/quickcheck.py "$OUT/129.json" "$OUT/130.json"
+python3 -I -B "$QUICKCHECK" --bg "$V131/bloodgraph" --format 131 \
+  --jobs 1 --guard --both --out "$OUT/131.json"
+python3 -B benchmarks/quickcheck.py "$OUT/130.json" "$OUT/131.json"
 ```
 
 Generate the earlier file with its own pair and format number. The

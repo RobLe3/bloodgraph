@@ -2312,3 +2312,42 @@ python3 -B tests/test_contracts.py -k test_julia_
 The conflict warning on stderr is expected. This verifies selected
 direct calls, not general Julia dispatch. Local evidence:
 `.build/julia130/evidence.json` (pair `second`, oracle `confirm`).
+
+## Haskell module calls
+
+On macOS ARM64, [format 131](haskell-calls-v131.jsonl) recovered
+3/3 calls without extras in each archived layout. Format 130 and both
+CodeGraph pins indexed zero Haskell files. Only Haskell changed on
+the [80-row panel](breadth-v131.csv).
+
+The [trusted Cart fixture](../tests/fixtures/haskell/Cart.hs) and
+[provider](../tests/fixtures/haskell/Billing/Rates.hs) matched eight
+fully supplied applications. GHC's [renamed variables](haskell-names-v131.json)
+also include a ninth reference: line 8 supplies only one argument to
+combine. Its inferred result is a function. The four shadowed uses of
+fee on lines 9–11 and 14 refer to locals, not Billing.Rates.fee.
+Neither the partial application nor those four names produced a
+false call. Nine edit states matched clean rebuilds, including
+visibility changes, duplicate modules, syntax damage and recovery.
+
+Only compile the trusted control, never the archive. Run offline in a
+disposable directory with an isolated home and GHC 9.10.3. The local
+[macOS ARM64 archive](https://downloads.haskell.org/~ghc/9.10.3/ghc-9.10.3-aarch64-apple-darwin.tar.xz)
+had SHA-256 `9f50ddd87be5cb994c719402778d6c7fdd341934fd4fbc0fcc3ecb40d49f860c`.
+Use the same reference builds and archive as the Julia control.
+
+```sh
+cp -R tests/fixtures/haskell "$OUT/src"
+(cd "$OUT/src" && GHC_ENVIRONMENT=- "$GHC" -B"$GHC_LIB" --make -fforce-recomp -O0 \
+  -fno-code -v0 -ddump-rn -ddump-rn-ast -ddump-tc -dsuppress-uniques Cart.hs > dump)
+python3 -B benchmarks/haskell_names.py "$OUT/src/dump" > "$OUT/names.json"
+diff benchmarks/haskell-names-v131.json "$OUT/names.json"
+python3 -B benchmarks/haskell_calls.py --archive "$ARCHIVE" --builds "$BUILDS" \
+  --node "$NODE24" --baseline-dir "$V130" --bin-dir "$V131" \
+  --evidence "$OUT/haskell" > "$OUT/haskell.jsonl"
+python3 -B tests/test_contracts.py -k test_haskell_
+```
+
+This is static binding evidence. No claim is made for runtime demand,
+operators, guards, do notation, package resolution or re-exports.
+Local evidence: `.build/haskell131/evidence.json` (pair `first`).

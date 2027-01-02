@@ -2,6 +2,27 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Experimental Haskell — format 131
+
+[Both layouts](benchmarks/QUICKCHECK.md) met the two breadth floors:
+39/40 full symbol sets and 32/40 complete projects. Exact calls rose
+from 100 to 103/120 with no wrong targets or regressions. F# remains
+undiscovered. Seven more languages miss both external calls. These
+development results do not prove parity. Strict review remains
+blocked at 709/699 unresolved and six unsupported per pin.
+
+[Haskell](benchmarks/DEPTH.md#haskell-module-calls) matched eight
+direct sites and excluded a partial application and four shadows.
+Nine edit states and four upgrades matched rebuilds. The worker grew
+by 3,957,392 bytes. It passed 207 contracts, 51 routing tests, 492 SDK
+opens, 984 live reads and both 1,500-call Python controls.
+
+Offline `make test` passed (207 contracts and 185 benchmark tests).
+The launchers matched, but the measured worker `507cad9a38fd` and
+suite worker `5ca5fbf0916a` differed. Browser and Codex CLI integration
+were not exercised. This is not distribution qualification.
+Local evidence: `.build/haskell131/evidence.json`.
+
 ## Experimental Julia — format 130
 
 [Both layouts](benchmarks/QUICKCHECK.md) now cover 38/40 full symbol

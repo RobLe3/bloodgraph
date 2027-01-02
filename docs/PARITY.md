@@ -464,3 +464,8 @@ timing win or proof of complete language support.
 3/3 expected calls per layout without extras. Both CodeGraph pins
 indexed zero files in this control. Treat this as new coverage, not
 a speed comparison or a change to the 35-language ledger.
+
+[Haskell, format 131](../benchmarks/DEPTH.md#haskell-module-calls)
+linked 3/3 expected calls per layout without extras. Both CodeGraph
+pins indexed zero Haskell files. The [breadth floors](../benchmarks/QUICKCHECK.md)
+now pass, separately from CodeGraph language depth and speed.

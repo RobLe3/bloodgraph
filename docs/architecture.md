@@ -390,3 +390,8 @@ test inputs only. No Mix project, compiler or runtime is loaded.
 module scopes. The worker resolves names before filtering by argument
 count. The graph transaction republishes the resulting call edges.
 Blood clients require no Julia runtime or package environment.
+
+[Haskell resolution](adr/162.md) separates visibility and name
+binding from application shape. The worker stores source facts
+and resolves imports inside the graph transaction. GHC is used
+only for independent fixture checks.

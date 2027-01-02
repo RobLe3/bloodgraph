@@ -738,12 +738,12 @@ Fortran, F#, Tcl, Perl, Elixir or Bash. This set extends beyond the
 before assigning causes. Require at least 39/40 complete symbol sets and
 29/40 complete projects per layout, including the negative controls.
 
-**Format 130:** [38/40 full symbol sets and 31/40 complete
-projects](../benchmarks/QUICKCHECK.md) in both layouts. The remaining
-zero-definition cases are Haskell and F#.
+**Format 131:** [39/40 full symbol sets and 32/40 complete
+projects](../benchmarks/QUICKCHECK.md) in both layouts. Both floors pass.
+F# is the only remaining zero-definition case.
 C#, Swift, Pascal, Erlang, Visual Basic .NET, Solidity and R have all
 eight expected symbols but miss both external calls. Keep these seven
-resolution problems separate from discovery. [Per-project results](../benchmarks/breadth-v130.csv).
+resolution problems separate from discovery. [Per-project results](../benchmarks/breadth-v131.csv).
 
 ### PY-ALIAS-WRITE · #29 · assigned imports disappear
 
@@ -1135,3 +1135,15 @@ qualified call after restoration. Format 130 checks exports before
 matching argument counts. These [regressions](../benchmarks/DEPTH.md#julia-module-calls)
 pass. General dispatch, package environments, nested modules and
 dynamic includes remain open.
+
+### HS-IMPORT · #29 · missing Haskell callers
+
+On macOS ARM64, 5ca5052 did not register .hs files. Index the
+[Cart module](../tests/fixtures/haskell/Cart.hs) and its provider.
+All eight direct applications were absent, making callers invisible.
+Format 131 checks module identity, import and export lists, shadowing
+and supplied argument counts. Require all eight sites, no edges for
+the partial application or the four local shadows, and no guessed
+provider on conflict. [The fixture](../benchmarks/DEPTH.md#haskell-module-calls)
+passes, including nine edit states compared with clean rebuilds.
+Package identity, re-exports, operators and complex bindings remain open.

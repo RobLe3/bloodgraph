@@ -161,3 +161,4 @@
 - [159 Resolve free-form Fortran calls by scope and module identity](159.md)
 - [160 Resolve Elixir calls by module, function and arity](160.md)
 - [161 Resolve Julia module names before filtering methods](161.md)
+- [162 Resolve Haskell names before counting supplied arguments](162.md)

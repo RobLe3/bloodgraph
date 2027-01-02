@@ -3557,6 +3557,63 @@ function ask {
             cli(self.root, "index")
             self.assertEqual(graph, canonical(self.root), stage)
 
+    def test_haskell_qualified_exports_and_shadowing(self):
+        tree = Path(__file__).parent / "fixtures/haskell"
+        source = (tree / "Billing/Rates.hs").read_text()
+        provider = "Billing/Rates.hs"
+        self.put("Cart.hs", (tree / "Cart.hs").read_text())
+        self.put("Decoy.hs", source.replace("Billing.Rates", "Decoy"))
+        for stage, rates in enumerate([
+            source, source.replace("fee, combine", "combine"),
+            source.replace("Billing.Rates", "Renamed"), source + "oops x = (\n",
+            None, source,
+        ]):
+            if rates is None:
+                (self.root / provider).unlink()
+            else:
+                self.put(provider, rates)
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            self.assertEqual([f[0] for f in graph["files"] if f[3]], [provider] if stage == 3 else [])
+            sym = {r[0]: (r[1], r[3]) for r in graph["symbols"]}
+            expected = [("twice", "Cart.hs", "base", 7)] * 2
+            expected += [("total", "Cart.hs", "base", 6), ("fee", "Decoy.hs", "offset", 4)]
+            if stage not in (3, 4):
+                expected.append(("fee", provider, "offset", 4))
+            if stage in (0, 1, 5):
+                expected += [("total", provider, "tax", 6), ("total", provider, "combine", 6)]
+            if stage in (0, 5):
+                expected += [("base", provider, "fee", 5), ("closures", provider, "fee", 13)]
+            self.assertCountEqual([(sym[a][1], *sym[b], line) for _, a, b, k, line, _ in
+                                   graph["edges"] if k == "calls"], expected, stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_haskell_visibility_conflicts_before_application(self):
+        rates = "module Rates where\nfee x = x + 1\ntax x = x + 3\n"
+        self.put("Rates.hs", rates)
+        self.put("Other.hs", "module Other where\nfee x y = x + y\n")
+        self.put("Main.hs", """module Client where
+import Rates hiding (tax)
+import Other
+import qualified Rates as R (fee)
+bad x = tax x + R.tax x + Other.tax x
+good x = R.fee x
+unqualified x = fee x
+stored = R.fee
+""")
+        for stage, duplicate in enumerate([False, True, False]):
+            self.put("vendor/Rates.hs", rates if duplicate else rates.replace("Rates", "Archive"))
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            self.assertFalse(any(f[3] for f in graph["files"]))
+            sym = {r[0]: (r[1], r[3]) for r in graph["symbols"]}
+            self.assertCountEqual([(sym[a][1], *sym[b]) for _, a, b, k, _, _ in
+                                   graph["edges"] if k == "calls"],
+                                  [] if duplicate else [("good", "Rates.hs", "fee")])
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
     def test_julia_module_include_and_shadowing(self):
         tree = Path(__file__).parent / "fixtures/julia"
         rates = (tree / "lib/fees.jl").read_text()

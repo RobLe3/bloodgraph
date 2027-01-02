@@ -472,3 +472,8 @@ for call resolution. Four disposable 129→130 upgrades (two file
 orders, LF and CRLF) added nine direct sites and retained existing
 Python facts. All matched clean builds. Pre-upgrade reads and
 downgrade writes were refused.
+
+**Format 131.** Adds Haskell module bindings. Four disposable
+130→131 upgrades (two file orders and LF/CRLF) retained prior Python
+facts, added eight direct applications and matched clean rebuilds.
+Pre-upgrade reads and downgrade writes were refused.
