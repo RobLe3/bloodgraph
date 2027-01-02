@@ -407,3 +407,15 @@ tests destinations, duplicate names and noncalls, not general loader
 parity. Only the indexed project tree informs resolution. Check the
 runtime configuration independently before modifying or removing a
 module.
+
+### JVM package objects
+
+[Format 122](../benchmarks/DEPTH.md#kotlin-and-scala-objects) matches
+both pins on the small object projects. Independent scope tests still
+miss instance calls. The combined tree tests language isolation, not
+interop. The upstream [README](https://github.com/colbymchenry/codegraph/blob/52c3867c25f946e4a569f7cb5ed9ca15e669a0b1/README.md)
+also describes framework routes and bridges; those are outside this
+comparison. The latest release checked was 1.6.7. Upstream
+[52c3867](https://github.com/colbymchenry/codegraph/commit/52c3867c25f946e4a569f7cb5ed9ca15e669a0b1)
+changes Swift comment handling. Reviewed the source, changelog and
+tests, not that revision's runtime. Neither pin changed.

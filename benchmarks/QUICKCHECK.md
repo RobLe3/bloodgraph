@@ -19,6 +19,13 @@ name collision. It is not a second set of independent projects.
 | 119 | 21/40 | 74/120 | 32/40 | 7/12 | pass |
 | 120 | 21/40 | 74/120 | 32/40 | 12/12 | pass |
 | 121 | 23/40 | 78/120 | 32/40 | 12/12 | pass |
+| 122 | 25/40 | 82/120 | 32/40 | 12/12 | pass |
+
+Format 122 gained two [Kotlin and Scala](DEPTH.md#kotlin-and-scala-objects)
+projects and four calls per layout. No prior answers were lost. Both
+scope orders, all four assignment states and 22 edit comparisons passed.
+This does not cover all instance calls. Local report:
+`.build/jvm122/quick/122.json`.
 
 Format 121 added [Lua and Luau](DEPTH.md#lua-and-luau-tables).
 Each layout gained four calls without losing a previous answer.
@@ -58,9 +65,9 @@ matching launcher/worker pair. Choose a new JSON filename. Use the
 duplicate layout for triage and both layouts before retaining a build.
 
 ```sh
-python3 -I -B "$QUICKCHECK" --bg "$V121/bloodgraph" --format 121 \
-  --jobs 1 --guard --both --out "$OUT/121.json"
-python3 -B benchmarks/quickcheck.py "$OUT/120.json" "$OUT/121.json"
+python3 -I -B "$QUICKCHECK" --bg "$V122/bloodgraph" --format 122 \
+  --jobs 1 --guard --both --out "$OUT/122.json"
+python3 -B benchmarks/quickcheck.py "$OUT/121.json" "$OUT/122.json"
 ```
 
 Generate the earlier file with its own pair and format number. The

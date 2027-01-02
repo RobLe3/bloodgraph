@@ -346,3 +346,8 @@ No Python interpreter is needed for indexing.
 module paths follow different rules. The resolver consumes existing
 dot calls and indexed files, not a live interpreter or a global
 function-name map.
+
+[Kotlin and Scala objects](adr/153.md) share the same ownership proof
+but not the same package graph. Native extraction associates calls with
+source scopes. Publication requires one visible owner and a unique
+fixed-arity method. An instance shadow is not a singleton target.

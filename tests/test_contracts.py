@@ -3621,6 +3621,99 @@ proc data {} {return {[amber]; data}}
             cli(self.root, "index")
             self.assertEqual(graph, canonical(self.root), stage)
 
+    def test_jvm_objects_comments_are_not_arguments_and_shadowing_is_not_static(self):
+        for path in (APP.parents[1] / "tests/fixtures/jvm").glob("*/*"):
+            self.put(path.name, path.read_text())
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        sym = {s[0]: (s[1], s[3], s[5]) for s in graph["symbols"]}
+        observed = [(sym[x][0], sym[x][1], *sym[y]) for _, x, y, kind, _, _ in graph["edges"]
+                    if kind == "calls" and sym[y][1] == "rate" and sym[y][2] in (3, 4)]
+        self.assertCountEqual(observed, [
+            (src+"."+ext, caller, "Prices."+ext, "rate", line)
+            for ext in ("kt", "scala") for src, caller, line in (
+                ("Use", "live", 3), ("Use", "counted", 4), ("Alias", "quote", 3))])
+
+    def test_jvm_objects_keep_language_package_and_receiver_identity(self):
+        for suffix, fn in (("kt", "fun"), ("scala", "def")):
+            def provider(package, name):
+                return (f"package {package}\nobject {name} {{\n"
+                        f"    {fn} rate(): Int = 7\n"
+                        f"    {fn} rate(x: Int): Int = x\n}}\n")
+            self.put("remote/Prices." + suffix, provider("billing.eu", "Prices"))
+            self.put("decoy/Prices." + suffix, provider("billing.us", "Prices"))
+            self.put("local/Other." + suffix, provider("billing.eu", "Other"))
+            body = ("{ val Prices = newItem(); return Prices.rate() }" if suffix == "kt"
+                    else "= { val Prices = newItem(); Prices.rate() }")
+            self.put("local/Use." + suffix, f"""package billing.eu
+object Display {{
+    {fn} pair(): Int = Prices.rate() + Prices.rate()
+    {fn} single(): Int = Prices.rate(10)
+    {fn} also(): Int = Other.rate()
+    {fn} shadow(Prices: Item): Int = Prices.rate()
+    {fn} variable(): Int {body}
+}}
+""")
+            imp = "billing.eu.Prices as Book" if suffix == "kt" else "billing.eu.{Prices => Book}"
+            self.put("reader/Read." + suffix, f"""package sales
+import {imp}
+object Read {{
+    {fn} quote(): Int = Book.rate()
+}}
+""")
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        sym = {s[0]: (s[1], s[3], s[5]) for s in graph["symbols"]}
+        observed = [(sym[x][0], sym[x][1], *sym[y]) for _, x, y, kind, _, _ in graph["edges"]
+                    if kind == "calls" and sym[y][1] == "rate"]
+        expected = []
+        for ext in ("kt", "scala"):
+            expected.extend([("local/Use."+ext, "pair", "remote/Prices."+ext, "rate", 3)] * 2)
+            expected.extend([("local/Use."+ext, "single", "remote/Prices."+ext, "rate", 4),
+                             ("local/Use."+ext, "also", "local/Other."+ext, "rate", 3),
+                             ("reader/Read."+ext, "quote", "remote/Prices."+ext, "rate", 3)])
+        self.assertCountEqual(observed, expected)
+
+    def test_jvm_objects_retract_ambiguous_missing_or_hidden_targets(self):
+        for suffix, fn in (("kt", "fun"), ("scala", "def")):
+            self.put("Caller."+suffix, f"""package report
+import tools.Sink
+object Caller {{
+    {fn} log(): Int = Sink.count()
+}}
+""")
+        for stage in ("initial", "moved", "removed", "private", "owner", "hidden",
+                      "competing", "overload", "default", "restored"):
+            for suffix, fn in (("kt", "fun"), ("scala", "def")):
+                path = "Sink."+suffix
+                (self.root / ("Also."+suffix)).unlink(missing_ok=True)
+                if stage == "removed":
+                    (self.root / path).unlink()
+                    continue
+                src = f"package tools\nobject Sink {{\n    {fn} count(): Int = 0\n}}\n"
+                if stage == "moved":
+                    src = src.replace("tools", "other")
+                if stage == "private":
+                    src = src.replace("object", "private object")
+                if stage == "owner":
+                    src = src.replace("object", "class")
+                if stage == "hidden":
+                    src = src.replace(fn+" count", "private "+fn+" count")
+                if stage == "competing":
+                    self.put("Also."+suffix, src.replace("count", "other"))
+                if stage in ("overload", "default"):
+                    param = "" if stage == "overload" else "x: Int = 1"
+                    src = src.replace("}", f"    {fn} count({param}): Int = 1\n}}")
+                self.put(path, src)
+            cli(self.root, "index" if stage == "initial" else "sync")
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+            edges = [(*sym[x], *sym[y]) for _, x, y, kind, _, _ in graph["edges"] if kind == "calls"]
+            self.assertCountEqual(edges, [("Caller."+s, "log", "Sink."+s, "count")
+                for s in ("kt", "scala")] if stage in ("initial", "restored") else [], stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
     def test_lua_returned_table_member_identity(self):
         self.put("load.lua", """local m = require("tax")
 function charge() return m.fee(), m.fee() end

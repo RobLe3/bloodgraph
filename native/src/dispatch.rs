@@ -1,6 +1,7 @@
 // Same-file facts: both declarations and the call are in the same parser
 // input, so normal file replacement invalidates the entire proof.
 pub(crate) mod packages;
+pub(crate) mod jvm;
 pub(crate) mod swift;
 use crate::*;
 use std::collections::HashMap;

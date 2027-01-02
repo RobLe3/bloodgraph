@@ -1954,3 +1954,62 @@ with the 121 pair in `dist/`. The initial worker passed these small
 projects but mislinked three additional Luau sites. [The regression
 record](../docs/BLOCKERS.md#luau-path--29--ambiguous-sibling-modules)
 covers the rejected worker. Retained local evidence: `.build/lua121/`.
+
+## Kotlin and Scala objects
+
+Format 122 on macOS ARM64. Each format-108 project contains a local
+call, two object calls and a noncall. In each layout both languages
+went from **1/3 to 3/3** with no extra calls, matching both CodeGraph
+pins. The second layout renames the decoy. [Full directed call
+multisets](jvm-objects-v122.jsonl) and the [40-project panel](breadth-v122.csv)
+preserve the other rows. Four upgrades matched clean rebuilds.
+
+The [separate scope projects](../tests/fixtures/jvm) incorporate a
+commented argument list, an overload, an import alias and three
+instance receivers. The compiler invokes the object for the first
+three and `Tariff.rate` for the parameter, local binding and implicit
+receiver. These are JVM bytecode destinations, not runtime traces.
+
+| [Exact targets / 6, extra rows](jvm-scope-v122.jsonl) | 121 | 122 | Release pin | Development pin |
+|---|---:|---:|---:|---:|
+| Kotlin alone | 0, 0 | 3, 0 | 3, 3 | 3, 3 |
+| Scala alone | 0, 0 | 3, 0 | 2, 3 | 2, 3 |
+| Kotlin in combined tree | 0, 0 | 3, 0 | 3, 3 | 3, 3 |
+| Scala in combined tree | 0, 0 | 3, 0 | 1, 4 | 1, 4 |
+
+In the combined tree both pins linked Scala's `shadow` to a Kotlin
+method. The two compilations are independent; putting the files
+together tests collisions, **not** working mixed-JVM interop.
+Bloodgraph still misses all three instance targets in each language.
+Do not score these omissions as correct negatives. Both pins and the
+first 122 candidate picked the wrong overload for a comment inside
+empty parentheses. [The regression](../docs/BLOCKERS.md#jvm-arity--29--comments-counted-as-arguments)
+now checks the exact declaration line.
+
+### Reproduce the JVM checks
+
+Use a disposable build area, JDK 27 (`java` and `javap` on PATH),
+Node 24, built pins and paired binaries. Download the [listed Maven
+artifacts](jvm-compilers.urls) into `$JVM_TOOLS/jars/` and verify
+[SHA-256](jvm-compilers.sha256) before using them. The diagnostic
+uses Kotlin 2.3.20 and Scala 2.13.18. Nothing is installed. Run the
+following offline. Use the 108 review ZIP and a new output directory.
+
+```sh
+export JVM_TOOLS
+mkdir "$OUT"
+python3 -B benchmarks/jvm_objects.py --archive "$REVIEW108" --evidence "$OUT/ir" \
+  --baseline-dir "$V121" --bin-dir "$V122" --node "$NODE24" --builds "$BUILDS" > "$OUT/objects.jsonl"
+python3 -B benchmarks/jvm_scope.py --baseline-dir "$V121" --bin-dir "$V122" \
+  --node "$NODE24" --builds "$BUILDS" > "$OUT/scope.jsonl"
+python3 -B tests/test_contracts.py -k test_jvm_objects
+```
+
+[The compiler check](jvm_objects.py) accepts only the pinned ZIP and
+the local fixtures. It disassembles compiled methods without running
+the Kotlin or Scala programs. An early harness grouped the last method
+of one class with the first of the next. The corrected parser separates
+method headers. [The graph comparison](jvm_scope.py) checks caller,
+destination, declaration line and multiplicity. For the contracts,
+put the 122 pair in the test checkout's `dist/`. Raw local evidence:
+`.build/jvm122/{verified,mixed,check}/`.

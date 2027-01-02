@@ -2,6 +2,28 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Kotlin and Scala package objects — format 122
+
+[Quickcheck](benchmarks/QUICKCHECK.md) rose from 23 to 25 complete
+projects and from 78 to 82 exact calls out of 120 per layout.
+Full symbol coverage stayed at 32/40. Both review projects now
+match both CodeGraph pins at 3/3 with no extras. The first worker
+miscounted comments as arguments. The corrected build selected both
+overloads and rejected shadowed objects. On the [harder controls](benchmarks/DEPTH.md#kotlin-and-scala-objects)
+it matched 3/6 per language, with no extras. Three instance calls per
+language remain missing. The worker grew by 35,856 bytes.
+
+The measured pair passed 185 contracts, 51 routing tests, four
+upgrade checks, 492 SDK opens and 984 live responses. Six depth
+exports matched 121. Strict review remains blocked on 709/699
+unresolved relationships and six unsupported per pin. Local evidence:
+`.build/jvm122/evidence.json`. This is not a release build.
+
+Offline `make test` passed, including 163 benchmark tests. The
+full-suite worker (`b81e0839`) differs from the measured development
+worker (`d3a5c4bd`). The launcher hashes match. Neither the browser
+nor Codex CLI integration was exercised.
+
 ## Returned Lua and Luau tables — format 121
 
 [Quickcheck](benchmarks/QUICKCHECK.md) rose from 21 to 23 complete

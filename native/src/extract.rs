@@ -391,7 +391,11 @@ fn decode(
         {
             return Err("invalid reference flags".into());
         }
-        let kind = if (180..=181).contains(&r[4]) && matches!(language(path), Some("lua" | "luau")) {
+        let kind = if (177..=179).contains(&r[4])
+            && matches!(language(path), Some("kotlin" | "scala"))
+        {
+            ["jvm_owner", "jvm_member", "jvm_call"][(r[4] - 177) as usize]
+        } else if (180..=181).contains(&r[4]) && matches!(language(path), Some("lua" | "luau")) {
             ["lua_loader", "lua_table"][(r[4] - 180) as usize]
         } else if (182..=187).contains(&r[4]) && (path.ends_with(".h") || path.ends_with(".m"))
         {

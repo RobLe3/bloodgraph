@@ -977,3 +977,38 @@ All three incorrect edges disappeared. Removing the conflict restored
 the ordinary call. Reintroducing it retracted the call. Each state
 matched a rebuild. Unindexed and empty directories remain invisible.
 Evidence: `.build/lua121/negative.log` and `.build/lua121/second/typed.log`.
+
+### JVM-OBJECT · #29 · missing package object calls
+
+On macOS ARM64, 121 retained `Quarry.commonStone` but no proof of its
+package owner. The [review replay](../benchmarks/DEPTH.md#kotlin-and-scala-objects)
+found only the local call in both layouts for Kotlin and Scala.
+Missing callers can hide a live dependency. Format 122 matched all
+three calls per project without extras. Require those identities,
+package moves, competing owners, visibility, import aliases, provider
+removal and restoration to stay rebuild-equivalent. [ADR 153](adr/153.md)
+limits this result to a subset of singleton dispatch.
+
+### JVM-ARITY · #29 · comments counted as arguments
+
+Reproduce on the first 122 macOS ARM64 worker with
+`test_jvm_objects_comments_are_not_arguments_and_shadowing_is_not_static`.
+The parser supplied a named comment in `rate(/*no arguments*/)`.
+Counting every named child sent both languages to the one-argument
+overload on line 4 instead of line 3. Filter extra syntax nodes for
+declarations and calls. The corrected worker passed both zero-argument
+and one-argument controls. Preserve same-arity ambiguity. Evidence:
+`.build/jvm122/extra.log` and `.build/jvm122/second/typed.log`.
+
+### JVM-INSTANCE · #29 · scoped receiver destinations still missing
+
+On macOS ARM64, run the [scope comparison](../benchmarks/DEPTH.md#reproduce-the-jvm-checks).
+Formats 121 and 122 omit `shadow`, `masked` and `bill` → `Tariff.rate`
+in both languages. The 122 guard excludes singleton dispatch but has
+no positive proof for a parameter, its local copy, or an implicit
+member. This can hide callers. Use type declarations and scope-aware
+binding evidence, then distinguish declared targets from runtime
+overrides. Require 6/6 in each language separately and together, no
+extras, no cross-project links and clean rebuilds after receiver edits.
+Current 122: 3/6 per language with no extras. Open. Evidence:
+`.build/jvm122/{verified,mixed}/`.

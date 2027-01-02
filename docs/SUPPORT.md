@@ -417,3 +417,10 @@ previous edge. The old writer refused 121 without changing the graph.
 Use a matching SDK and both binaries. Roll back with a consistent 120
 backup and the 120 pair, or rebuild separately. Neither Lua compiler
 is required for normal indexing.
+
+**Format 122.** Adds package object facts for Kotlin and Scala. Four
+disposable 121→122 syncs preserved ownership and all previous edges,
+added two calls each and matched clean builds. The old writer refused
+the upgraded index without graph changes. Use the matching SDK. Restore
+the 121 pair and consistent backup together or rebuild separately.
+The indexing runtime does not need Java, Kotlin or Scala installed.

@@ -1787,6 +1787,9 @@ fn derive(db: &Connection, paths: &[String], staged: bool) -> Res<()> {
     if present("tcl")? {
         extract::scripts::link(db, extract::scripts::Dialect::Tcl)?;
     }
+    if present("kotlin")? || present("scala")? {
+        dispatch::jvm::link(db)?;
+    }
     if present("lua")? || present("luau")? {
         lua::link(db)?;
     }

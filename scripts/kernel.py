@@ -119,6 +119,7 @@ stamp = hashlib.sha256(
     + (adapter.parent / "php_functions.rs").read_bytes()
     + (adapter.parent / "objc_messages.rs").read_bytes()
     + (adapter.parent / "lua_tables.rs").read_bytes()
+    + (adapter.parent / "jvm_objects.rs").read_bytes()
 ).hexdigest()
 if not marker.exists() or marker.read_text() != stamp:
     marker.unlink(missing_ok=True)
@@ -129,6 +130,21 @@ if not marker.exists() or marker.read_text() != stamp:
     if proc.wait():
         raise SystemExit("missing pinned CodeGraph revision")
     embedded_kernel.apply(out, adapter)
+    for lang, visit in (("kotlin", "w.visit_node(root);"), ("scala", "w.visit(tree.root_node());")):
+        walker = out / f"src/{lang}.rs"
+        source = walker.read_text()
+        for before, after in (
+            ("pub struct Walker<'t> {", "    bg_jvm: JvmObjects<'t>,"),
+            ("    let mut w = Walker {", "        bg_jvm: JvmObjects::default(),"),
+            ("    fn extract_call(&mut self, node: Node<'t>) {", "        self.bg_jvm_call(node);"),
+        ):
+            if source.count(before) != 1:
+                raise SystemExit(f"unexpected {lang} walker")
+            source = source.replace(before, before + "\n" + after)
+        if source.count(visit) != 1:
+            raise SystemExit(f"unexpected {lang} entry point")
+        source = source.replace(visit, "w.bg_jvm_scan(tree.root_node());\n    " + visit)
+        walker.write_text(source + "\n" + (adapter.parent / "jvm_objects.rs").read_text())
     lua = out / "src/lua.rs"
     source = lua.read_text()
     visit = "    w.visit(tree.root_node());"
