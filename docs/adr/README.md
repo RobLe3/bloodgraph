@@ -180,3 +180,4 @@
 - [178 Keep one bounded page from repeated Blood rankings](178.md)
 - [179 Share the ranked page budget across queries](179.md)
 - [180 Verify macOS workspace identity with one kernel lookup](180.md)
+- [181 Batch converging SDK frontiers](181.md)

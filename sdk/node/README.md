@@ -107,3 +107,11 @@ Omit the flag and restart the reader to revert. A missing or incompatible
 build can prevent import when requested. The portable walk remains
 in use under Node permissions or when the kernel proof is unavailable.
 See [measurements and limitations](../../benchmarks/SDK.md#format-146-macos-identity).
+
+## Caller and callee traversal
+
+`getCallers(id, depth)` and `getCallees(id, depth)` return each reachable
+neighbor once, in breadth-first order, with the first qualifying edge.
+They do not list every call site. The [dense graph optimization](../../docs/adr/181.md)
+keeps this order and reads one snapshot per request. An empty list
+does not establish that a declaration is unused.

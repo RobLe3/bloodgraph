@@ -475,3 +475,8 @@ before the ordinary snapshot checks.
 adapter. It can replace one ancestor walk on a verified match. The
 portable reader still owns all index checks and recovery. No worker,
 schema, watch or registration change.
+
+[SDK neighbor traversal](adr/181.md) batches repeated endpoints inside
+one read snapshot. The adapter owns traversal order. The index remains
+the authority for symbol and file visibility. Impact analysis still
+retains separate edges.

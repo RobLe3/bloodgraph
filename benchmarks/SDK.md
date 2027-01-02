@@ -603,3 +603,55 @@ The original temporary output name changed the code signing identifier.
 Using a fixed filename in a new temporary directory removed this source
 of variation. This is not independent distribution qualification.
 Local evidence, including rejected probes: `.build/identity146/`.
+
+## Format 146 dense neighbors
+
+Revision 5, portable reader, Node 24.20.0 on macOS ARM64. On a
+24-by-24 call graph with a cycle, a three-hop query returned 49 nodes
+but revision 4 decoded 648 joined rows going out and 624 coming in.
+[Batching repeated endpoints](../docs/adr/181.md) cut these to 82
+and 81 respectively. Edge scans fell from 49 to 14 and 17. On a
+disjoint tree, all 48 declarations still cross the boundary.
+
+Median µs, one warm reader, 12 alternating rounds of 20 per side:
+
+| Query | 9663158 first → new | New first → 9663158 | New / CG release / CG dev |
+|---|---:|---:|---:|
+| Chain | 45.4 → 42.8 | 37.9 → 40.8 | 37.7 / 21.4 / 20.8 |
+| 24 direct callers | 67.5 → 66.8 | 66.2 → 66.8 | 66.4 / 44.5 / 43.8 |
+| Disjoint tree | 210.9 → 183.6 | 191.8 → 218.5 | 185.5 / 206.3 / 205.4 |
+| Dense callees | 1,318.6 → 386.2 | 380.5 → 1,281.8 | 379.7 / 1,243.9 / 1,238.2 |
+| Dense callers | 1,240.7 → 403.2 | 410.8 → 1,271.0 | 406.1 / 1,199.4 / 1,189.8 |
+
+[CPU and percentiles](sdk-neighbors-v146-r5.csv) show some worse tails.
+In the prior-first run direct caller p99 rose from 131 to 188 µs and
+mean CPU rose from 77 to 96 µs. Both reversed with starting order.
+Direct calls never entered the batch. Do not claim a tail improvement
+there. Against the pins, the chain and direct cases are still slower.
+All three indexes matched 699 call pairs across 104 functions. All
+queries reached the same endpoint sets. Only the chain matched ordered
+edge projections across products. CodeGraph also supplies extra edge
+metadata. These times are descriptive, not equivalent-response wins.
+
+Use separate built roots for OLD (9663158) and NEW, with identical
+Bloodgraph binaries and no optional helper enabled. Use the same
+two offline reference builds as for [search](#direct-comparison-with-both-pins).
+Run serially with Node 24 from the candidate checkout:
+
+```sh
+neighbors() { "$NODE24" --no-warnings benchmarks/sdk-paths.cjs --neighbors "$@"; }
+neighbors "$OLD" > old-profile.jsonl
+neighbors "$NEW" > new-profile.jsonl
+neighbors "$OLD" "$NEW" > ab.jsonl
+neighbors "$NEW" "$OLD" > ba.jsonl
+neighbors "$NEW" "$RELEASE" "$DEV" > pins.jsonl
+python3 benchmarks/sdk_neighbors.py ab.jsonl ba.jsonl pins.jsonl
+```
+
+The harness checks every complete timed answer outside the clock.
+The paired runs also compare full steps between revisions. The pinned
+run rotates all six orders twice. The fixture checks call multiplicity
+before querying. See `tests/sdk_neighbors.cjs` for first-edge selection,
+cycles, missing files, source-line ties, callbacks and committed edits.
+Local raw evidence: `.build/neighbors146/`. The initial sandbox omitted
+the compiler oracle; the corrected run passed in both reader modes.

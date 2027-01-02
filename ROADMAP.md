@@ -74,6 +74,8 @@ The [SDK scan](benchmarks/SDK.md#matched-scan-at-5debc6a) leaves two tail-latenc
 
 For [#29 workspace calls](benchmarks/WORKSPACES.md#format-58-replay), extend the [matched signature audit](benchmarks/WORKSPACES.md#matched-metadata-and-target-audit) to the remaining 454 additions and measure mapped edits separately from the source-only baseline. Do not extend package resolution by guessing names.
 
+Protect [dense neighbor traversal](benchmarks/SDK.md#format-146-dense-neighbors). Close short-chain and direct-caller losses separately. Do not score different first edges as equivalent responses.
+
 ## After M1
 
 - M2: improve TypeScript recall, dynamic resolution and warm performance on a 400-question corpus with a 100-question holdout.

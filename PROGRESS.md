@@ -2,6 +2,17 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## SDK traversal — format 146, revision 5
+
+After host load subsided, [dense traversal](benchmarks/SDK.md#format-146-dense-neighbors)
+improved by at least 3× at the median in both orders, with exact
+step equality. No speed credit against different peer contracts.
+Direct and chain latency remain open. The compiler-backed call tests,
+reader lifecycle, ownership, path, neighbor, ranking, Python, PHP and
+SDK controls passed in both modes. Each passed 492 opens and 984 live
+responses. No change to native extraction, ranking or index format.
+Next isolate task-context formatting costs and direct SDK latency.
+
 ## macOS SDK identity — format 146, revision 4
 
 [An optional workspace check](benchmarks/SDK.md#format-146-macos-identity)

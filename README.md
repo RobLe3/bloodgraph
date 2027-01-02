@@ -23,6 +23,8 @@ Follow a call from a symbol to its definition, see which tests it might affect, 
 
 **Optional macOS SDK check:** On Apple Silicon, the [experimental workspace helper](sdk/node/README.md#optional-macos-workspace-check) reduced median ID latency from 17.5 to 10.7 µs in one order and 20.5 to 12.1 µs in reverse. [Direct ID reads still trail CodeGraph](benchmarks/SDK.md#format-146-macos-identity). This local build is off by default. It does not change the CLI or MCP server.
 
+**SDK traversal (format 146 revision 5):** On a [dense three-hop graph](benchmarks/SDK.md#format-146-dense-neighbors), callers and callees took **0.38–0.41 ms** at the median, down from **1.24–1.32 ms** in revision 4. Both returned the same 49 neighbors in the same order. Short chains and direct callers still took longer than CodeGraph.
+
 ## Support matrix
 
 ![Quickcheck: 39 of 40 projects passed. Swift returned one of three calls. macOS ARM64 has local tests. No distribution is qualified.](docs/assets/support.svg)

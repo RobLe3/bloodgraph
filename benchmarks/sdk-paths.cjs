@@ -12,7 +12,8 @@ const path = require("node:path");
 
 const idsOnly = process.argv[2] === "--ids";
 const searchOnly = process.argv[2] === "--search";
-const roots = process.argv.slice(idsOnly || searchOnly ? 3 : 2).map(p => fs.realpathSync(p));
+const neighbors = process.argv[2] === "--neighbors";
+const roots = process.argv.slice(idsOnly || searchOnly || neighbors ? 3 : 2).map(p => fs.realpathSync(p));
 assert.ok([1, 2, 3].includes(roots.length), "usage: node sdk-paths.cjs BASE [CANDIDATE | RELEASE DEV]");
 const peers = roots.length === 3;
 if (idsOnly || searchOnly) assert.ok(peers && !process.env.BG_PATH_SPARSE, "usage: --ids|--search BG RELEASE DEV");
@@ -37,17 +38,18 @@ function identity(root, slot) {
 }
 const builds = roots.map(identity);
 const profile = roots.length === 1;
-let scans = 0, rows = 0;
+let scans = 0, rows = 0, fullRows = 0;
 if (profile) {
   const prepare = DatabaseSync.prototype.prepare;
   DatabaseSync.prototype.prepare = function (sql) {
     const stmt = prepare.call(this, sql);
-    if (/FROM edges e/i.test(sql)) {
+    if (/(?:FROM|JOIN) edges e/i.test(sql)) {
       const iterate = stmt.iterate.bind(stmt);
       stmt.iterate = function* (...args) {
         scans++;
         for (const row of iterate(...args)) {
           rows++;
+          if (row.length === 16) fullRows++;
           yield row;
         }
       };
@@ -70,6 +72,14 @@ const functions = new Map([
   ["finish", []], ["isolated", []],
   ["a", ["b"]], ["b", ["c"]], ["c", ["d"]], ["d", []],
 ]);
+if (neighbors) {
+  // Equal width to the dense frontier but no repeated destinations.
+  functions.set("tree", layer("parent"));
+  for (const [i, parent] of layer("parent").entries()) {
+    functions.set(parent, ["leaf" + i]);
+    functions.set("leaf" + i, []);
+  }
+}
 const source = [...functions].map(([name, calls]) =>
   `export function ${name}(){${calls.map(n => n + "();").join("")}}\n`).join("");
 const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "bg-path-")));
@@ -128,7 +138,7 @@ try {
   const sparse = process.env.BG_PATH_SPARSE === "1";
   const count = idsOnly || searchOnly ? functions.size * 2 : sparse ? 128 : 20, rounds = sparse ? 24 : 12;
   emit({ builds, node: process.version, os: process.platform, arch: process.arch,
-    input: hash(source), width, count, rounds, profile, sparse, idsOnly, searchOnly });
+    input: hash(source), width, count, rounds, profile, sparse, idsOnly, searchOnly, neighbors });
   function measure(label, invoke, expected) {
     for (let round = -2; round < rounds; round++) {
       const order = peers ? [[0,1,2],[2,1,0],[1,2,0],[0,2,1],[2,0,1],[1,0,2]][(round+6)%6]
@@ -148,7 +158,47 @@ try {
       }
     }
   }
-  if (searchOnly) {
+  if (neighbors) {
+    assert.ok(!sparse);
+    for (const [label, op, start, depth] of [
+      ["chain", "getCallees", "a", 3], ["direct", "getCallers", "finish", 1],
+      ["tree", "getCallees", "tree", 2], ["out", "getCallees", "entry", 3],
+      ["in", "getCallers", "finish", 3],
+    ]) {
+      const incoming = op === "getCallers";
+      const wanted = new Set([start]);
+      for (let d = 0; d < depth; d++) {
+        const before = new Set(wanted);
+        for (const [src, calls] of functions) for (const dst of calls) {
+          if (before.has(incoming ? dst : src)) wanted.add(incoming ? src : dst);
+        }
+      }
+      wanted.delete(start);
+      const invoke = slot => readers[slot][op](names[slot].get(start), depth);
+      scans = rows = fullRows = 0;
+      const pages = readers.map((_, slot) => invoke(slot));
+      for (const [slot, page] of pages.entries()) {
+        if (!peers) assert.deepEqual(page, pages[0]);
+        const byId = new Map([...names[slot]].map(([name, id]) => [id, name]));
+        assert.deepEqual(page.map(s => s.node.name).sort(), [...wanted].sort());
+        const route = page.map(({ node, edge }) => {
+          const a = byId.get(edge.source), b = byId.get(edge.target);
+          assert.ok(functions.get(a).includes(b));
+          assert.equal(node.id, incoming ? edge.source : edge.target);
+          assert.equal(node.name, byId.get(node.id));
+          assert.equal(node.filePath, "routes.ts");
+          assert.equal(node.startLine, [...functions.keys()].indexOf(node.name) + 1);
+          assert.equal(edge.kind, "calls");
+          assert.equal(edge.line, [...functions.keys()].indexOf(a) + 1);
+          return [node.name, a, b, edge.line];
+        });
+        // Pins may differ in order, predecessor or metadata: descriptive only.
+        emit({ workload: label, slot, route });
+      }
+      if (profile) emit({ label, scans, rows, fullRows, returned: wanted.size });
+      else measure(label, invoke, slot => pages[slot]);
+    }
+  } else if (searchOnly) {
     const all = [...functions.keys()];
     for (const [label, queries] of [
       ["exact", ["entry"]], ["alternate", ["entry", "finish"]],

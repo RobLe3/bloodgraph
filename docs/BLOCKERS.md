@@ -2,6 +2,16 @@
 
 [Release tracker #26](https://github.com/RobLe3/bloodgraph/issues/26) remains open. The read-only review on 2027-01-01 found 14 open children and one closed (#39). Only [verified development checkpoint pushes](../GOAL.md#make-each-verified-format-available-for-benchmarking) are authorized. Do not change remote issues. The IDs below are local drafts, not GitHub numbers. Check for duplicates and use the [production gap template](../.github/ISSUE_TEMPLATE/production-gap.md) after authorization. Keep CodeGraph primary. Do not start a live pilot on the strength of these diagnostics.
 
+## SDK-NEIGHBORS · P1 · #35
+
+At 9663158, macOS ARM64, 648 declarations crossed the adapter for
+49 outgoing nodes. [Reproduction and results](../benchmarks/SDK.md#format-146-dense-neighbors).
+Revision 5 filters visited targets before hydration on converging
+frontiers. Require identical steps, visibility and ordering, no worse
+tails and half the best eligible latency and CPU. Dense walks improved
+internally; short chains and direct callers still lose. Check comparable
+metadata, high fan-out memory and multi-reader tails before closing.
+
 ## Independent Linux review — 2027-01-01
 
 [Issue drafts, reproductions and acceptance tests](REVIEW-2027-01-01.md). Reported Linux evidence is for ed33c1b, not the current macOS build. No remote issues changed.

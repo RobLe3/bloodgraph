@@ -472,14 +472,17 @@ class Bloodgraph {
     return this.#cli(args, text => text.trimEnd(), true);
   }
 
-  *#links(id, incoming, filter) {
+  #linkRows(incoming, filter) {
     const from = incoming ? "dst" : "src";
     const to = incoming ? "src" : "dst";
-    const stmt = this.#stmt(`SELECT ${fields},e.src AS source,e.dst AS target,
+    return this.#stmt(`SELECT ${fields},e.src AS source,e.dst AS target,
       e.kind AS relation,e.line FROM edges e JOIN symbols s ON s.id=e.${to}
       JOIN files f ON f.path=s.path WHERE e.${from}=? AND ${filter}
       ORDER BY e.line,e.src,e.dst,e.kind`, true);
-    for (const row of stmt.iterate(id)) {
+  }
+
+  *#links(id, incoming, filter) {
+    for (const row of this.#linkRows(incoming, filter).iterate(id)) {
       yield { node: node(row), edge: edgeOf(row) };
     }
   }
@@ -489,15 +492,42 @@ class Bloodgraph {
     return this.#read(() => {
       const result = [];
       const seen = new Set([id]);
+      const filter = `e.kind IN (${callKinds})`;
+      const joined = this.#linkRows(incoming, filter);
       let frontier = [id];
       for (let d = 0; d < depth && frontier.length; ++d) {
         const next = [];
-        for (const current of frontier) {
-          for (const step of this.#links(current, incoming, `e.kind IN (${callKinds})`)) {
-            if (seen.has(step.node.id)) continue;
-            result.push(step);
-            seen.add(step.node.id);
-            next.push(step.node.id);
+        let repeats = 0;
+        for (let i = 0; i < frontier.length;) {
+          // A converging frontier repeatedly joins the same declarations.
+          // Suppress known endpoints in small batches, preserving BFS order.
+          const narrow = repeats >= 8 && repeats >= next.length &&
+            seen.size <= 512 && typeof id === "string";
+          let rows;
+          if (narrow) {
+            const from = incoming ? "dst" : "src", to = incoming ? "src" : "dst";
+            const batch = this.#stmt(`SELECT e.src,e.dst,e.kind,e.line
+              FROM json_each(?) j CROSS JOIN edges e ON e.${from}=j.value
+              WHERE ${filter} AND e.${to} NOT IN (SELECT value FROM json_each(?))
+              ORDER BY j.key,e.line,e.src,e.dst,e.kind`, true);
+            rows = batch.iterate(JSON.stringify(frontier.slice(i, i + 8)), JSON.stringify([...seen]));
+            i += 8;
+          } else {
+            rows = joined.iterate(frontier[i++]);
+          }
+          for (const row of rows) {
+            const key = narrow ? row[incoming ? 0 : 1] : row[0];
+            if (seen.has(key)) {
+              repeats++;
+              continue;
+            }
+            // Only a symbol with a visible file in this snapshot can enter
+            // the next frontier. The first admissible edge wins within a batch.
+            const item = narrow ? this.#lookup(key) : node(row);
+            if (!item) continue;
+            result.push({ node: item, edge: edgeOf(row) });
+            seen.add(key);
+            next.push(key);
           }
         }
         frontier = next;
