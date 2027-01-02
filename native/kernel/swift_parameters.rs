@@ -1,4 +1,4 @@
-// Keep the parameter type on direct Swift calls. Package membership is
+// Keep the receiver role on direct Swift calls. Package membership is
 // established later, using the complete transaction, not the directory alone.
 impl<'t> Walker<'t> {
     fn bg_target_function(&mut self, row: u32, kind: &str, func: Node<'t>) {
@@ -27,7 +27,7 @@ impl<'t> Walker<'t> {
                         && self
                             .text(n)
                             .split_whitespace()
-                            .any(|w| !matches!(w, "public" | "internal" | "final")))
+                            .any(|w| !matches!(w, "public" | "internal" | "final" | "static")))
             })
         {
             return;
@@ -65,7 +65,16 @@ impl<'t> Walker<'t> {
             .iter()
             .any(|prefix| head == format!("{prefix} {ty}"))
             {
-                self.push_ref_at(row, &format!("{ty}::{}", self.text(name)), 198, func);
+                let is_static = func.named_children(&mut func.walk()).any(|n| {
+                    n.kind() == "modifiers"
+                        && self.text(n).split_whitespace().any(|w| w == "static")
+                });
+                self.push_ref_at(
+                    row,
+                    &format!("{ty}::{}", self.text(name)),
+                    if is_static { 166 } else { 198 },
+                    func,
+                );
             }
             return;
         }
@@ -84,7 +93,7 @@ impl<'t> Walker<'t> {
             let Some(id) = p.child_by_field_name("name") else {
                 return;
             };
-            let key = self.text(id);
+            let key = self.text(id).trim_matches('`');
             if id.kind() != "simple_identifier" || key == "_" {
                 continue;
             }
@@ -97,19 +106,16 @@ impl<'t> Walker<'t> {
                 .strip_suffix('?')
                 .or_else(|| ty.strip_prefix('[')?.strip_suffix(']'))
                 .unwrap_or(ty);
-            if simple.is_empty()
-                || !simple
+            // A parameter whose type is not understood still hides a
+            // same-named type. Absence, shadow and known value are distinct.
+            let known = (!simple.is_empty()
+                && simple
                     .chars()
-                    .all(|c| c == '_' || c.is_ascii_alphanumeric())
-            {
-                continue;
-            }
-            if params.insert(key, ty).is_some() {
+                    .all(|c| c == '_' || c.is_ascii_alphanumeric()))
+            .then_some(ty);
+            if params.insert(key, known).is_some() {
                 return;
             }
-        }
-        if params.is_empty() {
-            return;
         }
         let Some(block) = body.named_child(0).filter(|n| n.kind() == "statements") else {
             return;
@@ -136,13 +142,15 @@ impl<'t> Walker<'t> {
                         {
                             return;
                         }
-                        let introduced = self.text(parts[1]);
-                        let source = self.text(parts[2]);
+                        let introduced = self.text(parts[1]).trim_matches('`');
+                        let source = self.text(parts[2]).trim_matches('`');
                         let mut inner = scope.clone();
-                        inner.remove(introduced);
-                        if let Some(ty) = scope.get(source).and_then(|ty| ty.strip_suffix('?')) {
-                            inner.insert(introduced, ty);
-                        }
+                        let ty = scope
+                            .get(source)
+                            .copied()
+                            .flatten()
+                            .and_then(|ty| ty.strip_suffix('?'));
+                        inner.insert(introduced, ty);
                         if guard {
                             if parts.len() != 5
                                 || parts[3].kind() != "else"
@@ -188,13 +196,12 @@ impl<'t> Walker<'t> {
                             return;
                         }
                         let mut local = scope.clone();
-                        local.remove(self.text(id));
-                        if let Some(ty) = scope
-                            .get(self.text(source))
-                            .and_then(|ty| ty.strip_prefix('[')?.strip_suffix(']'))
-                        {
-                            local.insert(self.text(id), ty);
-                        }
+                        let ty = scope
+                            .get(self.text(source).trim_matches('`'))
+                            .copied()
+                            .flatten()
+                            .and_then(|ty| ty.strip_prefix('[')?.strip_suffix(']'));
+                        local.insert(self.text(id).trim_matches('`'), ty);
                         blocks.push((inner, local));
                         continue;
                     }
@@ -215,8 +222,8 @@ impl<'t> Walker<'t> {
                             if n.named_child_count() == 2
                                 && n.named_child(1).is_some_and(|v| self.text(v) == "()") =>
                         {
-                            if let Some(key) = self.bg_parameter_call(n, &scope) {
-                                sites.push((key, n));
+                            if let Some(site) = self.bg_target_call(n, &scope) {
+                                sites.push(site);
                             }
                         }
                         _ => (),
@@ -225,15 +232,33 @@ impl<'t> Walker<'t> {
                 }
             }
         }
-        for (key, site) in sites {
-            self.push_ref_at(row, &key, 199, site);
+        for (role, key, site) in sites {
+            self.push_ref_at(row, &key, role, site);
         }
     }
 
-    fn bg_parameter_call(&self, n: Node<'t>, scope: &HashMap<&str, &str>) -> Option<String> {
-        let f = n
-            .named_child(0)
-            .filter(|v| v.kind() == "navigation_expression")?;
+    fn bg_target_call(
+        &self,
+        n: Node<'t>,
+        scope: &HashMap<&str, Option<&str>>,
+    ) -> Option<(u8, String, Node<'t>)> {
+        // The pinned grammar can put the final call suffix outside
+        // "a() + T.f". Only descend through the terminal RHS, and use
+        // its position rather than attributing the call to the LHS.
+        let mut f = n.named_child(0)?;
+        while matches!(
+            f.kind(),
+            "additive_expression" | "multiplicative_expression"
+        ) {
+            let rhs = f.child_by_field_name("rhs")?;
+            if rhs.end_byte() != f.end_byte() {
+                return None;
+            }
+            f = rhs;
+        }
+        if f.kind() != "navigation_expression" {
+            return None;
+        }
         let obj = f
             .child_by_field_name("target")
             .filter(|v| v.kind() == "simple_identifier")?;
@@ -241,9 +266,17 @@ impl<'t> Walker<'t> {
             .child_by_field_name("suffix")?
             .child_by_field_name("suffix")
             .filter(|v| v.kind() == "simple_identifier")?;
-        let ty = scope.get(self.text(obj))?;
+        let receiver = self.text(obj).trim_matches('`');
         let name = self.text(member);
-        (!ty.ends_with(['?', ']']) && self.text(f) == format!("{}.{name}", self.text(obj)))
-            .then(|| format!("{ty}::{name}"))
+        if self.text(f) != format!("{}.{name}", self.text(obj)) {
+            return None;
+        }
+        match scope.get(receiver) {
+            Some(Some(ty)) if !ty.ends_with(['?', ']']) => Some((199, format!("{ty}::{name}"), f)),
+            Some(_) => None,
+            // A candidate only: the linker requires an independently
+            // proven same-target type and a matching static declaration.
+            None => Some((167, format!("{receiver}::{name}"), f)),
+        }
     }
 }

@@ -2628,3 +2628,53 @@ The pinned `broken-shapes.R` contains stray closing brackets after
 calls. Bloodgraph now [warns](diagnostics-v137.csv) but retains all 25
 shared nodes and 25 outgoing relationships. The strict gate still has
 709/699 unresolved differences and six unsupported per pin.
+
+## Swift static receivers
+
+Apple Swift 6.4.4 on macOS ARM64. Each cell shows **matching calls /
+expected calls (+extra calls)**. The [site ledger](swift-static-v138.jsonl)
+records caller, line, destination file, name and declaration line. Both
+pins had identical results. These are development controls, not timing
+or release measurements.
+
+| Input | Format 137 | Format 138 | Each CodeGraph pin |
+|---|---:|---:|---:|
+| [Parameter, branch and type receivers](../tests/fixtures/swift-static) | 4/13 (+0) | 13/13 (+0) | 7/13 (+3) |
+| [Same type, two roles](../tests/fixtures/swift-dual) | 0/4 (+0) | 4/4 (+0) | 2/4 (+1) |
+| Original review, per layout | 1/3 (+0) | 1/3 (+0) | 3/3 (+0) |
+| Package variant, per layout | 1/3 (+0) | 3/3 (+0) | 3/3 (+0) |
+
+The two pins selected the static method instead of a shadowing value
+inside the optional, guard and loop cases. In the dual fixture, they
+sent `byValue` to the static method and missed a same-line instance
+call. The Swift AST also shows an unapplied reference in `read`, not
+a call. We compare multisets: the two identical calls in `twice` must
+both survive.
+
+The first candidate missed the last call in an arithmetic expression.
+The second recovered that site but merged static and instance names.
+The third [keeps separate roles](../docs/adr/169.md). Across 21 states,
+including visibility changes, duplicate names, aliases, overloads and
+manifest removal, incremental results matched clean rebuilds.
+
+The original 108 review inputs retain their paths and hashes. The
+package variant moves the caller and provider to `Sources/Core` and
+the decoy to `Sources/Other` under a fixed literal manifest. File contents
+are identical. Swift's compiler receives an explicit module list for
+type checking. The bare indexers do not, so the two missing calls remain
+a real gap. Do not substitute the enriched score in [Quickcheck](QUICKCHECK.md).
+
+Use a fresh absolute output directory, the 108 evidence ZIP, both
+pinned builds and matching binary pairs. The harness extracts only
+hash-checked fixture text from the archive and never runs its scripts.
+The compiler dumps typed ASTs into the evidence directory without
+executing the Swift sources.
+
+```sh
+python3 -B benchmarks/swift_static.py --archive "$ARCHIVE" --builds "$BUILDS" \
+  --node "$NODE24" --baseline-dir "$V137" --bin-dir "$V138" \
+  --evidence "$OUT/swift" > "$OUT/swift.jsonl"
+python3 -B tests/test_typed_dispatch.py -k test_swift_static
+```
+
+Local evidence: `.build/swift138/evidence.json` (pair `third`).

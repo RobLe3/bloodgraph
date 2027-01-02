@@ -426,3 +426,8 @@ declaration, not an implementation. The compiler is a test oracle only.
 manifest. The worker joins direct member calls to verified function
 providers in the current transaction. A script call cannot bind to a
 later assignment. WebR belongs to developer verification only.
+
+[Swift receiver roles](adr/169.md) distinguish an unbound candidate
+type from a known or unknown value binding. Static and instance methods
+have separate slots inside a proven target. The indexer never invokes
+SwiftPM or the compiler to guess package membership.

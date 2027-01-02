@@ -87,6 +87,101 @@ impl Beta {
         alt.unlink()
         self.package_graph([])
 
+    def test_swift_static_target_and_parameter_roles_follow_edits(self):
+        tree = Path(__file__).parent / "fixtures/swift-static"
+        for file in tree.rglob("*.swift"):
+            dst = self.root / file.relative_to(tree)
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_text(file.read_text())
+        provider = "Sources/Core/Prices.swift"
+        basket = [(name, line, provider, "Basket::sum", 2) for name, line in
+                  [("run", 1), ("twice", 4), ("twice", 4),
+                   ("conditional", 8), ("guarded", 11), ("loop", 16)]]
+        ship = [("ship", 5, provider, "Shipping::fee", 8),
+                ("mixed", 20, provider, "Shipping::fee", 8)]
+        instance = [(name, line, provider, "Discount::sum", 5) for name, line in
+                    [("local", 3), ("conditional", 7), ("guarded", 12), ("loop", 15), ("mixed", 19)]]
+        prices = (tree / provider).read_text()
+        package = (tree / "Package.swift").read_text()
+        full = basket + ship + instance
+        rest = ship + instance
+        for i, (file, contents, expected) in enumerate([
+            (provider, prices, full),
+            (provider, prices.replace("static func sum", "func sum"), rest),
+            (provider, prices.replace("static func sum", "private static func sum"), rest),
+            (provider, prices.replace("static func sum()", "static func sum(_ x: Int)"), rest),
+            (provider, prices.replace("func sum() -> Int { 1 }", "static func sum() -> Int { 1 }"),
+             basket + ship),
+            (provider, None, []),
+            (provider, prices, full),
+            ("Sources/Core/Clash.swift", "typealias Basket = Discount", rest),
+            ("Sources/Core/Clash.swift", "extension Basket { static func sum(_ x: Int) {} }", rest),
+            ("Sources/Core/Clash.swift", None, full),
+            ("Package.swift", package.replace('"Core"', '"Core", path: "Custom"'), []),
+            ("Package.swift", None, []),
+            ("Package.swift", package, full),
+        ]):
+            if contents is None:
+                (self.root / file).unlink()
+            else:
+                (self.root / file).write_text(contents)
+            cli(self.root, "sync" if i else "index")
+            graph = canonical(self.root)
+            sym = {r[0]: (r[1], r[4], r[5]) for r in graph["symbols"]}
+            self.assertCountEqual([(sym[a][1], line, *sym[b]) for _, a, b, k, line, _ in
+                                   graph["edges"] if k == "calls"], expected, i)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), i)
+
+    def test_swift_static_names_do_not_escape_an_unknown_binding(self):
+        tree = Path(__file__).parent / "fixtures/swift-static"
+        core = self.root / "Sources/Core"
+        core.mkdir(parents=True)
+        for file in ("Package.swift", "Sources/Core/Prices.swift"):
+            (self.root / file).write_text((tree / file).read_text())
+        ok = [("direct", "Sources/Core/Prices.swift", "Basket::sum", 2)]
+        (core / "Client.swift").write_text("""
+func direct() -> Int { Basket.sum() }
+func local() -> Int { let Basket = Discount(); return Basket.sum() }
+func opaque(_ Basket: any Billing) -> Int { Basket.sum() }
+func closure(_ f: () -> Int) -> Int { let Basket = f; return Basket.sum() }
+func unknown(_ source: Box<Discount>?) -> Int {
+    if let Basket = source { return Basket.sum() }
+    return 0
+}
+func bad(_ Basket: Basket) -> Int { Basket.sum() }
+func value() -> () -> Int { Basket.sum }
+func args() -> Int { Basket.sum(1) }
+func read() -> Int { Discount.sum() }
+""")
+        cli(self.root, "index")
+        self.package_graph(ok)
+        (core / "Collision.swift").write_text("struct Basket {}")
+        self.package_graph([])
+        (core / "Collision.swift").unlink()
+        self.package_graph(ok)
+
+    def test_swift_static_and_instance_names_can_coexist(self):
+        tree = Path(__file__).parent / "fixtures/swift-dual"
+        for file in tree.rglob("*.swift"):
+            dst = self.root / file.relative_to(tree)
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_text(file.read_text())
+        provider = "Sources/Core/Prices.swift"
+        source = (tree / provider).read_text()
+        static = [(name, provider, "Basket::sum", 2) for name in ("byType", "both")]
+        instance = [(name, provider, "Basket::sum", 3) for name in ("byValue", "both")]
+        cli(self.root, "index")
+        for changed, expected in [
+            (source, static + instance),
+            (source.replace("static func sum() -> Int { 12 }", ""), instance),
+            (source.replace("func sum() -> Int { 1 }", ""), static),
+            (source.replace("static func", "func"), []),
+            (source, static + instance),
+        ]:
+            (self.root / provider).write_text(changed)
+            self.package_graph(expected)
+
     def test_swift_parameters_need_an_unambiguous_package_target(self):
         manifest = self.root / "Package.swift"
         source = """// swift-tools-version: 5.9

@@ -1,6 +1,16 @@
-//! Bind visible parameter calls only inside a proven SwiftPM target.
+//! Bind visible static and parameter calls only inside a proven SwiftPM target.
 use super::{params, Connection, HashMap, Res};
 use std::collections::{BTreeMap, HashSet};
+
+// A type and its methods have separate keys. A method key may have
+// one declaration of each role, even with identical argument labels.
+#[derive(Default)]
+struct Candidates<'a> {
+    owner: Option<&'a str>,
+    instance: Option<(&'a str, String)>,
+    associated: Option<(&'a str, String)>,
+    blocked: bool,
+}
 
 pub(crate) fn link(db: &Connection, packages: bool) -> Res<()> {
     // Rebuild the membership proof, even when the last manifest disappears.
@@ -70,11 +80,12 @@ pub(crate) fn link(db: &Connection, packages: bool) -> Res<()> {
         "SELECT q,kind,id FROM symbols INDEXED BY sym_path WHERE path=? AND kind!='file'",
     )?;
     let mut sites = db.prepare(
-        "SELECT src,name,line FROM refs INDEXED BY refs_path WHERE path=? AND kind='swift_param'",
+        "SELECT src,name,line,kind FROM refs INDEXED BY refs_path WHERE path=?
+         AND kind IN ('swift_param','swift_static_call')",
     )?;
     let mut members = db.prepare(
         "SELECT src,kind FROM refs INDEXED BY refs_path WHERE path=?
-         AND kind IN ('swift_member','swift_extension')",
+         AND kind IN ('swift_member','swift_static_member','swift_extension')",
     )?;
     let mut add = db.prepare_cached("INSERT INTO edges VALUES(?,?,?,'calls',?,1)")?;
     let mut scope = db.prepare("INSERT INTO temp.swift_scope VALUES(?,?,?)")?;
@@ -96,6 +107,7 @@ pub(crate) fn link(db: &Connection, packages: bool) -> Res<()> {
                     row.get::<_, String>(0)?,
                     row.get::<_, String>(1)?,
                     row.get::<_, i64>(2)?,
+                    row.get_ref(3)?.as_str()? == "swift_static_call",
                 ));
             }
         }
@@ -103,7 +115,7 @@ pub(crate) fn link(db: &Connection, packages: bool) -> Res<()> {
             continue;
         }
         let mut wanted = HashSet::new();
-        for (_, _, key, _) in &calls {
+        for (_, _, key, _, _) in &calls {
             if let Some((ty, _)) = key.split_once("::") {
                 wanted.insert(ty);
                 wanted.insert(key.as_str());
@@ -130,26 +142,41 @@ pub(crate) fn link(db: &Connection, packages: bool) -> Res<()> {
                 if kind == "class" && marker == Some("swift_extension") {
                     continue;
                 }
-                let eligible = kind == "struct"
-                    || kind == "class"
-                    || kind == "method" && marker == Some("swift_member");
-                let proof = eligible.then(|| (file, id.to_owned()));
-                unique
+                let entry = unique
                     .entry(key.to_owned())
-                    .and_modify(|v| *v = None)
-                    .or_insert(proof);
+                    .or_insert_with(Candidates::default);
+                let duplicate = match (kind, marker) {
+                    ("struct" | "class", _) => entry.owner.replace(file).is_some(),
+                    ("method", Some("swift_member")) => {
+                        entry.instance.replace((file, id.to_owned())).is_some()
+                    }
+                    ("method", Some("swift_static_member")) => {
+                        entry.associated.replace((file, id.to_owned())).is_some()
+                    }
+                    // No role proof (including an overload, inaccessible
+                    // member or competing alias): do not choose either.
+                    _ => true,
+                };
+                entry.blocked |= duplicate;
             }
         }
-        for (file, src, key, line) in &calls {
+        for (file, src, key, line, is_static) in &calls {
             let Some((ty, _)) = key.split_once("::") else {
                 continue;
             };
-            let (Some(Some((owner, _))), Some(Some((provider, id)))) =
-                (unique.get(ty), unique.get(key))
-            else {
+            let (Some(owner), Some(member)) = (unique.get(ty), unique.get(key)) else {
                 continue;
             };
-            if owner == provider && file != provider {
+            if owner.blocked || member.blocked {
+                continue;
+            }
+            let role = if *is_static {
+                &member.associated
+            } else {
+                &member.instance
+            };
+            let Some((provider, id)) = role else { continue };
+            if owner.owner == Some(*provider) && file.as_str() != *provider {
                 add.execute(params![file, src, id, line])?;
             }
         }

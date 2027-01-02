@@ -738,11 +738,11 @@ Fortran, F#, Tcl, Perl, Elixir or Bash. This set extends beyond the
 before assigning causes. Require at least 39/40 complete symbol sets and
 29/40 complete projects per layout, including the negative controls.
 
-**Format 137:** [40/40 full symbol sets and 39/40 complete
+**Format 138:** [40/40 full symbol sets and 39/40 complete
 projects](../benchmarks/QUICKCHECK.md) in both layouts. Both floors pass.
 No project in this panel lacks an expected definition.
 Swift has all eight expected symbols but misses both external calls.
-This is not a discovery problem. [Per-project results](../benchmarks/breadth-v137.csv).
+A [separate SwiftPM variant](../benchmarks/DEPTH.md#swift-static-receivers) recovers both calls, not the original. [Unchanged per-project results](../benchmarks/breadth-v137.csv).
 
 ### PY-ALIAS-WRITE · #29 · assigned imports disappear
 
@@ -1325,3 +1325,29 @@ Add a separate static role and check type shadowing. Do not credit
 this as fixing the source-only review case without module evidence.
 Local reproduction with explicit returns: `.build/r137/swift.sh`,
 `swift.log` and `swift/ast`.
+
+**Format 138:** The [SwiftPM controls](../benchmarks/DEPTH.md#swift-static-receivers)
+now pass, including the negative read, shadowed parameters and manifest
+changes. Both missed calls in the unchanged review are still open:
+the indexers there receive neither the manifest nor a compiler file list.
+
+### SWIFT-ARITH · #29 · missing right operand
+
+On macOS ARM64, the first 138 worker found only one call in
+`Basket.sum() + Basket.sum()`. The grammar attached the final suffix
+to the whole sum. The second worker used the right operand as the
+site. Require both occurrences on line 4 and the correct lines for
+both operands in [mixed](../tests/fixtures/swift-static/Sources/Core/Client.swift).
+The third worker retains all 13 calls and no edge for the method
+value. Other operators and chained expressions remain unqualified.
+
+### SWIFT-DUAL · #29 · one method name has two receiver roles
+
+On the same host, index [the dual fixture](../tests/fixtures/swift-dual)
+with 3eff9a0 or the second 138 worker. Both found 0/4 because one
+qualified-name slot cannot distinguish a static and instance method
+on the same type. Swift 6.4.4 selects the declarations on lines 2
+and 3 separately. Require all four destinations, including two on
+one line, and correct retraction on role changes. The third worker
+passes with [separate slots](adr/169.md). Ambiguous same-role overloads
+remain unresolved.

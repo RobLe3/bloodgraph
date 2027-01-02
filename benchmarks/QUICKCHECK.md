@@ -35,6 +35,12 @@ name collision. It is not a second set of independent projects.
 | 135 | 37/40 | 114/120 | 40/40 | 12/12 | pass |
 | 136 | 38/40 | 116/120 | 40/40 | 12/12 | pass |
 | 137 | 39/40 | 118/120 | 40/40 | 12/12 | pass |
+| 138 | 39/40 | 118/120 | 40/40 | 12/12 | pass |
+
+Format 138 preserves every [source-only row](breadth-v137.csv).
+Both external Swift calls remain missing. The [package variant](DEPTH.md#swift-static-receivers)
+gives the indexers additional module evidence and does not change this
+score. Report: `.build/swift138/guard/138.json`.
 
 Format 137 recovers [both R calls](DEPTH.md#r-source-environments)
 without losing a prior positive or adding a wrong target. Only

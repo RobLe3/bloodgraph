@@ -2,6 +2,32 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Swift static and instance calls — format 138
+
+[SwiftPM dispatch](benchmarks/DEPTH.md#swift-static-receivers) improved
+from 4/13 to 13/13 on receiver roles and 0/4 to 4/4 on same-name
+methods, with no extras. The first candidate lost an arithmetic operand.
+The second merged the two roles. The third passed 21 incremental states,
+eight upgrades and both earlier 7/7 target controls. The latter ran
+with SwiftPM's own sandbox after a nested sandbox blocked validation.
+
+[Both unchanged review layouts](benchmarks/QUICKCHECK.md) still score
+39/40 projects, 40/40 full symbol sets and 118/120 calls with no wrong
+targets. Both reach 3/3 Swift calls only in separate package variants.
+Do not infer a shared module from directory proximity. Next, check
+[tuple projections](docs/BLOCKERS.md#swift-tuple--29--numeric-tuple-positions-look-like-named-callers)
+without losing calls inside the receiver or arguments.
+
+The measured pair passed 222 contracts, 51 routing and 20 typed dispatch
+tests, 492 SDK opens, 984 live reads and both 1,500-call Python controls.
+All six depth tables matched 137. Strict review remains blocked on
+709/699 unresolved differences and six unsupported per pin. Offline
+`make test` passed including 209 benchmark tests. Launcher `363974a10ded`
+matched. The measured worker `61ae7e7fce07` and suite worker
+`652f8592ea4a` differ. Browser and Codex CLI were not exercised.
+Rejected binaries were removed after digest checks. Local development
+evidence: `.build/swift138/evidence.json`. Not release qualification.
+
 ## R source environments — format 137
 
 Both [review layouts](benchmarks/QUICKCHECK.md) have 39/40 complete

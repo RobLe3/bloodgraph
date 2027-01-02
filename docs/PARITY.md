@@ -509,3 +509,9 @@ identify partial trees without changing those counts.
 resolve 3/3 direct review calls per layout versus 1/3 for each
 CodeGraph pin. This does not resolve the broader R graph differences
 or prove which environment a caller will supply at runtime.
+
+[Swift in format 138](../benchmarks/DEPTH.md#swift-static-receivers)
+matches 13/13 and 4/4 compiler-backed package sites. Both CodeGraph
+pins led on the two unchanged source-only layouts: 3/3 versus 1/3.
+Both package variants match at 3/3. Neither module assumptions nor
+the selected receiver roles establish general Swift parity.

@@ -516,3 +516,11 @@ Four 136→137 upgrades retained prior rows and matched rebuilds (LF/CRLF,
 both creation orders). The new reader refused the old format before
 sync and the old worker refused downgrade writes. Roll back with the
 original binary pair and consistent index backup.
+
+**Format 138.** [Swift receiver roles](../benchmarks/DEPTH.md#swift-static-receivers)
+apply inside supported SwiftPM targets. Neither Swift nor SwiftPM is
+needed to index these sources. Eight 137→138 upgrades (two fixtures,
+LF/CRLF and both creation orders) kept prior rows and matched rebuilds.
+The previous format was rejected before sync and the old worker
+could not write the upgraded index. Roll back with the original pair
+and its consistent backup.
