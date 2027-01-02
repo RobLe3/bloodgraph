@@ -1560,3 +1560,17 @@ a five-minute cache lifetime. Pin the homepage picture sources to the
 verified development SHA and check the actual public response and frames.
 The [renderer](../scripts/readme_home.py) updates both still and moving
 URLs. Relative paths in a development checkout stay usable offline.
+
+### JAVA-STATIC-FIELD · calls through a constant disappeared (#29)
+
+Format 145 on macOS ARM64 found 0/3 calls in
+[Constants.java](../benchmarks/fixtures/java146/Constants.java).
+The method receiver was a field access, while the Java resolver
+accepted only identifiers. This could hide callers of both methods and
+record accessors. Format 146 checks the declared field type and owner.
+Run [the compiler comparison](../benchmarks/DEPTH.md#java-static-field-receivers)
+and `tests/test_typed_dispatch.py -k test_java_static_self_field`.
+The reduced case passes: 3/3 calls, no extras, including both calls to
+size. The shadow, array, duplicate and private-field controls matched
+clean rebuilds. Keep cross-file fields, inheritance and longer chains
+open. Neither an empty result nor an interface declaration proves a call.

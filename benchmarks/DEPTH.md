@@ -12,7 +12,7 @@ python3 benchmarks/dispatch_sites.py --node "$NODE24" --diagnose
 
 All inputs live in disposable copies. No downloaded project is run. Read the CSV values: successful execution means the audit ran, not that parity passed.
 
-[Latest matrix (v145)](#java-local-and-nested-types) · [Depth review (v110)](#pascal-explicit-calls) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
+[Latest matrix (v146)](#java-static-field-receivers) · [Depth review (v110)](#pascal-explicit-calls) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
 
 ## Three different questions
 
@@ -2977,3 +2977,39 @@ Nine Java calls are still reference-only per pin. Strict review remains
 blocked by 699/689 unresolved relationships and six unsupported per pin.
 Diagnostics, basic links, dispatch and uses were unchanged. This is
 declaration evidence, not proof of general classpath or runtime behavior.
+
+## Java static field receivers
+
+Format 146, macOS ARM64. In [Constants.java](fixtures/java146/Constants.java)
+the compiler emits two calls to Unit.size and one to Unit.n on line 9.
+Each follows a static field read. [Results](java-fields-v146.jsonl):
+
+| Engine | Correct calls | Extra calls |
+|---|---:|---:|
+| Bloodgraph 145 | 0/3 | 0 |
+| Bloodgraph 146 | 3/3 | 0 |
+| CodeGraph release | 3/3 | 1 |
+| CodeGraph development | 3/3 | 1 |
+
+Both pins add a call from Measure.size to Unit.size. The abstract
+declaration has no body. This also explains the reference-only call
+from Shape.norm to Point.norm in TortureRecord.java (38 → 21).
+In Torture.java, shadowed invokes log at line 71, not a field of an
+unrelated class at line 123. The [review ledger](depth-reviews.csv)
+records these two decisions per pin. Neither counts as a recovered call.
+
+The [depth matrix](depth-v146.csv) gains one shared Java call per pin:
+Client.use → Point.norm via Point.ORIGIN. Eight reference-only Java
+calls remain per pin. Strict review still fails with 696/686 unresolved
+relationships and six unsupported per pin. The new comparison preserves
+all 27 earlier Java invocation identities. Four upgrades (LF and CRLF,
+decoy in the same or another file) preserved old facts and matched
+rebuilds. This does not test cross-file field lookup or runtime dispatch.
+
+Use the [Java prerequisites](#java-record-calls) and a fresh output directory:
+
+```sh
+python3 -B benchmarks/java_fields.py --node "$NODE24" --builds "$BUILDS" \
+  --baseline-dir "$BG145/dist" --bin-dir "$BG146/dist" \
+  --evidence "$OUT/bytecode" > "$OUT/java.jsonl"
+```

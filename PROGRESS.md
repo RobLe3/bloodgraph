@@ -2,6 +2,24 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Java static field receivers — format 146
+
+[Constants.java](benchmarks/DEPTH.md#java-static-field-receivers)
+improved from 0/3 to 3/3 with no extra calls. All 27 earlier Java
+invocations retained their destinations and multiplicity. Both reference
+builds added a spurious call from an abstract method. Four 145 → 146
+upgrades matched clean rebuilds. The depth comparison recovered
+Point.ORIGIN.norm and identified two reference defects per pin.
+Strict review remains open: 696/686 unresolved and six unsupported per
+pin. Next investigate Java lambdas and anonymous classes.
+
+Worker `5d84f032a557` passed 21 Rust, 35 typed, 51 routing and 222
+contract tests, both 1,500-call Python controls, 492 SDK opens and
+984 reads. Both Quickcheck layouts retained 118/120 exact calls and
+22/22 syncs passed. Offline `make test` passed (230 benchmark tests,
+suite worker `f6097a1525ca`). Raw hashes: `.build/java146/evidence.json`.
+No speed, memory or freshness claim changed.
+
 ## Homepage asset pinning — format 145, revision 2
 
 No product change. A [stale chart](docs/BLOCKERS.md#readme-stale-chart--public-page-loaded-the-previous-svg)

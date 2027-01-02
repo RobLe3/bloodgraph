@@ -17,7 +17,7 @@
 
 Follow a call from a symbol to its definition, see which tests it might affect, or give your agent a local [task context](#task-context). The latest changes resolve [Java record accessors](benchmarks/DEPTH.md#java-record-calls), [parameterized receivers](benchmarks/DEPTH.md#java-parameterized-receivers) and [qualified C++ and Objective-C++ calls](benchmarks/DEPTH.md#cpp-qualified-calls) in specific compiler-checked cases. They identify declarations, not the method that ran at runtime.
 
-**Java update:** [12/12 calls](benchmarks/DEPTH.md#java-local-and-nested-types) now resolve to the right declaration across three new fixtures, up from 0/12. They cover local records, nested types and switch blocks with same-named alternatives. Both pinned CodeGraph builds found 6/12 correct destinations. This is a focused check, not a general Java score.
+**Java update:** Calls such as `Unit.ONE.size()` now resolve when the static field has the same declared type as its owner in the same file. [Java bytecode confirmed 3/3 calls](benchmarks/DEPTH.md#java-static-field-receivers), up from 0/3. Both CodeGraph builds found all three but also counted an abstract declaration as a call. Bloodgraph retained [all 27 earlier Java calls](benchmarks/DEPTH.md#java-local-and-nested-types). These are small fixtures, not a general Java score.
 
 ## Support matrix
 
@@ -77,7 +77,7 @@ For nested TypeScript calls like `this.app.scene.select()`, the [receiver check]
 
 Close [SDK readers](sdk/node/README.md) before moving a workspace or replacing its index. Reopen them on the intended project afterward.
 
-This checkout writes a Bloodgraph index (format 145). To try it without migrating, index a separate copy of the source. Otherwise, keep the old binary pair and a consistent SQLite backup of the companion index before running `sync`. An upgrade rebuilds facts in a transaction. Format 59 and later must have the original workspace owner record. If it is missing, restore a consistent backup in the original root or index a fresh copy. Do not edit the owner record. Older binaries cannot read the upgraded index. Roll back by restoring the matching pair and backup, not by opening a CodeGraph database. See the [migration rehearsal](docs/SUPPORT.md#local-relocation-rehearsal).
+This checkout writes a Bloodgraph index (format 146). To try it without migrating, index a separate copy of the source. Otherwise, keep the old binary pair and a consistent SQLite backup of the companion index before running `sync`. An upgrade rebuilds facts in a transaction. Format 59 and later must have the original workspace owner record. If it is missing, restore a consistent backup in the original root or index a fresh copy. Do not edit the owner record. Older binaries cannot read the upgraded index. Roll back by restoring the matching pair and backup, not by opening a CodeGraph database. See the [migration rehearsal](docs/SUPPORT.md#local-relocation-rehearsal).
 
 **Workspace mismatch:** do not reuse a copied index in a different project. Restore it to the original root or start with a clean source copy and build a new index there. Close old readers before migration. [Ownership and compatibility](docs/adr/079.md) are local checks, not authentication.
 

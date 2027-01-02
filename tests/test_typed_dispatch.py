@@ -1005,6 +1005,41 @@ class Choice {
             cli(self.root, "index")
             self.assertEqual(graph, canonical(self.root))
 
+    def test_java_static_self_field(self):
+        src = """package shop;
+class Decoy { int size(){return 7;} }
+interface Measure { int size(); }
+record Unit(int n) implements Measure {
+  static final Unit ONE = new Unit(1), TWO = new Unit(2);
+  public int size(){return n;}
+}
+class Constants {
+  int value(){return Unit.ONE.size() + Unit.TWO.size() + Unit.ONE.n();}
+}
+"""
+        size = ("shop::Constants::value", 9, "shop::Unit::size", 6)
+        n = ("shop::Constants::value", 9, "shop::Unit::n", 4)
+        expected = [size, size, n]
+        for text, edges in [
+            (src, expected),
+            (src.replace("int value()", "int value(Decoy Unit)"), []),
+            (src.replace("return Unit", "Decoy Unit = null; return Unit"), []),
+            (src.replace("class Constants {", "class Constants { Decoy Unit;"), []),
+            (src.replace("Unit.TWO", "Unit.UNKNOWN"), [size, n]),
+            (src.replace("static final Unit", "static final Decoy"), []),
+            (src.replace("static final Unit", "static final Unit[]"), []),
+            (src.replace("TWO =", "TWO[] ="), [size, n]),
+            (src.replace("static final Unit", "final Unit"), []),
+            (src.replace("ONE =", "TWO ="), []),
+            (src.replace("static final", "private static final"), []),
+            (src, expected),
+        ]:
+            with self.subTest(text=text):
+                self.assertCountEqual(self.index("java", text, "sync"), edges)
+                graph = canonical(self.root)
+                cli(self.root, "index")
+                self.assertEqual(graph, canonical(self.root))
+
     def test_java_package_scope(self):
         (self.root / "Entry.java").write_text("""package demo;
 class Entry {

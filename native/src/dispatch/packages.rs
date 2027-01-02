@@ -598,6 +598,9 @@ fn sites(
                                     imported.push((owner, format!("{class}.{member}"), n));
                                 }
                             }
+                            Some(obj) if obj.kind() == "field_access" => {
+                                locals.static_field(obj, member, n, src);
+                            }
                             None => {
                                 if let Some(Import::Static(target)) = imports.get(member) {
                                     imported.push((member, target.to_owned(), n));

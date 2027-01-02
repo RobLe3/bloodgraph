@@ -563,3 +563,7 @@ and one or two source files. This is not platform qualification.
 Four isolated 144 → 145 upgrades preserved old edges and matched clean
 rebuilds. Nested receiver support is limited to selected same-file types.
 This does not qualify an installation or live session migration.
+
+**Format 146.** Reindex a disposable copy for [Java static field calls](../benchmarks/DEPTH.md#java-static-field-receivers).
+Four 145 → 146 upgrades matched rebuilds. Keep the older binary pair and
+its matching index for rollback. No live migration was tested.

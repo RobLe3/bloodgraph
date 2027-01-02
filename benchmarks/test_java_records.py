@@ -1,4 +1,4 @@
-"""Protect invocation identities and multiplicities for the four Java compilations."""
+"""Protect invocation identities and multiplicities across Java compilations."""
 from collections import Counter
 import json
 from pathlib import Path
@@ -83,6 +83,27 @@ class JavaRecordCalls(unittest.TestCase):
                 self.assertEqual((observed & expected).total(), hits)
                 self.assertEqual((observed - expected).total(), count - hits)
         self.assertEqual(after[-3]["expected"].count(["render", 7, "twice", 5, "method"]), 2)
+
+    def test_static_field_receivers_and_abstract_contract(self):
+        root = Path(__file__).parent
+        old, *before = map(json.loads, (root / "java-locals-v145.jsonl").read_text().splitlines())
+        new, *after = map(json.loads, (root / "java-fields-v146.jsonl").read_text().splitlines())
+        self.assertEqual(new["pins"], PINS)
+        self.assertEqual(new["workers"]["baseline"], old["workers"]["bloodgraph"])
+        for previous, current in zip(before, after[:-1], strict=True):
+            for field in ("case", "sha256", "expected"):
+                self.assertEqual(current[field], previous[field])
+            for engine in ("baseline", "bloodgraph"):
+                self.assertEqual(current["calls"][engine], previous["expected"])
+        row = after[-1]
+        self.assertEqual(row["case"], "Constants")
+        self.assertEqual(row["sha256"], digest(root / "fixtures/java146/Constants.java"))
+        expected = [["value", 9, "n", 4, "method"]] + [["value", 9, "size", 6, "method"]] * 2
+        self.assertEqual(row["expected"], expected)
+        self.assertEqual(row["calls"]["baseline"], [])
+        self.assertEqual(row["calls"]["bloodgraph"], expected)
+        for pin in PINS:
+            self.assertEqual(row["calls"][pin], [["size", 3, "size", 6, "method"]] + expected)
 
     def test_bytecode_offsets_and_class_boundaries(self):
         listing = """  int query(shop.Item);

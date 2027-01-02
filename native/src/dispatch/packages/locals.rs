@@ -11,6 +11,7 @@ use rusqlite::params;
 pub(super) struct Locals<'t> {
     variables: HashMap<&'t str, Vec<Node<'t>>>,
     types: HashMap<&'t str, Vec<Node<'t>>>,
+    field_calls: Vec<(&'t str, &'t str, &'t str, Node<'t>)>,
     calls: Vec<(&'t str, &'t str, String, Node<'t>)>,
 }
 
@@ -64,6 +65,28 @@ impl<'t> Locals<'t> {
         self.calls.push((owner, member, sig, n));
     }
 
+    pub(super) fn static_field(
+        &mut self,
+        obj: Node,
+        member: &'t str,
+        site: Node<'t>,
+        src: &'t str,
+    ) {
+        if let (Some(head), Some(field)) = (
+            obj.child_by_field_name("object")
+                .filter(|n| n.kind() == "identifier"),
+            obj.child_by_field_name("field")
+                .filter(|n| n.kind() == "identifier"),
+        ) {
+            self.field_calls.push((
+                &src[head.byte_range()],
+                &src[field.byte_range()],
+                member,
+                site,
+            ));
+        }
+    }
+
     pub(super) fn publish(
         self,
         db: &Connection,
@@ -77,6 +100,43 @@ impl<'t> Locals<'t> {
         blocked: &HashSet<&str>,
         receivers: &HashMap<&str, (&str, usize)>,
     ) -> Res<()> {
+        for (owner, field, member, site) in self.field_calls {
+            if blocked.contains(owner)
+                || fields.contains(owner)
+                || imports.contains(owner)
+                || self.types.contains_key(owner)
+            {
+                continue;
+            }
+            let Some(root) = item
+                .parent()
+                .and_then(|b| b.parent())
+                .and_then(|c| c.parent())
+            else {
+                continue;
+            };
+            let Some(ty) = unique_type(root, owner, src) else {
+                continue;
+            };
+            if !self_field(ty, src, owner, field) {
+                continue;
+            }
+            let Some(target) = method(ty, src, member, "") else {
+                continue;
+            };
+            if imports::modifier(target, "private") {
+                continue;
+            }
+            let q = if package.is_empty() {
+                format!("{owner}::{member}")
+            } else {
+                format!("{package}::{owner}::{member}")
+            };
+            if let Some(dst) = java_method(db, path, src, &q, target)? {
+                db.prepare_cached("INSERT INTO edges VALUES(?,?,?,'calls',?,0)")?
+                    .execute(params![path, id, dst, site.start_position().row + 1])?;
+            }
+        }
         let mut caller = None;
         for (owner, member, sig, site) in self.calls {
             let var = self
@@ -228,6 +288,38 @@ fn unique_type<'t>(root: Node<'t>, name: &str, src: &str) -> Option<Node<'t>> {
     (matches.next().is_none()
         && matches!(candidate.kind(), "class_declaration" | "record_declaration"))
     .then_some(candidate)
+}
+
+// Only Type.FIELD.method() with a directly declared static field of
+// that very type. The initializer is not evidence of the declared type.
+fn self_field(ty: Node, src: &str, owner: &str, field: &str) -> bool {
+    let Some(body) = ty.child_by_field_name("body") else {
+        return false;
+    };
+    let mut found = false;
+    for decl in body
+        .named_children(&mut body.walk())
+        .filter(|n| n.kind() == "field_declaration")
+    {
+        for var in decl.children_by_field_name("declarator", &mut decl.walk()) {
+            if !var
+                .child_by_field_name("name")
+                .is_some_and(|id| &src[id.byte_range()] == field)
+            {
+                continue;
+            }
+            if found
+                || !imports::modifier(decl, "static")
+                || imports::modifier(decl, "private")
+                || receiver_type(decl, src, false) != Some(owner)
+                || var.child_by_field_name("dimensions").is_some()
+            {
+                return false;
+            }
+            found = true;
+        }
+    }
+    found
 }
 
 enum Receiver<'a> {

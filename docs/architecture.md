@@ -461,3 +461,7 @@ The package resolver checks it again when only the provider changes.
 within the file. The package resolver owns relinkable sites for variables
 whose types can change in other files. Do not retry a local miss as a
 package match. Neither path invokes the JVM.
+
+[Java static field receivers](adr/177.md) use the same file-local
+boundary. A field read establishes the receiver type, not a call edge.
+Only the method invocation contributes a call.
