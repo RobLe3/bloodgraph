@@ -693,6 +693,9 @@ let package = Package(
             self.package_graph([])
         provider.write_text(source)
         self.package_graph(both)
+        # Class arity does not change static type import or owner uniqueness.
+        provider.write_text(source.replace("Service {", "Service<T> {"))
+        self.package_graph(both)
         duplicate = self.root / "rates/Duplicate.java"
         duplicate.write_text("package rates; class Service {}")
         self.package_graph([])
@@ -824,6 +827,51 @@ class Tax {
                 self.assertEqual(len({b for _, _, b, k, _, _ in data["edges"] if k == "calls"}), 3)
                 cli(self.root, "index")
                 self.assertEqual(data, canonical(self.root))
+
+    def test_java_parameterized_receiver_ownership(self):
+        pair = "record Pair<A,B>(A first,B second) { A left(){return first;} }"
+        client = """package shop;
+class Client {
+  String label(Pair<String,Integer> pair) { return pair.left()+pair.first(); }
+  Object any(Pair<?,?> pair) { return pair.second(); }
+  Object nested(Pair<Pair<String,Integer>, /*2*/ ?> p) { return p.first(); }
+  Object stale(Pair<String> p) { return p.first(); }
+  Object array(Pair<String,Integer>[] p) { return p.first(); }
+  Object trailing(Pair<String,Integer> p[]) { return p.first(); }
+  Object foreign(other.Pair<String,Integer> p) { return p.first(); }
+  Object mask(Pair<String,Integer> p) { return p.left(1); }
+  <Pair extends Other> Object shadow(Pair p) { return p.first(); }
+}
+"""
+        package = self.root / "shop"
+        package.mkdir()
+        entry = package / "Client.java"
+        entry.write_text(client)
+        peer = package / "Pair.java"
+        peer.write_text("package shop;\n" + pair)
+        cli(self.root, "index")
+        def expected(*sites):
+            self.package_graph([("shop::Client::" + owner, "shop/Pair.java",
+                                 "shop::Pair::" + member, 2) for owner, member in sites])
+        sites = [("label", "left"), ("label", "first"), ("any", "second"), ("nested", "first")]
+        expected(*sites)
+        duplicate = package / "Duplicate.java"
+        duplicate.write_text("package shop; class Pair<T> {}")
+        expected()
+        duplicate.unlink()
+        for code, hits in [
+            ("class Pair<A> { A first(){return null;} }", [("stale", "first")]),
+            ("class Pair { int first(){return 0;} }", []),
+            (pair, sites),
+        ]:
+            peer.write_text("package shop;\n" + code)
+            expected(*hits)
+        entry.write_text(client.replace("package shop;", "package shop; import other.Pair;"))
+        expected()
+        entry.write_text(client)
+        expected(*sites)
+        peer.unlink()
+        expected()
 
     def test_java_package_scope(self):
         (self.root / "Entry.java").write_text("""package demo;

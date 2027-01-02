@@ -78,6 +78,46 @@ fn receiver_type<'a>(param: Node, src: &'a str, go: bool) -> Option<&'a str> {
         .then(|| &src[ty.byte_range()])
 }
 
+// Only strip arguments from a single nominal type. In particular,
+// Outer<X>.Inner<Y> and T[] cannot be treated as package peers.
+fn parameterized<'a>(param: Node, src: &'a str) -> Option<(&'a str, usize)> {
+    let ty = param.child_by_field_name("type")?;
+    if ty.kind() != "generic_type"
+        || ty.has_error()
+        || param.child_by_field_name("dimensions").is_some()
+    {
+        return None;
+    }
+    let mut cursor = ty.walk();
+    let mut children = ty.named_children(&mut cursor).filter(|n| !n.is_extra());
+    let name = children.next()?;
+    let args = children.next()?;
+    if name.kind() != "type_identifier"
+        || args.kind() != "type_arguments"
+        || children.next().is_some()
+    {
+        return None;
+    }
+    let count = args
+        .named_children(&mut args.walk())
+        .filter(|n| !n.is_extra())
+        .count();
+    (count > 0).then(|| (&src[name.byte_range()], count))
+}
+
+// Java package keys cannot begin with a digit. Strip the arity before
+// checking uniqueness: Pair<T> and Pair<T,U> still conflict by name.
+fn java_key(key: &str) -> (&str, usize) {
+    if key.as_bytes().first().is_some_and(u8::is_ascii_digit) {
+        if let Some((count, key)) = key.split_once('/') {
+            if let Ok(n) = count.parse() {
+                return (key, n);
+            }
+        }
+    }
+    (key, 0)
+}
+
 // A Go receiver declaration and its struct may occupy different files.
 // Record both independently: removing either one must retract callers.
 fn go_declaration(db: &Connection, path: &str, src: &str, package: &str, item: Node) -> Res<()> {
@@ -292,14 +332,16 @@ pub(super) fn capture(db: &Connection, path: &str, lang: &str, src: &str, root: 
             let Some(class) = anchor(db, path, &qualified, "class", item)? else {
                 continue;
             };
-            record(
-                db,
-                path,
-                &class,
-                &format!("{package} {name}"),
-                "pkg_class",
-                item,
-            )?;
+            let owner = if let Some(params) = item.child_by_field_name("type_parameters") {
+                let count = params
+                    .named_children(&mut params.walk())
+                    .filter(|n| n.kind() == "type_parameter")
+                    .count();
+                format!("{count}/{package} {name}")
+            } else {
+                format!("{package} {name}")
+            };
+            record(db, path, &class, &owner, "pkg_class", item)?;
             let Some(body) = item.child_by_field_name("body") else {
                 continue;
             };
@@ -456,13 +498,15 @@ fn sites(
             if !matches!(p.kind(), "parameter_declaration" | "formal_parameter") {
                 continue;
             }
-            if let Some(ty) = receiver_type(p, src, fields.is_none()) {
+            let plain = receiver_type(p, src, fields.is_none()).map(|ty| (ty, 0));
+            if let Some((ty, arity)) = plain.or_else(|| fields.and_then(|_| parameterized(p, src)))
+            {
                 for name in p.children_by_field_name("name", &mut p.walk()).map(text) {
                     if name != "_"
                         && !imports.contains(ty)
                         && !fields.is_some_and(|f| f.contains(ty))
                     {
-                        receivers.insert(name, ty);
+                        receivers.insert(name, (ty, arity));
                     }
                 }
             }
@@ -492,7 +536,7 @@ fn sites(
                                 imported.push((head, format!("{package} {symbol}/0"), n));
                             }
                         }
-                        if let Some(ty) = receivers.get(head) {
+                        if let Some((ty, _)) = receivers.get(head) {
                             let arity = args
                                 .named_children(&mut args.walk())
                                 .filter(|a| !a.is_extra())
@@ -556,13 +600,15 @@ fn sites(
                         .and_then(|a| signature(a, src, false)),
                 ) {
                     let owner = text(obj);
-                    if let Some(ty) = receivers.get(owner) {
+                    if let Some((ty, arity)) = receivers.get(owner) {
                         if n.child_by_field_name("type_arguments").is_none() {
-                            instances.push((
-                                owner,
-                                format!("{package} {ty}.#{}({sig})", text(name)),
-                                n,
-                            ));
+                            let mut key = String::new();
+                            if *arity != 0 {
+                                key = format!("{arity}/");
+                            }
+                            use std::fmt::Write;
+                            write!(key, "{package} {ty}.#{}({sig})", text(name)).unwrap();
+                            instances.push((owner, key, n));
                         }
                     } else {
                         calls.push((owner, format!("{package} {owner}.{}({sig})", text(name)), n));
@@ -656,21 +702,28 @@ pub(crate) fn link(db: &Connection) -> Res<()> {
         while let Some(row) = rows.next()? {
             let lang: String = row.get(0)?;
             let path: String = row.get(1)?;
-            let key: String = row.get(3)?;
+            let mut key: String = row.get(3)?;
             let dir = Path::new(&path)
                 .parent()
                 .unwrap_or(Path::new(""))
                 .to_owned();
             let java = lang == "java";
+            let arity = if java {
+                let (base, count) = java_key(&key);
+                key.drain(..key.len() - base.len());
+                count
+            } else {
+                0
+            };
             let lookup = (lang, dir, key);
             if members {
                 declarations
                     .entry(lookup)
                     .and_modify(|v| *v = None)
-                    .or_insert(Some((path, row.get::<_, String>(2)?)));
+                    .or_insert(Some((path, row.get::<_, String>(2)?, arity)));
                 continue;
             }
-            let Some(Some((file, dst))) = declarations.get(&lookup) else {
+            let Some(Some((file, dst, _))) = declarations.get(&lookup) else {
                 continue;
             };
             // Go already resolves same-file receivers during extraction.
@@ -684,11 +737,12 @@ pub(crate) fn link(db: &Connection) -> Res<()> {
                 let Some((class, _)) = key.rsplit_once('.') else {
                     continue;
                 };
-                let Some(Some((owner, _))) = declarations.get(&(lang, dir, class.to_owned()))
+                let Some(Some((owner, _, declared))) =
+                    declarations.get(&(lang, dir, class.to_owned()))
                 else {
                     continue;
                 };
-                if java && owner != file {
+                if java && (owner != file || (arity != 0 && arity != *declared)) {
                     continue;
                 }
             }

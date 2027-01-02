@@ -553,3 +553,8 @@ require rebuilt facts. Six disposable format 142 upgrades matched fresh
 indexes across LF and CRLF. This covers simple declared types, not Java
 runtime dispatch, generated builders or local records. Keep the previous
 binary pair and corresponding companion index together for rollback.
+
+**Format 144.** [Java parameterized receivers](../benchmarks/DEPTH.md#java-parameterized-receivers)
+require re-extraction of the owner and site facts. Four isolated
+143 → 144 upgrades matched clean rebuilds, with both newline conventions
+and one or two source files. This is not platform qualification.

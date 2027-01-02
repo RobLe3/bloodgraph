@@ -31,7 +31,7 @@ OVERLOAD = {
 
 def oracle(bytecode, mapping):
     sites = []
-    for block in bytecode.split("  int ")[1:]:
+    for block in re.split(r"^  [\w.$]+ (?=\w+\()", bytecode, flags=re.M)[1:]:
         caller = block.partition("(")[0]
         for descriptor in re.findall(r"invokevirtual .*?// Method (\S+)", block):
             owner, line, target = mapping[descriptor]
@@ -43,7 +43,13 @@ def oracle(bytecode, mapping):
     return sorted(site for _, site in sites)
 
 
-def measure(args):
+def cases():
+    for case in ("plain", "record", "unrelated"):
+        yield FIXTURES / (case + ".java"), ["shop.Tax"], TAX
+    yield FIXTURES / "Example.java", ["shop.Converter", "shop.Example"], OVERLOAD
+
+
+def measure(args, fixtures=cases):
     readers = {"baseline": args.baseline_dir.resolve(), "bloodgraph": args.bin_dir.resolve()}
     commands = {key: [path / "bloodgraph"] for key, path in readers.items()}
     for key, rev in PINS.items():
@@ -54,22 +60,21 @@ def measure(args):
     args.evidence.mkdir()
     print(json.dumps(dict(pins=PINS, javac=sp.check_output(["javac", "-version"], text=True).strip(),
                           workers={k: digest(v / "bloodgraph-worker") for k, v in readers.items()})))
-    for case in ("plain", "record", "unrelated", "Example"):
+    for fixture, classes, mapping in fixtures():
+        case = fixture.stem
         with TemporaryDirectory() as work:
             root = Path(work)
             tree = root / "src"
             (tree / "shop").mkdir(parents=True)
-            overloaded = case == "Example"
-            name = "shop/Example.java" if overloaded else "shop/Tax.java"
+            name = classes[-1].replace(".", "/") + ".java"
             src = tree / name
-            src.write_bytes((FIXTURES / (case + ".java")).read_bytes())
+            src.write_bytes(fixture.read_bytes())
             sp.run(["javac", "-g", "-proc:none", "--release", "17", "-d", root / "bin", src],
                    check=True, timeout=30)
-            classes = ["shop.Converter", "shop.Example"] if overloaded else ["shop.Tax"]
             listing = sp.check_output(["javap", "-c", "-l", "-classpath", root / "bin", *classes],
                                       text=True, timeout=30)
             (args.evidence / (case + ".bytecode")).write_text(listing)
-            expected = oracle(listing, OVERLOAD if overloaded else TAX)
+            expected = oracle(listing, mapping)
             results = {}
             for key, cmd in commands.items():
                 with indexed("bloodgraph" if key in readers else key, cmd, tree, root / key) as (db, bg):

@@ -1500,3 +1500,9 @@ Check the nominal owner and its generic arity without pretending to
 infer substituted argument or result types. Require 3/3 with no extras,
 wrong arity, arrays, shadowing and imports excluded, and clean rebuild
 agreement on provider edits. Evidence: `.build/records143/generic/`.
+
+**Format 144:** [3/3 exact, no extras](../benchmarks/DEPTH.md#java-parameterized-receivers).
+The method site now carries the declared owner's type argument count.
+Provider changes, conflicting arities, imports, arrays, shadowing and
+four format upgrades passed. Resolved for simple nominal receivers.
+Bounds, method type substitution and runtime overrides remain unverified.

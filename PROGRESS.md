@@ -2,6 +2,25 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Parameterized Java receivers — format 144
+
+[Three bytecode sites](benchmarks/DEPTH.md#java-parameterized-receivers)
+improved from 0/3 to 3/3, matching both pins. All 12 sibling targets
+were retained with no extras. Four upgrades matched clean rebuilds.
+Strict depth review remains blocked: 702/692 unreviewed and six
+unsupported relationships per pin. Next: distinguish Java local and
+nested owners from same-named package types.
+
+Worker `a515443cc691` passed 30 typed, 51 routing and 222 contract tests,
+35 basic and 18 dispatch controls, both 1,500-call Python controls,
+492 SDK opens and 984 live reads. Both Quickcheck layouts retained
+39/40 complete projects, 40/40 symbol sets and 118/120 exact calls.
+The [support matrix](README.md#support-matrix) separates these checks
+from release qualification. Offline `make test` passed, including three
+README examples and 226 benchmark tests. Its worker `0edcd46a3633` is
+distinct from the measured pair. Local evidence:
+`.build/generic144/evidence.json`. No new timing or maximum-load claims.
+
 ## Java sibling types and record accessors — format 143
 
 [Four bytecode controls](benchmarks/DEPTH.md#java-record-calls) improved

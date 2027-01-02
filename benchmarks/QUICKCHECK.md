@@ -45,6 +45,13 @@ name collision. It is not a second set of independent projects.
 | 141 | 39/40 | 118/120 | 40/40 | 12/12 | pass |
 | 142 | 39/40 | 118/120 | 40/40 | 12/12 | pass |
 | 143 | 39/40 | 118/120 | 40/40 | 12/12 | pass |
+| 144 | 39/40 | 118/120 | 40/40 | 12/12 | pass |
+
+Format 144 matches all 80 [per-layout rows](breadth-v137.csv) and
+passed 22/22 sync checks. The [README matrix](../docs/assets/support.svg)
+uses those rows and the [support table](../docs/SUPPORT.md).
+Run `python3 scripts/readme_matrix.py --check` from the repository root.
+Local report: `.build/generic144/guard/144.json`.
 
 Format 143 preserved both layouts and 22/22 sync checks. The
 [Java sibling calls](DEPTH.md#java-record-calls) are a separate

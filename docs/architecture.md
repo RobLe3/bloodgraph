@@ -452,3 +452,7 @@ file. These facts never enter the global name resolver.
 one compilation unit. Extraction owns record component synthesis. The
 package join consumes the exact method ID, not the backing field, and
 rechecks unique providers on relink. Go retains its same-file resolver.
+
+[Java generic receiver arity](adr/175.md) is a constraint on an
+otherwise unique package owner. It is not part of the owner's identity.
+The package resolver checks it again when only the provider changes.

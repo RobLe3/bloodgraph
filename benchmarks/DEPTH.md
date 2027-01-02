@@ -12,7 +12,7 @@ python3 benchmarks/dispatch_sites.py --node "$NODE24" --diagnose
 
 All inputs live in disposable copies. No downloaded project is run. Read the CSV values: successful execution means the audit ran, not that parity passed.
 
-[Latest matrix (v143)](#java-record-calls) · [Depth review (v110)](#pascal-explicit-calls) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
+[Latest matrix (v144)](#java-parameterized-receivers) · [Depth review (v110)](#pascal-explicit-calls) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
 
 ## Three different questions
 
@@ -2899,3 +2899,38 @@ Strict [review](depth-reviews.csv) remains blocked: 703 release and
 693 development relationships lack evidence, with another six
 unsupported per pin. Diagnostics, 35 basic cases and 18 dispatch cases
 were unchanged from 142. See [ADR 174](../docs/adr/174.md).
+
+## Java parameterized receivers
+
+Format 144, macOS ARM64. In [Client.java](fixtures/java144/Client.java),
+`javac --release 17 -proc:none -g` and `javap -c -l` identify two
+calls through Pair<String,Integer> and one through Pair<?,?>. The array
+length read adds no call. [Recorded identities](java-parameters-v144.jsonl):
+
+| Cases | 143 | 144 | CG release | CG development |
+|---|---:|---:|---:|---:|
+| Parameterized record | 0/3 | 3/3 | 3/3 | 3/3 |
+| Retained sibling calls | 12/12 | 12/12 | 10/12 | 10/12 |
+| Extra calls across both | 0 | 0 | 1 | 1 |
+
+Use the same reference builds, Node and JDK as the [sibling control](#java-record-calls).
+With a fresh output directory and separate binary pairs:
+
+```sh
+python3 -B benchmarks/java_parameters.py --node "$NODE24" --builds "$BUILDS" \
+  --baseline-dir "$BG143/dist" --bin-dir "$BG144/dist" \
+  --evidence "$OUT/bytecode" > "$OUT/java.jsonl"
+```
+
+All four 143 → 144 upgrades (one or two files, LF or CRLF) added only
+the expected calls and matched clean indexes. Tests vary the provider's
+type parameter count, remove and restore providers, introduce conflicts,
+and check nested type arguments, comments, explicit imports and arrays.
+They do not establish Java type substitution or general overload resolution.
+
+In the [new matrix](depth-v144.csv), Client.use at line 43 of
+TortureRecord.java now reaches Pair.left at 32 via the call on line 47.
+It was the only change in the relationship inventory per reference.
+Twelve Java calls remain reference-only per pin. Strict review is still
+blocked: 702 release and 692 development differences need evidence,
+plus six unsupported relationships per pin. Diagnostics were unchanged.

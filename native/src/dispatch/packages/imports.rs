@@ -137,7 +137,8 @@ pub(super) fn link(db: &Connection) -> Res<()> {
             format!("{dir} {symbol}")
         } else {
             if row.get_ref(4)?.as_str()? == "pkg_class" {
-                if let Some(count) = java_owners.get_mut(&raw.replace(' ', ".")) {
+                if let Some(count) = java_owners.get_mut(&super::java_key(&raw).0.replace(' ', "."))
+                {
                     *count += 1;
                 }
                 continue;

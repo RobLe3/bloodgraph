@@ -2,11 +2,23 @@
 
 **What calls this function? Which tests could a change affect? How does one symbol reach another?** Bloodgraph builds a local SQLite index of your source tree. You can query it from a terminal or let a coding agent explore it over MCP. Neither the CLI nor the MCP server needs Node at runtime.
 
-[Build and test](#build-and-test) · [Query a workspace](#query-a-workspace) · [Connect an agent](#use-alongside-codegraph) · [Language coverage](#language-coverage) · [Benchmarks](#benchmarks) · [Progress](PROGRESS.md)
+[Build and test](#build-and-test) · [Query a workspace](#query-a-workspace) · [Connect an agent](#use-alongside-codegraph) · [Features](#development-highlights) · [Support matrix](#support-matrix) · [Languages](#language-coverage) · [Benchmarks](#benchmarks) · [Progress](PROGRESS.md)
 
 > **Experimental. Keep CodeGraph installed.** Try Bloodgraph in a disposable copy. An empty caller list means the index found no callers, not that a function is unused. Check the source before removing code.
 
 **Get the latest development build:** use [checkpoints/latest](https://github.com/RobLe3/bloodgraph/tree/checkpoints/latest), not `main`. In a disposable clone, run `git fetch origin checkpoints/latest`, then `git switch --detach FETCH_HEAD` and `git rev-parse HEAD`. Record the full commit before building both binaries and creating a fresh test index. To repeat a run, use that commit or the fixed `checkpoints/format-N` branch. Development checkpoints are not releases.
+
+## Development highlights
+
+![Call paths, impact analysis and local MCP. Recent changes cover Java records and parameterized receivers, qualified C++ calls and Objective-C++ pointer calls.](docs/assets/features.svg)
+
+Follow a call from a symbol to its definition, see which tests it might affect, or give your agent a local [task context](#task-context). The latest changes resolve [Java record accessors](benchmarks/DEPTH.md#java-record-calls), [parameterized receivers](benchmarks/DEPTH.md#java-parameterized-receivers) and [qualified C++ and Objective-C++ calls](benchmarks/DEPTH.md#cpp-qualified-calls) in specific compiler-checked cases. They identify declarations, not the method that ran at runtime.
+
+## Support matrix
+
+![Quickcheck: 39 of 40 projects passed. Swift returned one of three calls. macOS ARM64 has local tests. No distribution is qualified.](docs/assets/support.svg)
+
+[Quickcheck](benchmarks/QUICKCHECK.md) found all expected symbols in **40/40** projects and **118/120** exact calls in each layout. Swift missed two calls. Each cell covers three small examples, not an entire language. See the [per-language rows](benchmarks/breadth-v137.csv) and [platform requirements](docs/SUPPORT.md). No platform has passed release qualification.
 
 ## Build and test
 
@@ -60,7 +72,7 @@ For nested TypeScript calls like `this.app.scene.select()`, the [receiver check]
 
 Close [SDK readers](sdk/node/README.md) before moving a workspace or replacing its index. Reopen them on the intended project afterward.
 
-This checkout writes a Bloodgraph index (format 143). To try it without migrating, index a separate copy of the source. Otherwise, keep the old binary pair and a consistent SQLite backup of the companion index before running `sync`. An upgrade rebuilds facts in a transaction. Format 59 and later must have the original workspace owner record. If it is missing, restore a consistent backup in the original root or index a fresh copy. Do not edit the owner record. Older binaries cannot read the upgraded index. Roll back by restoring the matching pair and backup, not by opening a CodeGraph database. See the [migration rehearsal](docs/SUPPORT.md#local-relocation-rehearsal).
+This checkout writes a Bloodgraph index (format 144). To try it without migrating, index a separate copy of the source. Otherwise, keep the old binary pair and a consistent SQLite backup of the companion index before running `sync`. An upgrade rebuilds facts in a transaction. Format 59 and later must have the original workspace owner record. If it is missing, restore a consistent backup in the original root or index a fresh copy. Do not edit the owner record. Older binaries cannot read the upgraded index. Roll back by restoring the matching pair and backup, not by opening a CodeGraph database. See the [migration rehearsal](docs/SUPPORT.md#local-relocation-rehearsal).
 
 **Workspace mismatch:** do not reuse a copied index in a different project. Restore it to the original root or start with a clean source copy and build a new index there. Close old readers before migration. [Ownership and compatibility](docs/adr/079.md) are local checks, not authentication.
 

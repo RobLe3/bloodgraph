@@ -174,3 +174,4 @@
 - [172 Distinguish C++ file variables from callable definitions](172.md)
 - [173 Bind qualified C++ calls inside one parsed document](173.md)
 - [174 Bind Java sibling types and record accessors](174.md)
+- [175 Keep Java receiver arity through the package join](175.md)
