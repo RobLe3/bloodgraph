@@ -431,3 +431,7 @@ later assignment. WebR belongs to developer verification only.
 type from a known or unknown value binding. Static and instance methods
 have separate slots inside a proven target. The indexer never invokes
 SwiftPM or the compiler to guess package membership.
+
+[Swift tuple invocations](adr/170.md) keep a private positional fact
+rather than a named call. The walker still visits the projection's
+receiver and the call arguments. There is no runtime dependency on Swift.

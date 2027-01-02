@@ -515,3 +515,9 @@ matches 13/13 and 4/4 compiler-backed package sites. Both CodeGraph
 pins led on the two unchanged source-only layouts: 3/3 versus 1/3.
 Both package variants match at 3/3. Neither module assumptions nor
 the selected receiver roles establish general Swift parity.
+
+[Swift tuple calls in format 139](../benchmarks/DEPTH.md#swift-tuple-invocations)
+preserve the four direct calls found by both pins while removing two
+spurious named references. This addresses the local Swift finding
+above, not the C++ gap. The newer upstream Swift change was inspected
+separately, not scored as a third reference.

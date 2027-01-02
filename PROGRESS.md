@@ -2,6 +2,31 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Swift tuple invocations — format 139
+
+[Swift tuple calls](benchmarks/DEPTH.md#swift-tuple-invocations) no
+longer introduce named functions such as `.0`. Both pins and format
+138 had two such references. Format 139 has none, retains two slot
+facts and preserves all four direct calls. This does not identify a
+runtime target. The extended control replaced four bad names without
+losing edges. All ten upgrade cases agreed with rebuilds.
+
+The six static receiver comparisons and both [Quickcheck layouts](benchmarks/QUICKCHECK.md)
+matched 138. Swift still lacks module evidence on two source-only
+calls. All six depth tables matched, leaving 709/699 unresolved
+differences and six unsupported per pin. Next, fix [C++ linkage
+aliases](docs/BLOCKERS.md#cpp-linkage-alias--31--lost-or-misclassified-c-aliases).
+Clang recognized seven aliases in an extended single-file control;
+format 139 found three and treated two others as variables.
+
+The measured pair passed 222 contracts, 51 routing and 21 typed dispatch
+tests, 492 SDK opens, 984 live reads and both 1,500-call Python controls.
+Offline `make test` passed including 211 benchmark tests. Launcher
+`363974a10ded` matched but measured worker `e5b58ce74103` and suite
+worker `4b85d4287a74` differ. Browser and Codex CLI were not exercised.
+Local development evidence: `.build/tuple139/evidence.json`. This is
+not distribution qualification.
+
 ## Swift static and instance calls — format 138
 
 [SwiftPM dispatch](benchmarks/DEPTH.md#swift-static-receivers) improved

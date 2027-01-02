@@ -149,3 +149,19 @@ impl<'t> Walker<'t> {
         Some(format!("{name}::{method}"))
     }
 }
+
+// A callable tuple element is a value, not a declaration named ".0".
+// Inspect only the terminal selector: slots.0.method() still calls method.
+// The body walker visits the receiver and arguments independently.
+fn bg_tuple_slot(mut callee: Node<'_>) -> Option<Node<'_>> {
+    while callee.kind() == "tuple_expression" && callee.named_child_count() == 1 {
+        callee = callee.child_by_field_name("value")?;
+    }
+    if callee.kind() != "navigation_expression" {
+        return None;
+    }
+    let slot = callee
+        .child_by_field_name("suffix")?
+        .child_by_field_name("suffix")?;
+    (slot.kind() == "integer_literal" && !slot.is_missing()).then_some(slot)
+}

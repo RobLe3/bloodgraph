@@ -1252,6 +1252,11 @@ at extraction, including parenthesized positions, without dropping the
 two operations calls, two input calls or ordinary chained methods. Require
 sync and rebuild agreement. Compare upstream c86583da0a separately.
 
+**Format 139:** [Compiler and graph check](../benchmarks/DEPTH.md#swift-tuple-invocations)
+distinguishes tuple invocations from named calls. The four bad references
+in the extended regression are gone. Matching a runtime function value
+to a declaration is still outside this fix.
+
 ### CPP-LINKAGE-ALIAS · #31 · lost or misclassified C++ aliases
 
 On the same versions and host, index [aliases.cpp](../benchmarks/fixtures/upstream135/aliases.cpp).

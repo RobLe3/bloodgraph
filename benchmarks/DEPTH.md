@@ -2678,3 +2678,32 @@ python3 -B tests/test_typed_dispatch.py -k test_swift_static
 ```
 
 Local evidence: `.build/swift138/evidence.json` (pair `third`).
+
+## Swift tuple invocations
+
+Apple Swift 6.4.4 identifies the [two callees](fixtures/upstream135/slots.swift)
+as tuple elements 0 and 1. They are values, not functions named
+`.0` or `(operations().1)`. The [site ledger](swift-tuple-v139.jsonl)
+shows those two names on format 138 and both CodeGraph pins. Format
+139 preserves the two positional facts separately. **All four engines
+resolve the same four direct calls** to `operations` and `input`.
+Neither new edge resolution nor a speed gain follows from this fix.
+Compare individual names, not raw table sizes: Bloodgraph keeps all
+named references while CodeGraph's unresolved table omits resolved calls.
+
+The extended test adds nested parentheses, a call on the result, a
+method chain and a read. Four bad names on 138 became four positional
+facts, with no change to the graph in either LF or CRLF upgrades.
+Switching a slot, replacing it with a named call and restoring it all
+matched clean builds. Eight other SwiftPM upgrades retained their rows.
+
+Use fresh absolute evidence paths and the two pinned builds on a Mac
+with Swift. The compiler type-checks only the fixed project fixture.
+
+```sh
+python3 -B benchmarks/swift_tuple.py --node "$NODE24" --builds "$BUILDS" \
+  --baseline-dir "$V138" --bin-dir "$V139" --evidence "$OUT/tuple" > "$OUT/tuple.jsonl"
+python3 -B tests/test_typed_dispatch.py -k test_swift_tuple
+```
+
+Local measurement: `.build/tuple139/evidence.json` (pair `first`).

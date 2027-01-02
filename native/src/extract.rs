@@ -433,7 +433,9 @@ fn decode(
         {
             return Err("invalid reference flags".into());
         }
-        let kind = if (166..=167).contains(&r[4]) && language(path) == Some("swift") {
+        let kind = if r[4] == 165 && language(path) == Some("swift") {
+            "swift_tuple_call"
+        } else if (166..=167).contains(&r[4]) && language(path) == Some("swift") {
             ["swift_static_member", "swift_static_call"][(r[4] - 166) as usize]
         } else if (168..=169).contains(&r[4]) && language(path) == Some("r") {
             ["r_provider", "r_env_call"][(r[4] - 168) as usize]

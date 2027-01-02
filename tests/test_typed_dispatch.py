@@ -87,6 +87,49 @@ impl Beta {
         alt.unlink()
         self.package_graph([])
 
+    def test_swift_tuple_invocations_are_not_named_calls(self):
+        # Swift's type checker sees a tuple_element_expr, not a member
+        # declaration. The receiver and argument still contain real calls.
+        source = """func input() -> Int { 42 }
+func double(_ value: Int) -> Int { value + value }
+func operations() -> ((Int) -> Int, (Int) -> Int) { (double, double) }
+struct Dispatch {
+    func run() -> Int { operations().0(input()) }
+    func other() -> Int { (operations().1)(input()) }
+}
+func nested() -> Int { ((operations().1))(input()) }
+struct Filter { func scale(_ value: Int) -> Int { value * 2 } }
+func filter() -> Filter { Filter() }
+func normal() -> Int { filter().scale(input()) }
+func chained() -> Int { operations().1(input()).signum() }
+func projected() -> (Int) -> Int { operations().0 }
+"""
+        for slot in ("0", "1", None, "0"):
+            changed = source.replace("operations().0(input())",
+                                     f"operations().{slot}(input())" if slot else "double(input())")
+            self.index("swift", changed, "sync")
+            data = canonical(self.root)
+            cli(self.root, "index")
+            self.assertEqual(data, canonical(self.root))
+            calls = [(line, name) for _, _, name, kind, line in data["refs"] if kind == "calls"]
+            self.assertCountEqual(calls, [
+                (5, "operations" if slot else "double"), (5, "input"),
+                (6, "operations"), (6, "input"), (8, "operations"), (8, "input"),
+                (10, "Filter"), (11, "filter"), (11, "scale"), (11, "input"),
+                (12, "operations"), (12, "input"), (12, "signum"), (13, "operations"),
+            ])
+            slots = [(line, name) for _, _, name, kind, line in data["refs"]
+                     if kind == "swift_tuple_call"]
+            self.assertCountEqual(slots, [(6, "1"), (8, "1"), (12, "1")]
+                                  + ([(5, slot)] if slot else []))
+            names = {r[0]: r[3] for r in data["symbols"]}
+            self.assertCountEqual(
+                [(line, names[b]) for _, _, b, k, line, _ in data["edges"] if k == "calls"
+                 and line in (5, 6, 8, 12, 13)],
+                [(line, name) for line, name in calls if line in (5, 6, 8, 12, 13)
+                 and name != "signum"],
+            )
+
     def test_swift_static_target_and_parameter_roles_follow_edits(self):
         tree = Path(__file__).parent / "fixtures/swift-static"
         for file in tree.rglob("*.swift"):

@@ -524,3 +524,10 @@ LF/CRLF and both creation orders) kept prior rows and matched rebuilds.
 The previous format was rejected before sync and the old worker
 could not write the upgraded index. Roll back with the original pair
 and its consistent backup.
+
+**Format 139.** [Numeric Swift tuple calls](../benchmarks/DEPTH.md#swift-tuple-invocations)
+now retain the invoked slot instead of a misleading name. This does
+not resolve the stored function. On isolated 138 copies, sync upgraded
+both line endings and eight SwiftPM cases. Old readers refused the
+new format. Keep the old binary pair and matching index together for
+rollback, or rebuild in a separate workspace.

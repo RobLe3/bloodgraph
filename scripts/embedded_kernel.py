@@ -186,6 +186,14 @@ def apply(kernel: Path, adapter: Path):
 
     edit(
         "swift.rs",
+        (
+            "let func = peel_call_wrappers(func, self.src);",
+            """let func = peel_call_wrappers(func, self.src);
+        if let Some(slot) = bg_tuple_slot(func) {
+            self.push_ref_at(caller, self.text(slot), 165, node);
+            return;
+        }""",
+        ),
         ("self.node_ids.push(id);", "self.node_ids.push(id);\n        self.bg_target_function(row, kind, node);"),
         ("    tree_has_error: bool,", "    bg_owner_syntax: bool,\n    tree_has_error: bool,"),
         (

@@ -36,6 +36,11 @@ name collision. It is not a second set of independent projects.
 | 136 | 38/40 | 116/120 | 40/40 | 12/12 | pass |
 | 137 | 39/40 | 118/120 | 40/40 | 12/12 | pass |
 | 138 | 39/40 | 118/120 | 40/40 | 12/12 | pass |
+| 139 | 39/40 | 118/120 | 40/40 | 12/12 | pass |
+
+Format 139 preserves both [source-only layouts](breadth-v137.csv).
+[Tuple positions](DEPTH.md#swift-tuple-invocations) are a separate
+extraction check. Report: `.build/tuple139/guard/139.json`.
 
 Format 138 preserves every [source-only row](breadth-v137.csv).
 Both external Swift calls remain missing. The [package variant](DEPTH.md#swift-static-receivers)
