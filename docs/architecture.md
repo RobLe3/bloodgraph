@@ -385,3 +385,8 @@ continue to consume ordinary call edges. No compiler runs during indexing.
 The worker owns the module lookup and validates public access before
 publishing ordinary edges. Compiler traces and BEAM disassembly are
 test inputs only. No Mix project, compiler or runtime is loaded.
+
+[Julia binding](adr/161.md) uses indexed include paths and explicit
+module scopes. The worker resolves names before filtering by argument
+count. The graph transaction republishes the resulting call edges.
+Blood clients require no Julia runtime or package environment.

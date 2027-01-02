@@ -466,3 +466,9 @@ This is a fixture check, not authorization to migrate a live index.
 Python facts, added nine call sites and matched clean rebuilds.
 Pre-upgrade reads and downgrade writes were refused. No live index
 was upgraded.
+
+**Format 130.** Adds Julia functions and include relationships used
+for call resolution. Four disposable 129→130 upgrades (two file
+orders, LF and CRLF) added nine direct sites and retained existing
+Python facts. All matched clean builds. Pre-upgrade reads and
+downgrade writes were refused.

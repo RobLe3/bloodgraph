@@ -3557,6 +3557,98 @@ function ask {
             cli(self.root, "index")
             self.assertEqual(graph, canonical(self.root), stage)
 
+    def test_julia_module_include_and_shadowing(self):
+        tree = Path(__file__).parent / "fixtures/julia"
+        rates = (tree / "lib/fees.jl").read_text()
+        cart = (tree / "cart.jl").read_text()
+        alt, lib = "alt/fees.jl", "lib/fees.jl"
+        self.put(alt, (tree / alt).read_text())
+        for stage, source in enumerate([
+            rates, rates, rates.replace("module Rates", "module Other"),
+            rates[:-5], None, rates, rates,
+        ]):
+            text = cart
+            if stage == 1:
+                text = text.replace(lib, alt)
+            if stage == 5:
+                text = text.replace("using .Rates", 'include("alt/fees.jl")\nusing .Rates')
+            self.put("cart.jl", text)
+            if source is None:
+                (self.root / lib).unlink()
+            else:
+                self.put(lib, source)
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            self.assertEqual([f[0] for f in graph["files"] if f[3]], [lib] if stage == 3 else [])
+            sym = {r[0]: (r[1], r[3], r[5]) for r in graph["symbols"]}
+            shift = int(stage == 5)
+            expected = [("twice", "cart.jl", "base", 6 + shift, 10 + shift)] * 2
+            expected.append(("total", "cart.jl", "base", 6 + shift, 8 + shift))
+            if stage not in (3, 4):
+                expected.append(("fee", lib, "offset", 5, 4))
+            if stage in (0, 1, 6):
+                path = alt if stage == 1 else lib
+                expected += [("base", path, "fee", 3, 6), ("base", path, "fee", 4, 6),
+                             ("total", path, "tax", 5 if stage == 1 else 6, 8),
+                             ("total", path, "fee", 4, 8)]
+            self.assertCountEqual([(sym[a][1], *sym[b], line) for _, a, b, k, line, _ in
+                                   graph["edges"] if k == "calls"], expected, stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_julia_resolves_imported_name_before_dispatch(self):
+        tree = Path(__file__).parent / "fixtures/julia"
+        for name in ("conflict.jl", "first.jl"):
+            self.put(name, (tree / name).read_text())
+        provider = (tree / "second.jl").read_text()
+        for stage, clash in enumerate([True, False, True]):
+            self.put("second.jl", provider if clash else provider.replace("export cost", ""))
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            self.assertFalse(any(f[3] for f in graph["files"]))
+            sym = {r[0]: (r[1], r[3]) for r in graph["symbols"]}
+            expected = [("specific", "first.jl", "cost")]
+            if not clash:
+                expected.append(("ambiguous", "first.jl", "cost"))
+            self.assertCountEqual([(sym[a][1], *sym[b]) for _, a, b, k, _, _ in
+                                   graph["edges"] if k == "calls"], expected, stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_julia_export_selection_and_ambiguous_dispatch(self):
+        self.put("src/client.jl", """module Client
+include("../lib.jl")
+using .Provider
+include("helpers.jl")
+run(x) = value(x) + helper(x)
+other(x) = Provider.value(x)
+bad(x) = value() + hidden(x) + Missing.value(x)
+stored() = Provider.value
+quoted() = :(Provider.value(2))
+scoped(x) = let value = identity; value(x) end
+end
+""")
+        self.put("src/helpers.jl", "helper(x) = x + 3\n")
+        self.put("decoy.jl", "module Missing\nvalue(x) = x\nend\n")
+        for stage, (export, extra) in enumerate([
+            ("export value", ""), ("", ""), ("export value", "value(x::String) = 2"),
+            ("export value", ""),
+        ]):
+            self.put("lib.jl", f"module Provider\n{export}\nvalue(x::Int) = x\n{extra}\nhidden(x) = x\nend\n")
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            self.assertFalse(any(f[3] for f in graph["files"]))
+            sym = {r[0]: (r[1], r[3]) for r in graph["symbols"]}
+            expected = [("run", "src/helpers.jl", "helper")]
+            if not extra:
+                expected.append(("other", "lib.jl", "value"))
+                if export:
+                    expected.append(("run", "lib.jl", "value"))
+            self.assertCountEqual([(sym[a][1], *sym[b]) for _, a, b, k, _, _ in
+                                   graph["edges"] if k == "calls"], expected, stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
     def test_elixir_visibility_aliases_pipe_and_capture(self):
         tree = Path(__file__).parent / "fixtures/elixir"
         rates = (tree / "rates.ex").read_text()

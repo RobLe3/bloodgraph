@@ -2272,3 +2272,43 @@ This checks direct calls inside explicit top-level modules. Macro
 expansion, default arguments, multiple clauses, dynamic receivers,
 nested modules and local import changes can leave missing edges.
 Local evidence: `.build/elixir129/evidence.json` (measured pair `first`).
+
+## Julia module calls
+
+On macOS ARM64, [format 130](julia-calls-v130.jsonl) recovered
+3/3 relationships per layout, with no extras. Neither 129 nor the
+CodeGraph pins indexed these Julia files. Only the two Julia rows
+changed in the [80-row panel](breadth-v130.csv).
+
+The [trusted cart](../tests/fixtures/julia/cart.jl) and included
+provider yielded eight exact call sites. Compare the [typed compiler
+output](julia-trace.out) with the source, including repeated calls.
+Parameters and a local assignment resolved to identity in the
+controls, not Rates.fee. In the [conflict control](../tests/fixtures/julia/conflict.jl),
+Julia accepted A.cost(5) and rejected the unqualified call. The first
+worker incorrectly matched by arity. Checking exports first fixed it.
+Fourteen edit states matched rebuilds, including alias redirection,
+conflicting modules, missing or malformed source and export changes.
+
+Use only the [trusted inputs](julia-trace.sha256) for execution. The
+offline oracle ran [Julia 1.10.10 for macOS ARM64](https://julialang-s3.julialang.org/bin/mac/aarch64/1.10/julia-1.10.10-macaarch64.tar.gz)
+(SHA-256 `52d3f82c50d9402e42298b52edc3d36e0f73e59f81fc8609d22fa094fbad18be`).
+Use a new empty directory, an absolute compiler path, an isolated
+home and no network. Do not run reviewer source. Use the same review
+archive and reference builds as the Elixir control.
+
+```sh
+cp -R tests/fixtures/julia "$OUT/src"
+cp benchmarks/julia_trace.jl "$OUT/src/trace.jl"
+(cd "$OUT/src" && HOME="$PWD" JULIA_DEPOT_PATH="$PWD/depot" JULIA_LOAD_PATH="@stdlib" \
+  JULIA_NUM_THREADS=1 "$JULIA" --startup-file=no --history-file=no trace.jl > trace.out)
+diff benchmarks/julia-trace.out "$OUT/src/trace.out"
+python3 -B benchmarks/julia_calls.py --archive "$ARCHIVE" --builds "$BUILDS" \
+  --node "$NODE24" --baseline-dir "$V129" --bin-dir "$V130" \
+  --evidence "$OUT/julia" > "$OUT/julia.jsonl"
+python3 -B tests/test_contracts.py -k test_julia_
+```
+
+The conflict warning on stderr is expected. This verifies selected
+direct calls, not general Julia dispatch. Local evidence:
+`.build/julia130/evidence.json` (pair `second`, oracle `confirm`).

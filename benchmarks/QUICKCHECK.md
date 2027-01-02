@@ -27,6 +27,12 @@ name collision. It is not a second set of independent projects.
 | 127 | 28/40 | 91/120 | 35/40 | 12/12 | pass |
 | 128 | 29/40 | 94/120 | 36/40 | 12/12 | pass |
 | 129 | 30/40 | 97/120 | 37/40 | 12/12 | pass |
+| 130 | 31/40 | 100/120 | 38/40 | 12/12 | pass |
+
+Format 130 added [Julia](DEPTH.md#julia-module-calls) in both layouts:
+eight symbols, three calls and the noncall. No prior answer regressed.
+The project count exceeds the floor by two. Symbol coverage remains
+one project short. Report: `.build/julia130/quick/130.json`.
 
 Format 129 added [Elixir](DEPTH.md#elixir-module-calls): eight more
 symbols and three more calls in each layout, without a wrong target or
@@ -106,9 +112,9 @@ matching launcher/worker pair. Choose a new JSON filename. Use the
 duplicate layout for triage and both layouts before retaining a build.
 
 ```sh
-python3 -I -B "$QUICKCHECK" --bg "$V129/bloodgraph" --format 129 \
-  --jobs 1 --guard --both --out "$OUT/129.json"
-python3 -B benchmarks/quickcheck.py "$OUT/128.json" "$OUT/129.json"
+python3 -I -B "$QUICKCHECK" --bg "$V130/bloodgraph" --format 130 \
+  --jobs 1 --guard --both --out "$OUT/130.json"
+python3 -B benchmarks/quickcheck.py "$OUT/129.json" "$OUT/130.json"
 ```
 
 Generate the earlier file with its own pair and format number. The

@@ -53,6 +53,7 @@ dependencies = [
  "tree-sitter-clojure-orchard",
  "tree-sitter-elixir",
  "tree-sitter-fortran",
+ "tree-sitter-julia",
  "tree-sitter-language",
  "tree-sitter-ocaml",
  "tree-sitter-rust",
@@ -699,6 +700,16 @@ name = "tree-sitter-fortran"
 version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ea5fea41363a9b59666001dc26c4b356d4e164da27c6ce31145e00aba6bf9b16"
+dependencies = [
+ "cc",
+ "tree-sitter-language",
+]
+
+[[package]]
+name = "tree-sitter-julia"
+version = "0.23.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4144731a178812ee867619b1e98b3b91e54c1652304b26e5ebe3175b701de323"
 dependencies = [
  "cc",
  "tree-sitter-language",

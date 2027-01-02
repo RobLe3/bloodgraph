@@ -738,12 +738,12 @@ Fortran, F#, Tcl, Perl, Elixir or Bash. This set extends beyond the
 before assigning causes. Require at least 39/40 complete symbol sets and
 29/40 complete projects per layout, including the negative controls.
 
-**Format 129:** [37/40 full symbol sets and 30/40 complete
+**Format 130:** [38/40 full symbol sets and 31/40 complete
 projects](../benchmarks/QUICKCHECK.md) in both layouts. The remaining
-zero-definition cases are Haskell, Julia and F#.
+zero-definition cases are Haskell and F#.
 C#, Swift, Pascal, Erlang, Visual Basic .NET, Solidity and R have all
 eight expected symbols but miss both external calls. Keep these seven
-resolution problems separate from discovery. [Per-project results](../benchmarks/breadth-v129.csv).
+resolution problems separate from discovery. [Per-project results](../benchmarks/breadth-v130.csv).
 
 ### PY-ALIAS-WRITE · #29 · assigned imports disappear
 
@@ -1122,3 +1122,16 @@ the pipe argument and repeated calls. No call may be invented for a
 capture, dynamic receiver or private remote function. These tests and
 ten sync/rebuild states pass. Broader Elixir coverage remains open:
 macro expansion, dynamic dispatch, defaults and multi-clause functions.
+
+### JL-IMPORT · #29 · missing Julia callers and ambiguous imports
+
+On macOS ARM64, 0175cd7 ignored the [Julia fixture](../tests/fixtures/julia/cart.jl).
+The first 130 worker recovered its eight direct sites but also linked
+[an ambiguous call](../tests/fixtures/julia/conflict.jl) to A.cost.
+Julia rejected the call: B also exports cost, with a different arity.
+A wrong edge can misdirect impact analysis. Require the qualified call
+only, then both calls when B stops exporting cost, then only the
+qualified call after restoration. Format 130 checks exports before
+matching argument counts. These [regressions](../benchmarks/DEPTH.md#julia-module-calls)
+pass. General dispatch, package environments, nested modules and
+dynamic includes remain open.

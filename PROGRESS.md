@@ -2,6 +2,28 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Experimental Julia — format 130
+
+[Both layouts](benchmarks/QUICKCHECK.md) now cover 38/40 full symbol
+sets, 31/40 complete projects and 100/120 exact calls. No previous
+positive was lost. Haskell and F# remain absent. One more complete
+symbol set is needed. Seven other languages still miss both external
+calls. The 35-family ledger is unchanged, with 709/699 unresolved
+relationships and six unsupported per pin.
+
+[Julia](benchmarks/DEPTH.md#julia-module-calls) matched nine direct
+sites and rejected a false target after the compiler exposed a name
+conflict. Fourteen edit states and four upgrades matched rebuilds.
+The measured worker grew by 6,389,120 bytes. It passed 205 contracts,
+51 routing tests, 492 SDK opens, 984 live reads and both 1,500-call
+Python controls.
+
+Offline `make test` passed (205 contracts and 182 benchmark tests).
+The launchers matched, but the measured worker `abf87ba2c06b` and
+suite worker `a2af3cecfed8` differed. Browser and Codex CLI integration
+were not exercised. This is not distribution qualification.
+Local evidence: `.build/julia130/evidence.json`.
+
 ## Experimental Elixir — format 129
 
 [Both layouts](benchmarks/QUICKCHECK.md) now cover 37/40 full symbol

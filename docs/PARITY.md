@@ -459,3 +459,8 @@ not a speed comparison or progress on the 35-family discrepancy ledger.
 linked 3/3 calls without extras in each layout. Both CodeGraph pins
 indexed zero files here. This is a separate breadth result, not a
 timing win or proof of complete language support.
+
+[Julia, format 130](../benchmarks/DEPTH.md#julia-module-calls) linked
+3/3 expected calls per layout without extras. Both CodeGraph pins
+indexed zero files in this control. Treat this as new coverage, not
+a speed comparison or a change to the 35-language ledger.
