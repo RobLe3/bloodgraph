@@ -1,0 +1,4 @@
+writer,readers,recovery_ms,edits,responses,median_ms,p95_ms,p99_ms,max_ms
+sync,8,44.004,300,2400,6.918,25.636,26.343,44.546
+index,8,45.32,300,2400,6.928,24.907,28.052,96.638
+--fresh-session,8,48.717,300,2400,7.067,25.34,42.798,45.195

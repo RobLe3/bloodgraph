@@ -130,6 +130,8 @@ Preserve compiler-supported [workspace additions](benchmarks/WORKSPACES.md#neste
 
 ## Optimization checks
 
+Rescore raw load records against the tested pair and launcher with [stress_review.py](benchmarks/stress_review.py). Verify recovery with connected readers after interrupted writes, independently of the load replay.
+
 Keep [maximum-load](benchmarks/EDITS.md#maximum-load-on-format-59) and staggered reproductions separate. Require two concurrent builds and two indexing jobs throughout each maximum-load edit. A child exiting mid-edit invalidates that coverage, not the deadline evidence.
 
 Keep diagnostics separate from qualification. [Phase traces](benchmarks/EDITS.md#format-61-maximum-load-profile) identify where time went, but the uninstrumented binary intended for use must pass every workload. [Upgrade controls](docs/SUPPORT.md#rehearsing-a-failed-migration-and-same-format-fallback) must include both rejection of a damaged owner record and successful recovery with the original identity.

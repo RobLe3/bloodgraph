@@ -787,3 +787,64 @@ positive sites, added 4,627 calls and lost none after mapping. The call
 inventories matched byte for byte before, after, on clean rebuild and
 after removing the mapping. The 109 multi-target lines still require
 separate precision evidence.
+
+## Format 146 recovery and load replay
+
+On macOS ARM64, [077120c](https://github.com/RobLe3/bloodgraph/commit/077120c50b2b013aebe2f7c12eec07a5c764e99e)
+passed the local #27 checks with uninstrumented executables. The earlier
+format 68 result (20/30 on time, 2,842.961 ms maximum) remains a failure.
+These samples do not isolate the effect of any single change.
+
+| Sequence | Correct and below 2 s | Rebuilds | Median ms | p95 ms | Maximum ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [Maximum, first](stress-v146-first.csv) | 30/30 | 3/3 | 736.126 | 1,001.220 | 1,187.165 |
+| [Standard, nine cells](edits-v146-replay.csv) | 270/270 | 9/9 | per cell | per cell | 1,043.410 |
+| [Maximum, repeat](stress-v146-repeat.csv) | 30/30 | 3/3 | 1,006.960 | 1,672.541 | 1,910.579 |
+| [Staggered](stress-v146-staggered.csv) | 30/30 | 3/3 | 958.329 | 1,283.624 | 1,349.375 |
+
+Every standard cell passed 30/30. Each maximum-load edit overlapped two
+compiler builds and two indexing jobs from start to finish. The separate
+staggered gate requires one of each. Eight connected readers queried
+Microsoft TypeScript after each mutation. No wrong answer, stale reply or
+lost reader was observed. The slowest repeat rename left just 89.421 ms
+before the deadline. The fastest reader also took over 1.79 s.
+
+**Keep #41 open.** Compared with the unpaired format 141 run, eight of
+nine standard medians and every p95 and maximum rose. The slowest standard
+edit was a dense CodeGraph rename. [By action](drift-v141-v146.csv), the
+eight-reader median rose 23.7% for linked TypeScript additions and 6.9%
+for Excalidraw deletions (10 observations per action). Test both starting
+orders before attributing these changes to code.
+
+**Interrupted writers.** A separate [local recovery test](recovery-v146-writers.csv)
+stopped a disposable sync, index or fresh-session writer after at least
+1 MiB of uncommitted WAL. SQLite integrity, rollback, stale rejection and
+an unrelated sentinel were checked. The same eight preconnected fresh MCP
+clients recovered without manual sync in each case (24/24 answers, at
+most 48.717 ms per group). Each group then saw 300 same-size, same-mtime
+edits: 7,200/7,200 replies, 96.638 ms worst edit and three matching final
+rebuilds. Removing automatic refresh in a disposable copy failed all three
+recovery cases as expected. This one-file test ran separately, not under
+compiler load or during an all-day pilot.
+
+Reproduce in a disposable checkout with the pinned sources, the release
+CodeGraph launcher on PATH, isolated home and prepared input manifests.
+Run sequentially. Put the tested pair in dist for the recovery tests.
+Use a fresh output directory and retain the path printed by each stress run.
+
+```sh
+python3 -B benchmarks/edit_matrix.py --bin-dir dist --evidence "$OUT/raw" > "$OUT/standard.csv"
+python3 -B benchmarks/edit_score.py --percentiles --bin-dir dist "$OUT"/raw/*.jsonl
+python3 -B benchmarks/stress.py --oracle "$BUILDS/development" --node "$NODE24" --bin-dir dist --maximum-load > "$OUT/first.csv"
+python3 -B benchmarks/stress_review.py "$RAW" --mode maximum --bin-dir dist --launcher "$(command -v codegraph)"
+python3 -B tests/crash_recovery.py --sustained
+```
+
+Repeat maximum load with a different output path. For staggered, omit
+`--maximum-load` and review with `--mode staggered`. The reviewer checks
+the binary pair, release launcher, timing records, job IDs at both edit
+boundaries and final score, not just CSV pass flags. Local raw records:
+`.build/load146/`. SHA-256 launcher
+`70782be55fb33baba4dcc00dac2277e701d253b6f2843dede783cc73bc28e182`,
+worker `5d84f032a55759d6902dc8510242171eedc0b6dbd02cb42fcd1642bb394a1a4f`.
+These are development checks, not independent distribution qualification.

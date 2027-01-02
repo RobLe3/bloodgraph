@@ -1,0 +1,79 @@
+engine,path,change,warned_before,warned_after,declarations_before,declarations_after
+bloodgraph,__tests__/fixtures/kernel-parity/broken-app.app.src,syntax edit,1,0,0,0
+bloodgraph,__tests__/fixtures/kernel-parity/broken-shapes.R,syntax edit,1,0,24,25
+bloodgraph,__tests__/fixtures/kernel-parity/broken-shapes.py,syntax edit,1,0,20,32
+bloodgraph,__tests__/fixtures/kernel-parity/broken-shapes.sol,syntax edit with modern constructs,1,1,30,35
+bloodgraph,__tests__/fixtures/kernel-parity/broken-shapes.tf,syntax edit,1,0,15,17
+bloodgraph,__tests__/fixtures/kernel-parity/broken-template.cfm,syntax edit,1,0,2,2
+bloodgraph,__tests__/fixtures/kernel-parity/broken-template.py,template substitution,1,0,7,10
+bloodgraph,__tests__/fixtures/kernel-parity/broken-wide.R,syntax edit,1,0,1,3
+bloodgraph,__tests__/fixtures/kernel-parity/broken-wide.cpp,syntax edit,1,0,3,3
+bloodgraph,__tests__/fixtures/kernel-parity/broken-wide.cs,syntax edit,1,0,5,5
+bloodgraph,__tests__/fixtures/kernel-parity/broken-wide.dart,syntax edit,1,0,5,5
+bloodgraph,__tests__/fixtures/kernel-parity/broken-wide.kt,syntax edit,1,0,5,5
+bloodgraph,__tests__/fixtures/kernel-parity/broken-wide.lua,syntax edit,1,0,5,5
+bloodgraph,__tests__/fixtures/kernel-parity/broken-wide.luau,syntax edit,1,0,6,6
+bloodgraph,__tests__/fixtures/kernel-parity/broken-wide.php,syntax edit,1,0,4,4
+bloodgraph,__tests__/fixtures/kernel-parity/broken-wide.py,syntax edit,1,0,9,14
+bloodgraph,__tests__/fixtures/kernel-parity/broken-wide.rb,syntax edit,1,0,1,3
+bloodgraph,__tests__/fixtures/kernel-parity/broken-wide.rs,syntax edit,1,0,4,4
+bloodgraph,__tests__/fixtures/kernel-parity/broken-wide.scala,syntax edit,1,0,6,6
+bloodgraph,__tests__/fixtures/kernel-parity/broken-wide.sol,identifier and delimiter edit,1,0,6,8
+bloodgraph,__tests__/fixtures/kernel-parity/broken-wide.swift,syntax edit,1,0,5,5
+bloodgraph,__tests__/fixtures/kernel-parity/broken-wide.tf,syntax edit,1,0,3,3
+bloodgraph,__tests__/fixtures/kernel-parity/broken-wide.vb,syntax edit,1,0,0,3
+bloodgraph,__tests__/fixtures/kernel-parity/preparse-composition.swift,sibling rename,1,1,19,19
+bloodgraph,__tests__/fixtures/kernel-parity/preparse-pascal.pas,sibling rename,1,1,18,18
+bloodgraph,supplement/Example.dpk,program control,0,0,1,1
+release,__tests__/fixtures/kernel-parity/broken-app.app.src,syntax edit,1,0,0,0
+release,__tests__/fixtures/kernel-parity/broken-shapes.R,syntax edit,0,0,24,25
+release,__tests__/fixtures/kernel-parity/broken-shapes.py,syntax edit,0,0,20,32
+release,__tests__/fixtures/kernel-parity/broken-shapes.sol,syntax edit with modern constructs,0,0,30,35
+release,__tests__/fixtures/kernel-parity/broken-shapes.tf,syntax edit,0,0,15,17
+release,__tests__/fixtures/kernel-parity/broken-template.cfm,syntax edit,1,0,2,2
+release,__tests__/fixtures/kernel-parity/broken-template.py,template substitution,0,0,7,10
+release,__tests__/fixtures/kernel-parity/broken-wide.R,syntax edit,0,0,1,3
+release,__tests__/fixtures/kernel-parity/broken-wide.cpp,syntax edit,0,0,3,3
+release,__tests__/fixtures/kernel-parity/broken-wide.cs,syntax edit,0,0,5,5
+release,__tests__/fixtures/kernel-parity/broken-wide.dart,syntax edit,0,0,5,5
+release,__tests__/fixtures/kernel-parity/broken-wide.kt,syntax edit,0,0,5,5
+release,__tests__/fixtures/kernel-parity/broken-wide.lua,syntax edit,0,0,5,5
+release,__tests__/fixtures/kernel-parity/broken-wide.luau,syntax edit,0,0,6,6
+release,__tests__/fixtures/kernel-parity/broken-wide.php,syntax edit,0,0,4,4
+release,__tests__/fixtures/kernel-parity/broken-wide.py,syntax edit,0,0,9,14
+release,__tests__/fixtures/kernel-parity/broken-wide.rb,syntax edit,0,0,1,3
+release,__tests__/fixtures/kernel-parity/broken-wide.rs,syntax edit,0,0,4,4
+release,__tests__/fixtures/kernel-parity/broken-wide.scala,syntax edit,0,0,6,6
+release,__tests__/fixtures/kernel-parity/broken-wide.sol,identifier and delimiter edit,0,0,6,8
+release,__tests__/fixtures/kernel-parity/broken-wide.swift,syntax edit,0,0,5,5
+release,__tests__/fixtures/kernel-parity/broken-wide.tf,syntax edit,0,0,2,3
+release,__tests__/fixtures/kernel-parity/broken-wide.vb,syntax edit,1,0,0,3
+release,__tests__/fixtures/kernel-parity/preparse-composition.swift,sibling rename,0,0,19,19
+release,__tests__/fixtures/kernel-parity/preparse-pascal.pas,sibling rename,0,0,18,18
+release,supplement/Example.dpk,program control,1,0,0,1
+development,__tests__/fixtures/kernel-parity/broken-app.app.src,syntax edit,1,0,0,0
+development,__tests__/fixtures/kernel-parity/broken-shapes.R,syntax edit,0,0,24,25
+development,__tests__/fixtures/kernel-parity/broken-shapes.py,syntax edit,0,0,20,32
+development,__tests__/fixtures/kernel-parity/broken-shapes.sol,syntax edit with modern constructs,0,0,30,35
+development,__tests__/fixtures/kernel-parity/broken-shapes.tf,syntax edit,0,0,15,17
+development,__tests__/fixtures/kernel-parity/broken-template.cfm,syntax edit,1,0,2,2
+development,__tests__/fixtures/kernel-parity/broken-template.py,template substitution,0,0,7,10
+development,__tests__/fixtures/kernel-parity/broken-wide.R,syntax edit,0,0,1,3
+development,__tests__/fixtures/kernel-parity/broken-wide.cpp,syntax edit,0,0,3,3
+development,__tests__/fixtures/kernel-parity/broken-wide.cs,syntax edit,0,0,5,5
+development,__tests__/fixtures/kernel-parity/broken-wide.dart,syntax edit,0,0,5,5
+development,__tests__/fixtures/kernel-parity/broken-wide.kt,syntax edit,0,0,5,5
+development,__tests__/fixtures/kernel-parity/broken-wide.lua,syntax edit,0,0,5,5
+development,__tests__/fixtures/kernel-parity/broken-wide.luau,syntax edit,0,0,6,6
+development,__tests__/fixtures/kernel-parity/broken-wide.php,syntax edit,0,0,4,4
+development,__tests__/fixtures/kernel-parity/broken-wide.py,syntax edit,0,0,9,14
+development,__tests__/fixtures/kernel-parity/broken-wide.rb,syntax edit,0,0,1,3
+development,__tests__/fixtures/kernel-parity/broken-wide.rs,syntax edit,0,0,4,4
+development,__tests__/fixtures/kernel-parity/broken-wide.scala,syntax edit,0,0,6,6
+development,__tests__/fixtures/kernel-parity/broken-wide.sol,identifier and delimiter edit,0,0,6,8
+development,__tests__/fixtures/kernel-parity/broken-wide.swift,syntax edit,0,0,5,5
+development,__tests__/fixtures/kernel-parity/broken-wide.tf,syntax edit,0,0,2,3
+development,__tests__/fixtures/kernel-parity/broken-wide.vb,syntax edit,1,0,0,3
+development,__tests__/fixtures/kernel-parity/preparse-composition.swift,sibling rename,0,0,19,19
+development,__tests__/fixtures/kernel-parity/preparse-pascal.pas,sibling rename,0,0,18,18
+development,supplement/Example.dpk,program control,1,0,0,1

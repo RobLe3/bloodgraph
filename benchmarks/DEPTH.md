@@ -3013,3 +3013,26 @@ python3 -B benchmarks/java_fields.py --node "$NODE24" --builds "$BUILDS" \
   --baseline-dir "$BG145/dist" --bin-dir "$BG146/dist" \
   --evidence "$OUT/bytecode" > "$OUT/java.jsonl"
 ```
+
+## Format 146 diagnostic recovery
+
+At 077120c the earlier recovery harness lacked six probes for the current
+warning inventory. [The refreshed comparison](recovery-v146.csv) covers
+26 paths in the 211-file corpus, including the peer-only Delphi package.
+Both pinned CodeGraph builds went from four warnings to zero. Bloodgraph
+went from 25 to three. A smaller warning count is not evidence of better
+resolution. The edits test parser behavior, not compilation.
+
+R, Terraform and the wide Solidity case cleared their warnings. The
+modern Solidity example still warned despite recovering five declarations.
+Swift and Pascal still warned after independent sibling renames. The
+Swift method and Pascal field changed without stale names or displaced
+siblings. The first Pascal probe failed: the original index did not contain
+`Folding` at line 98. Testing `Count` at line 33 instead checks a surviving
+field, **not** recovery of that missing procedure. Keep #32 open.
+
+The harness now pins the six new inputs by SHA-256 and checks incremental
+changes both ways against clean rebuilds, including Python coverage.
+Run `python3 -B benchmarks/diagnostic_recovery.py --node "$NODE24" --oracle "$BUILDS/development" --release-dist "$BUILDS/release/dist" --bin-dir dist`
+with the pinned release CLI on PATH. Local failed and accepted runs:
+`.build/diagnostics146/`.

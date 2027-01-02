@@ -2,6 +2,32 @@
 
 [Release tracker #26](https://github.com/RobLe3/bloodgraph/issues/26) remains open. The read-only review on 2027-01-01 found 14 open children and one closed (#39). Only [verified development checkpoint pushes](../GOAL.md#make-each-verified-format-available-for-benchmarking) are authorized. Do not change remote issues. The IDs below are local drafts, not GitHub numbers. Check for duplicates and use the [production gap template](../.github/ISSUE_TEMPLATE/production-gap.md) after authorization. Keep CodeGraph primary. Do not start a live pilot on the strength of these diagnostics.
 
+## Closure candidate: #27
+
+[Results and reproduction](../benchmarks/EDITS.md#format-146-recovery-and-load-replay)
+supersede the #27 row below. Local draft for #27 and #26, not posted:
+
+> At 077120c on macOS ARM64, 270/270 standard edits met the deadline
+> with 9/9 matching rebuilds. Two maximum-load passes and the separate
+> staggered run each passed 30/30 with 3/3 matching rebuilds and no
+> disconnected readers. The slowest edit took 1,910.579 ms. Three writer
+> interruptions recovered automatically with eight connected clients per
+> case. All 7,200 subsequent responses matched. Keep #41 for slower tails
+> and #28 for actual daily-use qualification. Repeat on the exact candidate.
+
+## PASCAL-FOLD · #32 local draft
+
+At 077120c on macOS ARM64, [diagnostic recovery](../benchmarks/DEPTH.md#format-146-diagnostic-recovery)
+found no function declaration for `Folding` at line 98 of
+`preparse-pascal.pas`. A warning survives. Earlier mixed Delphi syntax
+and conditional directives precede or split the body. The responsible
+construct is not yet isolated. Navigation can miss this declaration.
+Reduce the file and verify both branches against compiler evidence before
+changing extraction. Require the exact declaration, no fabricated siblings,
+preserved warnings for genuine damage and edit/rebuild equivalence. The
+passing field rename does not meet that requirement. Six absent recovery
+probes in the harness are now covered. Keep #32 open.
+
 ## Closure review
 
 Read-only review of all 15 open GitHub issues on 2027-01-02 at

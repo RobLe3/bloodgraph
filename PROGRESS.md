@@ -2,6 +2,24 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Load, recovery and indexing evidence — format 146, revision 7
+
+Tested 077120c without changing the shipped engine, SDK or index format.
+[Recorded edit matrix](benchmarks/edits-v146-replay.csv): 270/270 timely and correct, 9/9 rebuilds, 1,043.410 ms maximum.
+[Maximum load](benchmarks/stress-v146-first.csv) and
+[Maximum load](benchmarks/stress-v146-repeat.csv): each 30/30 under full
+overlap. [Controlled load](benchmarks/stress-v146-staggered.csv): 30/30.
+All three had 3/3 rebuilds. The [recovery check](benchmarks/EDITS.md#format-146-recovery-and-load-replay)
+kept eight readers through each writer interruption and 900 subsequent
+edits across three cases. #27 meets its local test criteria. Posting to #26
+and #27 needs permission. Keep #41 open: the unpaired tails rose.
+
+[Diagnostic recovery](benchmarks/DEPTH.md#format-146-diagnostic-recovery)
+now covers all 26 warning paths. Three Bloodgraph warnings remain after
+targeted edits. The Pascal probe exposed a missing procedure. #32 stays open.
+The [Linux review and local parser experiments](benchmarks/VEINS.md)
+separate elapsed time, CPU and graph coverage. No runtime tuning shipped.
+
 ## Task context and issue review — format 146, revision 6
 
 [Separate renderers](benchmarks/CONTEXT.md) reduced isolated JSON CPU.
@@ -1196,7 +1214,7 @@ Local pair `.build/pep420-71/first/dist/`: 126 contracts, 17 native tests, 492 S
 
 [Paired sync](benchmarks/EDITS.md#value-only-leaf-binding): on a dense Microsoft TypeScript edit, skipping unused annotation targets reduced median elapsed time by 6.5% and CPU by 6.4% versus the preceding worker. That result does not explain the much larger unpaired differences under load.
 
-[Recorded edit matrix](benchmarks/edits-v70-replay.csv): 270/270 correct and timely, all nine cells 30/30, 9/9 rebuilds, maximum 556.044 ms. [Maximum load](benchmarks/stress-v70-values.csv): 30/30 correct, timely and covered, 3/3 rebuilds, maximum 1,170.278 ms.
+[Earlier edit matrix](benchmarks/edits-v70-replay.csv): 270/270 correct and timely, all nine cells 30/30, 9/9 rebuilds, maximum 556.044 ms. [Maximum load](benchmarks/stress-v70-values.csv): 30/30 correct, timely and covered, 3/3 rebuilds, maximum 1,170.278 ms.
 
 [Maximum load](benchmarks/stress-v70-values-repeat.csv) repeat: 30/30 with both builds and both indexers throughout, maximum 1,395.550 ms. Separate staggered [Controlled load](benchmarks/stress-v70-values-staggered.csv): 30/30, maximum 976.869 ms. All eight readers remained connected; 3/3 rebuilds each. Retain the previous failure, sustained-load requirement and independent #41 tail investigation.
 

@@ -1,11 +1,15 @@
 """Stop only an owned worker after WAL spill in a disposable Bloodgraph index."""
 
-from contextlib import closing
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack, closing
+import json
 import os
 from pathlib import Path
+import re
 import signal
 import sqlite3
 import subprocess as sp
+import sys
 from tempfile import TemporaryDirectory
 import time
 import unittest
@@ -15,7 +19,9 @@ from test_contracts import canonical, cli
 
 
 class InterruptedWriter(unittest.TestCase):
-    def exercise(self, op):
+    edits = 30
+
+    def exercise(self, op, *, automatic=False):
         with TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
             home = root / "home"
@@ -28,7 +34,11 @@ class InterruptedWriter(unittest.TestCase):
             sentinel = other / "preserve"
             sentinel.write_bytes(b"synthetic")
             src = root / "victim.ts"
-            src.write_text("export function marker(){return 11}")
+
+            def save(value):
+                src.write_text(f"export function marker(){{return {value}}}")
+
+            save(1111)
             cli(root, "index")
             initial = canonical(root)
             index = root / ".bloodgraph/index.sqlite"
@@ -53,12 +63,20 @@ class InterruptedWriter(unittest.TestCase):
                     setup.execute("pragma wal_checkpoint(truncate)").fetchone(),
                     (0, 0, 0),
                 )
-            with client(
-                [BG, "serve", "--mcp", "--compat", "codegraph"], root, env
-            ) as send:
+            with ExitStack() as stack:
+                cmd = [BG, "serve", "--mcp", "--compat", "codegraph"]
+                send = stack.enter_context(client(cmd, root, env))
+                if automatic:
+                    readers = [
+                        stack.enter_context(client([*cmd, "--fresh"], root, env))
+                        for _ in range(8)
+                    ]
+                    pool = stack.enter_context(
+                        ThreadPoolExecutor(max_workers=len(readers))
+                    )
 
-                def ask(seq):
-                    return send(
+                def ask(seq, peer=send):
+                    return peer(
                         "tools/call",
                         {
                             "name": "codegraph_explore",
@@ -67,6 +85,17 @@ class InterruptedWriter(unittest.TestCase):
                         seq,
                     )
 
+                def read_all(seq, expected):
+                    def read(peer):
+                        result = ask(seq, peer)
+                        self.assertFalse(result.get("isError"), result)
+                        text = result["content"][0]["text"]
+                        self.assertEqual(
+                            re.findall(r"return (\d+)\b", text), [str(expected)], text
+                        )
+
+                    list(pool.map(read, readers))
+
                 def assert_stale(seq):
                     rejected = ask(seq)
                     self.assertTrue(rejected["isError"])
@@ -74,8 +103,11 @@ class InterruptedWriter(unittest.TestCase):
                         rejected["content"][0]["text"], "stale source: run sync"
                     )
 
-                self.assertIn("return 11", ask(3)["content"][0]["text"])
-                src.write_text("export function marker(){return 22}")
+                self.assertIn("return 1111", ask(3)["content"][0]["text"])
+                if automatic:
+                    read_all(3, 1111)
+                interrupted = time.monotonic_ns()
+                save(2222)
                 assert_stale(4)
                 self.assertFalse(wal.exists() and wal.stat().st_size)
                 with sp.Popen(
@@ -117,8 +149,41 @@ class InterruptedWriter(unittest.TestCase):
                     check.executescript("drop trigger hold; drop table spill;")
                 self.assertEqual(canonical(root), initial)
                 assert_stale(5)
-                self.assertEqual(cli(root, "sync")["changed"], 1)
-                self.assertIn("return 22", ask(6)["content"][0]["text"])
+                if automatic:
+                    # The same eight readers must recover without a manual
+                    # sync, then distinguish equal-size edits even when the
+                    # path and modification timestamp don't change.
+                    read_all(4, 2222)
+                    recovered_ms = (time.monotonic_ns() - interrupted) / 1e6
+                    timings = []
+                    stamp = src.stat()
+                    for i in range(self.edits):
+                        start = time.monotonic_ns()
+                        value = 3000 + i
+                        save(value)
+                        os.utime(src, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+                        read_all(5 + i, value)
+                        timings.append((time.monotonic_ns() - start) / 1e6)
+                        current = src.stat()
+                        self.assertEqual(current.st_mtime_ns, stamp.st_mtime_ns)
+                        self.assertEqual(current.st_size, stamp.st_size)
+                    print(
+                        json.dumps(
+                            dict(
+                                op=op,
+                                clients=len(readers),
+                                recovery_ms=recovered_ms,
+                                wall_ms=timings,
+                            )
+                        ),
+                        flush=True,
+                    )
+                    self.assertLess(recovered_ms, 2000)
+                    self.assertLess(max(timings), 2000)
+                    self.assertIn(f"return {value}", ask(6)["content"][0]["text"])
+                else:
+                    self.assertEqual(cli(root, "sync")["changed"], 1)
+                    self.assertIn("return 2222", ask(6)["content"][0]["text"])
             recovered = canonical(root)
             self.assertNotEqual(initial, recovered)
             with TemporaryDirectory() as other_tmp:
@@ -133,6 +198,14 @@ class InterruptedWriter(unittest.TestCase):
             with self.subTest(op=op):
                 self.exercise(op)
 
+    def test_connected_readers_recover_without_manual_sync(self):
+        for op in ("sync", "index", "--fresh-session"):
+            with self.subTest(op=op):
+                self.exercise(op, automatic=True)
+
 
 if __name__ == "__main__":
+    if "--sustained" in sys.argv:
+        sys.argv.remove("--sustained")
+        InterruptedWriter.edits = 300
     unittest.main()
