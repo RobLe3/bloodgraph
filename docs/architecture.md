@@ -366,3 +366,7 @@ development oracle traces only the two approved repository fixtures.
 extraction adapter. The ordinary resolution transaction joins calls to
 visible definitions in the indexed file set. Runtime tracing is a
 development control and does not ship with the worker.
+
+[Zig module resolution](adr/157.md) separates file-relative extraction
+from visibility checks against the indexed file set. The optional
+development compiler audit does not ship with the worker.

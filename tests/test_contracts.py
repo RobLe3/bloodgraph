@@ -3514,6 +3514,74 @@ function ask {
             cli(self.root, "index")
             self.assertEqual(graph, canonical(self.root), stage)
 
+    def test_zig_module_visibility_and_alias_recovery(self):
+        tree = Path(__file__).parent / "fixtures/zig"
+        for path in tree.rglob("*.zig"):
+            self.put(str(path.relative_to(tree)), path.read_text())
+        provider = "billing/price.zig"
+        body = (tree / provider).read_text()
+        api = "billing/api.zig"
+        export = (tree / api).read_text()
+        for stage, (fee, bridge, visible) in enumerate([
+            (body, export, True),
+            (body.replace("pub fn fee", "fn fee"), export, False),
+            (body, export.replace("pub const", "const"), True),
+            (body, export.replace("price.zig", "../alt/price.zig"), True),
+            (body[:-3], export, False),
+            (None, export, False),
+            (body, export, True),
+        ]):
+            self.put(api, bridge)
+            if fee is None:
+                (self.root / provider).unlink()
+            else:
+                self.put(provider, fee)
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            self.assertEqual([f[0] for f in graph["files"] if f[3]], [provider] if stage == 4 else [])
+            sym = {r[0]: (r[1], r[3]) for r in graph["symbols"]}
+            expected = [("basket", "main.zig", "base", 5), ("local", "alt/price.zig", "fee", 9)]
+            if stage not in (4, 5):
+                expected += [("fee", provider, "offset", 2), ("basket", provider, "combine", 5)]
+            if visible:
+                expected += [("basket", provider, "fee", 5), ("inlineFee", provider, "fee", 11)]
+                expected += [("twice", provider, "fee", 6)] * 2
+                if stage != 2:
+                    expected.append(("viaApi", "alt/price.zig" if stage == 3 else provider, "fee", 12))
+            self.assertCountEqual([(sym[a][1], *sym[b], line) for _, a, b, k, line, _ in
+                                   graph["edges"] if k == "calls"], expected, stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_zig_conflicts_arity_and_cycles(self):
+        self.put("lib.zig", "pub fn run() u8 { return 7; }\n")
+        self.put("repeat.zig", 'pub const run = @import("repeat.zig").run;\n')
+        self.put("tool.zig", """const alias = lib;
+const lib = @import("./lib.zig");
+fn go() u8 { return alias.run( // zero arguments
+); }
+fn wrong() u8 { return lib.run(1); }
+fn unknown() u8 { return @import("lib").run(); }
+fn recursive() u8 { return @import("repeat.zig").run(); }
+fn outside() u8 { return @import("../lib.zig").run(); }
+fn nested() u8 { const t = struct { fn inside() u8 { return lib.run(); } }; return t.inside(); }
+fn mutable() u8 { var v = lib.run; return v(); }
+fn bare() u8 { return run(); }
+fn escaped() u8 { return @import("lib.zig").run(); }
+""")
+        self.put("peer.py", "def run(): return 42\n")
+        for stage, dup in enumerate([False, True, False]):
+            self.put("lib.zig", "pub fn run() u8 { return 7; }\n" * (2 if dup else 1))
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            self.assertFalse(any(f[3] for f in graph["files"]))
+            sym = {r[0]: (r[1], r[3]) for r in graph["symbols"]}
+            self.assertCountEqual([(sym[a][1], *sym[b]) for _, a, b, k, _, _ in
+                                   graph["edges"] if k == "calls"], [] if dup else [
+                                       ("go", "lib.zig", "run"), ("escaped", "lib.zig", "run")])
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
     def test_clojure_qualified_aliases_and_lexical_parameters(self):
         tree = Path(__file__).parent / "fixtures/clojure"
         provider = "src/ledger/fee_table.clj"

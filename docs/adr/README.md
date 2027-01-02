@@ -156,3 +156,4 @@
 - [154 Keep declared instance receivers distinct from package objects](154.md)
 - [155 Resolve Perl functions through indexed module paths](155.md)
 - [156 Resolve Clojure calls from namespace and lexical evidence](156.md)
+- [157 Bind Zig calls by module path and declaration visibility](157.md)

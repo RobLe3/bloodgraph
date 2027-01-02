@@ -432,3 +432,16 @@ zero files. This is additional experimental coverage, not a speed win.
 [Clojure, format 125](../benchmarks/DEPTH.md#clojure-namespace-calls):
 3/3 calls per layout with no extras. Neither reference discovered the
 files. This is additional experimental coverage, not parity proof.
+
+[Zig, format 126](../benchmarks/DEPTH.md#zig-module-calls) gained 3/3
+reviewer calls and 9/9 separate compiler sites without extras. Both
+reference builds skipped the reviewer files. This is extra coverage.
+
+Upstream follow-up: the [README](https://github.com/colbymchenry/codegraph/blob/524e696864607f4dd7d467eae33ab7050bb9bbac/README.md)
+still lists CFML. The [changelog, source and tests](https://github.com/colbymchenry/codegraph/commit/524e696864607f4dd7d467eae33ab7050bb9bbac)
+now distinguish Unicode spaces before a query name. See
+[CFML-SPACE](BLOCKERS.md#cfml-space--29--extra-query-reference).
+This was a static upstream check and a local Bloodgraph reproduction,
+not a new upstream runtime result. The latest release checked was
+1.6.7. Neither comparison pin changed. The intervening Ruby heredoc
+and Swift multiline comment changes need separate checks.

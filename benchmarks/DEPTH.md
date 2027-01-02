@@ -2133,3 +2133,53 @@ candidate read nested value fields at the root and failed both
 contracts. The retained build walks named root children. All six
 separate depth exports stayed byte-identical to 124. Strict review
 still fails. Local evidence: `.build/clj125/evidence.json`, pair `second`.
+
+## Zig module calls
+
+[Decision](../docs/adr/157.md) · [Directed comparison](zig-calls-v126.jsonl) ·
+[Breadth](breadth-v126.csv) · [Audit](zig_calls.py)
+
+On macOS ARM64, format 125 and both pinned CodeGraph builds discovered
+none of the three reviewer files. Format 126 found all eight expected
+declarations, the three expected calls and no extras in each layout.
+The local value read produced no call. A decoy rename tests one form
+of collision, not a second independent sample. There is no comparable
+speed measurement against empty indexes.
+
+For a separate [four-file project](../tests/fixtures/zig/main.zig),
+Zig 0.15.2 emitted nine direct application calls in debug LLVM IR.
+Bloodgraph matched the directed multiset exactly. This includes two
+calls on one line, two different price modules, a local import, an
+inline import and a public forwarded function. A saved value is not a call.
+Making the provider private caused Zig to reject the forwarding alias.
+The contracts check line numbers, conflicts, cycles, scope, arity,
+provider removal, diagnostics and recovery against fresh indexes.
+
+To reproduce, copy only the trusted fixture to a disposable directory.
+Use matching binary pairs, both pinned builds, Node 24, the reviewed
+108 archive, absolute paths and an empty output directory. We checked
+the [macOS ARM64 compiler](https://ziglang.org/download/0.15.2/zig-aarch64-macos-0.15.2.tar.xz)
+archive against SHA-256 `3cc2bab367e185cdfb27501c4b30b1b0653c28d9f73df8dc91488e66ece5fa6b`.
+Run the compiler offline, without building any other project.
+
+```sh
+cp -R tests/fixtures/zig "$OUT/src"
+(cd "$OUT/src" && ZIG_GLOBAL_CACHE_DIR="$OUT/cache" ZIG_LOCAL_CACHE_DIR="$OUT/local" \
+  "$ZIG" build-obj main.zig -O Debug -fllvm -fno-emit-bin -femit-llvm-ir=out.ll)
+gzip -c "$OUT/src/out.ll" > "$OUT/out.ll.gz"
+python3 -B benchmarks/zig_calls.py --archive "$ARCHIVE" --builds "$BUILDS" \
+  --node "$NODE24" --baseline-dir "$V125" --bin-dir "$V126" \
+  --ir "$OUT/out.ll.gz" --evidence "$OUT/zig" > "$OUT/zig.jsonl"
+python3 -B tests/test_contracts.py -k test_zig_
+```
+
+The audit compares named fixture calls, not compiler runtime helpers.
+Inspect all output rows. The first build failed on an untyped SQLite
+value. A test then used invalid C-style block comment syntax. The
+parser correctly diagnosed it. The corrected test uses a Zig line
+comment. All six depth exports stayed byte-identical to 125.
+Local evidence: `.build/zig126/evidence.json`, measured pair `second`.
+The first local scan flagged a fixture digest beside `billing/api.zig`.
+The [report](zig-calls-v126.jsonl) now labels paths and SHA-256 values
+separately. A rerun retained all hashes and answers. Supplemental
+evidence: `.build/zig126-report/evidence.json`.

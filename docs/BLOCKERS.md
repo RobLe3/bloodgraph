@@ -1046,3 +1046,40 @@ incremental rebuilds after conflicts, deletion and recovery.
 **125:** [Both contracts passed](../benchmarks/DEPTH.md#clojure-namespace-calls)
 after correcting the initial root traversal. Broader Clojure semantics
 remain open, including macros, nonstandard classpaths and destructuring.
+
+### ZIG-IMPORT · #29 · missing Zig callers
+
+At 1cd2fc1 on macOS ARM64, index the [Zig fixture](../tests/fixtures/zig/main.zig)
+and its modules. The file registry omitted every Zig file, hiding all
+nine compiler-confirmed calls. Require nine directed sites with correct
+paths, no false value calls, no fallthrough to private or ambiguous
+targets, and rebuild-equivalent graphs after provider edits.
+
+**126:** The [module controls](../benchmarks/DEPTH.md#zig-module-calls)
+passed using literal paths, immutable aliases and visibility checks.
+Keep broader Zig support open. Build-defined modules, nested container
+methods, computed imports, indirect calls and general compile-time
+semantics are not established. Verify absent callers independently.
+
+### CFML-SPACE · #29 · extra query reference
+
+**Open, reproduced on macOS ARM64.** Format 125 (1cd2fc1) and the
+126 Zig worker both treat a bare query inconsistently. In a component
+method index the following with a space at the marker, then substitute
+U+200A, U+200B, U+2060, U+00A0 or U+FEFF.
+
+```text
+collect(<space>queryExecute("SELECT fakeSQL(), #price(/* # */ rate())#", [amount()])); finish();
+```
+
+All six inputs report zero incomplete files. Ordinary space gives
+`collect`, `price`, `rate`, `amount`, `finish`. Each other case adds
+a `queryExecute` call reference. This may mislead caller searches.
+An erroneous resolved edge has not been established. The upstream
+[scanner change](https://github.com/colbymchenry/codegraph/commit/524e696864607f4dd7d467eae33ab7050bb9bbac)
+checks the previous character instead of just a byte. Check the
+adapter's actual boundary predicate, keeping the pinned kernel intact.
+Require identical references in all six cases after sync and rebuild,
+preserve identifier prefixes, member calls and dynamic arguments, and
+check nested SQL. Reproduction and raw results: `.build/zig126/cf.sh`
+and `.build/zig126/cf.log`. No release credit.

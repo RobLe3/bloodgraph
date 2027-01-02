@@ -37,6 +37,28 @@ def script_fixtures(archive, language, paths, *, group="dynamic", decoy="zone_ra
         yield variant, files
 
 
+def static_fixtures(archive, language):
+    if digest(archive) != ARCHIVE:
+        raise ValueError("unrecognized archive")
+    with zipfile.ZipFile(archive) as z:
+        code = ast.parse(z.read("Bloodgraph-108-Evidence/testnext/probe_static.py"))
+        rows = json.loads(gzip.decompress(z.read(ROOT + "languages.json.gz")))
+    call, = [n for n in ast.walk(code) if isinstance(n, ast.Call) and
+             isinstance(n.func, ast.Name) and n.func.id == "add" and n.args and
+             isinstance(n.args[0], ast.Constant) and n.args[0].value == language]
+    for variant in ("duplicate", "distinct"):
+        files = {}
+        for arg in call.args[1:4]:
+            path, src = ast.literal_eval(arg)
+            if variant == "distinct" and path.lower().startswith("reserve."):
+                src = src.replace("commonStone", "commonStonex")
+            files[path] = src.strip() + "\n"
+        row, = [r for r in rows if r["language"] == language and r["variant"] == variant]
+        if {p: hashlib.sha256(s.encode()).hexdigest() for p, s in files.items()} != row["bytes"]:
+            raise ValueError("fixture identity mismatch")
+        yield variant, files
+
+
 def compare(args, fixtures, verify, entry, expected_calls, versions, *, undiscovered=()):
     readers = {"baseline": args.baseline_dir, "bloodgraph": args.bin_dir}
     commands = {k: [p.resolve() / "bloodgraph"] for k, p in readers.items()}
@@ -80,9 +102,11 @@ def compare(args, fixtures, verify, entry, expected_calls, versions, *, undiscov
                                           extra=sorted((actual-expected).elements()))), flush=True)
 
 
-def arguments(doc):
+def arguments(doc, *, ir=False):
     parser = argparse.ArgumentParser(description=doc)
     for name in ("archive", "baseline-dir", "bin-dir", "builds", "evidence"):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--node", required=True)
+    if ir:
+        parser.add_argument("--ir", type=Path, required=True)
     return parser.parse_args()

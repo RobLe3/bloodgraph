@@ -23,6 +23,12 @@ name collision. It is not a second set of independent projects.
 | 123 | 25/40 | 82/120 | 32/40 | 12/12 | pass |
 | 124 | 26/40 | 85/120 | 33/40 | 12/12 | pass |
 | 125 | 27/40 | 88/120 | 34/40 | 12/12 | pass |
+| 126 | 28/40 | 91/120 | 35/40 | 12/12 | pass |
+
+Format 126 added [Zig](DEPTH.md#zig-module-calls). Each layout gained
+eight symbols and three calls without losing any prior answer. Both
+scope orders, four assignment states and 22 edit comparisons passed.
+Local report: `.build/zig126/quick/126.json`.
 
 Format 125 added [Clojure](DEPTH.md#clojure-namespace-calls). Each
 layout gained eight symbols and three calls without losing any prior
@@ -83,9 +89,9 @@ matching launcher/worker pair. Choose a new JSON filename. Use the
 duplicate layout for triage and both layouts before retaining a build.
 
 ```sh
-python3 -I -B "$QUICKCHECK" --bg "$V125/bloodgraph" --format 125 \
-  --jobs 1 --guard --both --out "$OUT/125.json"
-python3 -B benchmarks/quickcheck.py "$OUT/124.json" "$OUT/125.json"
+python3 -I -B "$QUICKCHECK" --bg "$V126/bloodgraph" --format 126 \
+  --jobs 1 --guard --both --out "$OUT/126.json"
+python3 -B benchmarks/quickcheck.py "$OUT/125.json" "$OUT/126.json"
 ```
 
 Generate the earlier file with its own pair and format number. The

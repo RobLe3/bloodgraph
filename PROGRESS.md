@@ -2,6 +2,24 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Experimental Zig — format 126
+
+[Zig module resolution](benchmarks/DEPTH.md#zig-module-calls) matched
+9/9 compiler sites without extras. Both [Quickcheck layouts](benchmarks/QUICKCHECK.md)
+reached 28/40 complete projects, 35/40 full symbol sets and 91/120
+exact calls. No previously measured answer was lost. All four upgrades
+matched rebuilds. The measured worker passed 196 contracts, 51 routing
+tests, 492 SDK opens and 984 live reads. The breadth floors still need
+four more full symbol sets and one more complete project. Strict depth
+review still blocks release (709/699 unresolved, six unsupported per pin).
+
+A separate offline `make test` passed (196 contracts, 172 benchmark
+tests). The launchers matched, but the suite worker `b478877ea45f`
+and measured worker `d59f09f39537` differed. Browser and Codex CLI
+integration were not exercised. This is not a reproducible release build.
+A separate upstream check reproduced [CFML-SPACE](docs/BLOCKERS.md#cfml-space--29--extra-query-reference)
+on both 125 and 126. Local evidence: `.build/zig126/evidence.json`.
+
 ## Experimental Clojure — format 125
 
 [Clojure namespace calls](benchmarks/DEPTH.md#clojure-namespace-calls)

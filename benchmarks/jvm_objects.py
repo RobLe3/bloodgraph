@@ -1,41 +1,14 @@
 """Check object calls against compiler bytecode without running project code."""
-import ast
 from collections import Counter
-import gzip
-import hashlib
-import json
 import os
 from pathlib import Path
 import re
 import shutil
 import subprocess as sp
 from tempfile import TemporaryDirectory
-import zipfile
 
-from edit_guards import ARCHIVE, ROOT, digest
-from review_calls import arguments, compare
-
-
-def fixtures(archive, language):
-    if digest(archive) != ARCHIVE:
-        raise ValueError("unrecognized archive")
-    with zipfile.ZipFile(archive) as z:
-        code = ast.parse(z.read("Bloodgraph-108-Evidence/testnext/probe_static.py"))
-        rows = json.loads(gzip.decompress(z.read(ROOT + "languages.json.gz")))
-    call, = [n for n in ast.walk(code) if isinstance(n, ast.Call) and
-             isinstance(n.func, ast.Name) and n.func.id == "add" and n.args and
-             isinstance(n.args[0], ast.Constant) and n.args[0].value == language]
-    for variant in ("duplicate", "distinct"):
-        files = {}
-        for arg in call.args[1:4]:
-            path, src = ast.literal_eval(arg)
-            if variant == "distinct" and path.startswith("Reserve."):
-                src = src.replace("commonStone", "commonStonex")
-            files[path] = src.strip() + "\n"
-        row, = [r for r in rows if r["language"] == language and r["variant"] == variant]
-        if {p: hashlib.sha256(s.encode()).hexdigest() for p, s in files.items()} != row["bytes"]:
-            raise ValueError("fixture identity mismatch")
-        yield variant, files
+from edit_guards import digest
+from review_calls import arguments, compare, static_fixtures
 
 
 def compilers(home):
@@ -125,7 +98,7 @@ if __name__ == "__main__":
         expected = Counter([("mintHere", "Counter."+suffix, "localStone"),
                             ("mintFresh", "Quarry."+suffix, "freshStone"),
                             ("mintNamed", "Quarry."+suffix, "commonStone")])
-        compare(args, lambda z: fixtures(z, lang), lambda t, e: verify(t, e, lang, jars),
+        compare(args, lambda z: static_fixtures(z, lang), lambda t, e: verify(t, e, lang, jars),
                 "Counter."+suffix, expected, {"language": lang, "compilers": digest(
                     Path(__file__).with_name("jvm-compilers.sha256"))})
         scope(root / lang, lang, jars)

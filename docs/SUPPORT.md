@@ -442,3 +442,9 @@ isolated 124→125 syncs preserved prior Python facts and workspace
 identity and matched clean rebuilds, in both creation orders under
 the root and `src/`. Old writers refused the upgraded indexes without
 mutation. Restore the matching pair and backup to roll back.
+
+**Format 126.** Adds Zig discovery and module facts. Four isolated
+125→126 syncs preserved existing Python facts and workspace identity,
+added nine Zig sites and matched clean rebuilds, in both creation
+orders under the root and `src/`. Older writers refused upgraded
+indexes without mutation. Restore a matching pair and backup to revert.
