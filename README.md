@@ -1,17 +1,17 @@
 <picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/bloodgraph-still.svg">
-  <img src="docs/assets/bloodgraph.svg" alt="Bloodgraph — Local code intelligence for AI coding agents" width="100%">
+  <source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/RobLe3/bloodgraph/raw/3320541c6b984009bb4cdf231ea2030505a2bf0a/docs/assets/bloodgraph-still.svg">
+  <img src="https://github.com/RobLe3/bloodgraph/raw/3320541c6b984009bb4cdf231ea2030505a2bf0a/docs/assets/bloodgraph.svg" alt="Bloodgraph — Local code intelligence for AI coding agents" width="100%">
 </picture>
 
 **What calls this function? Which tests could a change affect? How does one symbol reach another?** Bloodgraph builds a local SQLite index of your source tree. You can query it from a terminal or let a coding agent explore it over MCP. Neither the CLI nor the MCP server needs Node at runtime.
 
-[Latest build](https://github.com/RobLe3/bloodgraph/tree/checkpoints/latest) · [Features](#development-highlights) · [Support matrix](#support-matrix) · [Benchmarks](#benchmarks) · [Language guide](https://github.com/RobLe3/bloodgraph/blob/31b74f3d8f3cf12c704b5efcb2ce47315db018ca/README.md#language-coverage) · [Progress](https://github.com/RobLe3/bloodgraph/blob/31b74f3d8f3cf12c704b5efcb2ce47315db018ca/PROGRESS.md)
+[Latest build](https://github.com/RobLe3/bloodgraph/tree/checkpoints/latest) · [Features](#development-highlights) · [Support matrix](#support-matrix) · [Benchmarks](#benchmarks) · [Language guide](https://github.com/RobLe3/bloodgraph/blob/3320541c6b984009bb4cdf231ea2030505a2bf0a/README.md#language-coverage) · [Progress](https://github.com/RobLe3/bloodgraph/blob/3320541c6b984009bb4cdf231ea2030505a2bf0a/PROGRESS.md)
 
-> **Experimental. Keep CodeGraph installed.** The source on `main` is an older snapshot. The features and test results below describe [development format 145](https://github.com/RobLe3/bloodgraph/tree/31b74f3d8f3cf12c704b5efcb2ce47315db018ca). An empty caller list does not prove that a symbol is unused.
+> **Experimental. Keep CodeGraph installed.** The source on `main` is an older snapshot. The features and test results below describe [development format 145](https://github.com/RobLe3/bloodgraph/tree/3320541c6b984009bb4cdf231ea2030505a2bf0a). An empty caller list does not prove that a symbol is unused.
 
 ## Try the latest build
 
-Use a fresh directory, a disposable workspace and the [build prerequisites](https://github.com/RobLe3/bloodgraph/blob/31b74f3d8f3cf12c704b5efcb2ce47315db018ca/README.md#build-and-test). Keep the launcher and worker from the same build. Neither should open a CodeGraph index.
+Use a fresh directory, a disposable workspace and the [build prerequisites](https://github.com/RobLe3/bloodgraph/blob/3320541c6b984009bb4cdf231ea2030505a2bf0a/README.md#build-and-test). Keep the launcher and worker from the same build. Neither should open a CodeGraph index.
 
 ```sh
 git clone --branch checkpoints/latest --single-branch https://github.com/RobLe3/bloodgraph.git bloodgraph-latest
@@ -20,32 +20,32 @@ git rev-parse HEAD
 make test
 ```
 
-Record the full commit for comparisons. For a repeatable format 145 run, substitute `checkpoints/format-145` for `checkpoints/latest`. See the [CLI examples](https://github.com/RobLe3/bloodgraph/blob/31b74f3d8f3cf12c704b5efcb2ce47315db018ca/README.md#query-a-workspace), [MCP setup](https://github.com/RobLe3/bloodgraph/blob/31b74f3d8f3cf12c704b5efcb2ce47315db018ca/README.md#use-alongside-codegraph) and [Node SDK](https://github.com/RobLe3/bloodgraph/blob/31b74f3d8f3cf12c704b5efcb2ce47315db018ca/sdk/node/README.md).
+Record the full commit for comparisons. For a repeatable format 145 run, substitute `checkpoints/format-145` for `checkpoints/latest`. See the [CLI examples](https://github.com/RobLe3/bloodgraph/blob/3320541c6b984009bb4cdf231ea2030505a2bf0a/README.md#query-a-workspace), [MCP setup](https://github.com/RobLe3/bloodgraph/blob/3320541c6b984009bb4cdf231ea2030505a2bf0a/README.md#use-alongside-codegraph) and [Node SDK](https://github.com/RobLe3/bloodgraph/blob/3320541c6b984009bb4cdf231ea2030505a2bf0a/sdk/node/README.md).
 
 ## Development highlights
 
 ![Call paths, impact analysis and local MCP. Recent changes cover Java records and parameterized receivers, qualified C++ calls and Objective-C++ pointer calls.](docs/assets/features.svg)
 
-Follow a call from a symbol to its definition, see which tests it might affect, or give your agent a local [task context](https://github.com/RobLe3/bloodgraph/blob/31b74f3d8f3cf12c704b5efcb2ce47315db018ca/README.md#task-context). The latest changes resolve [Java record accessors](https://github.com/RobLe3/bloodgraph/blob/31b74f3d8f3cf12c704b5efcb2ce47315db018ca/benchmarks/DEPTH.md#java-record-calls), [parameterized receivers](https://github.com/RobLe3/bloodgraph/blob/31b74f3d8f3cf12c704b5efcb2ce47315db018ca/benchmarks/DEPTH.md#java-parameterized-receivers) and [qualified C++ and Objective-C++ calls](https://github.com/RobLe3/bloodgraph/blob/31b74f3d8f3cf12c704b5efcb2ce47315db018ca/benchmarks/DEPTH.md#cpp-qualified-calls) in specific compiler-checked cases. They identify declarations, not the method that ran at runtime.
+Follow a call from a symbol to its definition, see which tests it might affect, or give your agent a local [task context](https://github.com/RobLe3/bloodgraph/blob/3320541c6b984009bb4cdf231ea2030505a2bf0a/README.md#task-context). The latest changes resolve [Java record accessors](https://github.com/RobLe3/bloodgraph/blob/3320541c6b984009bb4cdf231ea2030505a2bf0a/benchmarks/DEPTH.md#java-record-calls), [parameterized receivers](https://github.com/RobLe3/bloodgraph/blob/3320541c6b984009bb4cdf231ea2030505a2bf0a/benchmarks/DEPTH.md#java-parameterized-receivers) and [qualified C++ and Objective-C++ calls](https://github.com/RobLe3/bloodgraph/blob/3320541c6b984009bb4cdf231ea2030505a2bf0a/benchmarks/DEPTH.md#cpp-qualified-calls) in specific compiler-checked cases. They identify declarations, not the method that ran at runtime.
 
-**Java update:** [12/12 calls](https://github.com/RobLe3/bloodgraph/blob/31b74f3d8f3cf12c704b5efcb2ce47315db018ca/benchmarks/DEPTH.md#java-local-and-nested-types) now resolve to the right declaration across three new fixtures, up from 0/12. They cover local records, nested types and switch blocks with same-named alternatives. Both pinned CodeGraph builds found 6/12 correct destinations. This is a focused check, not a general Java score.
+**Java update:** [12/12 calls](https://github.com/RobLe3/bloodgraph/blob/3320541c6b984009bb4cdf231ea2030505a2bf0a/benchmarks/DEPTH.md#java-local-and-nested-types) now resolve to the right declaration across three new fixtures, up from 0/12. They cover local records, nested types and switch blocks with same-named alternatives. Both pinned CodeGraph builds found 6/12 correct destinations. This is a focused check, not a general Java score.
 
 ## Support matrix
 
 ![Quickcheck: 39 of 40 projects passed. Swift returned one of three calls. macOS ARM64 has local tests. No distribution is qualified.](docs/assets/support.svg)
 
-[Quickcheck](https://github.com/RobLe3/bloodgraph/blob/31b74f3d8f3cf12c704b5efcb2ce47315db018ca/benchmarks/QUICKCHECK.md) found all expected symbols in **40/40** projects and **118/120** exact calls in each layout. Swift missed two calls. Each cell covers three small examples, not an entire language. See the [per-language rows](https://github.com/RobLe3/bloodgraph/blob/31b74f3d8f3cf12c704b5efcb2ce47315db018ca/benchmarks/breadth-v137.csv) and [platform requirements](https://github.com/RobLe3/bloodgraph/blob/31b74f3d8f3cf12c704b5efcb2ce47315db018ca/docs/SUPPORT.md). No platform has passed release qualification.
+[Quickcheck](https://github.com/RobLe3/bloodgraph/blob/3320541c6b984009bb4cdf231ea2030505a2bf0a/benchmarks/QUICKCHECK.md) found all expected symbols in **40/40** projects and **118/120** exact calls in each layout. Swift missed two calls. Each cell covers three small examples, not an entire language. See the [per-language rows](https://github.com/RobLe3/bloodgraph/blob/3320541c6b984009bb4cdf231ea2030505a2bf0a/benchmarks/breadth-v137.csv) and [platform requirements](https://github.com/RobLe3/bloodgraph/blob/3320541c6b984009bb4cdf231ea2030505a2bf0a/docs/SUPPORT.md). No platform has passed release qualification.
 
 ## Benchmarks
 
 The [launch post](https://lnkd.in/p/e9Q3pbCq) reported these early Linux results on **1,233 JavaScript and TypeScript files**. Each column has its own scale, starting at zero. Lower is better.
 
 <picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/launch-still.svg">
-  <img src="docs/assets/launch.svg" alt="Historical Linux comparison of indexing time, memory and median MCP search latency. Exact measurements follow." width="100%">
+  <source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/RobLe3/bloodgraph/raw/3320541c6b984009bb4cdf231ea2030505a2bf0a/docs/assets/launch-still.svg">
+  <img src="https://github.com/RobLe3/bloodgraph/raw/3320541c6b984009bb4cdf231ea2030505a2bf0a/docs/assets/launch.svg" alt="Historical Linux comparison of indexing time, memory and median MCP search latency. Exact measurements follow." width="100%">
 </picture>
 
-**Explore the chart:** expand a comparison below, or [download the benchmark kit](https://raw.githubusercontent.com/RobLe3/bloodgraph/31b74f3d8f3cf12c704b5efcb2ce47315db018ca/benchmarks/Bloodgraph-Benchmark.zip), [verify the checksum](https://github.com/RobLe3/bloodgraph/blob/31b74f3d8f3cf12c704b5efcb2ce47315db018ca/benchmarks/portable/README.md#verify-the-download-and-choose-a-candidate), extract it and open `launch.html`. The offline chart lets you switch metrics, change the reference and replay the bars. To skip motion, use the [static chart](docs/assets/launch-still.svg).
+**Explore the chart:** expand a comparison below, or [download the benchmark kit](https://raw.githubusercontent.com/RobLe3/bloodgraph/3320541c6b984009bb4cdf231ea2030505a2bf0a/benchmarks/Bloodgraph-Benchmark.zip), [verify the checksum](https://github.com/RobLe3/bloodgraph/blob/3320541c6b984009bb4cdf231ea2030505a2bf0a/benchmarks/portable/README.md#verify-the-download-and-choose-a-candidate), extract it and open `launch.html`. The offline chart lets you switch metrics, change the reference and replay the bars. To skip motion, use the [static chart](docs/assets/launch-still.svg).
 
 <details>
 <summary>Compare with CodeGraph</summary>
@@ -80,17 +80,17 @@ The [launch post](https://lnkd.in/p/e9Q3pbCq) reported these early Linux results
 
 </details>
 
-These are historical figures, not a result for the current build. Indexing fewer relationships can make a tool look faster. The [independent review](https://github.com/RobLe3/bloodgraph/blob/31b74f3d8f3cf12c704b5efcb2ce47315db018ca/docs/REVIEW-2027-01-01.md) found differences in call counts. Compare graph coverage before comparing speed. An MCP search also measures a different operation from an SDK lookup.
+These are historical figures, not a result for the current build. Indexing fewer relationships can make a tool look faster. The [independent review](https://github.com/RobLe3/bloodgraph/blob/3320541c6b984009bb4cdf231ea2030505a2bf0a/docs/REVIEW-2027-01-01.md) found differences in call counts. Compare graph coverage before comparing speed. An MCP search also measures a different operation from an SDK lookup.
 
-**External reviewers:** download the [benchmark ZIP](https://raw.githubusercontent.com/RobLe3/bloodgraph/31b74f3d8f3cf12c704b5efcb2ce47315db018ca/benchmarks/Bloodgraph-Benchmark.zip) and [SHA-256 file](https://raw.githubusercontent.com/RobLe3/bloodgraph/31b74f3d8f3cf12c704b5efcb2ce47315db018ca/benchmarks/Bloodgraph-Benchmark.zip.sha256) from the same commit. The [run guide](https://github.com/RobLe3/bloodgraph/blob/31b74f3d8f3cf12c704b5efcb2ce47315db018ca/benchmarks/portable/README.md) starts with an offline correctness check and explains how to measure both pinned CodeGraph builds. The ZIP contains the test tools, not the product binaries.
+**External reviewers:** download the [benchmark ZIP](https://raw.githubusercontent.com/RobLe3/bloodgraph/3320541c6b984009bb4cdf231ea2030505a2bf0a/benchmarks/Bloodgraph-Benchmark.zip) and [SHA-256 file](https://raw.githubusercontent.com/RobLe3/bloodgraph/3320541c6b984009bb4cdf231ea2030505a2bf0a/benchmarks/Bloodgraph-Benchmark.zip.sha256) from the same commit. The [run guide](https://github.com/RobLe3/bloodgraph/blob/3320541c6b984009bb4cdf231ea2030505a2bf0a/benchmarks/portable/README.md) starts with an offline correctness check and explains how to measure both pinned CodeGraph builds. The ZIP contains the test tools, not the product binaries.
 
-The [macOS SDK checks](https://github.com/RobLe3/bloodgraph/blob/31b74f3d8f3cf12c704b5efcb2ce47315db018ca/benchmarks/SDK.md#format-85-macos-path-checks) improved local lookup medians, but both CodeGraph pins still win warm ID reads. The [SDK path comparison](https://github.com/RobLe3/bloodgraph/blob/31b74f3d8f3cf12c704b5efcb2ce47315db018ca/benchmarks/SDK.md#format-70-sdk-paths) found faster wide traversals but slower short paths than both CodeGraph pins. It does not measure CLI or MCP traversal.
+The [macOS SDK checks](https://github.com/RobLe3/bloodgraph/blob/3320541c6b984009bb4cdf231ea2030505a2bf0a/benchmarks/SDK.md#format-85-macos-path-checks) improved local lookup medians, but both CodeGraph pins still win warm ID reads. The [SDK path comparison](https://github.com/RobLe3/bloodgraph/blob/3320541c6b984009bb4cdf231ea2030505a2bf0a/benchmarks/SDK.md#format-70-sdk-paths) found faster wide traversals but slower short paths than both CodeGraph pins. It does not measure CLI or MCP traversal.
 
-The [optional SDK](https://github.com/RobLe3/bloodgraph/blob/31b74f3d8f3cf12c704b5efcb2ce47315db018ca/sdk/node/README.md) batches broad search results and supports `getNodesByIds` in one verified snapshot. [Reusing endpoint rows after repeat requests](https://github.com/RobLe3/bloodgraph/blob/31b74f3d8f3cf12c704b5efcb2ce47315db018ca/benchmarks/SDK.md#format-71-disjoint-endpoints) sped up repeated batches, but warm ID lookups remain slower than CodeGraph. [Warm page tests](https://github.com/RobLe3/bloodgraph/blob/31b74f3d8f3cf12c704b5efcb2ce47315db018ca/benchmarks/SDK.md#format-64-page-hydration) compare two Bloodgraph readers, not CodeGraph.
+The [optional SDK](https://github.com/RobLe3/bloodgraph/blob/3320541c6b984009bb4cdf231ea2030505a2bf0a/sdk/node/README.md) batches broad search results and supports `getNodesByIds` in one verified snapshot. [Reusing endpoint rows after repeat requests](https://github.com/RobLe3/bloodgraph/blob/3320541c6b984009bb4cdf231ea2030505a2bf0a/benchmarks/SDK.md#format-71-disjoint-endpoints) sped up repeated batches, but warm ID lookups remain slower than CodeGraph. [Warm page tests](https://github.com/RobLe3/bloodgraph/blob/3320541c6b984009bb4cdf231ea2030505a2bf0a/benchmarks/SDK.md#format-64-page-hydration) compare two Bloodgraph readers, not CodeGraph.
 
-The [short language benchmark](https://github.com/RobLe3/bloodgraph/blob/31b74f3d8f3cf12c704b5efcb2ce47315db018ca/benchmarks/LANGUAGE-KIT.md) checks why an unrelated file can change TypeScript refresh behavior and compares search by interface. It does not establish a general speed advantage.
+The [short language benchmark](https://github.com/RobLe3/bloodgraph/blob/3320541c6b984009bb4cdf231ea2030505a2bf0a/benchmarks/LANGUAGE-KIT.md) checks why an unrelated file can change TypeScript refresh behavior and compares search by interface. It does not establish a general speed advantage.
 
-[Open blockers](https://github.com/RobLe3/bloodgraph/blob/31b74f3d8f3cf12c704b5efcb2ce47315db018ca/docs/BLOCKERS.md) include graph completeness and release qualification.
+[Open blockers](https://github.com/RobLe3/bloodgraph/blob/3320541c6b984009bb4cdf231ea2030505a2bf0a/docs/BLOCKERS.md) include graph completeness and release qualification.
 
 ## Working with the older source on main
 
