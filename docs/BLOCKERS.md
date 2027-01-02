@@ -1329,6 +1329,51 @@ Preserve the distinction between declared pointer type and dynamic
 dispatch. Local Clang dumps, reference rows and pin results:
 `.build/variables141/qualified/`, `qualified.log`, `qualified_peers.log`.
 
+**Format 142:** [All seven sites](../benchmarks/DEPTH.md#cpp-qualified-calls)
+now match Clang without extras. Both pinned builds resolve six. In the
+large fixture the calls at 61, 143 and 155 have the expected owners and
+destinations. The reduced controls exercise provider edits, conflicts,
+shadowing, class versus instance methods, arity and clean rebuilds.
+Locally fixed for this scope only. General C++ dispatch remains open.
+
+### JAVA-LOCAL-OWNER · #29 · package dispatch skips the caller's file
+
+Open, format 142, macOS ARM64. Index this as `shop/Tax.java`:
+
+```java
+package shop;
+record Rate(int percent) { int adjusted() { return percent + 3; } }
+class Tax { int charge(Rate r) { return r.percent() + r.adjusted(); } }
+```
+
+With `javac --release 17 -proc:none`, `javap -c shop.Tax` shows calls
+to both Rate methods. Both CodeGraph pins find both edges. Bloodgraph
+reports zero calls and no incomplete file. Replacing the record with a
+plain final class defining the same two methods also gives 0/2. Adding
+an unrelated record changes neither result. This can hide actual callers
+from impact analysis.
+
+The package join skips matches in the caller's file. The class variant
+has both site and member facts. The record variant has the method and
+implicit accessor symbols but no package member facts. Require 2/2 on
+each variant, correct field versus accessor identity, no duplicate local
+edges, no guessed receivers and sync/rebuild agreement across conflicts,
+moves and repairs. Preserve Go and cross-file controls. Evidence:
+`.build/records143/{probe,peer}.log` and the retained bytecode listings.
+
+### CPP-HEADER-ABI · #29 · C++ facts rejected in .h files
+
+The first macOS ARM64 format 142 worker lost 43 declarations and 56
+shared containment edges in the pinned `cpp-macro-methods.h`. Its parser
+selected C++ from the contents, but the decoder used the C suffix
+default and rejected private evidence rows. A header can disappear from
+navigation after an otherwise successful change. The second worker uses
+the actual parser language. Reproduce with the [typed header test](../tests/test_typed_dispatch.py)
+and both depth matrices. Require the 43 declarations, unchanged diagnostics
+and sync/rebuild agreement across C++ → C → C++ edits. All passed locally.
+Evidence: `.build/qualified142/{header,depth,fixed}/`. Unrecognized header
+dialects and macro expansion are not covered.
+
 ### SOL-PARTIAL · #29 · malformed provider still trusted
 
 On macOS ARM64, the first 136 worker reported zero incomplete files

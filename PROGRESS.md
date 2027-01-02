@@ -2,6 +2,29 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Qualified C++ calls and Objective-C++ ivars — format 142
+
+[Clang-backed sites](benchmarks/DEPTH.md#cpp-qualified-calls) improved
+from 0/7 to 7/7 without extra calls. Each reference resolved 6/7.
+The large mixed fixture now links both direct calls and the pointer
+call at 143 to the correct owners. Four format upgrades matched clean
+rebuilds. The first worker lost 43 C++ declarations in a .h file.
+The corrected worker restored them. Diagnostic paths, 35 basic cases,
+18 dispatch cases and both Quickcheck layouts were unchanged from 141.
+
+[Depth review](benchmarks/depth-reviews.csv) retired two Bloodgraph
+defects per pin. Strict review remains blocked by 704/694 unreviewed
+relationships and six unsupported per pin. This is not language parity.
+Next: [Java calls to a second type in the same file](docs/BLOCKERS.md#java-local-owner--29--package-dispatch-skips-the-callers-file).
+Both a regular class and a record miss two bytecode-confirmed calls.
+
+The measured worker `d3f660821213` passed 222 contract, 51 routing and
+27 typed dispatch tests, both 1,500-call Python controls, 492 SDK opens
+and 984 live reads. Offline `make test` passed, including 221 benchmark
+tests. The suite worker `f2d30182e9e7` differs; both runs used launcher
+`363974a10ded`. Local evidence: `.build/qualified142/evidence.json`.
+Freshness was not requalified on 142. No release or cutover.
+
 ## External benchmark kit — format 141, revision 2
 
 The [downloadable ZIP](benchmarks/Bloodgraph-Benchmark.zip), [checksum](benchmarks/Bloodgraph-Benchmark.zip.sha256)

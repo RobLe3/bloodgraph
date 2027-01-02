@@ -43,6 +43,11 @@ name collision. It is not a second set of independent projects.
 | 139 | 39/40 | 118/120 | 40/40 | 12/12 | pass |
 | 140 | 39/40 | 118/120 | 40/40 | 12/12 | pass |
 | 141 | 39/40 | 118/120 | 40/40 | 12/12 | pass |
+| 142 | 39/40 | 118/120 | 40/40 | 12/12 | pass |
+
+Format 142 retains the same answers as 141 in both layouts and all 22
+sync checks. The [seven C++ and Objective-C++ sites](DEPTH.md#cpp-qualified-calls)
+are separate controls. Report: `.build/qualified142/guard/142.json`.
 
 Format 141 matches both [layouts](breadth-v137.csv). Its separate
 [depth audit](DEPTH.md#why-agreement-fell) changed in three languages.

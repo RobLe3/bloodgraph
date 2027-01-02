@@ -151,7 +151,7 @@ impl Parsed {
                 DELETE FROM temp.next_symbols;",
             )?;
         }
-        if let Some(message) = decode(db, path, &out, staged, &src)? {
+        if let Some(message) = decode(db, path, &out, staged, &src, lang)? {
             // Recover only the kernel's single empty-tree warning. A
             // different warning, partial tree or decoder error must survive.
             let package = (lang == "pascal"
@@ -282,6 +282,7 @@ fn decode(
     out: &EmitOut,
     staged: bool,
     source: &str,
+    lang: &str,
 ) -> Res<Option<String>> {
     let m = &out.meta;
     if m.len() != 36
@@ -315,6 +316,12 @@ fn decode(
     let r_script = language(path) == Some("r");
     let mut r_definitions = std::collections::HashMap::new();
     let mut py_targets = std::collections::HashMap::new();
+    // A .h file may have been classified as C++ from its contents.
+    let cpp = lang == "cpp" || path.ends_with(".mm");
+    let mut cpp_names = std::collections::HashMap::new();
+    let mut cpp_signatures = std::collections::HashMap::new();
+    let mut cpp_prototypes = HashSet::new();
+    let mut cpp_sites = Vec::new();
     let mut seen = HashSet::new();
     for row in out.nodes.chunks_exact(96) {
         let s = |i| text(row, i, arena);
@@ -368,6 +375,15 @@ fn decode(
                     .entry((kind, word(row, 4)?, s(20)?))
                     .and_modify(|v| *v = None)
                     .or_insert(Some(id));
+            }
+        }
+        if cpp {
+            let kind = NODE_KINDS[row[0] as usize];
+            if matches!(kind, "function" | "method") && s(28)?.contains("::") {
+                cpp_names
+                    .entry(s(28)?)
+                    .and_modify(|v| *v = None)
+                    .or_insert(Some((id, kind, (word(row, 4)?, word(row, 12)?))));
             }
         }
         if r_script && NODE_KINDS[row[0] as usize] == "function" && s(20)? == s(28)? {
@@ -432,6 +448,21 @@ fn decode(
             || r[6] as usize >= REF_LANGUAGE_IDS.len() + REF_LANG_IDS_FROM as usize
         {
             return Err("invalid reference flags".into());
+        }
+        // These private rows are local proof, not additional user-facing
+        // references. Use the remapped document IDs, never a split row index.
+        if cpp && (161..=163).contains(&r[4]) {
+            let name = text(r, 16, arena)?;
+            match r[4] {
+                161 => {
+                    cpp_prototypes.insert(name);
+                }
+                162 => {
+                    cpp_signatures.insert(ident(r, 0, 32)?, name);
+                }
+                _ => cpp_sites.push((ident(r, 0, 32)?, name, (word(r, 8)?, word(r, 12)?))),
+            }
+            continue;
         }
         let kind = if r[4] == 165 && language(path) == Some("swift") {
             "swift_tuple_call"
@@ -762,6 +793,21 @@ fn decode(
         }
         rust::supplement(db, path, source, &rust_sites)?;
     }
+    if cpp && diagnostic.is_none() {
+        for (src, key, site) in cpp_sites {
+            let (kind, key) = key.split_once(' ').ok_or("invalid C++ call")?;
+            let (arity, q) = key.split_once(' ').ok_or("invalid C++ target")?;
+            if let Some(&Some((dst, expected, start))) = cpp_names.get(q) {
+                if kind == expected
+                    && start <= site
+                    && !cpp_prototypes.contains(q)
+                    && cpp_signatures.get(dst) == Some(&arity)
+                {
+                    edges.execute(params![path, src, dst, "calls", site.0])?;
+                }
+            }
+        }
+    }
     if let Some(lang) = typed {
         dispatch::capture(db, path, lang, source, &type_sites)?;
     }
@@ -1008,7 +1054,7 @@ mod tests {
         change(&mut out);
         let db = Connection::open_in_memory()?;
         db.execute_batch(SCHEMA)?;
-        decode(&db, "x.ts", &out, false, "").map(|_| ())
+        decode(&db, "x.ts", &out, false, "", "typescript").map(|_| ())
     }
     #[test]
     fn dart_duplicate_ids_preserve_local_index_integrity() {
@@ -1018,7 +1064,7 @@ mod tests {
         rows.meta[4..8].copy_from_slice(&n.to_le_bytes());
         let db = Connection::open_in_memory().unwrap();
         db.execute_batch(SCHEMA).unwrap();
-        decode(&db, "x.dart", &rows, false, "").unwrap();
+        decode(&db, "x.dart", &rows, false, "", "dart").unwrap();
         let count: i64 = db
             .query_row("SELECT count(*) FROM symbols", [], |r| r.get(0))
             .unwrap();
@@ -1028,7 +1074,7 @@ mod tests {
             [],
         )
         .unwrap();
-        assert!(decode(&db, "y.dart", &rows, false, "").is_err());
+        assert!(decode(&db, "y.dart", &rows, false, "", "dart").is_err());
     }
     #[test]
     fn cfml_query_separators_keep_original_columns() {

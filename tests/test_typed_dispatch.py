@@ -87,6 +87,96 @@ impl Beta {
         alt.unlink()
         self.package_graph([])
 
+    def test_cpp_detected_header_uses_qualified_evidence(self):
+        src = """namespace api {
+struct Item { int count() { return 7; } };
+inline int score() { return 42; }
+}
+inline int read(api::Item *p) { return p->count() + api::score(); }
+namespace other { int score(); struct Item { int count(); }; }
+"""
+        expected = [("read", 5, "api::Item::count", 2), ("read", 5, "api::score", 3)]
+        for code, calls in [
+            (src, expected),
+            (src.replace("inline int score()", "long score(long); inline int score()"), expected[:1]),
+            (src.replace("int count()", "long count(long); int count()"), expected[1:]),
+            ("int plain(void) { return 1; }", []),
+            (src, expected),
+        ]:
+            with self.subTest(code=code):
+                self.assertEqual(self.index("h", code, "sync"), calls)
+                data = canonical(self.root)
+                self.assertEqual(data["files"][0][-1], "")
+                cli(self.root, "index")
+                self.assertEqual(data, canonical(self.root))
+
+    def test_cpp_qualified_calls_and_typed_pointers(self):
+        code = """namespace shop {
+namespace costs {
+inline int add(int x) { return x + 1; }
+}
+struct Cart { int price() { return 5; } };
+}
+extern "C" int sum() { return shop::costs::add(1) + shop::costs::add(2); }
+int read(shop::Cart *cart) { return cart->price(); }
+"""
+        direct = [("sum", 7, "shop::costs::add", 3)] * 2
+        pointer = [("read", 8, "shop::Cart::price", 5)]
+        both = pointer + direct
+        (self.root / "other.cpp").write_text(code.split('extern')[0])
+        for src, expected in [
+            (code, both),
+            (code.replace("int add(", "int offset("), pointer),
+            (code.replace("int price()", "int cost()"), direct),
+            (code.replace("int price()", "int price(int n) { return n; } int price()"), direct),
+            (code.replace("int add(", "int add(long); inline int add("), pointer),
+            (code.replace("int add(", "int add(long x) {return 2;} inline int add("), pointer),
+            (code.replace("shop::Cart *", "unknown::Cart *"), direct),
+            (code.replace("return cart", "int *cart = nullptr; return cart"), direct),
+            (code.replace("int price()", "int price(int n)"), direct),
+            (code.replace("return cart->price()", "return sizeof(cart->price())"), direct),
+            (code.replace("int price()", "virtual int price()"), direct),
+            (code.replace("int price()", "private: int price()"), direct),
+            (code.replace("int price()", "int price(void)"), both),
+            (code, both),
+        ]:
+            with self.subTest(src=src):
+                self.assertEqual(self.index("cpp", src, "sync"), expected)
+                graph = canonical(self.root)
+                cli(self.root, "index")
+                self.assertEqual(graph, canonical(self.root))
+
+    def test_cpp_objc_ivar_call_requires_implementation_and_instance(self):
+        code = """namespace store {
+struct Item { int count() { return 1; } };
+}
+__attribute__((objc_root_class))
+@interface Cart
+- (int)size;
+@end
+@implementation Cart {
+    store::Item *_item;
+}
+- (int)size { return _item->count(); }
+@end
+"""
+        expected = [("Cart::size", 11, "store::Item::count", 2)]
+        for src, calls in [
+            (code, expected),
+            (code.replace("store::Item", "elsewhere::Item"), []),
+            (code.replace("int count()", "int total()"), []),
+            (code.replace("return _item", "int *_item; return _item"), []),
+            (code.replace("- (int)", "+ (int)"), []),
+            (code.replace(")size", ")size:(int *)_item"), []),
+            (code.replace("store::Item *_item;", "store::Item *_other;"), []),
+            (code, expected),
+        ]:
+            with self.subTest(src=src):
+                self.assertEqual(self.index("mm", src, "sync"), calls)
+                graph = canonical(self.root)
+                cli(self.root, "index")
+                self.assertEqual(graph, canonical(self.root))
+
     def test_objcpp_file_variable_does_not_own_following_methods(self):
         forms = (Path(__file__).parent / "fixtures/cpp-variables/owner.mm").read_text()
         for source in (forms, forms.replace("items", "quantities"), forms):

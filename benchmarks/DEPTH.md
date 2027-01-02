@@ -12,7 +12,7 @@ python3 benchmarks/dispatch_sites.py --node "$NODE24" --diagnose
 
 All inputs live in disposable copies. No downloaded project is run. Read the CSV values: successful execution means the audit ran, not that parity passed.
 
-[Latest matrix (v141)](#why-agreement-fell) · [Depth review (v110)](#pascal-explicit-calls) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
+[Latest matrix (v142)](#cpp-qualified-calls) · [Depth review (v110)](#pascal-explicit-calls) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
 
 ## Three different questions
 
@@ -2788,7 +2788,7 @@ unrelated top-level declarations. The pins assigned both construction
 on line 138 and the message on 143 to that vector. Format 141 recovers
 the three Bridge methods. Construction now belongs to `initWithValue:`.
 It still misses `increment` in `record:forKey:` and two direct calls to
-`shapes::detail::twice`. See [the open issue](../docs/BLOCKERS.md#objcpp-calls--29--missing-qualified-and-pointer-calls).
+`shapes::detail::twice`. See [the issue and subsequent fix](../docs/BLOCKERS.md#objcpp-calls--29--missing-qualified-and-pointer-calls).
 
 A separate [Clang-checked reduction](../tests/fixtures/cpp-variables/owner.mm)
 reproduces the wrong owner on 140. Format 141 assigns the constructor
@@ -2805,3 +2805,49 @@ graph and is tracked separately. Strict review **fails**: 704/694
 unresolved against release/development, two Bloodgraph defects and
 six unsupported per pin. The raw comparison before adjudication
 reported 732/722 unresolved. No performance credit is assigned.
+
+## Cpp qualified calls
+
+The [Clang control](cpp_calls.py) indexes [calc.cpp](fixtures/qualified141/calc.cpp)
+and [calc.mm](fixtures/qualified141/calc.mm) in separate projects. It
+follows Clang's declaration IDs from each call expression and checks
+source locations. The [recorded rows](cpp-calls-v142.jsonl) include
+every stored call in each file, not just the hits.
+
+| Isolated input | Format 141 | Format 142 | Release | Development |
+|---|---:|---:|---:|---:|
+| C++ | 0/3 | 3/3 | 3/3 | 3/3 |
+| Objective-C++ | 0/4 | 4/4 | 3/4 | 3/4 |
+
+No extra calls on these fixtures. The two namespace calls target line 3;
+the pointer parameter and the instance variable target line 7. Both
+references miss the call from `Cart::cost`. Four upgrades (both extensions
+with LF and CRLF) added only the expected calls and matched fresh indexes.
+
+In the [142 matrix](depth-v142.csv), only the Objective-C++ rows changed.
+The development fixture now has both calls to `shapes::detail::twice` and
+the `increment` call inside `Bridge::record:forKey:` at line 143. The pins
+attach the latter to the vector at 66. The constructor at 138 stays with
+`initWithValue:`. The full fixture is source evidence, not a standalone
+Clang project. See [ADR 173](../docs/adr/173.md) for the limits.
+
+The first candidate lost 43 declarations in a content-detected C++ header.
+The corrected worker restored all 43. Diagnostic files returned from 26
+to 25. Compared with 141 the final run lost no declaration or call on the
+reviewed fixtures. Graph differences remain in 32/35 languages.
+Strict review still **fails**: 704/694 unresolved differences against
+release/development and six unsupported per pin. The two previously
+classified Bloodgraph defects per pin no longer appear in this ledger.
+That does not establish zero defects in the unreviewed rows.
+
+Run on a disposable host with Clang++, Node 24, both pinned builds and
+the two worker pairs. Set V141 and V142 to the respective binary directories.
+OUT must exist and its clang subdirectory must be new.
+
+```sh
+python3 -B benchmarks/cpp_calls.py --baseline-dir "$V141" --bin-dir "$V142" \
+  --node "$NODE24" --builds "$BUILDS" --evidence "$OUT/clang" > "$OUT/calls.jsonl"
+python3 -B tests/test_typed_dispatch.py -k test_cpp_
+```
+
+Local evidence: `.build/qualified142/`, pair `second`. No speed inference.

@@ -179,3 +179,45 @@ impl<'t> Walker<'t> {
         }
     }
 }
+
+// Objective-C does not parse a C++ qualified type. Accept only the entire
+// simple pointer declaration inside this implementation's ivar list.
+impl<'t> Walker<'t> {
+    fn bg_cpp_ivar(&self, call: Node<'t>) -> Option<String> {
+        if !self.file_path.ends_with(".mm") || call.kind() != "call_expression" || call.has_error() {
+            return None;
+        }
+        let (receiver, member) = self.bg_arrow(call.child_by_field_name("function")?)?;
+        let method = self.bg_call_owner(call, receiver)?;
+        if method.kind() != "method_definition" || self.is_static(method)
+            || method.named_children(&mut method.walk()).any(|n| n.kind() == "method_parameter"
+                && n.named_children(&mut n.walk()).any(|id| id.kind() == "identifier" && self.text(id) == receiver))
+        {
+            return None;
+        }
+        let mut class = method.parent()?;
+        if class.kind() == "implementation_definition" {
+            class = class.parent()?;
+        }
+        if class.kind() != "class_implementation" {
+            return None;
+        }
+        let vars = class.named_children(&mut class.walk()).find(|n| n.kind() == "instance_variables")?;
+        static PTR: OnceLock<Regex> = OnceLock::new();
+        let pointer = PTR.get_or_init(|| Regex::new(
+            r"^\s*([a-zA-Z_]\w*(?:::[a-zA-Z_]\w*)+)\s*\*\s*([a-zA-Z_]\w*)\s*;?\s*$"
+        ).unwrap());
+        let mut target = None;
+        for item in vars.named_children(&mut vars.walk()).filter(|n| !n.is_extra()) {
+            let source = self.text(item);
+            if source.split(|c: char| !c.is_alphanumeric() && c != '_').any(|s| s == receiver) {
+                let parts = pointer.captures(source)?;
+                if &parts[2] != receiver || target.is_some() {
+                    return None;
+                }
+                target = Some(format!("method {} {}::{member}", self.bg_argc(call)?, &parts[1]));
+            }
+        }
+        target
+    }
+}

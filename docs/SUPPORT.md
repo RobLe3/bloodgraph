@@ -541,3 +541,9 @@ binary pair and saved index or rebuild separately to roll back.
 adds file-level declarations. The worker must re-extract from source.
 Isolated .cpp and .hpp upgrades from 140 matched rebuilds. For rollback
 use the previous binary pair and saved index or rebuild separately.
+
+**Format 142.** [Same-file C++ calls](../benchmarks/DEPTH.md#cpp-qualified-calls)
+cover selected named namespace functions and public methods on directly
+typed pointer parameters or Objective-C++ implementation ivars. These are
+declared targets, not proof of runtime dispatch. General overloads,
+header expansion and indirect pointer flow are not covered by this path.

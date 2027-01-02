@@ -119,6 +119,8 @@ stamp = hashlib.sha256(
     + (adapter.parent / "swift_values.rs").read_bytes()
     + (adapter.parent / "swift_stored.rs").read_bytes()
     + (adapter.parent / "c_linkage.rs").read_bytes()
+    + (adapter.parent / "cpp_calls.rs").read_bytes()
+    + (adapter.parent / "cpp_sites.rs").read_bytes()
     + (adapter.parent / "php_functions.rs").read_bytes()
     + (adapter.parent / "objc_messages.rs").read_bytes()
     + (adapter.parent / "lua_tables.rs").read_bytes()
@@ -158,6 +160,8 @@ if not marker.exists() or marker.read_text() != stamp:
     objc = out / "src/objc.rs"
     source = objc.read_text()
     for before, after in (
+        ("        let caller_row = self.top_row();",
+         "        if let Some(key) = self.bg_cpp_ivar(node) { self.push_ref_at(caller_row, &key, 163, node); }"),
         ("pub struct Walker<'t> {", "    bg_objc: ObjcMessages,"),
         ("    let mut w = Walker {", "        bg_objc: ObjcMessages::default(),"),
         # Each parameter contributes one colon even without a label.
@@ -180,7 +184,8 @@ if not marker.exists() or marker.read_text() != stamp:
     if source.count(visit) != 1:
         raise SystemExit("Objective-C walk anchor changed")
     source = source.replace(visit, "    w.bg_objc = w.bg_objc_scope(tree.root_node());\n" + visit)
-    objc.write_text(source + "\n" + (adapter.parent / "objc_messages.rs").read_text())
+    shared_cpp = (adapter.parent / "cpp_sites.rs").read_text()
+    objc.write_text(source + "\n" + shared_cpp + "\n" + (adapter.parent / "objc_messages.rs").read_text())
     php = out / "src/php.rs"
     source = php.read_text()
     for before, after in (
@@ -202,11 +207,17 @@ if not marker.exists() or marker.read_text() != stamp:
     ccpp = out / "src/ccpp/mod.rs"
     source = ccpp.read_text()
     for before, after in (
+        ("        let caller_row = self.top_row();\n        let func = node\n            .child_by_field_name(\"function\")\n            .or_else(|| node.named_child(0));",
+         "        if let Some(key) = self.bg_cpp_call(node) { self.push_ref_at(caller_row, &key, 163, node); }"),
+        ('        let Some(row) = self.create_node("method", &name, node, extra) else { return };',
+         "        self.bg_cpp_definition(node, row);"),
+        ("        let mut skip_children = false;", "        self.bg_cpp_prototype(node);"),
         ("            self.extract_variable(node);", "            self.bg_cpp_variables(node);"),
         ("pub struct Walker<'t> {", "    bg_facts: LinkFacts<'t>,"),
         ("    let mut w = Walker {", "        bg_facts: HashMap::new(),"),
         ('        let Some(row) = self.create_node("function", &name, node, extra) else { return };',
-         """        if let Some(facts) = self.bg_facts.remove(&node.id()) {
+         """        self.bg_cpp_definition(node, row);
+        if let Some(facts) = self.bg_facts.remove(&node.id()) {
             for (code, key, site) in facts {
                 self.push_ref_at(row, &key, code, site);
             }
@@ -230,6 +241,7 @@ if not marker.exists() or marker.read_text() != stamp:
     if source.count(visit) != 1:
         raise SystemExit("C/C++ walk anchor changed")
     source = source.replace(visit, "    w.bg_facts = w.bg_visible(tree.root_node());\n" + visit)
+    source += "\n" + shared_cpp + "\n" + (adapter.parent / "cpp_calls.rs").read_text()
     ccpp.write_text(source + "\n" + (adapter.parent / "c_linkage.rs").read_text())
     manifest = out / "Cargo.toml"
     s = manifest.read_text()

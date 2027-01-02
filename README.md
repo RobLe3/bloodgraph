@@ -54,6 +54,8 @@ Ruby can follow [some same-file class relationships](benchmarks/DEPTH.md#ruby-cl
 
 [Experimental OCaml](benchmarks/DEPTH.md#ocaml-compilation-units) follows direct applications of top-level functions and simple module aliases within one directory. A sibling `.mli` restricts visible names. It does not interpret Dune settings or infer arbitrary opens. No OCaml installation is needed for indexing.
 
+[Qualified C++ calls](benchmarks/DEPTH.md#cpp-qualified-calls) can resolve a namespace function or a public method on a typed pointer in the same file. In Objective-C++, a method can also call through a declared instance variable. This identifies the declaration, not a runtime override.
+
 [Objective-C class messages](benchmarks/DEPTH.md#objective-c-class-messages) can link to a sibling implementation when both files import the same quoted header. The selector includes every colon. This does not cover framework search paths or runtime method replacement.
 
 [PHP function imports](benchmarks/DEPTH.md#php-function-imports) can follow an explicit `use function` alias to a file loaded with `require_once __DIR__ . '/fees.php'`. This does not resolve Composer autoloading or dynamic includes.
@@ -142,7 +144,7 @@ For nested TypeScript calls like `this.app.scene.select()`, the [receiver check]
 
 Close [SDK readers](sdk/node/README.md) before moving a workspace or replacing its index. Reopen them on the intended project afterward.
 
-This checkout writes a Bloodgraph index (format 141). To try it without migrating, index a separate copy of the source. Otherwise, keep the old binary pair and a consistent SQLite backup of the companion index before running `sync`. An upgrade rebuilds facts in a transaction. Format 59 and later must have the original workspace owner record. If it is missing, restore a consistent backup in the original root or index a fresh copy. Do not edit the owner record. Older binaries cannot read the upgraded index. Roll back by restoring the matching pair and backup, not by opening a CodeGraph database. See the [migration rehearsal](docs/SUPPORT.md#local-relocation-rehearsal).
+This checkout writes a Bloodgraph index (format 142). To try it without migrating, index a separate copy of the source. Otherwise, keep the old binary pair and a consistent SQLite backup of the companion index before running `sync`. An upgrade rebuilds facts in a transaction. Format 59 and later must have the original workspace owner record. If it is missing, restore a consistent backup in the original root or index a fresh copy. Do not edit the owner record. Older binaries cannot read the upgraded index. Roll back by restoring the matching pair and backup, not by opening a CodeGraph database. See the [migration rehearsal](docs/SUPPORT.md#local-relocation-rehearsal).
 
 **Workspace mismatch:** do not reuse a copied index in a different project. Restore it to the original root or start with a clean source copy and build a new index there. Close old readers before migration. [Ownership and compatibility](docs/adr/079.md) are local checks, not authentication.
 

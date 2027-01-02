@@ -443,3 +443,7 @@ walker reads them. Neither the graph writer nor clients repair names.
 [C++ file variables](adr/172.md) retain the identifier's own position.
 The syntax adapter marks stored values separately from callable
 definitions so the lexical resolver does not guess an indirect target.
+
+[Qualified C++ calls](adr/173.md) use the document merger's symbol IDs.
+The worker matches declaration and receiver evidence inside the changed
+file. These facts never enter the global name resolver.
