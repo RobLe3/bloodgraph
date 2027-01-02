@@ -17,6 +17,20 @@ fn anchor(db: &Connection, path: &str, q: &str, kind: &str, item: Node) -> Res<O
         })?)
 }
 
+// Two overloads may share a line. Java's syntax nodes use UTF-8 bytes;
+// the emitted symbols use UTF-16 columns. Do not select by line alone.
+fn java_method(db: &Connection, path: &str, src: &str, q: &str, item: Node) -> Res<Option<String>> {
+    let point = item.start_position();
+    let prefix = &src[item.start_byte() - point.column..item.start_byte()];
+    let col = prefix.encode_utf16().count();
+    Ok(db
+        .prepare_cached(
+            "SELECT CASE WHEN count(*)=1 THEN min(id) END FROM symbols
+         WHERE path=? AND q=? AND kind='method' AND start=? AND col=?",
+        )?
+        .query_row(params![path, q, point.row + 1, col], |r| r.get(0))?)
+}
+
 fn record(db: &Connection, path: &str, id: &str, key: &str, kind: &str, n: Node) -> Res<()> {
     db.prepare_cached("INSERT INTO refs VALUES(?,?,?,?,?)")?
         .execute(params![path, id, key, kind, n.start_position().row + 1])?;
@@ -220,7 +234,7 @@ pub(super) fn capture(db: &Connection, path: &str, lang: &str, src: &str, root: 
                 }
                 unknown_imports |= !import_names(n, src, go, &mut imports);
             }
-            "function_declaration" | "class_declaration" => items.push(n),
+            "function_declaration" | "class_declaration" | "record_declaration" => items.push(n),
             "type_declaration" | "method_declaration" if go => items.push(n),
             _ => (),
         }
@@ -310,6 +324,41 @@ pub(super) fn capture(db: &Connection, path: &str, lang: &str, src: &str, root: 
                     }
                 }
             }
+            // The Java walker synthesizes both a field and a zero-argument
+            // method at a record component. Only the latter is callable.
+            // An explicit method owns its own source location, even when
+            // it shares the line with the component.
+            if item.kind() == "record_declaration" {
+                if let Some(params) = item.child_by_field_name("parameters") {
+                    for param in params.named_children(&mut params.walk()) {
+                        let declarator = match param.kind() {
+                            "formal_parameter" => Some(param),
+                            "spread_parameter" => param
+                                .named_children(&mut param.walk())
+                                .find(|n| n.kind() == "variable_declarator"),
+                            _ => None,
+                        };
+                        let Some(component) =
+                            declarator.and_then(|n| n.child_by_field_name("name"))
+                        else {
+                            continue;
+                        };
+                        let member = text(component);
+                        blocked.insert(member);
+                        let q = format!("{qualified}::{member}");
+                        if let Some(id) = java_method(db, path, src, &q, component)? {
+                            record(
+                                db,
+                                path,
+                                &id,
+                                &format!("{package} {name}.#{member}()"),
+                                "pkg_member",
+                                component,
+                            )?;
+                        }
+                    }
+                }
+            }
             let public_class = imports::modifier(item, "public")
                 && !package.is_empty()
                 && path == format!("{}/{}.java", package.replace('.', "/"), name);
@@ -324,7 +373,7 @@ pub(super) fn capture(db: &Connection, path: &str, lang: &str, src: &str, root: 
                 let Some(member) = m.child_by_field_name("name").map(text) else {
                     continue;
                 };
-                let Some(id) = anchor(db, path, &format!("{qualified}::{member}"), "method", m)?
+                let Some(id) = java_method(db, path, src, &format!("{qualified}::{member}"), m)?
                 else {
                     continue;
                 };
@@ -624,7 +673,10 @@ pub(crate) fn link(db: &Connection) -> Res<()> {
             let Some(Some((file, dst))) = declarations.get(&lookup) else {
                 continue;
             };
-            if file == &path {
+            // Go already resolves same-file receivers during extraction.
+            // Java's package sites contain only qualified calls: a sibling
+            // type is visible even if it shares the compilation unit.
+            if !java && file == &path {
                 continue;
             }
             if java || lookup.2.contains(".#") {

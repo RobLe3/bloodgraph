@@ -447,3 +447,8 @@ definitions so the lexical resolver does not guess an indirect target.
 [Qualified C++ calls](adr/173.md) use the document merger's symbol IDs.
 The worker matches declaration and receiver evidence inside the changed
 file. These facts never enter the global name resolver.
+
+[Java package resolution](adr/174.md) links qualified sibling types in
+one compilation unit. Extraction owns record component synthesis. The
+package join consumes the exact method ID, not the backing field, and
+rechecks unique providers on relink. Go retains its same-file resolver.

@@ -1338,7 +1338,7 @@ Locally fixed for this scope only. General C++ dispatch remains open.
 
 ### JAVA-LOCAL-OWNER · #29 · package dispatch skips the caller's file
 
-Open, format 142, macOS ARM64. Index this as `shop/Tax.java`:
+Reproduced on format 142, macOS ARM64. Index this as `shop/Tax.java`:
 
 ```java
 package shop;
@@ -1360,6 +1360,31 @@ each variant, correct field versus accessor identity, no duplicate local
 edges, no guessed receivers and sync/rebuild agreement across conflicts,
 moves and repairs. Preserve Go and cross-file controls. Evidence:
 `.build/records143/{probe,peer}.log` and the retained bytecode listings.
+
+**Format 143:** All three cases passed 2/2, including both newline
+conventions on upgrade. Provider edits, conflicts and moves passed in
+`tests/test_typed_dispatch.py`. [Bytecode evidence](../benchmarks/DEPTH.md#java-record-calls).
+Resolved for these fixtures. Generic and local types remain separate.
+
+### JAVA-RECORD-ACCESSOR · #29 · missing implicit methods
+
+The first format 143 worker on macOS ARM64 linked 4/6 calls in
+[Example.java](../benchmarks/fixtures/java143/Example.java). A one-argument
+overload suppressed the zero-argument accessor. A spread component was
+skipped entirely. Both callers were missing from navigation. Require
+all six bytecode targets, no extras and no backing fields as callees.
+[ADR 174](adr/174.md) restored 6/6. The same-line Unicode test checks
+explicit accessors, overloads and edits. Generic returns remain unproved.
+
+### JAVA-OVERLOAD-CONTROL · #29 · valid sibling call excluded
+
+On macOS ARM64 the first format 143 run failed test_java_overloads
+on Other.wrap(int). The old expectation treated a valid sibling call
+like an unresolved overload. Compiling a reduction without the invalid
+unknown argument confirmed the call at line 7 targets line 9. The test
+now requires this exact target and both prior overloads while rejecting
+the unknown call. All 29 typed tests passed. This does not qualify
+general overload selection.
 
 ### CPP-HEADER-ABI · #29 · C++ facts rejected in .h files
 
@@ -1460,3 +1485,18 @@ and 3 separately. Require all four destinations, including two on
 one line, and correct retraction on role changes. The third worker
 passes with [separate slots](adr/169.md). Ambiguous same-role overloads
 remain unresolved.
+
+### JAVA-PARAMETERIZED-RECEIVER · #29 · generic parameter calls
+
+Open on format 143, macOS ARM64. Declare a package-local
+`record Pair<A,B>(A first,B second) { A left(){return first;} }`.
+In a sibling class call left() and first() on a Pair<String,Integer>
+parameter and second() on Pair<?,?>. Java 17 bytecode shows three
+virtual invocations. The index has all three member facts, zero sites,
+zero calls and zero incomplete files. Caller and impact queries can miss
+all three. The parameter filter accepts only type_identifier.
+
+Check the nominal owner and its generic arity without pretending to
+infer substituted argument or result types. Require 3/3 with no extras,
+wrong arity, arrays, shadowing and imports excluded, and clean rebuild
+agreement on provider edits. Evidence: `.build/records143/generic/`.

@@ -44,6 +44,11 @@ name collision. It is not a second set of independent projects.
 | 140 | 39/40 | 118/120 | 40/40 | 12/12 | pass |
 | 141 | 39/40 | 118/120 | 40/40 | 12/12 | pass |
 | 142 | 39/40 | 118/120 | 40/40 | 12/12 | pass |
+| 143 | 39/40 | 118/120 | 40/40 | 12/12 | pass |
+
+Format 143 preserved both layouts and 22/22 sync checks. The
+[Java sibling calls](DEPTH.md#java-record-calls) are a separate
+control. Report: `.build/records143/guard/143.json`.
 
 Format 142 retains the same answers as 141 in both layouts and all 22
 sync checks. The [seven C++ and Objective-C++ sites](DEPTH.md#cpp-qualified-calls)

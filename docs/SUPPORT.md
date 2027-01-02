@@ -547,3 +547,9 @@ cover selected named namespace functions and public methods on directly
 typed pointer parameters or Objective-C++ implementation ivars. These are
 declared targets, not proof of runtime dispatch. General overloads,
 header expansion and indirect pointer flow are not covered by this path.
+
+**Format 143.** [Java sibling types and record accessors](../benchmarks/DEPTH.md#java-record-calls)
+require rebuilt facts. Six disposable format 142 upgrades matched fresh
+indexes across LF and CRLF. This covers simple declared types, not Java
+runtime dispatch, generated builders or local records. Keep the previous
+binary pair and corresponding companion index together for rollback.

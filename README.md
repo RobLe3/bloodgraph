@@ -1,96 +1,12 @@
-# bloodgraph
+# ![Bloodgraph — Local code intelligence for AI coding agents](docs/assets/bloodgraph.svg)
 
-Local code navigation for **TypeScript, TSX, JavaScript, JSX, Rust, Blood and experimental Ruby**. Blood runs the CLI, MCP server, result ranking, context formatting and shortest-path search. A Rust worker handles parsing, SQLite and initial call resolution. It uses [CodeGraph's native kernel](https://github.com/colbymchenry/codegraph/tree/84428f9836c126e8fff812c0e4bb592d0bc3f13f/codegraph-kernel) with [two newer CFML readers](benchmarks/FRAMEWORKS.md#nested-cfml-sql-expressions-v55), a [Ruby quoted-append repair](benchmarks/DEPTH.md#ruby-quoted-appends) and [Blood's Tree-sitter grammar](https://github.com/anomalyco/blood/tree/v0.0.28/editors/tree-sitter).
+**What calls this function? Which tests could a change affect? How does one symbol reach another?** Bloodgraph builds a local SQLite index of your source tree. You can query it from a terminal or let a coding agent explore it over MCP. Neither the CLI nor the MCP server needs Node at runtime.
 
-**Experimental. Keep CodeGraph installed.** M1–M4 passed on earlier builds. The [replacement checks](docs/PARITY.md) and [platform qualification](docs/SUPPORT.md) are incomplete. Use a disposable workspace for testing. [Current progress](PROGRESS.md) lists the tested revisions and remaining release gates.
+[Build and test](#build-and-test) · [Query a workspace](#query-a-workspace) · [Connect an agent](#use-alongside-codegraph) · [Language coverage](#language-coverage) · [Benchmarks](#benchmarks) · [Progress](PROGRESS.md)
 
-**Benchmark the latest development build:** use [checkpoints/latest](https://github.com/RobLe3/bloodgraph/tree/checkpoints/latest), not `main`. In a disposable clone, run `git fetch origin checkpoints/latest`, then `git switch --detach FETCH_HEAD` and `git rev-parse HEAD`. Record the full commit before building both binaries and creating a fresh test index. To repeat a run, use that commit or the fixed `checkpoints/format-N` branch. Development checkpoints are not releases.
+> **Experimental. Keep CodeGraph installed.** Try Bloodgraph in a disposable copy. An empty caller list means the index found no callers, not that a function is unused. Check the source before removing code.
 
-**External reviewers:** download the [benchmark ZIP](benchmarks/Bloodgraph-Benchmark.zip) and [SHA-256 file](benchmarks/Bloodgraph-Benchmark.zip.sha256) from the same commit. The [run guide](benchmarks/portable/README.md) starts with an offline correctness check and explains how to measure both pinned CodeGraph builds. The ZIP contains the test tools, not the product binaries.
-
-TypeScript navigation now distinguishes [catch bindings](benchmarks/RECEIVERS.md#catch-bindings) from outer variables. [Namespace parameters](benchmarks/RECEIVERS.md#namespace-parameter-types) can resolve to a class or interface in their own declaration block. Functions can also use [explicitly typed module caches](benchmarks/RECEIVERS.md#module-cache-annotations). A call such as `this.fetch().catalog.lookup()` can follow a [declared instance field](benchmarks/RECEIVERS.md#instance-fields-on-factory-results) on the returned class. Dynamic receivers and ambiguous patterns can still leave calls unresolved.
-
-**Python navigation is experimental.** [The January replay](benchmarks/PYTHON.md) recovered all 500 explicit imports and 1,000 local calls. A [saved import](benchmarks/PYTHON.md#python-rebindings) can retain its original target after an unconditional local reassignment. Conditional and dynamic writes can leave calls unresolved. Local callback values are [references, not calls](benchmarks/PYTHON.md#value-references-and-syntax-recovery). Malformed Python can produce a partial graph with warnings; fresh mode refuses incomplete updates. Explicit imports can traverse [namespace packages under the workspace root](benchmarks/PYTHON.md#single-root-namespace-packages). [Scope checks](benchmarks/PYTHON.md#python-scope-ownership) cover comprehensions and nonlocal writes. [The larger CPython replay](benchmarks/AGENT-REVIEW.md) found [1,021 of 1,022 imported pairs](benchmarks/AGENT-REVIEW.md#python-targets) on 683 verified files, not all callers. Star imports do not establish positive bindings. Mutable targets, additional search roots, dynamic dispatch and callback references remain incomplete.
-
-For Python, `bloodgraph status --json` reports [unresolved import calls](benchmarks/PYTHON.md#empty-caller-diagnostics) in `callCoverage.unresolvedPythonImportCalls`. This is a workspace count. Zero unresolved imports or incomplete files does not mean every call resolved. Before deleting or moving a symbol, inspect its imports, references and runtime registration independently.
-
-Ruby can follow [some same-file class relationships](benchmarks/DEPTH.md#ruby-class-resolution), including scoped superclasses and simple singleton calls. A call to `Worker.build` does not identify the target of a subsequent `.run`. Dynamic constant lookup and runtime method changes are not fully modeled.
-
-[CFScript query detection](benchmarks/FRAMEWORKS.md#cfscript-query-boundaries) distinguishes bare SQL queries from member and dynamic calls across Unicode separators. These checks cover static references, not runtime SQL behavior.
-
-[Experimental R](benchmarks/DEPTH.md#r-source-environments) follows simple calls such as `rates$tax(x)` after `rates <- new.env()` and `sys.source("tax.R", envir = rates)`. This assumes a workspace-root launch and a function-only provider. Bloodgraph does not run your R files. Dynamic loads and parameter receivers can still leave callers missing.
-
-[Experimental Solidity](benchmarks/DEPTH.md#solidity-named-imports) follows named relative imports such as `import {Rates as Charges} from "../lib/Rates.sol";`. A call on a typed interface parameter points to its declaration, not a deployed implementation. Remappings and same-arity overloads can leave callers missing.
-
-[Experimental C# and VB.NET](benchmarks/DEPTH.md#c-and-vb-module-calls) follow simple qualified calls to public static or module methods in sibling files. Bloodgraph does not evaluate MSBuild. Instance calls can still be missing, even when all files indexed successfully.
-
-[Pascal unit calls](benchmarks/DEPTH.md#pascal-empty-argument-lists) include empty parentheses and an ObjFPC mode directive directly after the unit header. Conditional declarations and includes can still leave calls unresolved.
-
-[Experimental Erlang](benchmarks/DEPTH.md#erlang-module-calls) follows literal module calls and explicit imports to exported functions of the right arity. Duplicate modules, dynamic calls and preprocessor forms can leave callers missing.
-
-[Experimental F#](benchmarks/DEPTH.md#fsharp-module-calls) follows direct calls in named `.fs` modules, including simple abbreviations, opened modules and pipelines. It assumes the indexed modules belong to one compilation with providers first. It does not evaluate project files or execute scripts.
-
-[Experimental Haskell](benchmarks/DEPTH.md#haskell-module-calls) follows direct applications in `.hs` files through module declarations, qualified imports, aliases and explicit import or export lists. It distinguishes a partially applied function from a call with all declared arguments. It does not evaluate Haskell or load a Cabal project.
-
-[Experimental Julia](benchmarks/DEPTH.md#julia-module-calls) follows direct calls through literal relative includes, simple module qualifiers and selected relative imports. It distinguishes imported names from local bindings and skips ambiguous methods. It does not evaluate Julia source, load packages or infer full multiple dispatch.
-
-[Experimental Elixir](benchmarks/DEPTH.md#elixir-module-calls) follows direct module calls, simple aliases, explicit imports and pipelines in `.ex` and `.exs` files. It distinguishes capturing a function from calling it. It does not execute Mix, expand macros or resolve dynamic module receivers.
-
-[Experimental Fortran](benchmarks/DEPTH.md#fortran-module-calls) follows direct calls to module procedures in free-form source. It recognizes simple `use` imports, renames and private procedures. It does not read compiled modules or evaluate preprocessors. Generic and type-bound calls can be missing.
-
-[Experimental Zig](benchmarks/DEPTH.md#zig-module-calls) follows direct top-level calls, literal `.zig` imports and simple public aliases. It checks visibility and argument counts. It does not evaluate build scripts, resolve arbitrary packages or require Zig at runtime.
-
-[Experimental Clojure](benchmarks/DEPTH.md#clojure-namespace-calls) follows direct calls in `.clj` files, including simple namespace aliases and explicit referred names. It assumes classpath roots at the project root or `src/`. It does not expand macros, load a JVM or execute project code.
-
-[Experimental Perl](benchmarks/DEPTH.md#perl-package-calls) indexes `.pm` and `.pl` as Perl. It follows named calls through literal module loads under the project root or `lib/`, without running Perl. Dynamic imports, custom search paths and object dispatch can leave callers unresolved. Check results before refactoring.
-
-[Experimental Kotlin and Scala](benchmarks/DEPTH.md#kotlin-and-scala-objects) link explicit package objects and simple imported aliases. A parameter or local binding can hide an object of the same name. [Declared instance calls](benchmarks/DEPTH.md#declared-jvm-receivers) can follow explicit parameter types, immutable copies and selected fields. Runtime overrides remain incomplete.
-
-[Experimental Lua and Luau](benchmarks/DEPTH.md#lua-and-luau-tables) follow calls through simple returned tables. Lua assumes a project-root module such as `require("rates")`. Luau supports a sibling such as `require("./rates")`. Custom loaders and runtime changes can invalidate these assumptions.
-
-[Experimental Bash](benchmarks/DEPTH.md#bash-script-visibility) indexes `.sh` and `.bash` functions. It follows literal paths such as `source ./lib.sh` under the project-root assumption. It never runs project scripts or searches PATH. Dynamic commands and load order can leave callers unresolved.
-
-[Experimental Tcl](benchmarks/DEPTH.md#tcl-script-visibility) follows literal procedure calls and explicit sources relative to the project root. It does not execute scripts, resolve arbitrary dynamic commands or require Tcl at runtime. Variable reads do not count as calls.
-
-[Experimental OCaml](benchmarks/DEPTH.md#ocaml-compilation-units) follows direct applications of top-level functions and simple module aliases within one directory. A sibling `.mli` restricts visible names. It does not interpret Dune settings or infer arbitrary opens. No OCaml installation is needed for indexing.
-
-[Qualified C++ calls](benchmarks/DEPTH.md#cpp-qualified-calls) can resolve a namespace function or a public method on a typed pointer in the same file. In Objective-C++, a method can also call through a declared instance variable. This identifies the declaration, not a runtime override.
-
-[Objective-C class messages](benchmarks/DEPTH.md#objective-c-class-messages) can link to a sibling implementation when both files import the same quoted header. The selector includes every colon. This does not cover framework search paths or runtime method replacement.
-
-[PHP function imports](benchmarks/DEPTH.md#php-function-imports) can follow an explicit `use function` alias to a file loaded with `require_once __DIR__ . '/fees.php'`. This does not resolve Composer autoloading or dynamic includes.
-
-[Java and Go package calls](benchmarks/DEPTH.md#unrelated-edits) can survive unrelated explicit imports. Simple Rust lint lists no longer hide child modules. Selected [zero-argument imports](benchmarks/DEPTH.md#package-imports) resolve with a simple Go module and explicit alias or a public Java static method under a conventional package path. Other imported calls can still be missing. Verify empty caller lists independently.
-
-Rust can follow [typed fields and owned method results](benchmarks/DEPTH.md#rust-field-dispatch) within a file, including some concrete trait defaults. It distinguishes [same-file record variant construction](docs/adr/118.md) from pattern matching in plain, unambiguous declarations. It handles [some explicit file modules](docs/adr/107.md), including direct block aliases and [some typed child-module calls](docs/adr/136.md), but not arbitrary module paths or nested imports. [Go and Java package calls](docs/adr/108.md) cover simple sibling functions, static methods and [selected parameter calls](docs/adr/135.md), not general build or classpath resolution. Ruby can follow [literal relative loads](docs/adr/112.md) to simple singleton methods. Bloodgraph extracts [selected file-scope C++ variables](benchmarks/DEPTH.md#cpp-file-variables), including function pointers. A pointer name alone does not establish a call target. Bloodgraph recognizes [selected unbraced C++ aliases](benchmarks/DEPTH.md#cpp-linkage-aliases) under literal language linkage. C and C++ can link simple sibling functions through visible prototypes. [Selected zero-argument calls](benchmarks/DEPTH.md#header-visibility) also work with one quoted sibling header or a named C++ namespace. Macros, header guards and general include paths remain unsupported by this route. The [cross-file controls](benchmarks/AGENT-REVIEW.md#external-linkage) match both CodeGraph pins on these fixtures, not on all projects.
-
-Swift support is experimental. Bloodgraph resolves [some implicit calls](benchmarks/DEPTH.md#swift-instance-calls) inside simple structs and final classes. It distinguishes [function values from calls](benchmarks/DEPTH.md#swift-values-and-stored-receivers) and can follow some stored receivers inside computed properties. With a simple literal SwiftPM manifest, [some parameter calls](benchmarks/DEPTH.md#swift-package-receivers) and [zero-argument static calls](benchmarks/DEPTH.md#swift-static-receivers) resolve across files within a declared target. Bloodgraph does not execute the manifest or infer that unrelated files share a module. A [Swift extension](docs/adr/138.md) no longer counts as a second type for direct local references. Matching names in [independent sibling targets](benchmarks/DEPTH.md#swift-sibling-targets) no longer hide selected local references and calls. Calls through [numeric tuple positions](benchmarks/DEPTH.md#swift-tuple-invocations) retain the position, not a guessed destination. General overloads, property chains and closure dispatch remain incomplete. An empty caller list is not proof of non-use.
-
-See the [language audit](benchmarks/DEPTH.md), [TypeScript call checks](benchmarks/RECEIVERS.md) and [edit workloads](benchmarks/EDITS.md) for what has actually been measured. Recognizing a file does not establish that its calls resolve correctly. The [TypeScript scope checks](benchmarks/RECEIVERS.md#scope-and-field-evidence-v50) cover captured constants, field chains and simple awaited factories. [Guarded reassignment](benchmarks/RECEIVERS.md#guarded-reassignment-v51) covers one checked fallback to the same nominal type. The [destructuring check](benchmarks/RECEIVERS.md#destructured-results-v52) follows simple constant bindings through a named interface. [Inline parameter types](benchmarks/RECEIVERS.md#inline-parameters-and-imported-constants-v53) and exported instances use different evidence. The [nested binding checks](benchmarks/RECEIVERS.md#nested-bindings-and-inherited-instances-v54) cover inherited instance methods and literal indexed field types. A field definition is not proof of runtime dispatch. A [cold comparison](benchmarks/COLD.md#two-repository-cold-replay-at-1938c37) covers two repositories, with different call counts and a small slowdown against our previous build. The [dense update check](benchmarks/EDITS.md#dense-publication-and-controlled-load) measures eight live readers during compilation and indexing. Format 68 passed 270/270 standard edits but [missed 10 of 30 loaded deadlines](benchmarks/EDITS.md#maximum-load-failed-on-format-68) with two compiler builds, two indexing jobs and eight readers. The [format-70 replay](benchmarks/EDITS.md#uninstrumented-freshness-replay) passed 270/270 standard edits, both 30/30 maximum-load runs and 30/30 staggered edits on macOS ARM64. Keep CodeGraph for time-sensitive work until sustained use and recovery are qualified.
-
-The [macOS SDK checks](benchmarks/SDK.md#format-85-macos-path-checks) improved local lookup medians, but both CodeGraph pins still win warm ID reads. The [SDK path comparison](benchmarks/SDK.md#format-70-sdk-paths) found faster wide traversals but slower short paths than both CodeGraph pins. It does not measure CLI or MCP traversal.
-
-The [optional SDK](sdk/node/README.md) batches broad search results and supports `getNodesByIds` in one verified snapshot. [Reusing endpoint rows after repeat requests](benchmarks/SDK.md#format-71-disjoint-endpoints) sped up repeated batches, but warm ID lookups remain slower than CodeGraph. [Warm page tests](benchmarks/SDK.md#format-64-page-hydration) compare two Bloodgraph readers, not CodeGraph.
-
-The [short language benchmark](benchmarks/LANGUAGE-KIT.md) checks why an unrelated file can change TypeScript refresh behavior and compares search by interface. It does not establish a general speed advantage.
-
-[Format 66](benchmarks/RECEIVERS.md#local-pattern-scopes-on-format-66) stops linking calls through destructured locals, lexical iteration variables and caught values to unrelated global functions. [Format 67](benchmarks/RECEIVERS.md#destructured-namespace-functions-on-format-67) resolves direct and renamed functions picked from runtime namespace imports in local const patterns. This does not cover dynamic require calls.
-
-[Format 68](benchmarks/RECEIVERS.md#asserted-selections-and-factory-results-on-format-68) follows TypeScript assertions on fields and indexed values, plus non-null assertions on direct factory results. It recovered 12 Microsoft TypeScript answers in development. A declared method is not a trace of what executed.
-
-[Format 65](benchmarks/RECEIVERS.md#destructured-parameters-on-format-65) distinguishes destructured TypeScript and JavaScript parameters from unrelated globals. It does not infer a runtime argument from a default or property name.
-
-[Terraform references](benchmarks/DEPTH.md#terraform-module-addresses) are experimental. Bloodgraph follows inputs, locals, resources, data sources and module addresses within a directory. It follows [explicit provider selections](benchmarks/DEPTH.md#terraform-provider-selections) when a single configuration matches. It can [recover a following output](benchmarks/DEPTH.md#terraform-sibling-recovery) after a stray bracket. Treat warnings as partial results. It does not evaluate configuration or infer a child module's output implementation.
-
-[Pascal unit support](benchmarks/DEPTH.md#pascal-unit-visibility) is experimental. Bloodgraph follows some same-directory `uses` clauses, including qualified calls and calls without parentheses. It can [distinguish a forward class from its definition](benchmarks/DEPTH.md#pascal-forward-classes-and-helpers) and follow simple class and record helpers. It also resolves [some inherited calls](benchmarks/DEPTH.md#pascal-inherited-calls) with no arguments or a single Integer. For [bare statements](benchmarks/DEPTH.md#pascal-implicit-statements), a nested procedure can take precedence over a same-named method. [Argument checks](benchmarks/DEPTH.md#pascal-explicit-calls) cover selected direct routines, not general type checking. Arbitrary unit search paths, conditional builds and general overload resolution remain unsupported.
-
-Dart support is experimental. Bloodgraph handles [some local constructions](benchmarks/DEPTH.md#dart-construction-sites-on-format-64) and [relative imports and re-exports](benchmarks/DEPTH.md#dart-library-calls) for simple top-level calls. A [function passed as a value](benchmarks/DEPTH.md#dart-function-values) can now have a reference without a call. This covers simple same-file uses, not package dependencies or conditional imports. In a [Dart typedef](benchmarks/DEPTH.md#dart-typedef-scope), a prefixed class can resolve through a relative import instead of a local namesake. [Named constructors and static calls](benchmarks/DEPTH.md#dart-class-member-calls) can link to their declarations in the same file. Reading a [static Dart getter](benchmarks/DEPTH.md#dart-static-reads) can now show a call. Taking a static method as a value records a reference instead. An [imported Dart parameter type](benchmarks/DEPTH.md#dart-imported-receivers) can identify a declared method, not runtime overrides. Calls through instance fields or getters can still be missing.
-
-[Format 63](benchmarks/RECEIVERS.md#plain-parameters-on-format-63) distinguishes simple TypeScript and JavaScript parameter calls from unrelated global functions. It does not infer which callback an invocation supplied.
-
-[Format 62](benchmarks/DEPTH.md#ruby-block-controls-on-format-62) stops treating explicit Ruby block parameter reads as method calls. See [SDK measurements by format](benchmarks/SDK.md) before comparing readers.
-
-[Format 61](benchmarks/RECEIVERS.md#local-factories-on-shared-lines-format-61) distinguishes a local factory from a separate method call on the same line in a narrow TypeScript case. It does not generally resolve ambiguous calls.
+**Get the latest development build:** use [checkpoints/latest](https://github.com/RobLe3/bloodgraph/tree/checkpoints/latest), not `main`. In a disposable clone, run `git fetch origin checkpoints/latest`, then `git switch --detach FETCH_HEAD` and `git rev-parse HEAD`. Record the full commit before building both binaries and creating a fresh test index. To repeat a run, use that commit or the fixed `checkpoints/format-N` branch. Development checkpoints are not releases.
 
 ## Build and test
 
@@ -144,7 +60,7 @@ For nested TypeScript calls like `this.app.scene.select()`, the [receiver check]
 
 Close [SDK readers](sdk/node/README.md) before moving a workspace or replacing its index. Reopen them on the intended project afterward.
 
-This checkout writes a Bloodgraph index (format 142). To try it without migrating, index a separate copy of the source. Otherwise, keep the old binary pair and a consistent SQLite backup of the companion index before running `sync`. An upgrade rebuilds facts in a transaction. Format 59 and later must have the original workspace owner record. If it is missing, restore a consistent backup in the original root or index a fresh copy. Do not edit the owner record. Older binaries cannot read the upgraded index. Roll back by restoring the matching pair and backup, not by opening a CodeGraph database. See the [migration rehearsal](docs/SUPPORT.md#local-relocation-rehearsal).
+This checkout writes a Bloodgraph index (format 143). To try it without migrating, index a separate copy of the source. Otherwise, keep the old binary pair and a consistent SQLite backup of the companion index before running `sync`. An upgrade rebuilds facts in a transaction. Format 59 and later must have the original workspace owner record. If it is missing, restore a consistent backup in the original root or index a fresh copy. Do not edit the owner record. Older binaries cannot read the upgraded index. Roll back by restoring the matching pair and backup, not by opening a CodeGraph database. See the [migration rehearsal](docs/SUPPORT.md#local-relocation-rehearsal).
 
 **Workspace mismatch:** do not reuse a copied index in a different project. Restore it to the original root or start with a clean source copy and build a new index there. Close old readers before migration. [Ownership and compatibility](docs/adr/079.md) are local checks, not authentication.
 
@@ -179,6 +95,156 @@ Each worker may retain up to 8 MiB of verified source text (256 entries maximum)
 Leave existing sessions on CodeGraph. Bloodgraph neither reads their private history nor takes over their sockets. To stop using it, close its connection. Test coexistence with `python3 tests/coexist.py` and CodeGraph 1.6.7 on PATH.
 
 [v1.0.0 goal](GOAL.md) · [Release tracker](https://github.com/RobLe3/bloodgraph/issues/26) · [Roadmap](ROADMAP.md) · [Architecture](docs/architecture.md) · [Progress](PROGRESS.md)
+
+## Benchmarks
+
+The [launch post](https://lnkd.in/p/e9Q3pbCq) reported these early Linux results on **1,233 JavaScript and TypeScript files**. Each column has its own scale, starting at zero. Lower is better.
+
+![Historical Linux comparison of indexing time, memory and median MCP search latency. Exact measurements follow.](docs/assets/launch.svg)
+
+<details>
+<summary>Launch measurements in plain text</summary>
+
+| Tool | Index time | Memory | Median MCP search |
+|---|---:|---:|---:|
+| Bloodgraph | 11.02 s | 150 MiB | 0.378 ms |
+| Codebase Memory (CBM) | 26.43 s | 338 MiB | 1.929 ms |
+| CodeGraph | 198.77 s | 1,791 MiB | 1.837 ms |
+
+</details>
+
+These are historical figures, not a result for the current build. Indexing fewer relationships can make a tool look faster. The [independent review](docs/REVIEW-2027-01-01.md) found differences in call counts. Compare graph coverage before comparing speed. An MCP search also measures a different operation from an SDK lookup.
+
+**External reviewers:** download the [benchmark ZIP](benchmarks/Bloodgraph-Benchmark.zip) and [SHA-256 file](benchmarks/Bloodgraph-Benchmark.zip.sha256) from the same commit. The [run guide](benchmarks/portable/README.md) starts with an offline correctness check and explains how to measure both pinned CodeGraph builds. The ZIP contains the test tools, not the product binaries.
+
+The [macOS SDK checks](benchmarks/SDK.md#format-85-macos-path-checks) improved local lookup medians, but both CodeGraph pins still win warm ID reads. The [SDK path comparison](benchmarks/SDK.md#format-70-sdk-paths) found faster wide traversals but slower short paths than both CodeGraph pins. It does not measure CLI or MCP traversal.
+
+The [optional SDK](sdk/node/README.md) batches broad search results and supports `getNodesByIds` in one verified snapshot. [Reusing endpoint rows after repeat requests](benchmarks/SDK.md#format-71-disjoint-endpoints) sped up repeated batches, but warm ID lookups remain slower than CodeGraph. [Warm page tests](benchmarks/SDK.md#format-64-page-hydration) compare two Bloodgraph readers, not CodeGraph.
+
+The [short language benchmark](benchmarks/LANGUAGE-KIT.md) checks why an unrelated file can change TypeScript refresh behavior and compares search by interface. It does not establish a general speed advantage.
+
+## Language coverage
+
+Start with the [language audit](benchmarks/DEPTH.md) for cross-file calls and the [40-project Quickcheck](benchmarks/QUICKCHECK.md) for symbol and call coverage. A parser can find every file and still miss calls. Open a language group below for supported cases and known gaps.
+
+<details>
+<summary>TypeScript, TSX, JavaScript and JSX</summary>
+
+TypeScript navigation now distinguishes [catch bindings](benchmarks/RECEIVERS.md#catch-bindings) from outer variables. [Namespace parameters](benchmarks/RECEIVERS.md#namespace-parameter-types) can resolve to a class or interface in their own declaration block. Functions can also use [explicitly typed module caches](benchmarks/RECEIVERS.md#module-cache-annotations). A call such as `this.fetch().catalog.lookup()` can follow a [declared instance field](benchmarks/RECEIVERS.md#instance-fields-on-factory-results) on the returned class. Dynamic receivers and ambiguous patterns can still leave calls unresolved.
+
+[Format 68](benchmarks/RECEIVERS.md#asserted-selections-and-factory-results-on-format-68) follows TypeScript assertions on fields and indexed values, plus non-null assertions on direct factory results. It recovered 12 Microsoft TypeScript answers in development. A declared method is not a trace of what executed.
+
+[Format 66](benchmarks/RECEIVERS.md#local-pattern-scopes-on-format-66) stops linking calls through destructured locals, lexical iteration variables and caught values to unrelated global functions. [Format 67](benchmarks/RECEIVERS.md#destructured-namespace-functions-on-format-67) resolves direct and renamed functions picked from runtime namespace imports in local const patterns. This does not cover dynamic require calls.
+
+[Format 65](benchmarks/RECEIVERS.md#destructured-parameters-on-format-65) distinguishes destructured TypeScript and JavaScript parameters from unrelated globals. It does not infer a runtime argument from a default or property name.
+
+[Format 63](benchmarks/RECEIVERS.md#plain-parameters-on-format-63) distinguishes simple TypeScript and JavaScript parameter calls from unrelated global functions. It does not infer which callback an invocation supplied.
+
+[Format 61](benchmarks/RECEIVERS.md#local-factories-on-shared-lines-format-61) distinguishes a local factory from a separate method call on the same line in a narrow TypeScript case. It does not generally resolve ambiguous calls.
+
+See the [language audit](benchmarks/DEPTH.md), [TypeScript call checks](benchmarks/RECEIVERS.md) and [edit workloads](benchmarks/EDITS.md) for what has actually been measured. Recognizing a file does not establish that its calls resolve correctly. The [TypeScript scope checks](benchmarks/RECEIVERS.md#scope-and-field-evidence-v50) cover captured constants, field chains and simple awaited factories. [Guarded reassignment](benchmarks/RECEIVERS.md#guarded-reassignment-v51) covers one checked fallback to the same nominal type. The [destructuring check](benchmarks/RECEIVERS.md#destructured-results-v52) follows simple constant bindings through a named interface. [Inline parameter types](benchmarks/RECEIVERS.md#inline-parameters-and-imported-constants-v53) and exported instances use different evidence. The [nested binding checks](benchmarks/RECEIVERS.md#nested-bindings-and-inherited-instances-v54) cover inherited instance methods and literal indexed field types. A field definition is not proof of runtime dispatch. A [cold comparison](benchmarks/COLD.md#two-repository-cold-replay-at-1938c37) covers two repositories, with different call counts and a small slowdown against our previous build. The [dense update check](benchmarks/EDITS.md#dense-publication-and-controlled-load) measures eight live readers during compilation and indexing. Format 68 passed 270/270 standard edits but [missed 10 of 30 loaded deadlines](benchmarks/EDITS.md#maximum-load-failed-on-format-68) with two compiler builds, two indexing jobs and eight readers. The [format-70 replay](benchmarks/EDITS.md#uninstrumented-freshness-replay) passed 270/270 standard edits, both 30/30 maximum-load runs and 30/30 staggered edits on macOS ARM64. Keep CodeGraph for time-sensitive work until sustained use and recovery are qualified.
+
+</details>
+
+<details>
+<summary>Python, Ruby and PHP</summary>
+
+**Python navigation is experimental.** [The January replay](benchmarks/PYTHON.md) recovered all 500 explicit imports and 1,000 local calls. A [saved import](benchmarks/PYTHON.md#python-rebindings) can retain its original target after an unconditional local reassignment. Conditional and dynamic writes can leave calls unresolved. Local callback values are [references, not calls](benchmarks/PYTHON.md#value-references-and-syntax-recovery). Malformed Python can produce a partial graph with warnings; fresh mode refuses incomplete updates. Explicit imports can traverse [namespace packages under the workspace root](benchmarks/PYTHON.md#single-root-namespace-packages). [Scope checks](benchmarks/PYTHON.md#python-scope-ownership) cover comprehensions and nonlocal writes. [The larger CPython replay](benchmarks/AGENT-REVIEW.md) found [1,021 of 1,022 imported pairs](benchmarks/AGENT-REVIEW.md#python-targets) on 683 verified files, not all callers. Star imports do not establish positive bindings. Mutable targets, additional search roots, dynamic dispatch and callback references remain incomplete.
+
+For Python, `bloodgraph status --json` reports [unresolved import calls](benchmarks/PYTHON.md#empty-caller-diagnostics) in `callCoverage.unresolvedPythonImportCalls`. This is a workspace count. Zero unresolved imports or incomplete files does not mean every call resolved. Before deleting or moving a symbol, inspect its imports, references and runtime registration independently.
+
+Ruby can follow [some same-file class relationships](benchmarks/DEPTH.md#ruby-class-resolution), including scoped superclasses and simple singleton calls. A call to `Worker.build` does not identify the target of a subsequent `.run`. Dynamic constant lookup and runtime method changes are not fully modeled.
+
+[Format 62](benchmarks/DEPTH.md#ruby-block-controls-on-format-62) stops treating explicit Ruby block parameter reads as method calls. See [SDK measurements by format](benchmarks/SDK.md) before comparing readers.
+
+[PHP function imports](benchmarks/DEPTH.md#php-function-imports) can follow an explicit `use function` alias to a file loaded with `require_once __DIR__ . '/fees.php'`. This does not resolve Composer autoloading or dynamic includes.
+
+</details>
+
+<details>
+<summary>Rust, C++, Objective-C, Swift and Zig</summary>
+
+Rust can follow [typed fields and owned method results](benchmarks/DEPTH.md#rust-field-dispatch) within a file, including some concrete trait defaults. It distinguishes [same-file record variant construction](docs/adr/118.md) from pattern matching in plain, unambiguous declarations. It handles [some explicit file modules](docs/adr/107.md), including direct block aliases and [some typed child-module calls](docs/adr/136.md), but not arbitrary module paths or nested imports. [Go and Java package calls](docs/adr/108.md) cover simple sibling functions, static methods and [selected parameter calls](docs/adr/135.md), not general build or classpath resolution. Ruby can follow [literal relative loads](docs/adr/112.md) to simple singleton methods. Bloodgraph extracts [selected file-scope C++ variables](benchmarks/DEPTH.md#cpp-file-variables), including function pointers. A pointer name alone does not establish a call target. Bloodgraph recognizes [selected unbraced C++ aliases](benchmarks/DEPTH.md#cpp-linkage-aliases) under literal language linkage. C and C++ can link simple sibling functions through visible prototypes. [Selected zero-argument calls](benchmarks/DEPTH.md#header-visibility) also work with one quoted sibling header or a named C++ namespace. Macros, header guards and general include paths remain unsupported by this route. The [cross-file controls](benchmarks/AGENT-REVIEW.md#external-linkage) match both CodeGraph pins on these fixtures, not on all projects.
+
+[Qualified C++ calls](benchmarks/DEPTH.md#cpp-qualified-calls) can resolve a namespace function or a public method on a typed pointer in the same file. In Objective-C++, a method can also call through a declared instance variable. This identifies the declaration, not a runtime override.
+
+[Objective-C class messages](benchmarks/DEPTH.md#objective-c-class-messages) can link to a sibling implementation when both files import the same quoted header. The selector includes every colon. This does not cover framework search paths or runtime method replacement.
+
+Swift support is experimental. Bloodgraph resolves [some implicit calls](benchmarks/DEPTH.md#swift-instance-calls) inside simple structs and final classes. It distinguishes [function values from calls](benchmarks/DEPTH.md#swift-values-and-stored-receivers) and can follow some stored receivers inside computed properties. With a simple literal SwiftPM manifest, [some parameter calls](benchmarks/DEPTH.md#swift-package-receivers) and [zero-argument static calls](benchmarks/DEPTH.md#swift-static-receivers) resolve across files within a declared target. Bloodgraph does not execute the manifest or infer that unrelated files share a module. A [Swift extension](docs/adr/138.md) no longer counts as a second type for direct local references. Matching names in [independent sibling targets](benchmarks/DEPTH.md#swift-sibling-targets) no longer hide selected local references and calls. Calls through [numeric tuple positions](benchmarks/DEPTH.md#swift-tuple-invocations) retain the position, not a guessed destination. General overloads, property chains and closure dispatch remain incomplete. An empty caller list is not proof of non-use.
+
+[Experimental Zig](benchmarks/DEPTH.md#zig-module-calls) follows direct top-level calls, literal `.zig` imports and simple public aliases. It checks visibility and argument counts. It does not evaluate build scripts, resolve arbitrary packages or require Zig at runtime.
+
+</details>
+
+<details>
+<summary>Java, Go, Kotlin, Scala, C#, VB.NET and F#</summary>
+
+[Java and Go package calls](benchmarks/DEPTH.md#unrelated-edits) can survive unrelated explicit imports. Simple Rust lint lists no longer hide child modules. Selected [zero-argument imports](benchmarks/DEPTH.md#package-imports) resolve with a simple Go module and explicit alias or a public Java static method under a conventional package path. Other imported calls can still be missing. Verify empty caller lists independently. Java also resolves [selected calls between top-level types](benchmarks/DEPTH.md#java-record-calls) in one file, including implicit record accessors. This does not identify runtime overrides.
+
+[Experimental Kotlin and Scala](benchmarks/DEPTH.md#kotlin-and-scala-objects) link explicit package objects and simple imported aliases. A parameter or local binding can hide an object of the same name. [Declared instance calls](benchmarks/DEPTH.md#declared-jvm-receivers) can follow explicit parameter types, immutable copies and selected fields. Runtime overrides remain incomplete.
+
+[Experimental C# and VB.NET](benchmarks/DEPTH.md#c-and-vb-module-calls) follow simple qualified calls to public static or module methods in sibling files. Bloodgraph does not evaluate MSBuild. Instance calls can still be missing, even when all files indexed successfully.
+
+[Experimental F#](benchmarks/DEPTH.md#fsharp-module-calls) follows direct calls in named `.fs` modules, including simple abbreviations, opened modules and pipelines. It assumes the indexed modules belong to one compilation with providers first. It does not evaluate project files or execute scripts.
+
+</details>
+
+<details>
+<summary>Dart, Pascal, Fortran, Julia, OCaml and Haskell</summary>
+
+Dart support is experimental. Bloodgraph handles [some local constructions](benchmarks/DEPTH.md#dart-construction-sites-on-format-64) and [relative imports and re-exports](benchmarks/DEPTH.md#dart-library-calls) for simple top-level calls. A [function passed as a value](benchmarks/DEPTH.md#dart-function-values) can now have a reference without a call. This covers simple same-file uses, not package dependencies or conditional imports. In a [Dart typedef](benchmarks/DEPTH.md#dart-typedef-scope), a prefixed class can resolve through a relative import instead of a local namesake. [Named constructors and static calls](benchmarks/DEPTH.md#dart-class-member-calls) can link to their declarations in the same file. Reading a [static Dart getter](benchmarks/DEPTH.md#dart-static-reads) can now show a call. Taking a static method as a value records a reference instead. An [imported Dart parameter type](benchmarks/DEPTH.md#dart-imported-receivers) can identify a declared method, not runtime overrides. Calls through instance fields or getters can still be missing.
+
+[Pascal unit support](benchmarks/DEPTH.md#pascal-unit-visibility) is experimental. Bloodgraph follows some same-directory `uses` clauses, including qualified calls and calls without parentheses. It can [distinguish a forward class from its definition](benchmarks/DEPTH.md#pascal-forward-classes-and-helpers) and follow simple class and record helpers. It also resolves [some inherited calls](benchmarks/DEPTH.md#pascal-inherited-calls) with no arguments or a single Integer. For [bare statements](benchmarks/DEPTH.md#pascal-implicit-statements), a nested procedure can take precedence over a same-named method. [Argument checks](benchmarks/DEPTH.md#pascal-explicit-calls) cover selected direct routines, not general type checking. Arbitrary unit search paths, conditional builds and general overload resolution remain unsupported.
+
+[Pascal unit calls](benchmarks/DEPTH.md#pascal-empty-argument-lists) include empty parentheses and an ObjFPC mode directive directly after the unit header. Conditional declarations and includes can still leave calls unresolved.
+
+[Experimental Fortran](benchmarks/DEPTH.md#fortran-module-calls) follows direct calls to module procedures in free-form source. It recognizes simple `use` imports, renames and private procedures. It does not read compiled modules or evaluate preprocessors. Generic and type-bound calls can be missing.
+
+[Experimental Julia](benchmarks/DEPTH.md#julia-module-calls) follows direct calls through literal relative includes, simple module qualifiers and selected relative imports. It distinguishes imported names from local bindings and skips ambiguous methods. It does not evaluate Julia source, load packages or infer full multiple dispatch.
+
+[Experimental OCaml](benchmarks/DEPTH.md#ocaml-compilation-units) follows direct applications of top-level functions and simple module aliases within one directory. A sibling `.mli` restricts visible names. It does not interpret Dune settings or infer arbitrary opens. No OCaml installation is needed for indexing.
+
+[Experimental Haskell](benchmarks/DEPTH.md#haskell-module-calls) follows direct applications in `.hs` files through module declarations, qualified imports, aliases and explicit import or export lists. It distinguishes a partially applied function from a call with all declared arguments. It does not evaluate Haskell or load a Cabal project.
+
+</details>
+
+<details>
+<summary>Bash, Tcl, Perl, Lua, Luau, R and CFScript</summary>
+
+[Experimental Bash](benchmarks/DEPTH.md#bash-script-visibility) indexes `.sh` and `.bash` functions. It follows literal paths such as `source ./lib.sh` under the project-root assumption. It never runs project scripts or searches PATH. Dynamic commands and load order can leave callers unresolved.
+
+[Experimental Tcl](benchmarks/DEPTH.md#tcl-script-visibility) follows literal procedure calls and explicit sources relative to the project root. It does not execute scripts, resolve arbitrary dynamic commands or require Tcl at runtime. Variable reads do not count as calls.
+
+[Experimental Perl](benchmarks/DEPTH.md#perl-package-calls) indexes `.pm` and `.pl` as Perl. It follows named calls through literal module loads under the project root or `lib/`, without running Perl. Dynamic imports, custom search paths and object dispatch can leave callers unresolved. Check results before refactoring.
+
+[Experimental Lua and Luau](benchmarks/DEPTH.md#lua-and-luau-tables) follow calls through simple returned tables. Lua assumes a project-root module such as `require("rates")`. Luau supports a sibling such as `require("./rates")`. Custom loaders and runtime changes can invalidate these assumptions.
+
+[Experimental R](benchmarks/DEPTH.md#r-source-environments) follows simple calls such as `rates$tax(x)` after `rates <- new.env()` and `sys.source("tax.R", envir = rates)`. This assumes a workspace-root launch and a function-only provider. Bloodgraph does not run your R files. Dynamic loads and parameter receivers can still leave callers missing.
+
+[CFScript query detection](benchmarks/FRAMEWORKS.md#cfscript-query-boundaries) distinguishes bare SQL queries from member and dynamic calls across Unicode separators. These checks cover static references, not runtime SQL behavior.
+
+</details>
+
+<details>
+<summary>Clojure, Erlang, Elixir, Solidity and Terraform</summary>
+
+[Experimental Clojure](benchmarks/DEPTH.md#clojure-namespace-calls) follows direct calls in `.clj` files, including simple namespace aliases and explicit referred names. It assumes classpath roots at the project root or `src/`. It does not expand macros, load a JVM or execute project code.
+
+[Experimental Erlang](benchmarks/DEPTH.md#erlang-module-calls) follows literal module calls and explicit imports to exported functions of the right arity. Duplicate modules, dynamic calls and preprocessor forms can leave callers missing.
+
+[Experimental Elixir](benchmarks/DEPTH.md#elixir-module-calls) follows direct module calls, simple aliases, explicit imports and pipelines in `.ex` and `.exs` files. It distinguishes capturing a function from calling it. It does not execute Mix, expand macros or resolve dynamic module receivers.
+
+[Experimental Solidity](benchmarks/DEPTH.md#solidity-named-imports) follows named relative imports such as `import {Rates as Charges} from "../lib/Rates.sol";`. A call on a typed interface parameter points to its declaration, not a deployed implementation. Remappings and same-arity overloads can leave callers missing.
+
+[Terraform references](benchmarks/DEPTH.md#terraform-module-addresses) are experimental. Bloodgraph follows inputs, locals, resources, data sources and module addresses within a directory. It follows [explicit provider selections](benchmarks/DEPTH.md#terraform-provider-selections) when a single configuration matches. It can [recover a following output](benchmarks/DEPTH.md#terraform-sibling-recovery) after a stray bracket. Treat warnings as partial results. It does not evaluate configuration or infer a child module's output implementation.
+
+</details>
+
+## How it works
+
+Blood runs the CLI, MCP server, result ranking, context formatting and shortest-path search. A Rust worker handles parsing, SQLite and initial call resolution. It uses [CodeGraph's native kernel](https://github.com/colbymchenry/codegraph/tree/84428f9836c126e8fff812c0e4bb592d0bc3f13f/codegraph-kernel) with [two newer CFML readers](benchmarks/FRAMEWORKS.md#nested-cfml-sql-expressions-v55), a [Ruby quoted-append repair](benchmarks/DEPTH.md#ruby-quoted-appends) and [Blood's Tree-sitter grammar](https://github.com/anomalyco/blood/tree/v0.0.28/editors/tree-sitter).
+
+M1–M4 passed on earlier builds. The [replacement checks](docs/PARITY.md) and [platform qualification](docs/SUPPORT.md) are incomplete. [Current progress](PROGRESS.md) lists the tested revisions and remaining release gates.
 
 ## Follow the milestone
 

@@ -735,6 +735,96 @@ func (o Other) load() int { return 7 }
         provider.unlink()
         self.package_graph([])
 
+    def test_java_same_file_records_and_provider_moves(self):
+        client = """package shop;
+class Tax {
+ int charge(Rate r) { return r.percent() + r.adjusted() + r.percent(); }
+ int unknown(Object r) { return r.percent(); }
+ int wrong(Rate r) { return r.percent(3); }
+ int array(Rate[] r) { return r.percent(); }
+ int nested(Other r) { return r.adjusted(); }
+}
+"""
+        implicit = "record Rate(int percent) { int adjusted() { return percent + 3; } }\n"
+        explicit = """record Rate(int percent) {
+ public int percent() { return this.percent; }
+ int adjusted() { return percent + 3; }
+}
+"""
+        plain = """final class Rate {
+ int percent() { return 7; }
+ int adjusted() { return 10; }
+}
+"""
+        package = self.root / "shop"
+        package.mkdir()
+        entry = package / "Tax.java"
+        peer = package / "Rate.java"
+        duplicate = package / "Duplicate.java"
+        other = "record Other(int percent) {}\n"
+        def check(file, lines):
+            cli(self.root, "sync")
+            graph = canonical(self.root)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root))
+            nodes = {r[0]: (r[1], r[2], r[4], r[5]) for r in graph["symbols"]}
+            got = [(nodes[a][2], site, *nodes[b]) for _, a, b, k, site, _ in graph["edges"]
+                   if k == "calls"]
+            self.assertCountEqual(got, [
+                ("shop::Tax::charge", 3, "shop/" + file, "method", "shop::Rate::" + name, line)
+                for name, line in zip(["percent", "adjusted", "percent"], lines)
+            ])
+        entry.write_text(client + implicit)
+        cli(self.root, "index")
+        for code, lines in [(implicit, [9]*3), (plain, [10,11,10]), (explicit, [10,11,10]),
+                            (implicit + other, [9]*3), (implicit.replace("Rate", "Old"), []),
+                            (implicit, [9]*3)]:
+            entry.write_text(client + code)
+            check("Tax.java", lines)
+        duplicate.write_text("package shop; class Rate {}")
+        check("Tax.java", [])
+        duplicate.unlink()
+        entry.write_text(client)
+        for code, lines in [(implicit, [2]*3), (explicit, [3,4,3]), (plain, [3,4,3]),
+                            (implicit.replace("Rate", "Old"), []), (implicit, [2]*3)]:
+            peer.write_text("package shop;\n" + code)
+            check("Rate.java", lines)
+        peer.unlink()
+        check("Rate.java", [])
+        entry.write_text(client + implicit)
+        check("Tax.java", [9]*3)
+
+    def test_java_record_implicit_overloaded_and_varargs_accessors(self):
+        src = """package shop;
+record Rate(int percent, int... levels) {
+ int percent(int bonus) { return percent + bonus; }
+}
+class Tax {
+ int charge(Rate r) { return r.percent() + r.percent(1) + r.levels().length; }
+}
+"""
+        for code, lines in [
+            (src, [2,3,2]),
+            (src.replace(" int percent(int", " public int percent() {return 1;}\n int percent(int"), [3,4,2]),
+            (src.replace("\n int percent(int", " /* 🍎 */ int percent(int"), [2,2,2]),
+            (src, [2,3,2]),
+        ]:
+            with self.subTest(code=code):
+                line = code[:code.index("int charge")].count("\n") + 1
+                calls = self.index("java", code, "sync")
+                self.assertCountEqual(calls, [
+                    ("shop::Tax::charge", line, "shop::Rate::" + name, start)
+                    for name, start in zip(["percent", "percent", "levels"], lines)
+                ])
+                data = canonical(self.root)
+                targets = {s[0]: (s[2], s[3], s[7]) for s in data["symbols"]}
+                self.assertCountEqual([targets[b][:2] for _, _, b, k, _, _ in data["edges"]
+                                       if k == "calls"],
+                                      [("method", "percent")] * 2 + [("method", "levels")])
+                self.assertEqual(len({b for _, _, b, k, _, _ in data["edges"] if k == "calls"}), 3)
+                cli(self.root, "index")
+                self.assertEqual(data, canonical(self.root))
+
     def test_java_package_scope(self):
         (self.root / "Entry.java").write_text("""package demo;
 class Entry {
@@ -879,9 +969,14 @@ class Converter {
 class Other { int wrap(int x) { return x; } }
 """
         rows = self.index("java", src)
-        self.assertEqual([(r[1], r[3]) for r in rows], [(5, 3), (5, 4)])
+        # javap: a call on Other must not select Converter.wrap, even
+        # though the name, int argument and compilation unit all match.
+        external = ("probe::Converter::external", 7, "probe::Other::wrap", 9)
+        def local(line):
+            return ("probe::Converter::read", 5, "probe::Converter::wrap", line)
+        self.assertCountEqual(rows, [local(3), local(4), external])
         edited = src.replace("wrap(21); }\n int unknown", 'wrap("21"); }\n int unknown')
-        self.assertEqual([r[3] for r in self.index("java", edited, "sync")], [3, 3])
+        self.assertCountEqual(self.index("java", edited, "sync"), [local(3), local(3), external])
         after = canonical(self.root)
         self.index("java", edited)
         self.assertEqual(after, canonical(self.root))

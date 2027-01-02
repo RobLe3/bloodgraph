@@ -2,6 +2,30 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Java sibling types and record accessors — format 143
+
+[Four bytecode controls](benchmarks/DEPTH.md#java-record-calls) improved
+from 2/12 to 12/12 with no extra calls. Both CodeGraph pins found 10/12
+and repeated a wrong overload. The first candidate missed the varargs and
+overloaded accessors. Six upgrades matched clean rebuilds. Both Quickcheck
+layouts stayed at 39/40 complete and 118/120 exact, with 22/22 syncs.
+Strict depth review remains blocked by 703/693 unreviewed relationships
+and six unsupported per pin. Next: isolate the remaining Java record
+receivers without inferring generated or dynamic calls from names.
+
+A [follow-up generic record control](docs/BLOCKERS.md#java-parameterized-receiver--29--generic-parameter-calls)
+missed 3/3 invocations. This is separate from the twelve calls above.
+Offline `make test` passed, including three README examples and 224
+benchmark tests. Suite worker `954198da7db4` and the measured worker
+differ. Both used launcher `363974a10ded`. Local evidence:
+`.build/records143/evidence.json`.
+
+Measured worker `abe59b16eb57` passed 21 Rust, 29 typed, 51 routing and
+222 contract tests, 1,500/1,500 on each Python control, 492 SDK opens
+and 984 live reads. [README](README.md) separates historical launch
+measurements from current development controls. No new speed, stress,
+publication or migration qualification.
+
 ## Qualified C++ calls and Objective-C++ ivars — format 142
 
 [Clang-backed sites](benchmarks/DEPTH.md#cpp-qualified-calls) improved

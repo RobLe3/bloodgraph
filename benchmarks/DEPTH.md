@@ -12,7 +12,7 @@ python3 benchmarks/dispatch_sites.py --node "$NODE24" --diagnose
 
 All inputs live in disposable copies. No downloaded project is run. Read the CSV values: successful execution means the audit ran, not that parity passed.
 
-[Latest matrix (v142)](#cpp-qualified-calls) · [Depth review (v110)](#pascal-explicit-calls) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
+[Latest matrix (v143)](#java-record-calls) · [Depth review (v110)](#pascal-explicit-calls) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
 
 ## Three different questions
 
@@ -2851,3 +2851,51 @@ python3 -B tests/test_typed_dispatch.py -k test_cpp_
 ```
 
 Local evidence: `.build/qualified142/`, pair `second`. No speed inference.
+
+## Java record calls
+
+Format 143, macOS ARM64. Each [fixture](fixtures/java143) compiled in a
+separate directory with annotation processing disabled. The [runner](java_records.py)
+checks virtual invocation descriptors and source lines from Java 17
+bytecode, then compares the full multiset of caller, line, destination,
+declaration line and destination kind. The fixtures have unique names
+per caller and unique name/line pairs per destination method.
+
+| Compilation unit | 142 | 143 | CG release | CG development |
+|---|---:|---:|---:|---:|
+| Plain sibling | 0/2 | 2/2 | 2/2 | 2/2 |
+| Record sibling | 0/2 | 2/2 | 2/2 | 2/2 |
+| Plain sibling plus unrelated record | 0/2 | 2/2 | 2/2 | 2/2 |
+| Overloads and varargs | 2/6 | 6/6 | 4/6 | 4/6 |
+| Extra calls across all four | 0 | 0 | 1 | 1 |
+
+Both pins linked both percent calls to the one-argument overload and
+missed the array accessor. The first 143 worker found 4/6 in the last
+row's fixture. Correcting synthesis recovered both implicit methods.
+[Recorded identities and worker hashes](java-records-v143.jsonl).
+These are small development cases, not four independent projects.
+
+With JDK 27 on PATH, both [reference builds](LOOKUPS.md), Node 24 and
+separate CLI/worker pairs, use a new output directory:
+
+```sh
+python3 -B benchmarks/java_records.py --node "$NODE24" --builds "$BUILDS" \
+  --baseline-dir "$BG142/dist" --bin-dir "$BG143/dist" \
+  --evidence "$OUT/bytecode" > "$OUT/java.jsonl"
+python3 -B benchmarks/package_compilers.py --bin-dir "$BG143/dist"
+```
+
+The [35-language matrix](depth-v143.csv) gained one shared Java call
+per pin: Client.use at 43 calls Point.y at 7 from line 47 of
+TortureRecord.java. Thirteen Java calls remain reference-only per pin.
+To verify the two new containment rows per pin, save just line 36
+of that fixture as Config.java without the preceding Lombok annotation.
+Compile with `javac --release 17 -proc:none Config.java`. Running
+`javap -p -s Config` shows both a private final String[] field named
+rest and a public String[] rest() method. Both pins omit them. This
+does not validate the builder or the full file.
+
+Strict [review](depth-reviews.csv) remains blocked: 703 release and
+693 development relationships lack evidence, with another six
+unsupported per pin. Diagnostics, 35 basic cases and 18 dispatch cases
+were unchanged from 142. See [ADR 174](../docs/adr/174.md).

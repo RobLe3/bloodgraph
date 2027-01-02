@@ -121,6 +121,7 @@ stamp = hashlib.sha256(
     + (adapter.parent / "c_linkage.rs").read_bytes()
     + (adapter.parent / "cpp_calls.rs").read_bytes()
     + (adapter.parent / "cpp_sites.rs").read_bytes()
+    + (adapter.parent / "java_records.rs").read_bytes()
     + (adapter.parent / "php_functions.rs").read_bytes()
     + (adapter.parent / "objc_messages.rs").read_bytes()
     + (adapter.parent / "lua_tables.rs").read_bytes()
@@ -135,6 +136,29 @@ if not marker.exists() or marker.read_text() != stamp:
     if proc.wait():
         raise SystemExit("missing pinned CodeGraph revision")
     embedded_kernel.apply(out, adapter)
+    java = out / "src/java.rs"
+    source = java.read_text()
+    for before, after in (
+        ("        let (mut taken_methods, mut taken_fields) = self.declared_member_names(record_row);",
+         "        self.bg_record_accessors(record_node, &mut taken_methods);"),
+        ("""            if param.kind() != "formal_parameter" {
+                continue;
+            }
+            let (Some(name_node), Some(type_node)) =
+                (param.child_by_field_name("name"), param.child_by_field_name("type"))
+            else {
+                continue;
+            };""",
+         "            let Some((name_node, type_node, spread)) = self.bg_component(param) else { continue };"),
+        ("            let type_text = util::js_trim(self.text(type_node)).to_string();",
+         '            let type_text = if spread { format!("{type_text}[]") } else { type_text };'),
+        ("                let return_type = self.normalize_java_type(Some(type_node));",
+         "                let return_type = if spread { None } else { return_type };"),
+    ):
+        if source.count(before) != 1:
+            raise SystemExit("unexpected Java record walker: " + before)
+        source = source.replace(before, after if before.startswith("            if") else before + "\n" + after)
+    java.write_text(source + "\n" + (adapter.parent / "java_records.rs").read_text())
     for lang, visit in (("kotlin", "w.visit_node(root);"), ("scala", "w.visit(tree.root_node());")):
         walker = out / f"src/{lang}.rs"
         source = walker.read_text()
