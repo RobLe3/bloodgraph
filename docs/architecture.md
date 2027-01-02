@@ -361,3 +361,8 @@ prediction of runtime overrides.
 module requests. The script linker restricts visibility to indexed paths.
 The worker never needs an installed Perl interpreter. The separate
 development oracle traces only the two approved repository fixtures.
+
+[Clojure calls](adr/156.md) use syntax and scoped bindings in the
+extraction adapter. The ordinary resolution transaction joins calls to
+visible definitions in the indexed file set. Runtime tracing is a
+development control and does not ship with the worker.

@@ -1,0 +1,5 @@
+8 [:subtotal :charge :tax]
+6 [:charge :tax]
+18 [:floor :floor]
+6 [:subtotal]
+(subtotal) []

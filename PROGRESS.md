@@ -2,6 +2,23 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Experimental Clojure — format 125
+
+[Clojure namespace calls](benchmarks/DEPTH.md#clojure-namespace-calls)
+brought each [Quickcheck layout](benchmarks/QUICKCHECK.md) to 27/40
+complete projects, 34/40 full symbol sets and 88/120 exact calls.
+No earlier measured answer was lost. All four upgrades matched rebuilds.
+The measured worker passed 194 contracts, 51 routing tests, 492 SDK
+opens and 984 live reads. Five more full symbol sets and two more
+complete projects are needed for the breadth floors. Depth review
+still has 709/699 unresolved and six unsupported per pin.
+
+A separate offline `make test` passed (194 contracts, 169 benchmark
+tests). The launchers matched, but the suite worker `688bb3269164`
+and measured worker `7d9f9a0e3907` differed. Browser and Codex CLI
+integration were not exercised. This is not a reproducible release build.
+Local evidence: `.build/clj125/evidence.json`.
+
 ## Experimental Perl — format 124
 
 [Perl package resolution](benchmarks/DEPTH.md#perl-package-calls) brought

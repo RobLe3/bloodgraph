@@ -3514,6 +3514,76 @@ function ask {
             cli(self.root, "index")
             self.assertEqual(graph, canonical(self.root), stage)
 
+    def test_clojure_qualified_aliases_and_lexical_parameters(self):
+        tree = Path(__file__).parent / "fixtures/clojure"
+        provider = "src/ledger/fee_table.clj"
+        main = "src/ledger/cart.clj"
+        cart = (tree / main).read_text()
+        body = (tree / provider).read_text()
+        self.put("other.clj", "(ns other) (defn charge [x] x) (defn floor-price [] 77)")
+        for i, (caller, src, charge, floor) in enumerate([
+            (cart, body, 2, 2),
+            (cart.replace(":as fees", ":as costs"), body, 0, 1),
+            (cart, body.replace("defn charge", "defn- charge"), 0, 2),
+            (cart, body.replace("defn floor-price", "defn ^:private floor-price"), 2, 0),
+            (cart, body.replace("ledger.fee-table", "another"), 0, 0),
+            (cart, body[:-2], 0, 0),
+            (cart, None, 0, 0),
+            (cart, body, 2, 2),
+        ]):
+            self.put(main, caller)
+            if src is None:
+                (self.root / provider).unlink()
+            else:
+                self.put(provider, src)
+            cli(self.root, "sync" if i else "index")
+            graph = canonical(self.root)
+            self.assertEqual([f[0] for f in graph["files"] if f[3]], [provider] if i == 5 else [])
+            sym = {r[0]: (r[1], r[3]) for r in graph["symbols"]}
+            expected = [("quote-total", main, "subtotal", 5), ("shadow", main, "subtotal", 8)]
+            expected += [("quote-total", provider, "charge", line) for line in (5, 6)[:charge]]
+            expected += [("pair", provider, "floor-price", 7)] * floor
+            if i not in (5, 6):
+                expected.append(("charge", provider, "tax", 3))
+            self.assertCountEqual([(sym[a][1], *sym[b], line) for _, a, b, k, line, _ in
+                                   graph["edges"] if k == "calls"], expected, i)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), i)
+
+    def test_clojure_ambiguous_names_and_data_are_not_calls(self):
+        src = """(ns app (:require [shop :as s] [other :as o]))
+(defn fee [] 2)
+(defn direct [] (s/fee))
+(defn full [] (shop/fee))
+(defn ignored [] (quote (s/fee)) (comment (fee)) '(fee) #_(fee) "fee()")
+(defn run [fee] (fee))
+(defn read-value [] s/fee)
+(defn local [] (fee))
+"""
+        self.put("shop.clj", "(ns shop) (defn fee [] 3)")
+        self.put("other.clj", "(ns other) (defn fee [] 4)")
+        for i, (form, duplicate, external) in enumerate([
+            (src, False, ["direct", "full"]),
+            (src, True, []),
+            (src.replace(":as o", ":as s"), False, ["full"]),
+            (src.replace("[shop :as s]", "[shop :as-alias s]"), False, []),
+            (src, False, ["direct", "full"]),
+        ]):
+            self.put("app.clj", form)
+            if duplicate:
+                self.put("src/shop.clj", "(ns shop) (defn fee [] 0)")
+            else:
+                (self.root / "src/shop.clj").unlink(missing_ok=True)
+            cli(self.root, "sync" if i else "index")
+            graph = canonical(self.root)
+            sym = {r[0]: (r[1], r[3]) for r in graph["symbols"]}
+            self.assertCountEqual([(sym[a][1], *sym[b]) for _, a, b, k, _, _ in
+                                   graph["edges"] if k == "calls"],
+                                  [("local", "app.clj", "fee")] +
+                                  [(n, "shop.clj", "fee") for n in external], i)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), i)
+
     def test_perl_package_scopes_and_static_loads(self):
         tree = Path(__file__).parent / "fixtures/perl"
         module = "lib/Market/Cost.pm"

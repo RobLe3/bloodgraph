@@ -155,3 +155,4 @@
 - [153 Resolve package objects before inferring instance calls](153.md)
 - [154 Keep declared instance receivers distinct from package objects](154.md)
 - [155 Resolve Perl functions through indexed module paths](155.md)
+- [156 Resolve Clojure calls from namespace and lexical evidence](156.md)

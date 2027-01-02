@@ -1034,3 +1034,15 @@ missed an explicit call with a literal library path. Keep broader Perl
 support open: runtime search paths, overloaded imports, object methods,
 dynamic calls and lexical scope are not fully modeled. A missing caller
 does not establish that a function is unused.
+
+### CLJ-NS · #29 · missing Clojure namespace calls
+
+At 9c7a7a3 on macOS ARM64, index the [cart fixture](../tests/fixtures/clojure/src/ledger/cart.clj)
+and its fee table. The file registry omitted both. This hides callers
+from navigation. Require seven directed sites, correct alias and private
+visibility, no calls from quoted data or shadowed names, and exact
+incremental rebuilds after conflicts, deletion and recovery.
+
+**125:** [Both contracts passed](../benchmarks/DEPTH.md#clojure-namespace-calls)
+after correcting the initial root traversal. Broader Clojure semantics
+remain open, including macros, nonstandard classpaths and destructuring.

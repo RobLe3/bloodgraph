@@ -1,4 +1,5 @@
 mod bash;
+pub(crate) mod clojure;
 mod perl;
 pub(crate) mod ocaml;
 pub(crate) mod scripts;
@@ -89,7 +90,7 @@ impl Parsed {
 
     pub fn prepare(mut self, path: &str) -> Self {
         if let Ok(src) = &self.data {
-            if !matches!(self.lang, "blood" | "ocaml" | "tcl" | "perl" | "bash") {
+            if !matches!(self.lang, "blood" | "ocaml" | "tcl" | "perl" | "clojure" | "bash") {
                 self.kernel = Some(extract(path, src, self.lang));
             }
         }
@@ -101,6 +102,9 @@ impl Parsed {
         let lang = self.lang;
         if lang == "bash" {
             return bash::store(db, path, &src);
+        }
+        if lang == "clojure" {
+            return clojure::store(db, path, &src);
         }
         if lang == "perl" {
             return perl::store(db, path, &src);

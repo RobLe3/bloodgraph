@@ -16,12 +16,12 @@ from edit_guards import ARCHIVE, ROOT, digest
 from language_cells import indexed
 
 
-def script_fixtures(archive, language, paths):
+def script_fixtures(archive, language, paths, *, group="dynamic", decoy="zone_rate"):
     with archive.open("rb") as f:
         if hashlib.file_digest(f, "sha256").hexdigest() != ARCHIVE:
             raise ValueError("unrecognized archive")
         with zipfile.ZipFile(f) as z:
-            code = ast.parse(z.read("Bloodgraph-108-Evidence/testnext/probe_dynamic.py"))
+            code = ast.parse(z.read(f"Bloodgraph-108-Evidence/testnext/probe_{group}.py"))
             rows = json.loads(gzip.decompress(z.read(ROOT + "languages.json.gz")))
     call, = [n for n in ast.walk(code) if isinstance(n, ast.Call) and
              isinstance(n.func, ast.Name) and n.func.id == "add" and n.args and
@@ -30,7 +30,7 @@ def script_fixtures(archive, language, paths):
         files = {path: dedent(src).strip() + "\n" for path, src in zip(
             paths, map(ast.literal_eval, call.args[2:5]), strict=True)}
         if variant == "distinct":
-            files[paths[2]] = files[paths[2]].replace("zone_rate", "zone_ratex")
+            files[paths[2]] = files[paths[2]].replace(decoy, decoy + "x")
         row, = [r for r in rows if r["language"] == language and r["variant"] == variant]
         if {p: hashlib.sha256(s.encode()).hexdigest() for p, s in files.items()} != row["bytes"]:
             raise ValueError("fixture identity mismatch")

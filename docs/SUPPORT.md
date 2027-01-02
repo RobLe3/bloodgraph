@@ -436,3 +436,9 @@ or rebuild separately from source.
 existing Python rows and workspace identity, added the six expected
 Perl calls and matched rebuilds. The older writer rejected the new
 index without mutation. Restore a matching pair and backup to roll back.
+
+**Format 125.** Adds Clojure discovery and scoped references. Four
+isolated 124→125 syncs preserved prior Python facts and workspace
+identity and matched clean rebuilds, in both creation orders under
+the root and `src/`. Old writers refused the upgraded indexes without
+mutation. Restore the matching pair and backup to roll back.

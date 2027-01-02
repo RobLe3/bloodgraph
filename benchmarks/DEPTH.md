@@ -2091,3 +2091,45 @@ each output row. Both layouts of the 40-project panel gained just Perl.
 The six separate depth exports stayed byte-identical to 123. Strict
 review still blocks release: 709/699 unresolved and six unsupported per
 pin. Evidence: `.build/perl124/evidence.json`, measured pair `second`.
+
+## Clojure namespace calls
+
+[Decision](../docs/adr/156.md) · [Directed comparison](clojure-calls-v125.jsonl) ·
+[Breadth](breadth-v125.csv) · [Trace](clojure-trace.out)
+
+On macOS ARM64, format 124 and both pinned CodeGraph builds discovered
+none of the three Clojure files. Format 125 found eight definitions and
+3/3 expected calls with no extras in each layout. A parameter read is
+not a call. The decoy rename tests collision handling, not independent
+coverage. Do not compare elapsed time against an empty index.
+
+A separate [cart fixture](../tests/fixtures/clojure/src/ledger/cart.clj)
+exercises two arities, private and public functions, a referred name,
+duplicate calls on one line, sequential binding and quoted data.
+Clojure 1.12.2 on OpenJDK 27.0.1.1 traced eight nested invocations from
+five entries. These correspond to seven static sites: the tax call in
+charge executes twice. The graph preserved both calls to floor-price.
+Four upgrades matched rebuilds and retained existing Python facts.
+
+To repeat, use the reviewed 108 archive, pinned references, Node 24,
+matching pairs and a new output directory. In a separate disposable
+directory copy `tests/fixtures/clojure/src`, the [probe](clojure_trace.clj)
+and the [hash list](clojure-trace.sha256). Put the three named Maven
+Central jars under `jars/` and no other files on the classpath. Verify
+the inputs before running the probe. Never run unrelated project code.
+
+```sh
+python3 -B benchmarks/clojure_calls.py --archive "$ARCHIVE" --builds "$BUILDS" \
+  --node "$NODE24" --baseline-dir "$V124" --bin-dir "$V125" \
+  --evidence "$OUT/clojure" > "$OUT/clojure.jsonl"
+python3 -B tests/test_contracts.py -k test_clojure_
+(cd "$TRACE" && shasum -a 256 -c clojure-trace.sha256 && \
+  java -Xmx128m -cp 'jars/*:src' clojure.main clojure_trace.clj >actual)
+cmp "$TRACE/actual" benchmarks/clojure-trace.out
+```
+
+The archive is data only. Review each comparison row. The first
+candidate read nested value fields at the root and failed both
+contracts. The retained build walks named root children. All six
+separate depth exports stayed byte-identical to 124. Strict review
+still fails. Local evidence: `.build/clj125/evidence.json`, pair `second`.

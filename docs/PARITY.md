@@ -428,3 +428,7 @@ bridges or an entire build system.
 [Perl, format 124](../benchmarks/DEPTH.md#perl-package-calls): 3/3 expected
 calls and a clear noncall in each layout. Both pinned references discovered
 zero files. This is additional experimental coverage, not a speed win.
+
+[Clojure, format 125](../benchmarks/DEPTH.md#clojure-namespace-calls):
+3/3 calls per layout with no extras. Neither reference discovered the
+files. This is additional experimental coverage, not parity proof.
