@@ -158,3 +158,4 @@
 - [156 Resolve Clojure calls from namespace and lexical evidence](156.md)
 - [157 Bind Zig calls by module path and declaration visibility](157.md)
 - [158 Use CFScript token boundaries for query detection](158.md)
+- [159 Resolve free-form Fortran calls by scope and module identity](159.md)

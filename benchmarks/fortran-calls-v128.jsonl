@@ -1,0 +1,9 @@
+{"archive": "5caa37e579a6c8cc9abc1690f03610f1d51b5edc0eb0136405bca9f15b0a3d42", "pins": {"release": "1dd70eb2f9987e2110f8962557f467f6107a94ae", "development": "84428f9836c126e8fff812c0e4bb592d0bc3f13f"}, "workers": {"baseline": "823690a940b6a2b97f741f4b0ad5f39597010dbdc605f0e86051f013ab9bb0de", "bloodgraph": "7e2245547d7844245584177ed4c14551b711d776da1dc6b70a49d96233fb47b4"}}
+{"engine": "baseline", "variant": "duplicate", "indexed": 0, "status": "undiscovered"}
+{"engine": "bloodgraph", "variant": "duplicate", "matched": 3, "missing": [], "extra": []}
+{"engine": "release", "variant": "duplicate", "indexed": 0, "status": "undiscovered"}
+{"engine": "development", "variant": "duplicate", "indexed": 0, "status": "undiscovered"}
+{"engine": "baseline", "variant": "distinct", "indexed": 0, "status": "undiscovered"}
+{"engine": "bloodgraph", "variant": "distinct", "matched": 3, "missing": [], "extra": []}
+{"engine": "release", "variant": "distinct", "indexed": 0, "status": "undiscovered"}
+{"engine": "development", "variant": "distinct", "indexed": 0, "status": "undiscovered"}

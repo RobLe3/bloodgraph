@@ -738,12 +738,12 @@ Fortran, F#, Tcl, Perl, Elixir or Bash. This set extends beyond the
 before assigning causes. Require at least 39/40 complete symbol sets and
 29/40 complete projects per layout, including the negative controls.
 
-**Formats 126–127:** [35/40 full symbol sets and 28/40 complete
+**Format 128:** [36/40 full symbol sets and 29/40 complete
 projects](../benchmarks/QUICKCHECK.md) in both layouts. The remaining
-zero-definition cases are Haskell, Julia, Fortran, F# and Elixir.
+zero-definition cases are Haskell, Julia, F# and Elixir.
 C#, Swift, Pascal, Erlang, Visual Basic .NET, Solidity and R have all
 eight expected symbols but miss both external calls. Keep these seven
-resolution problems separate from discovery. [Per-project results](../benchmarks/breadth-v126.csv).
+resolution problems separate from discovery. [Per-project results](../benchmarks/breadth-v128.csv).
 
 ### PY-ALIAS-WRITE · #29 · assigned imports disappear
 
@@ -1096,3 +1096,17 @@ after aligning the boundary check with the pinned lexer. All ten
 extra references disappeared. Four upgrades retained identical edges
 and matched rebuilds. The bounded regression passes. Broader framework
 coverage and the newer upstream behavior remain separate checks.
+
+### FORT-USE · #29 · missing and misdirected module callers
+
+On macOS ARM64, index the [fixture](../tests/fixtures/fortran/cart.f90)
+with [its provider](../tests/fixtures/fortran/rates.f90). Format 127
+(5be7038) did not recognize these files. The first 128 worker followed
+the imported Fee from nested instead of the internal fee. That false
+caller could misdirect an impact analysis. GNU Fortran emitted a local
+procedure. The corrected resolver checks the nearest procedure scope
+first. Require eight exact sites including both calls on line 7,
+no false targets, and sync matching rebuild after provider changes.
+[These checks pass](../benchmarks/DEPTH.md#fortran-module-calls).
+Broader support remains open: main programs, generic interfaces,
+optional arguments, transitive exports and type-bound dispatch.

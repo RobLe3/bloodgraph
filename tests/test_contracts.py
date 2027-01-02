@@ -3557,6 +3557,74 @@ function ask {
             cli(self.root, "index")
             self.assertEqual(graph, canonical(self.root), stage)
 
+    def test_fortran_module_procedures_and_incremental_visibility(self):
+        tree = Path(__file__).parent / "fixtures/fortran"
+        rates = (tree / "rates.f90").read_text()
+        self.put("cart.f90", (tree / "cart.f90").read_text())
+        self.put("alt.f90", rates.replace("Rates", "Other"))
+        for stage, source in enumerate([
+            rates, rates.replace("Fee, Apply", "Apply"), rates.replace("Rates", "Changed"),
+            rates.replace("end module", "integer function oops("), None, rates,
+        ]):
+            if source is None:
+                (self.root / "rates.f90").unlink()
+            else:
+                self.put("rates.f90", source)
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            self.assertEqual([f[0] for f in graph["files"] if f[3]], ["rates.f90"] if stage == 3 else [])
+            sym = {r[0]: (r[1], r[3]) for r in graph["symbols"]}
+            expected = [("cart.f90", "reduced", "cart.f90", "total", 13),
+                        ("cart.f90", "nested", "cart.f90", "fee", 26)]
+            for path in ["alt.f90"] + ([] if stage in (3, 4) else ["rates.f90"]):
+                expected += [(path, "Fee", path, "Offset", 8), (path, "Apply", path, "Fee", 16)]
+            if stage in (0, 1, 5):
+                expected.append(("cart.f90", "total", "rates.f90", "Apply", 8))
+            if stage in (0, 5):
+                expected += [("cart.f90", "total", "rates.f90", "Fee", 7)] * 2
+                expected.append(("cart.f90", "reduced", "rates.f90", "Fee", 13))
+            self.assertCountEqual([(*sym[a], *sym[b], line) for _, a, b, k, line, _ in
+                                   graph["edges"] if k == "calls"], expected, stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_fortran_import_conflicts_and_non_calls(self):
+        provider = (Path(__file__).parent / "fixtures/fortran/rates.f90").read_text()
+        self.put("rates.f95", provider)
+        self.put("other.f90", provider.replace("Rates", "Other"))
+        self.put("driver.f90", """module driver
+use Rates
+contains
+integer function go()
+go = fee(1) + offset(1)
+end function
+integer function wrong()
+call Fee(2)
+wrong = fee() + apply(2) + obj%fee(3)
+end function
+integer function local()
+integer :: fee(5)
+local = fee(2)
+end function
+integer function ambiguous()
+use rates, only: p => fee
+use other, only: p => fee
+ambiguous = p(1)
+end function
+end module
+""")
+        for stage, dup in enumerate([False, True, False]):
+            self.put("shadow.f90", provider if dup else "module empty\nend module\n")
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            self.assertFalse(any(f[3] for f in graph["files"]))
+            sym = {r[0]: (r[1], r[3]) for r in graph["symbols"]}
+            self.assertCountEqual([(sym[a][1], *sym[b]) for p, a, b, k, _, _ in
+                                   graph["edges"] if k == "calls" and p == "driver.f90"],
+                                  [] if dup else [("go", "rates.f95", "Fee")])
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
     def test_zig_module_visibility_and_alias_recovery(self):
         tree = Path(__file__).parent / "fixtures/zig"
         for path in tree.rglob("*.zig"):

@@ -25,6 +25,12 @@ name collision. It is not a second set of independent projects.
 | 125 | 27/40 | 88/120 | 34/40 | 12/12 | pass |
 | 126 | 28/40 | 91/120 | 35/40 | 12/12 | pass |
 | 127 | 28/40 | 91/120 | 35/40 | 12/12 | pass |
+| 128 | 29/40 | 94/120 | 36/40 | 12/12 | pass |
+
+Format 128 added [Fortran](DEPTH.md#fortran-module-calls) in both layouts.
+Eight more symbols and three more calls moved each layout to the
+29-project floor. No previously correct case regressed. Neither layout
+has reached 39 full symbol sets. Report: `.build/fortran128/quick/128.json`.
 
 Format 127 preserved all measured 126 results. The
 [CFScript correction](FRAMEWORKS.md#cfscript-query-boundaries) is a
@@ -94,9 +100,9 @@ matching launcher/worker pair. Choose a new JSON filename. Use the
 duplicate layout for triage and both layouts before retaining a build.
 
 ```sh
-python3 -I -B "$QUICKCHECK" --bg "$V127/bloodgraph" --format 127 \
-  --jobs 1 --guard --both --out "$OUT/127.json"
-python3 -B benchmarks/quickcheck.py "$OUT/126.json" "$OUT/127.json"
+python3 -I -B "$QUICKCHECK" --bg "$V128/bloodgraph" --format 128 \
+  --jobs 1 --guard --both --out "$OUT/128.json"
+python3 -B benchmarks/quickcheck.py "$OUT/127.json" "$OUT/128.json"
 ```
 
 Generate the earlier file with its own pair and format number. The

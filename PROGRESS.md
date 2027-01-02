@@ -2,6 +2,28 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Experimental Fortran — format 128
+
+[Both layouts](benchmarks/QUICKCHECK.md) reached the 29/40 complete
+project floor, up from 28/40. Full symbol sets rose to 36/40 and
+exact calls to 94/120 with no wrong targets or lost answers. Three
+more full symbol sets are needed. Haskell, Julia, F# and Elixir
+still have no coverage here.
+
+[Fortran](benchmarks/DEPTH.md#fortran-module-calls) matched eight
+compiler sites after correcting a nested shadowing error. Four upgrades
+matched rebuilds. The measured pair passed 200 contracts, 51 routing
+tests, 492 SDK opens and 984 live reads. The worker grew by 6,740,848
+bytes. No speed or memory claim follows. Strict depth review remains
+blocked at 709/699 unresolved and six unsupported cases per pin.
+
+Offline `make test` passed (200 contracts and 176 benchmark tests).
+Both Python controls retained 1,500/1,500 calls on the measured pair.
+The launchers matched, but the suite worker `3452164998ca` and
+measured worker `7e2245547d78` differed. Browser and Codex CLI were
+not exercised. This is not distribution qualification.
+Local evidence: `.build/fortran128/evidence.json`.
+
 ## CFScript query boundaries — format 127
 
 [Reference checks](benchmarks/FRAMEWORKS.md#cfscript-query-boundaries)

@@ -2183,3 +2183,49 @@ The first local scan flagged a fixture digest beside `billing/api.zig`.
 The [report](zig-calls-v126.jsonl) now labels paths and SHA-256 values
 separately. A rerun retained all hashes and answers. Supplemental
 evidence: `.build/zig126-report/evidence.json`.
+
+## Fortran module calls
+
+On macOS ARM64, [format 128](fortran-calls-v128.jsonl) recovered
+3/3 calls without extras in each archived layout. Format 127 and both
+CodeGraph pins indexed zero Fortran files. The [80 rows](breadth-v128.csv)
+changed only for Fortran, including a correctly recognized noncall.
+All six separate CodeGraph depth exports were unchanged.
+
+The independent [cart](../tests/fixtures/fortran/cart.f90) and
+[rates](../tests/fixtures/fortran/rates.f90) fixture checks eight
+procedure calls. GNU Fortran 15.3 lowered two same-line aliases to
+Fee, retained the subroutine call and nested argument, treated the
+dummy array as data and selected the internal fee in nested.
+Removing Fee from the public list rejected all three imports.
+The first worker incorrectly chose the module function inside nested.
+The corrected worker matched all eight sites, with no extras.
+Nine fixture states matched clean rebuilds, including duplicate
+providers, missing and malformed source, privacy and restoration.
+
+Reproduce with a disposable output directory and only these trusted
+compiler inputs. The local run used the GNU front end f951 from
+conda-forge osx-arm64 gfortran_impl_osx-arm64-15.3.0-hc97e033_10
+(package SHA-256 `5844de4295f2df37521e91b5de6580abb19201194a07aa42c1b999ff33789882`).
+The LFortran alternative lacked a required xeus library and supplied
+no evidence. Use the same input archive and pins as for Zig.
+
+```sh
+cp tests/fixtures/fortran/*.f90 "$OUT/"
+(cd "$OUT" && for unit in rates cart; do
+  "$F951" "$unit.f90" -quiet -ffree-form -fdump-tree-original="$unit.tree" -o /dev/null || exit 1
+done)
+python3 -B benchmarks/fortran_calls.py --archive "$ARCHIVE" --builds "$BUILDS" \
+  --node "$NODE24" --baseline-dir "$V127" --bin-dir "$V128" \
+  --evidence "$OUT/fortran" > "$OUT/fortran.jsonl"
+python3 -B tests/test_contracts.py -k test_fortran_
+```
+
+Inspect the compiler dumps and compare call identities, not just totals.
+The adapter handles free-form module procedures in .f90, .f95, .f03,
+.f08 and .f18 files and uppercase equivalents. Preprocessor directives
+or syntax errors trigger a partial-result warning. Main programs,
+fixed form, generic interfaces, re-exports, optional arguments and
+type-bound dispatch are not qualified. Never infer absence of callers
+from successful parsing. Local evidence: `.build/fortran128/evidence.json`
+(measured pair `second`, compiler dumps in `refine`).

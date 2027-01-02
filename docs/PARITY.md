@@ -449,3 +449,8 @@ and Swift multiline comment changes need separate checks.
 [Format 127](../benchmarks/FRAMEWORKS.md#cfscript-query-boundaries) fixed
 the local CFML-SPACE reproduction and retained all seven prefixed names.
 This comparison uses the original pins, not the changing upstream head.
+
+[Format 128](../benchmarks/DEPTH.md#fortran-module-calls) linked all
+three Fortran calls in both layouts with no extra targets. Neither
+CodeGraph pin discovered these files. This is additional coverage,
+not a speed comparison or progress on the 35-family discrepancy ledger.

@@ -454,3 +454,9 @@ indexes without mutation. Restore a matching pair and backup to revert.
 other recorded rows. Each matched a clean rebuild. The previous binary
 rejected the upgraded index without mutation. Restore a consistent
 backup with its older binary pair to roll back.
+
+**Format 128.** Adds free-form Fortran module procedures. Four disposable
+127→128 upgrades (two file creation orders, LF and CRLF) added eight
+call sites, retained the existing Python rows and matched clean rebuilds.
+Read-only access before upgrade and downgrade writes were refused.
+This is a fixture check, not authorization to migrate a live index.

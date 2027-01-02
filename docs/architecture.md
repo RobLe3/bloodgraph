@@ -374,3 +374,9 @@ development compiler audit does not ship with the worker.
 [CFScript query detection](adr/158.md) uses the grammar's Unicode
 separator rules in the build-copy adapter. Neither the original source
 bytes nor CodeGraph's checkout are rewritten.
+
+[Fortran module association](adr/159.md) belongs to the native syntax
+adapter and transaction-local linker. The adapter records the enclosing
+procedure or imported module for each supported call. The linker checks
+uniqueness, access, procedure kind and argument count. Blood clients
+continue to consume ordinary call edges. No compiler runs during indexing.
