@@ -426,7 +426,9 @@ fn decode(
         {
             return Err("invalid reference flags".into());
         }
-        let kind = if (173..=174).contains(&r[4]) && matches!(language(path), Some("csharp" | "vbnet")) {
+        let kind = if (170..=172).contains(&r[4]) && language(path) == Some("solidity") {
+            ["sol_import", "sol_member", "sol_call"][(r[4] - 170) as usize]
+        } else if (173..=174).contains(&r[4]) && matches!(language(path), Some("csharp" | "vbnet")) {
             ["net_member", "net_call"][(r[4] - 173) as usize]
         } else if (175..=179).contains(&r[4])
             && matches!(language(path), Some("kotlin" | "scala"))

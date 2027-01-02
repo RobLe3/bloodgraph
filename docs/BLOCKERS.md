@@ -738,12 +738,12 @@ Fortran, F#, Tcl, Perl, Elixir or Bash. This set extends beyond the
 before assigning causes. Require at least 39/40 complete symbol sets and
 29/40 complete projects per layout, including the negative controls.
 
-**Format 135:** [40/40 full symbol sets and 37/40 complete
+**Format 136:** [40/40 full symbol sets and 38/40 complete
 projects](../benchmarks/QUICKCHECK.md) in both layouts. Both floors pass.
 No project in this panel lacks an expected definition.
-Swift, Solidity and R have all
-eight expected symbols but miss both external calls. Keep these three
-resolution problems separate from discovery. [Per-project results](../benchmarks/breadth-v135.csv).
+Swift and R have all
+eight expected symbols but miss both external calls. Keep these two
+resolution problems separate from discovery. [Per-project results](../benchmarks/breadth-v136.csv).
 
 ### PY-ALIAS-WRITE · #29 · assigned imports disappear
 
@@ -1186,7 +1186,10 @@ reproduction and raw facts: `.build/fsharp132/inspect3.sh` and
   is absent, not unknown. Checking explicit call syntax recovers 4/4
   unit and 6/6 inheritance sites. Preserve both compiler controls and
   reject private targets. Includes and conditionals remain open.
-- Solidity: verify named imports, relative paths and library visibility.
+- Solidity: [format 136](../benchmarks/DEPTH.md#solidity-named-imports)
+  restores both sites via named imports, relative paths and library
+  visibility. See SOL-PARTIAL and SOL-RESULT below for two failures
+  that passed the panel.
 - R: prove which environment received the sourced functions without
   evaluating workspace code.
 - Swift: require same-module evidence and keep the no-manifest case
@@ -1263,3 +1266,25 @@ positions, no false variable, unchanged function extraction, and
 negative cases for macros, strings, comments and lookalike names.
 Verify incremental edits against rebuilds. Local evidence for both
 findings: `.build/dotnet135/compat.log` and `compat/`.
+
+### SOL-PARTIAL · #29 · malformed provider still trusted
+
+On macOS ARM64, the first 136 worker reported zero incomplete files
+after replacing a library method body with `return ( ;`. The pinned
+walker warned only if it recovered no symbols. That left a cross-file
+call that looked valid. The worker now reports partial results and
+excludes both damaged callers and providers from this join. Require
+the [contract test](../tests/test_contracts.py) to preserve symbols,
+withdraw the edge on either error, restore it on repair and match
+rebuilds. Grammar gaps may also trigger a warning on valid syntax.
+
+### SOL-RESULT · #29 · named result shadows an imported library
+
+On the same host, both early 136 workers assigned `Cart::result` to
+`Rates::fee` instead of `IFees::fee` in [Cart.sol](../tests/fixtures/solidity/shop/Cart.sol).
+This misdirected callers despite a passing breadth panel. The walker
+counted input parameters but ignored named returns. Bind both kinds
+in the body without changing input arity. Require all seven
+[compiler identities](../benchmarks/solidity-oracle.json) including
+both interface declarations at their call sites. Branch-dependent
+receiver flow and runtime implementations are outside this check.

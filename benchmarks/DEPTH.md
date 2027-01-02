@@ -12,7 +12,7 @@ python3 benchmarks/dispatch_sites.py --node "$NODE24" --diagnose
 
 All inputs live in disposable copies. No downloaded project is run. Read the CSV values: successful execution means the audit ran, not that parity passed.
 
-[Latest depth review (v110)](#pascal-explicit-calls) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
+[Latest matrix (v136)](#solidity-named-imports) · [Depth review (v110)](#pascal-explicit-calls) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
 
 ## Three different questions
 
@@ -2528,3 +2528,48 @@ Local evidence: `.build/dotnet135/evidence.json` (pair `second`).
 The first Quickcheck wrapper stopped before execution because a
 version substitution changed a digit in the expected archive hash.
 The corrected runs used the original pinned checksum.
+
+## Solidity named imports
+
+On macOS ARM64, [the matched replay](solidity-calls-v136.jsonl)
+went from 1/3 in format 135 to 3/3 in 136 in each layout, matching
+both pins. The two recovered calls go to `Paints.sol`, not the decoy.
+[All 80 rows](breadth-v136.csv) preserve the earlier positives and
+noncalls. Both layouts use the same projects.
+
+The separate [solc AST](solidity-oracle.json) identifies seven calls:
+five library sites, including two identical calls on one line, and two
+calls to a declared interface. The first worker still linked a provider
+with a broken return expression. The second reported the error but
+both workers incorrectly bound a named result to the library. Neither
+failure was visible in the panel. The third matches all seven sites.
+The three [contracts](../tests/test_contracts.py) compare 17 states
+to rebuilds, including provider removal, alias and visibility edits,
+ambiguous imports, shadowing, partial syntax trees and repairs.
+
+The [depth matrix](depth-v136.csv) changes only the diagnostic count
+from [v116](depth-v116.csv). Both pins report no warnings on the two
+[affected files](diagnostics-v136.csv). In `broken-shapes.sol` the
+import has no source; `broken-wide.sol` has non-ASCII identifiers.
+Bloodgraph now warns on both while preserving 31 and 7 shared nodes,
+respectively. The warning describes parser recovery, not compiler
+rejection of every construct. The relationship inventory is unchanged:
+709/699 unresolved and six unsupported per pin. [Scope and limits](../docs/adr/167.md).
+
+To reproduce, use the format 108 evidence ZIP as `ARCHIVE`, the pinned
+reference builds as `BUILDS`, both Bloodgraph binary directories, Node
+24 and a fresh absolute output directory. The oracle verifies the pinned
+compiler digest before loading it. Only the two checked-in sources go
+to the compiler. No import callback, execution or deployment is needed.
+
+```sh
+curl -fsSL 'https://raw.githubusercontent.com/ethereum/solc-bin/gh-pages/bin/soljson-v0.8.30+commit.73712a01.js' -o "$OUT/soljson.cjs"
+"$NODE24" benchmarks/solidity_oracle.cjs "$OUT/soljson.cjs" > "$OUT/oracle.json"
+cmp "$OUT/oracle.json" benchmarks/solidity-oracle.json
+python3 -B benchmarks/solidity_calls.py --archive "$ARCHIVE" --builds "$BUILDS" \
+  --node "$NODE24" --baseline-dir "$V135" --bin-dir "$V136" \
+  --evidence "$OUT/solidity" > "$OUT/solidity.jsonl"
+python3 -B tests/test_contracts.py -k test_solidity_
+```
+
+Local evidence: `.build/solidity136/evidence.json` (pair `third`).

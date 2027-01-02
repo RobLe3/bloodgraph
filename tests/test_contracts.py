@@ -3557,6 +3557,100 @@ function ask {
             cli(self.root, "index")
             self.assertEqual(graph, canonical(self.root), stage)
 
+    def test_solidity_partial_trees_and_shadowed_state_do_not_bind(self):
+        provider = "library Rates { function fee() internal pure returns (uint) { return 7; } }"
+        caller = """import {Rates} from "./Rates.sol";
+interface IX { function fee() external view returns (uint); }
+contract Trial {
+    function valid() external pure returns (uint) { return Rates.fee(); }
+}
+contract WithState {
+    IX Rates;
+    function shadow() external view returns (uint) { return Rates.fee(); }
+}
+"""
+        for i, bad in enumerate([None, "Rates.sol", "User.sol", None]):
+            for name, text in [("Rates.sol", provider), ("User.sol", caller)]:
+                self.put(name, text.replace("return ", "return ( ") if name == bad else text)
+            summary = cli(self.root, "sync" if i else "index")
+            self.assertEqual(summary["incomplete"], int(bool(bad)), i)
+            graph = canonical(self.root)
+            self.assertEqual([r[0] for r in graph["files"] if r[3]], [bad] if bad else [])
+            names = {r[0]: r[4] for r in graph["symbols"]}
+            self.assertIn("Rates::fee", names.values())
+            self.assertCountEqual([(names[a], names[b]) for _, a, b, k, _, _ in
+                                   graph["edges"] if k == "calls"],
+                                  [] if bad else [("Trial::valid", "Rates::fee")], i)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), i)
+
+    def test_solidity_library_and_interface_imports_follow_sync(self):
+        tree = Path(__file__).parent / "fixtures/solidity"
+        caller = (tree / "shop/Cart.sol").read_text()
+        provider = (tree / "lib/Rates.sol").read_text()
+        self.put("other/Rates.sol", provider)
+        for stage, source in enumerate([
+            provider, provider.replace("fee() internal", "fee() private"),
+            provider.replace("library Rates", "library Different"),
+            None, provider, provider, provider,
+        ]):
+            if source is None:
+                (self.root / "lib/Rates.sol").unlink()
+            else:
+                self.put("lib/Rates.sol", source)
+            self.put("shop/Cart.sol", caller.replace("../lib/", "../other/") if stage == 4 else
+                     caller.replace("Rates as Charges", "Rates as Pay") if stage == 5 else caller)
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            self.assertFalse(any(f[3] for f in graph["files"]))
+            sym = {r[0]: (r[1], r[4], r[5]) for r in graph["symbols"]}
+            path = "other/Rates.sol" if stage == 4 else "lib/Rates.sol"
+            expected = [("Cart::indirect", 19, "shop/Cart.sol", "IFees::fee", 6),
+                        ("Cart::result", 23, "shop/Cart.sol", "IFees::fee", 6)]
+            if stage != 3:
+                expected.append(("Cart::base", 16, path, "Units::base", 5))
+            if stage in (0, 1, 4, 6):
+                expected += [("Cart::total", 10, path, "Rates::extra", 10),
+                             ("Cart::total", 10, path, "Rates::fee", 8)]
+            if stage in (0, 4, 6):
+                expected += [("Cart::twice", 13, path, "Rates::fee", 9)] * 2
+            self.assertCountEqual([(sym[a][1], line, *sym[b]) for _, a, b, k, line, _ in
+                                   graph["edges"] if k == "calls"], expected, stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_solidity_ambiguous_imports_overloads_and_local_shadows(self):
+        rates = """library Rates {
+    function fee(uint n) internal pure returns (uint) { return n; }
+    function fee(bytes32 n) internal pure returns (uint) { return 9; }
+    function tax() internal pure returns (uint) { return 2; }
+}
+"""
+        self.put("Rates.sol", rates)
+        self.put("alt/Rates.sol", rates)
+        body = """contract Audit {
+    function only() public pure returns (uint) { return Rates.tax(); }
+    function value() public pure { Rates.tax; }
+    function args() public pure returns (uint) { return Rates.tax(1); }
+    function ambiguous() public pure returns (uint) { return Rates.fee(5); }
+    function local() public pure returns (uint) { uint Rates = 1; return Rates.tax(); }
+}
+"""
+        for i, imports in enumerate([
+            'import {Rates} from "./Rates.sol";', '',
+            'import {Rates} from "./Rates.sol"; import {Rates} from "./alt/Rates.sol";',
+            'import {Rates} from "../Rates.sol";', 'import {Rates} from "Rates.sol";',
+            'import {Rates} from "./Rates.sol";',
+        ]):
+            self.put("Audit.sol", imports + "\n" + body)
+            cli(self.root, "sync" if i else "index")
+            graph = canonical(self.root)
+            sym = {r[0]: (r[1], r[4]) for r in graph["symbols"]}
+            self.assertEqual([(sym[a][1], *sym[b]) for _, a, b, k, _, _ in graph["edges"] if k == "calls"],
+                             [("Audit::only", "Rates.sol", "Rates::tax")] if i in (0, 5) else [], i)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), i)
+
     def test_dotnet_escaped_bindings_still_shadow_type_names(self):
         tree = Path(__file__).parent / "fixtures/dotnet"
         for name in ("Rates.cs", "Hidden.cs", "Rates.vb", "Hidden.vb"):

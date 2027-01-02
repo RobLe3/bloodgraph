@@ -501,3 +501,11 @@ MSBuild project evaluation. Four 134→135 upgrades matched rebuilds
 with both file creation orders and LF or CRLF. Old-format reads by
 135 and downgrade writes by 134 were refused. See the [independent
 compiler controls](../benchmarks/DEPTH.md#c-and-vb-module-calls).
+
+**Format 136.** [Solidity](../benchmarks/DEPTH.md#solidity-named-imports)
+supports simple named relative imports and calls on declared interface
+parameters and results. Warnings can now accompany recovered symbols.
+Four 135→136 upgrades (LF/CRLF and both file orders) preserved the old
+rows and matched clean rebuilds. The new reader rejected the old index
+before sync and the old worker refused downgrade writes. Keep the
+matching pair and backup for rollback.

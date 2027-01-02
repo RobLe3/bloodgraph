@@ -2,6 +2,35 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Solidity import aliases and typed receivers — format 136
+
+[Both layouts](benchmarks/QUICKCHECK.md) have 38/40 complete projects,
+116/120 exact calls and 40/40 complete symbol sets. No previous target
+was lost and no wrong target appeared. R and Swift each miss two calls.
+Check explicit R environments next. Keep Swift compilation boundaries
+separate from filename proximity.
+
+[Solidity](benchmarks/DEPTH.md#solidity-named-imports) improved from
+1/3 to 3/3 in each layout, matching both CodeGraph pins. Two workers
+passed the panel but failed additional checks. The third warns on
+partial trees and resolves named results to interface declarations
+rather than the shadowed library. All seven compiler sites, 17 edit
+states and four upgrades passed. Two more damaged files now warn.
+The depth inventory still has 709/699 unresolved and six unsupported
+per pin. Strict review fails.
+
+The measured worker grew by 33,504 bytes. It passed 219 contracts,
+51 routing checks, 492 SDK opens, 984 live reads and two 1,500-call
+Python controls. The rejected binary pairs were removed after digest
+checks. Source snapshots, logs and the measured pair remain in
+`.build/solidity136/`.
+
+Offline `make test` passed (219 contracts and 201 benchmark tests).
+The launcher matched but the measured worker `e71f73c4e76e` and suite
+worker `045f93622b56` differ. Browser and Codex CLI integration were
+not exercised. This is development evidence, not release qualification.
+Local manifest: `.build/solidity136/evidence.json` (232 entries).
+
 ## C# and VB.NET calls — format 135
 
 [Both layouts](benchmarks/QUICKCHECK.md) now have 37/40 complete

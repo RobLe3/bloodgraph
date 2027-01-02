@@ -27,6 +27,7 @@ mod routes;
 mod ruby;
 mod rust;
 mod snapshot;
+mod solidity;
 mod workspace;
 use rusqlite::{params, Connection, OpenFlags};
 use serde_json::{json, Value};
@@ -37,7 +38,7 @@ use std::{
     path::{Component, Path},
 };
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
-const INDEX_VERSION: i32 = 135;
+const INDEX_VERSION: i32 = 136;
 const FIRST_OWNED_INDEX: i32 = 59;
 const SCHEMA: &str = concat!(
     include_str!("schema.sql"),

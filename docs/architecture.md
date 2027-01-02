@@ -416,3 +416,8 @@ between C# and VB.NET. The writer groups sibling declarations by
 language and declared namespace before resolving qualified calls.
 Embedded C# stays with the Razor reader. No assembly is loaded at
 index time.
+
+[Solidity source units](adr/167.md) keep import aliases, member roles
+and call sites in the worker. Resolution consults the current manifest
+and skips partial trees. A typed receiver can identify an interface
+declaration, not an implementation. The compiler is a test oracle only.

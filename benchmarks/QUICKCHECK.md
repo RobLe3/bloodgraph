@@ -33,6 +33,13 @@ name collision. It is not a second set of independent projects.
 | 133 | 34/40 | 108/120 | 40/40 | 12/12 | pass |
 | 134 | 35/40 | 110/120 | 40/40 | 12/12 | pass |
 | 135 | 37/40 | 114/120 | 40/40 | 12/12 | pass |
+| 136 | 38/40 | 116/120 | 40/40 | 12/12 | pass |
+
+Format 136 recovers [two Solidity calls](DEPTH.md#solidity-named-imports)
+without a loss or wrong target in either layout. [Swift and R](breadth-v136.csv)
+each lack both external calls. Two earlier workers passed this guard
+but failed additional malformed-source or shadowing controls.
+Report: `.build/solidity136/guard3/136.json`.
 
 Format 135 restores [four .NET calls](DEPTH.md#c-and-vb-module-calls)
 per layout without a loss or wrong target. [Swift, Solidity and R](breadth-v135.csv)

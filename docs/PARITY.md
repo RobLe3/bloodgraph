@@ -498,3 +498,9 @@ diff and tests and ran independent compiler examples on Bloodgraph
 134 and 135, not the new upstream executable. Both issues remain
 [open locally](BLOCKERS.md#swift-tuple--29--numeric-tuple-positions-look-like-named-callers).
 The benchmark pins have not changed.
+
+[Solidity in format 136](../benchmarks/DEPTH.md#solidity-named-imports)
+matches both pins at 3/3 in each review layout. This is not language
+parity. The broader depth comparison still has 13 reference-only
+call pairs and one Bloodgraph-only pair per pin. The new warnings
+identify partial trees without changing those counts.

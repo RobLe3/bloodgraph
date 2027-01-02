@@ -166,3 +166,4 @@
 - [164 Resolve literal Erlang calls by module, function and arity](164.md)
 - [165 Distinguish Pascal mode selection from conditional declarations](165.md)
 - [166 Resolve standalone .NET calls without changing Razor extraction](166.md)
+- [167 Resolve Solidity calls by source unit and receiver role](167.md)

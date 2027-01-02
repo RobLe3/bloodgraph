@@ -99,6 +99,7 @@ stamp = hashlib.sha256(
     + python_imports.read_bytes()
     + vb_return.read_bytes()
     + (adapter.parent / "dotnet.rs").read_bytes()
+    + (adapter.parent / "solidity.rs").read_bytes()
     + Path(embedded_kernel.__file__).read_bytes()
     + adapter.read_bytes()
     + (adapter.parent / "ruby_append.rs").read_bytes()
@@ -584,6 +585,23 @@ if not marker.exists() or marker.read_text() != stamp:
                 raise SystemExit(f"unexpected {lang} method walker")
             source = source.replace(before, after)
         walker.write_text(source + "\n" + (adapter.parent / "dotnet.rs").read_text())
+    sol = out / "src/solidity.rs"
+    source = sol.read_text()
+    for before, after in (
+        ("    fn extract_import(&mut self, node: Node<'t>) {", "        self.bg_sol_import(node);"),
+        ('self.stack.push(Scope { row, kind: "method", name });', "        self.bg_sol_method(node, row);"),
+    ):
+        if source.count(before) != 1:
+            raise SystemExit("unexpected Solidity walker")
+        source = source.replace(before, before + "\n" + after)
+    # Report recovered symbols without trusting the tree for member resolution.
+    warning = "w.arena.put(&crate::tree::no_symbols_warning(file_path))"
+    if source.count(warning) != 1:
+        raise SystemExit("unexpected Solidity diagnostic")
+    source = source.replace(warning, warning + """
+    } else if tree.root_node().has_error() {
+        w.arena.put(r#"[{"message":"Solidity syntax tree contains errors; partial results","severity":"warning","code":"parse_error"}]"#)""")
+    sol.write_text(source + "\n" + (adapter.parent / "solidity.rs").read_text())
     lib = out / "src/lib.rs"
     s = lib.read_text()
 
