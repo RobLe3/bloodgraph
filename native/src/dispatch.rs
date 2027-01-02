@@ -1,5 +1,8 @@
 // Same-file facts: both declarations and the call are in the same parser
 // input, so normal file replacement invalidates the entire proof.
+pub(crate) mod packages;
+pub(crate) mod jvm;
+pub(crate) mod swift;
 use crate::*;
 use std::collections::HashMap;
 use tree_sitter::Node;
@@ -15,20 +18,15 @@ pub fn capture(
     if lang == "dart" && sites.is_empty() {
         return Ok(());
     }
-    let probe = if lang == "java" {
-        "SELECT EXISTS(SELECT 1 FROM symbols WHERE path=? AND kind='method' GROUP BY q HAVING count(*)>1)"
-    } else {
-        "SELECT EXISTS(SELECT 1 FROM refs WHERE path=? AND kind='calls' AND instr(name,'.')>0)"
-    };
-    if sites.is_empty() && !db.query_row(probe, [path], |r| r.get::<_, bool>(0))? {
-        return Ok(());
-    }
     let mut parser = tree_sitter::Parser::new();
     parser.set_language(&codegraph_kernel::grammar_for(lang).ok_or("missing dispatch grammar")?)?;
     let tree = parser.parse(src, None).ok_or("dispatch parser stopped")?;
     let root = tree.root_node();
     if root.has_error() {
         return Ok(());
+    }
+    if matches!(lang, "java" | "go") {
+        packages::capture(db, path, lang, src, root)?;
     }
     if !sites.is_empty() {
         local_types(db, path, src, root, sites)?;
@@ -275,6 +273,64 @@ fn java(db: &Connection, path: &str, src: &str, class: Node) -> Res<()> {
     Ok(())
 }
 
+// The Dart alias walker has already excluded its own and nested
+// function-type parameters. Do not mask an unrelated alias just because
+// a different declaration in this file binds the same type parameter.
+fn dart_alias(node: Node) -> bool {
+    let mut parent = node;
+    while parent.kind() != "type_alias" {
+        let Some(p) = parent.parent() else {
+            return false;
+        };
+        parent = p;
+    }
+    parent.parent().is_some_and(|p| p.kind() == "program")
+}
+
+// A type parameter can also hide the prefix, including one declared
+// by a generic function type after its return type.
+fn dart_prefix_shadowed(mut node: Node, prefix: &str, src: &str) -> bool {
+    while let Some(parent) = node.parent() {
+        for params in parent
+            .named_children(&mut parent.walk())
+            .filter(|p| p.kind() == "type_parameters")
+        {
+            for param in params
+                .named_children(&mut params.walk())
+                .filter(|p| p.kind() == "type_parameter")
+            {
+                if param
+                    .named_children(&mut param.walk())
+                    .any(|n| n.kind() == "type_identifier" && &src[n.byte_range()] == prefix)
+                {
+                    return true;
+                }
+            }
+        }
+        if parent.kind() == "type_alias" {
+            break;
+        }
+        node = parent;
+    }
+    false
+}
+
+fn next_token(node: Node) -> Option<Node> {
+    let mut next = node.next_sibling()?;
+    while next.is_extra() {
+        next = next.next_sibling()?;
+    }
+    Some(next)
+}
+
+fn prev_token(node: Node) -> Option<Node> {
+    let mut prev = node.prev_sibling()?;
+    while prev.is_extra() {
+        prev = prev.prev_sibling()?;
+    }
+    Some(prev)
+}
+
 // A type reference needs both the parser position and a local declaration.
 // Mask type parameters throughout the file rather than guess their scope.
 // In particular an unnamed Dart extension on Map does not declare Map.
@@ -303,10 +359,12 @@ fn local_types(
             _ => (),
         }
     }
-    if declared.is_empty() {
+    let dart = path.ends_with(".dart");
+    if declared.is_empty() && !dart {
         return Ok(());
     }
     let mut positions = HashSet::new();
+    let mut aliases = HashMap::new();
     let mut masked = HashSet::new();
     let mut stack = vec![root];
     while let Some(node) = stack.pop() {
@@ -326,6 +384,25 @@ fn local_types(
             let name = &src[node.byte_range()];
             if node.parent().is_some_and(|p| p.kind() == "type_parameter") {
                 masked.insert(name);
+            } else if dart && dart_alias(node) {
+                let pos = node.start_position();
+                let col = src[node.start_byte() - pos.column..node.start_byte()]
+                    .encode_utf16()
+                    .count();
+                let site = (name, (pos.row + 1) as u32, col);
+                if let Some(dot) = prev_token(node).filter(|n| n.kind() == ".") {
+                    if let Some(prefix) = prev_token(dot).filter(|n| n.kind() == "type_identifier")
+                    {
+                        let name = &src[prefix.byte_range()];
+                        if !dart_prefix_shadowed(node, name, src) {
+                            aliases.insert(site, Some(name));
+                        }
+                    }
+                } else if declared.contains(name)
+                    && !next_token(node).is_some_and(|n| n.kind() == ".")
+                {
+                    aliases.insert(site, None);
+                }
             } else if declared.contains(name)
                 && !node.parent().is_some_and(|p| p.kind() == "qualified_type")
                 && !node.prev_sibling().is_some_and(|n| n.kind() == ".")
@@ -347,7 +424,16 @@ fn local_types(
     )?;
     let mut seen = HashSet::new();
     for &(owner, name, line, col) in sites {
-        if positions.contains(&(name, line, col))
+        if let Some(prefix) = aliases.get(&(name, line, col)) {
+            if let Some(prefix) = prefix {
+                db.execute(
+                    "INSERT INTO refs VALUES(?,?,?,'dart_library',?)",
+                    params![path, owner, format!("alias {prefix}.{name} -"), line],
+                )?;
+            } else {
+                add.execute(params![path, owner, name, line])?;
+            }
+        } else if positions.contains(&(name, line, col))
             && !masked.contains(name)
             && seen.insert((owner, name, line))
         {

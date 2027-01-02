@@ -63,6 +63,45 @@ fn inherent_chains<'a>(
     methods
 }
 
+// The kernel records only the last segment of a struct expression.
+// Recover the exact two-part path at that site, not a same-named variant
+// in another enum. Match arms and destructuring patterns are not creation.
+fn record_variant<'a>(
+    root: Node<'a>,
+    src: &'a str,
+    at: tree_sitter::Point,
+    name: &str,
+) -> Option<&'a str> {
+    let owner = root.named_descendant_for_point_range(at, at)?;
+    let path = owner.parent()?;
+    let expression = path.parent()?;
+    if owner.kind() != "identifier"
+        || owner.start_position() != at
+        || path.kind() != "scoped_type_identifier"
+        || path.child_by_field_name("path") != Some(owner)
+        || expression.kind() != "struct_expression"
+        || expression.child_by_field_name("name") != Some(path)
+        || &src[path.child_by_field_name("name")?.byte_range()] != name
+    {
+        return None;
+    }
+    // Do not assume a build configuration or expand attributes.
+    let mut scope = expression;
+    while let Some(parent) = scope.parent() {
+        if !super::children::plain(scope)
+            || (parent.kind() == "block"
+                && parent
+                    .named_children(&mut parent.walk())
+                    .any(|n| n.kind() == "inner_attribute_item"))
+        {
+            return None;
+        }
+        scope = parent;
+    }
+    let ty = &src[owner.byte_range()];
+    visible_local(owner, ty, src, false).then_some(ty)
+}
+
 pub(super) fn capture(
     db: &Connection,
     path: &str,
@@ -74,6 +113,11 @@ pub(super) fn capture(
         return Ok(());
     }
     let mut defs = HashMap::new();
+    let mut variants = HashMap::new();
+    let plain_file = !root.has_error()
+        && !root
+            .named_children(&mut root.walk())
+            .any(|n| n.kind() == "inner_attribute_item");
     for item in root.named_children(&mut root.walk()) {
         let kind = match item.kind() {
             "struct_item" => "struct",
@@ -85,6 +129,25 @@ pub(super) fn capture(
             continue;
         };
         let key = &src[name.byte_range()];
+        if kind == "enum" && plain_file && super::children::plain(item) {
+            if let Some(body) = item.child_by_field_name("body") {
+                for variant in body.named_children(&mut body.walk()) {
+                    if variant.kind() == "enum_variant"
+                        && super::children::plain(variant)
+                        && variant
+                            .child_by_field_name("body")
+                            .is_some_and(|fields| fields.kind() == "field_declaration_list")
+                    {
+                        if let Some(id) = variant.child_by_field_name("name") {
+                            variants
+                                .entry((key, &src[id.byte_range()]))
+                                .and_modify(|v| *v = None)
+                                .or_insert(Some(variant.start_position().row + 1));
+                        }
+                    }
+                }
+            }
+        }
         defs.entry(key)
             .and_modify(|v| *v = None)
             .or_insert(Some((kind, item.start_position().row + 1)));
@@ -109,9 +172,11 @@ pub(super) fn capture(
         } else {
             site_name
         };
-        let Some(&Some((target, start))) = defs.get(name) else {
+        let check_variant = kind == "instantiates" && !variants.is_empty();
+        let definition = defs.get(name).copied().flatten();
+        if definition.is_none() && !check_variant {
             continue;
-        };
+        }
         let Some(row) = line.checked_sub(1).map(|v| v as usize) else {
             continue;
         };
@@ -131,10 +196,32 @@ pub(super) fn capture(
             };
             at
         };
+        let at = tree_sitter::Point { row, column };
+        if check_variant && column < content.len() {
+            if let Some(ty) = record_variant(root, src, at, name) {
+                if let (Some(Some(("enum", _))), Some(Some(start))) =
+                    (defs.get(ty), variants.get(&(ty, name)))
+                {
+                    let qualified = format!("{ty}::{name}");
+                    insert.execute(params![
+                        path,
+                        owner,
+                        qualified,
+                        "enum_member",
+                        start,
+                        kind,
+                        line
+                    ])?;
+                }
+                continue;
+            }
+        }
+        let Some((target, start)) = definition else {
+            continue;
+        };
         if !content.get(column..).is_some_and(|s| s.starts_with(name)) {
             continue;
         }
-        let at = tree_sitter::Point { row, column };
         let end = tree_sitter::Point {
             row,
             column: column + name.len(),

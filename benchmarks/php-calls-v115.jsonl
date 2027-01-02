@@ -1,0 +1,9 @@
+{"archive": "5caa37e579a6c8cc9abc1690f03610f1d51b5edc0eb0136405bca9f15b0a3d42", "pins": {"release": "1dd70eb2f9987e2110f8962557f467f6107a94ae", "development": "84428f9836c126e8fff812c0e4bb592d0bc3f13f"}, "workers": {"baseline": "307f0f650bc8adc5244cb57ee529b5e4f33afbe56da249b94a83af91594adb30", "bloodgraph": "8b86585358dbaa0dc6f184de25fc928ceaa35e375d01274352d4dfb8d638c0f4"}, "php": "8.6.1"}
+{"engine": "baseline", "variant": "duplicate", "matched": 1, "missing": [["entry.php", "ask_shared", "tariff.php", "zone_rate"], ["entry.php", "ask_unique", "tariff.php", "extra_rate"]], "extra": []}
+{"engine": "bloodgraph", "variant": "duplicate", "matched": 3, "missing": [], "extra": []}
+{"engine": "release", "variant": "duplicate", "matched": 2, "missing": [["entry.php", "ask_shared", "tariff.php", "zone_rate"]], "extra": [["entry.php", "ask_shared", "other.php", "zone_rate"]]}
+{"engine": "development", "variant": "duplicate", "matched": 2, "missing": [["entry.php", "ask_shared", "tariff.php", "zone_rate"]], "extra": [["entry.php", "ask_shared", "other.php", "zone_rate"]]}
+{"engine": "baseline", "variant": "distinct", "matched": 1, "missing": [["entry.php", "ask_shared", "tariff.php", "zone_rate"], ["entry.php", "ask_unique", "tariff.php", "extra_rate"]], "extra": []}
+{"engine": "bloodgraph", "variant": "distinct", "matched": 3, "missing": [], "extra": []}
+{"engine": "release", "variant": "distinct", "matched": 3, "missing": [], "extra": []}
+{"engine": "development", "variant": "distinct", "matched": 3, "missing": [], "extra": []}

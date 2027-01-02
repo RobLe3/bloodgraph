@@ -1,7 +1,7 @@
 """Audit README routes and directed graph differences; not a correctness oracle."""
 
 import argparse
-from collections import defaultdict
+from collections import Counter, defaultdict
 from contextlib import closing
 import csv
 from io import BytesIO
@@ -261,7 +261,76 @@ def diagnostics(files, graphs):
             )
 
 
-def extract_graph(label, cmd, tree, base, files):
+def invocation_sites(db, native, swift, values=False):
+    """Keep actual invocation lines and multiplicity, not just endpoint sets."""
+    rows = db.execute(
+        """SELECT s.path,e.src,e.dst,t.name,e.kind,e.line FROM edges e
+           JOIN symbols s ON s.id=e.src JOIN symbols t ON t.id=e.dst
+           WHERE s.path GLOB ? AND (? OR t.kind='class')
+             AND (e.kind IN ('calls','instantiates') OR (? AND e.kind='references'))"""
+        if native
+        else """SELECT s.file_path,e.source,e.target,t.name,e.kind,e.line FROM edges e
+           JOIN nodes s ON s.id=e.source JOIN nodes t ON t.id=e.target
+           WHERE s.file_path GLOB ? AND (? OR t.kind='class')
+             AND (e.kind IN ('calls','instantiates') OR (? AND e.kind='references'))""",
+        ("*.swift" if swift else "*.dart", swift or values, values),
+    )
+    counts = Counter(rows)
+    for (path, src, dst, name, kind, line), n in sorted(counts.items()):
+        yield dict(
+            path=path, source_id=src, target_id=dst, name=name,
+            relation=kind, line=line, occurrences=n,
+        )
+
+
+def pascal_sites(db, native):
+    """Include program entry points and unit imports as well as procedures."""
+    table, path, src, dst = (("symbols", "path", "src", "dst") if native else
+                             ("nodes", "file_path", "source", "target"))
+    rows = db.execute(f"""SELECT s.{path},e.{src},e.{dst},t.name,e.kind,e.line FROM edges e
+        JOIN {table} s ON s.id=e.{src} JOIN {table} t ON t.id=e.{dst}
+        WHERE lower(substr(s.{path},-4)) IN ('.pas','.lpr','.dpr','.dpk')
+        AND e.kind IN ('calls','imports','references','extends','implements')""")
+    for (file, owner, target, name, kind, line), count in sorted(Counter(rows).items()):
+        yield dict(path=file, source_id=owner, target_id=target, name=name,
+                   relation=kind, line=line, occurrences=count)
+
+
+def cross_sites(db, native, files):
+    """Report all mixed-family edges, including shared edges and duplicate sites."""
+    table, path, start, src, dst = (
+        ("symbols", "path", "start", "src", "dst") if native else
+        ("nodes", "file_path", "start_line", "source", "target"))
+    rows = db.execute(f"""SELECT s.{path},s.{start},s.id,s.name,e.kind,e.line,
+                                 t.{path},t.{start},t.id,t.name
+        FROM edges e JOIN {table} s ON s.id=e.{src} JOIN {table} t ON t.id=e.{dst}
+        WHERE s.{path} != t.{path}""")
+    counts = Counter(r for r in rows if files[r[0]][0] != files[r[6]][0])
+    for row, n in sorted(counts.items(), key=lambda item: tuple(map(str, item[0]))):
+        file, owner, src_id, src_name, kind, site, target, decl, dst_id, dst_name = row
+        yield dict(source_file=file, source_line=owner, source_id=src_id,
+                   source_name=src_name, relation=kind, line=site,
+                   target_file=target, target_line=decl, target_id=dst_id,
+                   target_name=dst_name, occurrences=n)
+
+
+def terraform_sites(db, native):
+    """Keep competing declarations, including on files with diagnostics."""
+    table, path, q, src, dst, start = (
+        ("symbols", "path", "q", "src", "dst", "start") if native else
+        ("nodes", "file_path", "qualified_name", "source", "target", "start_line"))
+    rows = db.execute(f"""SELECT s.{path},s.id,e.line,t.{path},t.id,t.{start},t.kind,t.{q}
+        FROM {table} t LEFT JOIN edges e ON t.id=e.{dst} AND e.kind='references'
+        LEFT JOIN {table} s ON s.id=e.{src}
+        WHERE (t.{path} GLOB '*.tf' OR t.{path} GLOB '*.tfvars' OR t.{path} GLOB '*.tofu')
+          AND t.kind IN ('class','variable','constant','module','namespace')""")
+    for row, count in sorted(Counter(rows).items(), key=lambda item: tuple(map(str, item[0]))):
+        file, owner, line, target_path, target, declaration, kind, address = row
+        yield dict(path=file, source_id=owner, line=line, target_path=target_path, target_id=target,
+                   declaration=declaration, kind=kind, address=address, occurrences=count if owner else 0)
+
+
+def extract_graph(label, cmd, tree, base, files, *, sites=None, swift=False, values=False, pascal=False, terraform=False, cross=False):
     work = base / label
     home = base / (label + "-home")
     home.mkdir()
@@ -278,6 +347,16 @@ def extract_graph(label, cmd, tree, base, files):
     if wal.exists() and wal.stat().st_size:
         raise RuntimeError("uncheckpointed index")
     with closing(sqlite3.connect(path.as_uri() + "?immutable=1", uri=True)) as db:
+        if sites is not None:
+            if cross:
+                selected = cross_sites(db, bg, files)
+            elif terraform:
+                selected = terraform_sites(db, bg)
+            elif pascal:
+                selected = pascal_sites(db, bg)
+            else:
+                selected = invocation_sites(db, bg, swift, values)
+            sites.extend(dict(engine=label, **row) for row in selected)
         return snapshot(db, bg, files)
 
 
@@ -294,9 +373,44 @@ def main():
         help="compare declarations and outgoing edges on every warned file",
     )
     reports.add_argument(
+        "--cross-sites",
+        action="store_true",
+        help="retain mixed-language relationships by direction, owner, target and site",
+    )
+    reports.add_argument(
         "--differences",
         action="store_true",
         help="emit one record per unshared directed relationship",
+    )
+    reports.add_argument(
+        "--terraform-uses",
+        action="store_true",
+        help="retain Terraform declarations and references, including competing targets",
+    )
+    reports.add_argument(
+        "--pascal-uses",
+        action="store_true",
+        help="retain Pascal calls, unit imports, references and inheritance by site",
+    )
+    reports.add_argument(
+        "--dart-sites",
+        action="store_true",
+        help="retain Dart class calls and constructions by owner, target and line",
+    )
+    reports.add_argument(
+        "--dart-uses",
+        action="store_true",
+        help="retain Dart calls, constructions and references for every target kind",
+    )
+    reports.add_argument(
+        "--swift-sites",
+        action="store_true",
+        help="retain Swift calls and constructions by owner, target and line",
+    )
+    reports.add_argument(
+        "--swift-uses",
+        action="store_true",
+        help="include Swift value and type references alongside calls and constructions",
     )
     args = parser.parse_args()
     repo = Path(os.environ.get("CODEGRAPH_SRC", ROOT.parent / "codegraph")).resolve()
@@ -305,8 +419,14 @@ def main():
         tree = base / "inputs"
         files = corpus(repo, tree)
         graphs = {}
+        swift = args.swift_sites or args.swift_uses
+        sites = [] if args.dart_sites or args.dart_uses or swift or args.pascal_uses or args.terraform_uses or args.cross_sites else None
         for label, cmd in references(args).items():
-            graph = extract_graph(label, cmd, tree, base, files)
+            graph = extract_graph(
+                label, cmd, tree, base, files, sites=sites, swift=swift,
+                values=args.swift_uses or args.dart_uses, pascal=args.pascal_uses,
+                terraform=args.terraform_uses, cross=args.cross_sites,
+            )
             graphs[label] = graph
             if label == "bloodgraph":
                 print(
@@ -325,7 +445,7 @@ def main():
             if args.differences
             else compare
         )
-        rows = list(report(files, graphs))
+        rows = sites if sites is not None else list(report(files, graphs))
         if not rows:
             return
         writer = csv.DictWriter(

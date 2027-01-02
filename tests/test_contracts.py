@@ -39,6 +39,7 @@ def canonical(root):
                 "bindings",
                 "static_members",
                 "next_roots",
+                "workspace_entries",
             )
         }
     finally:
@@ -55,6 +56,158 @@ class Contract(unittest.TestCase):
         f = self.root / path
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(body)
+
+    @unittest.skipUnless(os.name == "posix" and os.geteuid() != 0, "requires POSIX denial")
+    def test_denied_source_preserves_committed_graph_until_recovery(self):
+        self.put("a.ts", "export function stable(){}")
+        # Exercise sequential sync and parallel full extraction.
+        for i in range(32):
+            self.put(f"f{i}.ts", f"export const n{i} = {i}")
+        self.put("nested/b.ts", "export function retained(){}")
+        cli(self.root, "index")
+        initial = canonical(self.root)
+        self.put("a.ts", "export function changed(){}")
+        target = self.root / "nested/b.ts"
+        for path, mode in [(target, 0), (target.parent, 0o111)]:
+            old_mode = path.stat().st_mode & 0o777
+            try:
+                path.chmod(mode)
+                with self.assertRaises(PermissionError):
+                    if path == target:
+                        path.read_bytes()
+                    else:
+                        list(path.iterdir())
+                with self.assertRaises(RuntimeError):
+                    cli(self.root, "status", "--changes")
+                for action in ("sync", "index"):
+                    with self.assertRaises(RuntimeError, msg=(path.name, action)):
+                        cli(self.root, action)
+                    self.assertEqual(canonical(self.root), initial)
+            finally:
+                path.chmod(old_mode)
+        self.assertEqual(cli(self.root, "sync")["changed"], 1)
+        recovered = canonical(self.root)
+        self.assertEqual({s[3] for s in recovered["symbols"] if s[2] == "function"},
+                         {"changed", "retained"})
+        target.unlink()
+        self.assertEqual(cli(self.root, "sync")["changed"], 1)
+        self.assertNotIn("nested/b.ts", {row[0] for row in canonical(self.root)["files"]})
+
+    def test_status_changes_reads_content_without_publishing(self):
+        self.put("a.ts", "export function before(){}")
+        self.put("b.ts", "export function removed(){}")
+        cli(self.root, "index")
+        initial = canonical(self.root)
+        def pending():
+            return cli(self.root, "status", "--changes")["pendingChanges"]
+
+        empty = dict(added=0, modified=0, removed=0)
+        self.assertEqual(pending(), empty)
+        meta = (self.root / "a.ts").stat()
+        self.put("a.ts", "export function edited(){}")
+        os.utime(self.root / "a.ts", ns=(meta.st_atime_ns, meta.st_mtime_ns))
+        self.put("new.ts", "export function added(){}")
+        (self.root / "b.ts").unlink()
+        self.assertEqual(pending(), dict(added=1, modified=1, removed=1))
+        self.assertNotIn("pendingChanges", cli(self.root, "status"))
+        self.assertEqual(canonical(self.root), initial)
+        cli(self.root, "sync")
+        self.assertEqual(pending(), empty)
+        with self.assertRaises(RuntimeError):
+            cli(self.root, "status", "--changes", "--changes")
+
+    def test_sync_unstaged_deletions_obeys_disk_without_changing_git_index(self):
+        def git(*args):
+            return sp.check_output(
+                ["git", "-c", "core.hooksPath=" + os.devnull, *args], cwd=self.root,
+                env=dict(HOME=str(self.root), PATH=os.environ["PATH"],
+                         GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull),
+                timeout=10,
+            )
+
+        git("init", "--quiet")
+        self.put("a.ts", "export function gone(){}")
+        self.put("folder/b.ts", "export function removed(){}")
+        self.put("c.ts", "export function survivor(){}")
+        git("add", "a.ts", "folder/b.ts", "c.ts")
+        staged = git("ls-files", "-s")
+        self.assertEqual(cli(self.root, "index")["files"], 3)
+        (self.root / "a.ts").unlink()
+        (self.root / "folder/b.ts").unlink()
+        (self.root / "folder").rmdir()
+        self.put("folder", "no longer a directory")
+        # Ordinary status is an index summary, not an upstream full scan.
+        self.assertEqual(cli(self.root, "status")["files"], 3)
+        self.assertEqual(cli(self.root, "status", "--changes")["pendingChanges"],
+                         dict(added=0, modified=0, removed=2))
+        self.assertEqual(cli(self.root, "sync")["changed"], 2)
+        self.assertEqual({row[0] for row in canonical(self.root)["files"]}, {"c.ts"})
+        self.assertEqual(cli(self.root, "sync")["changed"], 0)
+        self.put("a.ts", "export function gone(){}")
+        self.assertEqual(cli(self.root, "sync")["changed"], 1)
+        self.assertEqual({row[0] for row in canonical(self.root)["files"]}, {"a.ts", "c.ts"})
+        self.assertEqual(git("ls-files", "-s"), staged)
+
+    def test_sparse_index_can_be_added_without_rewriting_semantic_facts(self):
+        self.put("a.ts", "export class A { work() {} }")
+        self.put("b.ts", """import { A } from './a'
+export class B extends A {
+  run() { const call = () => this.work(); call(); super.work() }
+}
+""")
+        cli(self.root, "index")
+        initial = canonical(self.root)
+        self.assertTrue(any(r[3] == "lexical_arrow" for r in initial["refs"]))
+        with closing(sqlite3.connect(self.root / ".bloodgraph/index.sqlite")) as db:
+            db.execute("DROP INDEX refs_aux")
+            self.assertEqual(cli(self.root, "sync")["changed"], 0)
+            self.assertEqual(canonical(self.root), initial)
+            self.assertEqual(db.execute(
+                "SELECT COUNT(*) FROM sqlite_schema WHERE name='refs_aux'"
+            ).fetchone(), (1,))
+        self.put("b.ts", "export function plain() {}")
+        cli(self.root, "sync")
+        after = canonical(self.root)
+        self.assertFalse(any(r[3] == "lexical_arrow" for r in after["refs"]))
+        cli(self.root, "index")
+        self.assertEqual(canonical(self.root), after)
+
+    def test_nested_this_does_not_fall_back_to_lexical_function(self):
+        self.put("ops.ts", "export function save() {}")
+        self.put("sink.ts", "export class Sink { save() {} }")
+        self.put("app.ts", """import type { Sink as Output } from './sink'
+class App { public out: Output }
+export default App
+""")
+        self.put("editor.ts", """import type App from './app'
+import { save } from './ops'
+class Output { save() {} }
+export class Editor {
+  constructor(private app: App) {}
+  run() { this.app.out.save(); save() }
+  missing() { this.unknown.out.save() }
+  static test() { this.app.out.save() }
+  deeper() { this.app.out.other.save() }
+}
+""")
+        cli(self.root, "index")
+
+        def destinations():
+            actual = canonical(self.root)
+            symbols = {s[0]: s for s in actual["symbols"]}
+            return sorted((symbols[src][2], symbols[src][3], symbols[dst][1], symbols[dst][4])
+                          for p, src, dst, kind, _, _ in actual["edges"]
+                          if p == "editor.ts" and kind == "calls")
+
+        direct = ("method", "run", "ops.ts", "save")
+        method = ("method", "run", "sink.ts", "Sink::save")
+        self.assertEqual(destinations(), [direct, method])
+        self.put("app.ts", "export default class App { static out: Output }")
+        cli(self.root, "sync")
+        self.assertEqual(destinations(), [direct])
+        synced = canonical(self.root)
+        cli(self.root, "index")
+        self.assertEqual(synced, canonical(self.root))
 
     def test_dense_graph_refresh_is_atomic_with_ancestry_and_factory_results(self):
         def source(target):
@@ -82,7 +235,7 @@ export class Worker{i} extends Base {{
         source("B")
         with closing(sqlite3.connect(self.root / ".bloodgraph/index.sqlite")) as db:
             db.execute("""CREATE TRIGGER stop_publish BEFORE INSERT ON edges
-                WHEN new.path='worker39.ts' AND new.derived=1
+                WHEN new.path='worker39.ts' AND new.derived IN (1,4)
                 BEGIN SELECT RAISE(ABORT,'stop late publication'); END""")
             with self.assertRaises(RuntimeError):
                 cli(self.root, "sync")
@@ -95,6 +248,186 @@ export class Worker{i} extends Base {{
             calls = sorted(targets[dst] for path, _, dst, kind, _, _ in synced["edges"]
                            if path == f"worker{i:02}.ts" and kind == "calls")
             self.assertEqual(calls, ["B::write", "B::write", "Base::act", "create"])
+        cli(self.root, "index")
+        self.assertEqual(synced, canonical(self.root))
+
+    def test_dense_clean_lexical_inputs_survive_changed_factory_results(self):
+        def service(prefix):
+            self.put("service.ts", prefix + "export class Service { write() {} }")
+
+        service("")
+        for i in range(40):
+            self.put(f"worker{i:02}.ts", """import type {Service} from './service'
+function create(): Service { throw "offline" }
+export function run() {
+  const queue = create()
+  queue.write()
+  const ambiguous = create(); create()
+  ambiguous.write()
+}
+""")
+        cli(self.root, "index")
+        initial = canonical(self.root)
+
+        def destinations(graph, evidence):
+            return sorted(dst for path, _, dst, kind, _, derived in graph["edges"]
+                          if path.startswith("worker") and kind == "calls" and derived == evidence)
+
+        # Both initializer calls on the ambiguous line must survive, but
+        # only the single-call line may support a result edge.
+        self.assertEqual(len(destinations(initial, 4)), 120)
+        self.assertEqual(len(destinations(initial, 1)), 40)
+        with closing(sqlite3.connect(self.root / ".bloodgraph/index.sqlite")) as db:
+            db.execute("""CREATE TRIGGER keep_lexical BEFORE DELETE ON edges
+                WHEN old.derived=4 AND old.path LIKE 'worker%'
+                BEGIN SELECT RAISE(ABORT,'unchanged lexical input rewritten'); END""")
+            service("// move the declaration to the next line\n")
+            cli(self.root, "sync")
+            db.execute("DROP TRIGGER keep_lexical")
+        actual = canonical(self.root)
+        self.assertEqual(destinations(initial, 4), destinations(actual, 4))
+        self.assertEqual(len(destinations(actual, 1)), 40)
+        self.assertNotEqual(destinations(initial, 1), destinations(actual, 1))
+        cli(self.root, "index")
+        self.assertEqual(actual, canonical(self.root))
+
+    def test_dense_factory_counts_staged_and_retained_candidates_together(self):
+        def base(body):
+            self.put("base.ts", f"export class Base {{ {body} }}")
+
+        base("")
+        for i in range(40):
+            self.put(f"worker{i:02}.ts", """import {Base} from './base'
+class Service { write() {} }
+function create(): Service { return new Service() }
+export class Worker extends Base {
+  run() {
+    const queue = create(); this.touch()
+    queue.write()
+  }
+}
+""")
+        cli(self.root, "index")
+        for body in ("touch() {}", ""):
+            base(body)
+            with closing(sqlite3.connect(self.root / ".bloodgraph/index.sqlite")) as db:
+                db.execute("""CREATE TRIGGER keep_local BEFORE DELETE ON edges
+                    WHEN old.derived=4 AND old.path LIKE 'worker%'
+                    BEGIN SELECT RAISE(ABORT,'unchanged initializer rewritten'); END""")
+                cli(self.root, "sync")
+                db.execute("DROP TRIGGER keep_local")
+            synced = canonical(self.root)
+            targets = {s[0]: s[4] for s in synced["symbols"]}
+            # This independent method does not change create()'s result.
+            # Its resolution changes without restaging the local initializer.
+            for i in range(40):
+                calls = sorted(targets[dst] for path, _, dst, kind, _, _ in synced["edges"]
+                               if path == f"worker{i:02}.ts" and kind == "calls")
+                expected = ["Service::write", "create"]
+                if body:
+                    expected.insert(0, "Base::touch")
+                self.assertEqual(calls, expected)
+            cli(self.root, "index")
+            self.assertEqual(synced, canonical(self.root))
+
+    def test_same_line_factory_needs_distinct_local_and_explicit_receiver(self):
+        self.put("entry.ts", """class Service { write() {} }
+function create(): Service { return new Service() }
+class Worker {
+  touch() {}
+  create() {}
+  run() {
+    const queue = create(); this.touch()
+    queue.write()
+    const doubled = create(); create()
+    doubled.write()
+    const collision = create(); this.create()
+    collision.write()
+  }
+}
+""")
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        targets = {s[0]: s[4] for s in graph["symbols"]}
+        self.assertEqual([line for _, _, dst, kind, line, _ in graph["edges"]
+                          if kind == "calls" and targets[dst] == "Service::write"], [8])
+
+    def test_dense_bindings_preserve_unchanged_rows_but_retract_and_retarget(self):
+        for file in ("lib", "alternate"):
+            self.put(file + ".ts", "export function use(){}")
+        self.put("bridge.ts", "export {use} from './lib';")
+        for i in range(40):
+            self.put(f"c{i}.ts", f"import {{use}} from './bridge'; export function c{i}(){{use()}}")
+        cli(self.root, "index")
+        initial = canonical(self.root)
+        self.assertEqual(len(initial["bindings"]), 40)
+        with closing(sqlite3.connect(self.root / ".bloodgraph/index.sqlite")) as db:
+            db.execute("""CREATE TRIGGER keep_unchanged BEFORE DELETE ON bindings
+                BEGIN SELECT RAISE(ABORT,'unchanged binding rewritten'); END""")
+            self.put("bridge.ts", "export {use} from './lib'; // unchanged destinations")
+            cli(self.root, "sync")
+            self.assertEqual(initial["bindings"], canonical(self.root)["bindings"])
+            db.execute("DROP TRIGGER keep_unchanged")
+        for entry in ("alternate", None, "lib", "deleted", "alternate"):
+            if entry == "deleted":
+                (self.root / "bridge.ts").unlink()
+            else:
+                self.put(
+                    "bridge.ts",
+                    f"export {{use}} from './{entry}';" if entry else "export const x = 1;",
+                )
+            cli(self.root, "sync")
+            actual = canonical(self.root)
+            bound = entry in ("lib", "alternate")
+            self.assertEqual(len(actual["bindings"]), 40 if bound else 0)
+            if bound:
+                self.assertEqual({row[2] for row in actual["bindings"]}, {entry + ".ts"})
+            cli(self.root, "index")
+            self.assertEqual(actual, canonical(self.root))
+
+    def test_dense_unchanged_binding_tracks_candidate_identity_and_ambiguity(self):
+        declaration = "export function work(){}"
+        self.put("service.ts", declaration)
+        self.put("bridge.ts", "export {work as serve} from './service'")
+        for i in range(40):
+            self.put(f"c{i}.ts", f"import {{serve as doIt}} from './bridge'; "
+                     f"export function run{i}(){{doIt();doIt()}}")
+        cli(self.root, "index")
+        initial = canonical(self.root)
+        self.assertEqual(len(initial["bindings"]), 40)
+        for text, expected in (
+            ("export const work = Math.abs", 80),
+            (declaration + "\n" + declaration, 0),
+            (declaration, 80),
+        ):
+            self.put("service.ts", text)
+            cli(self.root, "sync")
+            actual = canonical(self.root)
+            self.assertEqual(actual["bindings"], initial["bindings"])
+            calls = [e for e in actual["edges"] if e[5] == 4]
+            self.assertEqual(len(calls), expected)
+            if text.startswith("export const"):
+                self.assertNotEqual(calls, [e for e in initial["edges"] if e[5] == 4])
+            cli(self.root, "index")
+            self.assertEqual(actual, canonical(self.root))
+
+    def test_dense_namespace_pick_and_direct_value_share_importer(self):
+        for i in range(40):
+            self.put(f"c{i}.ts", f"import {{use}} from './lib'; export function c{i}(){{use()}}")
+        self.put("lib.ts", "export function use(){}")
+        self.put(
+            "a.ts",
+            "import * as tools from './lib';\n"
+            "import {use} from './lib';\n"
+            "export import another = tools.use;\n"
+            "export function both(){use();another()}",
+        )
+        cli(self.root, "index")
+        self.put("lib.ts", "export function use(){return 3}")
+        cli(self.root, "sync")
+        synced = canonical(self.root)
+        aliases = sorted(b[1] for b in synced["bindings"] if b[0] == "a.ts")
+        self.assertEqual(aliases, ["another", "use"])
         cli(self.root, "index")
         self.assertEqual(synced, canonical(self.root))
 
@@ -217,6 +550,322 @@ export class Worker{i} extends Base {{
         )
         self.assertEqual(cli(other, "query", "here"), [])
         self.assertEqual(cli(self.root, "query", "elsewhere"), [])
+
+    def test_ruby_block_parameters_hide_only_bare_reads(self):
+        def check(body, expected, first=False):
+            self.put("routes.rb", "class Router\n  def route; 1; end\n  def replay(queue)\n"
+                     + body + "  end\nend\n")
+            self.assertEqual(cli(self.root, "index" if first else "sync")["incomplete"], 0)
+            graph = canonical(self.root)
+            [target] = [s[0] for s in graph["symbols"] if s[4] == "Router::route"]
+            self.assertCountEqual([e[4] for e in graph["edges"]
+                                   if e[2] == target and e[3] == "calls"], expected)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root))
+
+        body = """    route
+    queue.each do |route|
+      route
+      route()
+      self.route
+      queue.each do |item|
+        route
+      end
+    end
+    route
+"""
+        check(body, [4, 7, 8, 13], first=True)
+        check(body.replace("|route|", "|other|"), [4, 6, 7, 8, 10, 13])
+        for pattern in ("route", "(route, value)", "*route", "route = fallback", "x; route"):
+            check(f"    queue.each do |{pattern}|\n      route\n      route()\n    end\n    route\n",
+                  [6, 8])
+        check("    queue.each { |route| if queue then route; route() end }\n    route\n",
+              [4, 5])
+
+    def test_header_linkage(self):
+        for ext, namespace in [("c", ""), ("cpp", ""), ("cpp", "tools")]:
+            with self.subTest(ext=ext, namespace=namespace):
+                self.check_header_linkage(ext, namespace)
+
+    def check_header_linkage(self, ext, namespace):
+        folder = ext + namespace
+        caller = f"{folder}/main.{ext}"
+        lib = f"{folder}/calc.{ext}"
+        other = f"{folder}/other.{ext}"
+        header = f"{folder}/ops.h"
+
+        def wrap(code):
+            return "namespace tools { " + code + " }" if namespace else code
+
+        name = "tools::rate" if namespace else "rate"
+        target = wrap("int rate(void){return 1;}")
+        hidden = "static int rate(void){return 2;}"
+        decl = wrap("extern int rate(void);")
+        src = '#include "ops.h"\nint query(void){return '+name+'() + '+name+'();}'
+        self.put("elsewhere/ops.h", decl)
+        states = [
+            (src, decl, target, hidden, 2),
+            (src, decl, '#include "ops.h"\n'+target, hidden, 2),
+            (src, decl, '#include "wrong.h"\n'+target, hidden, 0),
+            (src, decl, '#include "ops.h"\n'+target.replace("int rate", "double rate"), hidden, 0),
+            (src.replace("ops.h", "ops.hpp"), decl, target, hidden, 0),
+            (src, None, target, hidden, 0),
+            (src, decl.replace("int", "double"), target, hidden, 0),
+            (src, decl.replace("void", "int"), target, hidden, 0),
+            (src, decl.replace("extern", "static"), target, hidden, 0),
+            (src, "#if FEATURE\n"+decl+"\n#endif", target, hidden, 0),
+            (src, decl, target, target, 0),
+            (src, decl, target, hidden, 2),
+            (src.replace("ops.h", "other.h"), decl, target, hidden, 0),
+            (src.replace('"ops.h"', '<ops.h>'), decl, target, hidden, 0),
+            (src.replace("return ", "return sizeof("+name+"()) + "), decl, target, hidden, 2),
+            (src.replace(name+"()", name+"(1)"), decl, target, hidden, 0),
+            (src, decl, None, hidden, 0),
+            (src, decl.replace("extern ", ""), target, hidden, 2),
+            (src.replace('#include "ops.h"', decl), None, target, hidden, 2),
+            (src, decl, target, hidden, 2),
+        ]
+        if namespace:
+            states.extend([(src.replace("tools::", "aux::"), decl, target, hidden, 0),
+                           (src, decl, target.replace("tools", "aux"), hidden, 0)])
+        else:
+            states.append((src.replace("query(void)", "query(int (*rate)(void))"),
+                           decl, target, hidden, 0))
+        for stage, (text, proto, definition, alt, count) in enumerate(states):
+            for path, body in [(caller, text), (header, proto), (lib, definition), (other, alt)]:
+                if body is None:
+                    (self.root / path).unlink(missing_ok=True)
+                else:
+                    self.put(path, body)
+            cli(self.root, "sync" if stage or folder != "c" else "index")
+            graph = canonical(self.root)
+            symbols = {r[0]: (r[1], r[4]) for r in graph["symbols"]}
+            got = [(symbols[x][1], line, *symbols[y]) for path, x, y, kind, line, _ in graph["edges"]
+                   if kind == "calls" and path == caller]
+            self.assertCountEqual(got, [("query", 2, lib, name)] * count, stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root))
+
+    def test_external_linkage_requires_visible_prototype_and_unique_definition(self):
+        for ext in ("c", "cpp"):
+            with self.subTest(ext=ext):
+                self.check_external_linkage(ext)
+
+    def check_external_linkage(self, ext):
+        entry = f"{ext}/client.{ext}"
+        lib = f"{ext}/math.{ext}"
+        alt = f"{ext}/alt.{ext}"
+        consumer = """extern int score(int);
+int total(int x) { return score(x) + score(3); }
+"""
+        provider = "int score(int value) { return value; }"
+        hidden = "static " + provider
+        # The directory also has an unrelated translation unit in the other language.
+        self.put(f"{ext}/unused." + ("c" if ext == "cpp" else "cpp"), provider)
+        self.put(f"other/alt.{ext}", hidden)
+        states = [
+            (consumer, provider, hidden, 2),
+            (consumer, provider, provider, 0),
+            (consumer, "int score(int);\n" + provider, hidden, 2),
+            (consumer.replace("int total", "extern int score(int); int total"), provider, hidden, 2),
+            (consumer.replace("score(int)", "score(int, ...)"), provider, hidden, 0),
+            (consumer, provider, "extern int score(int);\n" + provider, 0),
+            (consumer, provider, "static int score(int x);\n" + provider, 0),
+            (consumer, provider, hidden, 2),
+            (consumer, hidden, hidden, 0),
+            (consumer, provider.replace("int value", "char value"), hidden, 0),
+            (consumer, provider.replace("int score", "double score"), hidden, 0),
+            (consumer, provider[:-1], hidden, 0),
+            (consumer, None, hidden, 0),
+            (consumer, provider, hidden, 2),
+            (consumer.split("\n", 1)[1], provider, hidden, 0),
+            (consumer.replace("extern ", "static "), provider, hidden, 0),
+            (consumer.replace("score(x)", "score()"), provider, hidden, 1),
+            (consumer.replace("int x", "int (*score)(int), int x"), provider, hidden, 0),
+            (consumer.replace("return", "int (*score)(int) = 0; return"), provider, hidden, 0),
+            (consumer.replace("return", "return sizeof(score(x)) +"), provider, hidden, 2),
+            ("#define score(x) 1\n" + consumer, provider, hidden, 0),
+            (consumer, "#if FEATURE\n" + provider + "\n#endif", hidden, 0),
+            (consumer, provider, None, 2),
+            (consumer.replace("extern ", ""), provider, hidden, 2),
+        ]
+        if ext == "cpp":
+            states.extend([
+                ("int score(double);\n" + consumer, provider, hidden, 0),
+                (consumer.replace("return", "return noexcept(score(x)) +"), provider, hidden, 2),
+                (consumer.replace("return", "if constexpr(false) score(x); return"), provider, hidden, 2),
+                (consumer.replace("return", "typeid(score(x)); return"), provider, hidden, 2),
+                (consumer, "namespace { " + provider + " }", hidden, 0),
+                (consumer, 'extern "C" ' + provider, hidden, 0),
+                (consumer.replace("score(int)", "score()").replace("score(x)", "score()"),
+                 "int score() { return 4; }", hidden, 1),
+            ])
+        for i, (src, target, decoy, count) in enumerate(states):
+            for path, body in [(entry, src), (lib, target), (alt, decoy)]:
+                if body is None:
+                    (self.root / path).unlink()
+                else:
+                    self.put(path, body)
+            cli(self.root, "sync" if i else "index")
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[4]) for s in graph["symbols"]}
+            self.assertCountEqual(
+                [(sym[a][1], line, *sym[b]) for path, a, b, k, line, _ in graph["edges"]
+                 if k == "calls" and path == entry and sym[b][0] != entry],
+                [("total", 2, lib, "score")] * count, i)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), i)
+
+    def test_ruby_class_replacement_and_visibility_veto_stale_edges(self):
+        src = """module Batch
+  class Worker
+    def self.start; end
+  end
+  def self.launch
+    Worker.start
+  end
+end
+"""
+        self.put("service.rb", src)
+        for i, (extra, expected) in enumerate([
+            ("", ["calls", "references"]),
+            ("::Batch::Worker = replacement", []),
+            ("Batch.const_set(:Worker, Class.new)", []),
+            ("Batch.send(:remove_const, :Worker)", []),
+            ("Batch::Worker.private_class_method :start", ["references"]),
+            ("Batch::Worker.define_singleton_method(:start) {}", ["references"]),
+            ("Other.const_set(:Worker, Class.new)", ["calls", "references"]),
+            ("# Batch.const_set(:Worker, Class.new)", ["calls", "references"]),
+        ]):
+            with self.subTest(extra=extra):
+                self.put("patch.rb", extra or "# no patch")
+                cli(self.root, "sync" if i else "index")
+                graph = canonical(self.root)
+                names = {s[0]: s[4] for s in graph["symbols"]}
+                actual = [k for _, a, _, k, _, _ in graph["edges"] if names[a] == "Batch::launch"]
+                self.assertCountEqual(actual, expected)
+                cli(self.root, "index")
+                self.assertEqual(graph, canonical(self.root))
+
+    def test_ruby_scoped_class_and_singleton_evidence_survive_edits(self):
+        src = """module Transport
+  module Wire; end
+end
+class Transport::Wire::Packet; end
+class SpecialPacket < Transport::Wire::Packet; end
+module Service
+  class Worker
+    def self.start; end
+    class << self
+      def build(*args); new(*args); end
+    end
+    def run; end
+  end
+  def self.execute
+    Worker.start
+    Worker.start(1)
+    Worker.build.run
+    Worker.start; Worker.start
+  end
+end
+module Other
+  class Worker
+    def self.start; end
+  end
+end
+"""
+        self.put("shadow.rb", "class Worker\n def self.start; end\nend")
+        for i, (body, extra, holds, calls, parent) in enumerate([
+            (src, "", True, True, True),
+            (src, "class Service::Worker; end", False, False, True),
+            (src, "class Transport::Wire::Packet; end", True, True, False),
+            (src.replace("class Worker", "class Runner", 1), "", False, False, True),
+            (src.replace("Worker", "Runner"), "", True, True, True),
+            (src.replace("def self.start", "def start").replace("class << self", "class << other"), "", True, False, True),
+            (src.replace("  def self.execute", "  Worker = replacement\n  def self.execute"), "", False, False, True),
+            (src.replace("< Transport::Wire::Packet", "< factory()"), "", True, True, False),
+            (src.replace("    class << self", "    private_class_method :start, :build; class << self"), "", True, False, True),
+            (src, "class ::Service::Worker; end", False, False, True),
+            (src, "", True, True, True),
+        ]):
+            with self.subTest(step=i):
+                self.put("scope.rb", body)
+                self.put("reopen.rb", extra or "# no other providers")
+                cli(self.root, "sync" if i else "index")
+                graph = canonical(self.root)
+                names = {s[0]: s[4] for s in graph["symbols"]}
+                # A replacement constant may itself have a valid variable
+                # reference. It must not also bind to the class or method.
+                targets = {s[0] for s in graph["symbols"] if s[2] in ("class", "method")}
+                actual = [(names[a], k, names[b], n) for path, a, b, k, n, _ in graph["edges"]
+                          if path == "scope.rb" and b in targets and k != "contains"
+                          and names[a] in ("SpecialPacket", "Service::execute")]
+                want = []
+                if parent:
+                    want.append(("SpecialPacket", "extends", "Transport::Wire::Packet", 5))
+                worker = "Service::Runner" if i == 4 else "Service::Worker"
+                if holds:
+                    want.extend(("Service::execute", "references", worker, n)
+                                for n in (15, 16, 17, 18, 18))
+                if calls:
+                    want.extend(("Service::execute", "calls", worker + "::" + name, n)
+                                for name, n in (("start", 15), ("build", 17), ("start", 18), ("start", 18)))
+                self.assertCountEqual(actual, want)
+                cli(self.root, "index")
+                self.assertEqual(graph, canonical(self.root))
+
+    def test_ruby_relative_singleton_uses_only_loaded_constants(self):
+        consumer = """require_relative '../lib/store'
+def fetch
+  Store.load(2)
+  Store.load(4)
+end
+def wrong
+  Store.load()
+  Alternative.load(3)
+end
+"""
+        provider = """module Store
+  def self.load(value)
+    value
+  end
+end
+"""
+        self.put("app/task.rb", consumer)
+        self.put("lib/store.rb", provider)
+        self.put("lib/alternate.rb", provider.replace("Store", "Alternative"))
+        self.put("lib/decoy.rb", provider)
+        self.put("lib/other.rb", "module Store\nend\n")
+        for i, (entry, source, expected) in enumerate([
+            (consumer, provider, True),
+            (consumer.replace("store'", "store.rb'"), provider, True),
+            (consumer.replace("require_relative", "require"), provider, False),
+            (consumer.replace("../lib/store", "../missing"), provider, False),
+            (consumer.replace("'../lib/store'", '"../lib/#{name}"'), provider, False),
+            (consumer.replace("require_relative", "loader.require_relative"), provider, False),
+            (consumer.replace("require_relative", "if ok then require_relative").replace("store'", "store' end"), provider, False),
+            (consumer.replace("def fetch", "require_relative '../lib/other'\ndef fetch"), provider, False),
+            (consumer, provider.replace("self.", ""), False),
+            (consumer, provider.replace("value)", "a,b)"), False),
+            (consumer, provider.replace("end\nend", "end\n  private_class_method :load\nend"), False),
+            (consumer, provider[:-4], False),
+            (consumer, None, False),
+            (consumer, provider, True),
+        ]):
+            self.put("app/task.rb", entry)
+            if source is None:
+                (self.root / "lib/store.rb").unlink()
+            else:
+                self.put("lib/store.rb", source)
+            cli(self.root, "sync" if i else "index")
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[4]) for s in graph["symbols"]}
+            self.assertCountEqual(
+                [(sym[a][1], line, *sym[b]) for path, a, b, k, line, _ in graph["edges"]
+                 if k == "calls" and path == "app/task.rb"],
+                [("fetch", n, "lib/store.rb", "Store::load") for n in (3, 4)] if expected else [], i)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root))
 
     def test_ruby(self):
         self.put(
@@ -350,6 +999,62 @@ export class Worker{i} extends Base {{
         cli(self.root, "sync")
         self.assertEqual(initial, canonical(self.root))
 
+    def test_rust_child_alias_scope_is_not_a_file_binding(self):
+        self.put("jobs.rs", "pub fn send() {}\n")
+        self.put("spare.rs", "pub fn send() {}\n")
+        root = "mod jobs;\nmod spare;\npub fn ordinary() { jobs::send(); }\n"
+        for i, (body, target) in enumerate([
+            ("use spare as jobs; jobs::send();", "spare.rs"),
+            ("let _ = jobs::send(); use spare as jobs;", "spare.rs"),
+            ("use crate::jobs as tasks; tasks::send();", "jobs.rs"),
+            ("use spare as tasks; tasks::send();", "spare.rs"),
+            ("use missing as jobs; jobs::send();", None),
+            ("use spare as jobs; use spare as jobs; jobs::send();", None),
+            ("{ use spare as jobs; jobs::send(); }", None),
+            ("#[cfg(any())] use spare as jobs; jobs::send();", None),
+            ("jobs::send();", "jobs.rs"),
+            ("use spare as jobs; jobs::send();", "spare.rs"),
+        ]):
+            with self.subTest(body=body):
+                self.put("lib.rs", root + "pub fn edited() { " + body + " }\n")
+                cli(self.root, "sync" if i else "index")
+                graph = canonical(self.root)
+                for caller, path in (("ordinary", "jobs.rs"), ("edited", target)):
+                    self.assertEqual([x["path"] for x in cli(self.root, "callees", caller)],
+                                     [path] if path else [])
+                cli(self.root, "index")
+                self.assertEqual(graph, canonical(self.root))
+
+    def test_rust_external_module_requires_visible_function_and_unambiguous_file(self):
+        self.put("src/spare.rs", "pub fn send() {}\n")
+        self.put("src/jobs.rs", "pub fn send() {}\n")
+        call = "pub fn dispatch() { jobs::send(); }\n"
+        self.put("src/lib.rs", "mod jobs;\nmod spare;\n" + call)
+        for i, (path, body, target) in enumerate([
+            ("src/jobs.rs", "pub fn send() {}\n", "src/jobs.rs"),
+            ("src/jobs.rs", "fn send() {}\n", None),
+            ("src/jobs.rs", "pub(crate) fn send() {}\n", "src/jobs.rs"),
+            ("src/jobs/mod.rs", "pub fn send() {}\n", None),
+            ("src/jobs.rs", None, "src/jobs/mod.rs"),
+            ("src/lib.rs", call, None),
+            ("src/lib.rs", '#[path="spare.rs"]\nmod jobs;\n' + call, None),
+            ("src/lib.rs", "mod jobs;\n" + call, "src/jobs/mod.rs"),
+            ("src/jobs/mod.rs", "#[cfg(any())]\npub fn send() {}\n", None),
+            ("src/jobs/mod.rs", "#![cfg(any())]\npub fn send() {}\n", None),
+            ("src/jobs/mod.rs", "pub fn send() {}\n", "src/jobs/mod.rs"),
+        ]):
+            with self.subTest(path=path, body=body):
+                if body is None:
+                    (self.root / path).unlink()
+                else:
+                    self.put(path, body)
+                cli(self.root, "sync" if i else "index")
+                graph = canonical(self.root)
+                self.assertEqual([x["path"] for x in cli(self.root, "callees", "dispatch")],
+                                 [target] if target else [])
+                cli(self.root, "index")
+                self.assertEqual(graph, canonical(self.root))
+
     def test_rust_receiver_let_order_and_invalidation(self):
         self.put(
             "src/types.rs", "pub struct Other;\nimpl Other { pub fn run(&self) {} }"
@@ -454,6 +1159,86 @@ fn nested() { mod m { fn test(b: super::Part){} } }
         self.assertEqual(selected(changed), [])
         cli(self.root, "index")
         self.assertEqual(changed, canonical(self.root))
+
+    def test_rust_field_calls_follow_owned_results_and_retarget_after_edits(self):
+        src = """struct Config { inner: Host }
+struct Host;
+struct Channel;
+struct Other;
+trait Store { fn put(&mut self, key: &str) {} }
+impl Host { fn store(&self) -> Channel { Channel } }
+impl Channel { fn put(&mut self, key: &str) {} }
+impl Other { fn put(&self, key: &str) {} }
+fn send(s: &Config) { s.inner.store().put("a"); s.inner.store().put("b"); }
+fn first(s: Config) { s.inner.store(); }
+fn shadow(s: &Config, alien: &Other) { let s = alien; s.inner.store().put("k"); }
+fn generic<Config>(s: &Config) { s.inner.store().put("k"); }
+#[cfg(any())]
+fn disabled(s: &Config) { s.inner.store().put("k"); }
+"""
+        for i, (text, host, channel) in enumerate([
+            (src, True, "Channel"),
+            (src.replace("-> Channel { Channel }", "-> Other { Other }"), True, "Other"),
+            (src.replace("-> Channel { Channel }", "-> &Channel { &Channel }"), True, None),
+            (src.replace("inner: Host", "other: Host"), False, None),
+            (src.replace("store(&self)", "store(&self, n: u32)"), False, None),
+            (src.replace("fn store", "async fn store"), True, None),
+            ("#![cfg(any())]\n" + src, False, None),
+            (src.replace("fn put(&mut self, key:", "fn put(&mut self, n: u32, key:"), True, None),
+            (src.replace("struct Host;", "struct Host; impl Store for Host {}"), True, "Channel"),
+            (src + "impl Store for Channel {}\n", True, "Channel"),
+            (src.replace("trait Store { fn put(&mut self", "trait Store { fn put(&self")
+             + "impl Store for Channel {}\n", True, "Store"),
+            (src.replace("trait Store { fn put(&mut self", "trait Store { fn put(&self")
+             + "impl Store for Channel {}\ntrait Rival { fn put(&self, key: &str) {} }\n"
+               "impl Rival for Channel {}\n", True, None),
+            (src.replace("fn store", "#[cfg(any())] fn store"), False, None),
+            (src, True, "Channel"),
+        ]):
+            with self.subTest(step=i):
+                self.put("lib.rs", text)
+                cli(self.root, "sync" if i else "index")
+                graph = canonical(self.root)
+                names = {s[0]: s[4] for s in graph["symbols"]}
+                actual = [(names[a], names[b], n) for _, a, b, k, n, _ in graph["edges"]
+                          if k in ("calls", "callback_calls") and names[a] in
+                          ("send", "first", "shadow", "generic", "disabled")]
+                want = []
+                if host:
+                    want += [("send", "Host::store", 9)] * 2 + [("first", "Host::store", 10)]
+                if channel:
+                    want += [("send", channel + "::put", 9)] * 2
+                self.assertCountEqual(actual, want)
+                cli(self.root, "index")
+                self.assertEqual(graph, canonical(self.root))
+
+    def test_rust_variant_construction_requires_the_right_enum_and_scope(self):
+        src = """enum Mode { Ready { x: u32 }, Empty }
+enum Other { Ready { x: u32 } }
+fn build(x: u32) -> Mode { Mode::Ready { x } }
+fn pair(x: u32) { let _ = "🚀"; let _ = (Mode::Ready { x }, Mode::Ready { x }); }
+fn alt(x: u32) { let _ = Other::Ready { x }; }
+fn pattern(v: Mode) { if let Mode::Ready { x } = v {} }
+fn shadow(x: u32) { use elsewhere::Mode; let _ = Mode::Ready { x }; }
+fn nested(x: u32) { let _ = foreign::Mode::Ready { x }; }
+fn hidden<Mode>(x: u32) { let _ = Mode::Ready { x }; }
+fn opaque(x: u32) { let _ = Mode::Empty { x }; }
+"""
+        for i, body in enumerate([src, src.replace("enum Mode", "enum Changed"),
+                                  src.replace("Mode::Ready", "Other::Ready", 3), src]):
+            self.put("items.rs", body)
+            cli(self.root, "sync" if i else "index")
+            graph = canonical(self.root)
+            names = {r[0]: r[4] for r in graph["symbols"]}
+            got = [(names[s], names[d], n) for _, s, d, k, n, _ in graph["edges"]
+                   if k == "instantiates"]
+            expected = [("alt", "Other::Ready", 5)]
+            if i != 1:
+                variant = "Other::Ready" if i == 2 else "Mode::Ready"
+                expected += [("build", variant, 3)] + [("pair", variant, 4)] * 2
+            self.assertCountEqual(got, expected)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root))
 
     def test_rust_local_constructor_paths_ignore_patterns_and_shadows(self):
         self.put("types.rs", """struct Ticket { value: u8 }
@@ -1034,6 +1819,49 @@ function wrong({ctx}: Options){ ctx.local.send(); ctx.unknown.send() }
         cli(self.root, "sync")
         self.assertFalse(cli(self.root, "callees", "run"))
 
+    def test_cfml_unicode_query_boundaries(self):
+        for i, gap in enumerate((" ", "\u200a", "\u200b", "\u2060", "\xa0", "\ufeff", " ")):
+            lines = [
+                "component {",
+                " function readEntries() {",
+                '  hello("é🍃"); collect(' + gap + 'queryExecute("SELECT fakeSQL(), #price(/* # */ rate())#", [amount()]));',
+                '  queryExecute("SELECT #wrap(' + gap + """QuErYeXeCuTe('select #innerRate(/* # */ arg())#'))#, #tailItem()#");""",
+                '  store.' + gap + 'queryExecute("text #item(/* # */ value())#");',
+                '  Static::' + gap + 'queryExecute("text #other()#");',
+                '  wrap(' + gap + 'queryExecute(sqlText()));',
+                '  finish();',
+                " }",
+                "}",
+            ]
+            self.put("ledger.cfc", "\r\n".join(lines))
+            cli(self.root, "sync" if i else "index")
+            graph = canonical(self.root)
+            self.assertFalse(any(f[3] for f in graph["files"]))
+            owners = {s[0]: s[3] for s in graph["symbols"]}
+            expected = {3: ["hello", "collect", "price", "rate", "amount"],
+                        4: ["wrap", "innerRate", "arg", "tailItem"],
+                        5: ["store.queryExecute", "item", "value"],
+                        6: ["Static.queryExecute", "other"],
+                        7: ["wrap", "queryExecute", "sqlText"], 8: ["finish"]}
+            self.assertCountEqual([(owners.get(a), b, line) for _, a, b, k, line in graph["refs"]
+                                   if k == "calls"],
+                                  [("readEntries", word, line) for line, words in expected.items()
+                                   for word in words], hex(ord(gap)))
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), hex(ord(gap)))
+
+    def test_cfml_identifier_prefix_is_not_a_query_boundary(self):
+        prefixes = ["$", "é", "A", "_", "\u200c", "\u2061", "🍃"]
+        self.put("prefix.cfc", "component {\n function readEntries() {\n" +
+                 "\n".join(f'  {p}queryExecute("value #piece(/* # */ leaf())#");' for p in prefixes) +
+                 "\n }\n}")
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        self.assertFalse(any(f[3] for f in graph["files"]))
+        self.assertCountEqual([(name, line) for _, _, name, kind, line in graph["refs"]
+                               if kind == "calls"], [(name, line) for line, p in enumerate(prefixes, 3)
+                                                    for name in (p + "queryExecute", "piece", "leaf")])
+
     def test_cfml_query_repair_replaces_old_operands_and_preserves_next_method(self):
         def write(argument):
             self.put("panel.cfc", """component {
@@ -1109,6 +1937,150 @@ function wrong(w: Worker = new Other(new Context())){w.execute()}
         self.assertTrue({"Worker::spawn","Worker::execute"} <= hits, hits)
         self.assertFalse([row for row in cli(self.root, "callees", "wrong") if row["name"]=="execute"])
 
+    def test_dense_leaf_reuses_nonlexical_calls_and_preserves_multiplicity(self):
+        for i in range(40):
+            self.put(f"c{i}.ts", """import {processPacket} from './lib'
+class Task { execute(){} }
+function run(t: Task) { t.execute(); processPacket(); processPacket() }
+""")
+        lib = "class Channel { flush(){} }\nfunction use(c: Channel){c.flush()}\n"
+        self.put("lib.ts", lib)
+        cli(self.root, "index")
+        for declaration, count in [
+            ("export function processPacket(){}", 80),
+            ("export function sendPacket(){}", 0),
+            ("", 0),
+            ("export function processPacket(a: number){}", 80),
+            ("function processPacket(){}", 0),
+        ]:
+            with closing(sqlite3.connect(self.root / ".bloodgraph/index.sqlite")) as db:
+                db.execute("""CREATE TRIGGER keep_receiver BEFORE DELETE ON edges
+                    WHEN old.path GLOB 'c*.ts' AND old.derived IN (1,3)
+                    BEGIN SELECT RAISE(ABORT,'unchanged receiver rewritten'); END""")
+                self.put("lib.ts", lib + declaration)
+                cli(self.root, "sync")
+                db.execute("DROP TRIGGER keep_receiver")
+            actual = canonical(self.root)
+            calls = [e for e in actual["edges"] if e[3] == "calls"]
+            self.assertEqual(sum(e[5] == 4 for e in calls), count)
+            self.assertEqual(sum(e[5] == 1 for e in calls), 41)
+            cli(self.root, "index")
+            self.assertEqual(actual, canonical(self.root))
+
+    def test_dense_leaf_reconsiders_namespaces_factories_and_alias_conflicts(self):
+        for i in range(40):
+            self.put(f"c{i}.ts", "import * as net from './lib'; function run(){net.openChannel()}")
+        self.put("alias.ts", """import {openChannel as connect} from './lib'
+function run(){connect()}
+""")
+        self.put("caller.ts", """import {openChannel} from './lib'
+function start(){const c = openChannel(); c.flush()}
+""")
+        self.put("lib.ts", "export class Channel {flush(){}}")
+        cli(self.root, "index")
+        decl = "export function openChannel(): Channel {throw 0}"
+        for suffix in [decl, decl + "\n" + decl, "", decl, "function openChannel(){}"]:
+            self.put("lib.ts", "export class Channel {flush(){}}\n" + suffix)
+            cli(self.root, "sync")
+            actual = canonical(self.root)
+            calls = [e for e in actual["edges"] if e[3] == "calls"]
+            self.assertEqual(len(calls), 43 if suffix == decl else 0)
+            cli(self.root, "index")
+            self.assertEqual(actual, canonical(self.root))
+
+    def test_dense_leaf_retains_type_only_and_namespace_dispatch_without_value_leaks(self):
+        for i in range(40):
+            self.put(f"c{i}.ts", """import type {Queue} from './api'
+import {type hidden, visible} from './api'
+import * as net from './api'
+import {newPacket} from './lib'
+function run(q: Queue){q.flush(); hidden(); visible(); net.visible(); newPacket()}
+""")
+        self.put("api.ts", "export * from './lib'")
+        base = """export class Queue {flush(){}}
+export function hidden(){}
+export function visible(){}
+"""
+        self.put("lib.ts", base)
+        cli(self.root, "index")
+        for extra, expected in [("export function newPacket(){}", 40),
+                                ("export function otherPacket(){}", 0), ("", 0)]:
+            self.put("lib.ts", base + extra)
+            cli(self.root, "sync")
+            current = canonical(self.root)
+            names = {s[0]: s[3] for s in current["symbols"]}
+            targets = [names[e[2]] for e in current["edges"] if e[3] == "calls"]
+            self.assertCountEqual(targets, ["flush"] * 40 + ["visible"] * 80 + ["newPacket"] * expected)
+            self.assertFalse(any(row[1] in ("Queue", "hidden") for row in current["bindings"]))
+            cli(self.root, "index")
+            self.assertEqual(current, canonical(self.root))
+
+    def test_dense_leaf_rolls_back_partial_publication_and_retries(self):
+        for i in range(40):
+            self.put(f"c{i}.ts", "import {submitJob} from './lib'; function run(){submitJob()}")
+        lib = "export function stable(){}\n"
+        self.put("lib.ts", lib)
+        cli(self.root, "index")
+        initial = canonical(self.root)
+        self.put("lib.ts", lib + "export function submitJob(){}")
+        with closing(sqlite3.connect(self.root / ".bloodgraph/index.sqlite")) as db:
+            db.execute("""CREATE TRIGGER stop_job BEFORE INSERT ON edges
+                WHEN new.path='c9.ts' AND new.derived=4
+                BEGIN SELECT RAISE(ABORT,'interrupted publication'); END""")
+            with self.assertRaisesRegex(RuntimeError, "interrupted publication"):
+                cli(self.root, "sync")
+            self.assertEqual(initial, canonical(self.root))
+            db.execute("DROP TRIGGER stop_job")
+        cli(self.root, "sync")
+        restored = canonical(self.root)
+        self.assertEqual(sum(e[5] == 4 for e in restored["edges"]), 40)
+        cli(self.root, "index")
+        self.assertEqual(restored, canonical(self.root))
+
+    def test_dense_leaf_rechecks_star_ambiguity_and_factory_siblings(self):
+        for i in range(40):
+            self.put(f"c{i}.ts", "import {dispatchJob} from './barrel'; function run(){dispatchJob()}")
+        self.put("barrel.ts", "export * from './lib'; export * from './other'")
+        self.put("other.ts", "export function dispatchJob(){}")
+        self.put("caller.ts", """import {registerJob} from './lib'
+class Queue { flush(){} }
+function open(): Queue {throw 0}
+function start(){const q = open(); registerJob()
+  q.flush()
+}
+""")
+        lib = "export function stable(){}\n"
+        self.put("lib.ts", lib)
+        cli(self.root, "index")
+        for extra in ("dispatchJob", "", "registerJob", ""):
+            self.put("lib.ts", lib + (f"export function {extra}(){{}}" if extra else ""))
+            cli(self.root, "sync")
+            actual = canonical(self.root)
+            calls = [e for e in actual["edges"] if e[3] == "calls"]
+            imported = [e for e in calls if e[0] != "caller.ts"]
+            self.assertEqual(len(imported), 0 if extra == "dispatchJob" else 40)
+            flush = next(s[0] for s in actual["symbols"] if s[3] == "flush")
+            self.assertEqual(sum(e[2] == flush for e in calls), int(extra != "registerJob"))
+            cli(self.root, "index")
+            self.assertEqual(actual, canonical(self.root))
+
+    def test_dense_first_and_last_exported_instance_keep_local_calls(self):
+        clients = {f"reader{i}.ts" for i in range(40)}
+        for path in clients:
+            self.put(path, "import {active as queue} from './lib'; function read(){queue.act()}")
+        for step, exported in enumerate((False, True, False, True)):
+            self.put("lib.ts", "class Queue { act() {} }\n"
+                     + ("export " if exported else "")
+                     + "const active = new Queue()\nexport function local(){active.act()}")
+            cli(self.root, "sync" if step else "index")
+            actual = canonical(self.root)
+            targets = [s[0] for s in actual["symbols"] if s[3] == "act"]
+            self.assertEqual(len(targets), 1)
+            callers = [e[0] for e in actual["edges"] if e[2] == targets[0] and e[3] == "calls"]
+            self.assertCountEqual(callers, {"lib.ts"} | (clients if exported else set()))
+            cli(self.root, "index")
+            self.assertEqual(actual, canonical(self.root))
+
     def test_imported_constant_needs_single_exported_construction(self):
         self.put("lib.ts", """export class Worker { act() {} }
 export const defaultWorker = new Worker()
@@ -1130,6 +2102,58 @@ function unknown(){hidden.act()}
         changed = canonical(self.root)
         cli(self.root, "index")
         self.assertEqual(changed, canonical(self.root))
+
+    def test_result_field_requires_unique_instance_evidence(self):
+        for module in ("one", "two"):
+            self.put(module + ".ts", "export class Stream { write(){} }")
+        self.put("use.ts", """import type {Product as Box} from './shapes'
+class Channel { write(){} }
+class App {
+  open(): Box { throw 0 }
+  run(){
+    const saved = this.open().output
+    saved.write()
+    this.open().output.write()
+    const {output: dest} = this.open()
+    dest.write()
+    function nested(){ saved.write() }
+    function blocked(saved: any){ saved.write() }
+    (this.open().output as any).write()
+  }
+}
+class Static {
+  static open(): Box { throw 0 }
+  static check(){ this.open().output.write() }
+}
+class Overloaded {
+  open(): Channel;
+  open(): Box { throw 0 }
+  run(){ this.open().output.write() }
+}
+""")
+        for i, (module, declaration, positive) in enumerate([
+            ("one", "class Product { constructor(readonly output: Channel){} }", True),
+            ("two", "class Product { output: Channel }", True),
+            ("two", "class Product { constructor(output: Channel){} }", False),
+            ("two", "class Product { static output: Channel }", False),
+            ("two", "class Product<Channel = any> { output: Channel }", False),
+            ("two", "class Product { output: Channel | Date }", False),
+            ("two", "class Product { output: Channel }\nexport interface Product {}", False),
+            ("two", "class Product {}", False),
+            ("one", "class Product { readonly output: Channel }", True),
+        ]):
+            with self.subTest(declaration=declaration):
+                self.put("shapes.ts", f"import type {{Stream as Channel}} from './{module}'\n"
+                         f"export {declaration}\n")
+                cli(self.root, "sync" if i else "index")
+                graph = canonical(self.root)
+                targets = {s[0]: s[1] for s in graph["symbols"] if s[3] == "write"}
+                actual = sorted((line, targets[dst]) for path, _, dst, relation, line, _ in graph["edges"]
+                                if path == "use.ts" and relation in ("calls", "callback_calls")
+                                and dst in targets)
+                self.assertEqual(actual, [(n, module + ".ts") for n in (7, 8, 10, 11)] if positive else [])
+                cli(self.root, "index")
+                self.assertEqual(graph, canonical(self.root))
 
     def test_destructured_factory_result_uses_property_declaration_module(self):
         self.put("remote.ts", "export class Stream { write(){} }")
@@ -1247,6 +2271,143 @@ class Store {
         changed = canonical(self.root)
         cli(self.root, "index")
         self.assertEqual(changed, canonical(self.root))
+
+    def test_module_let_respects_lexical_shadowing_and_retargets_on_sync(self):
+        self.put("types.ts", """export class Primary { load() {} }
+export class Replica { load() {} }
+""")
+        consumer = """import type { Primary as Cache, Replica } from './types'
+export let store: Cache | undefined;
+function read() { store?.load() }
+function closure() { return () => store?.load() }
+function parameter(store: any) { store.load() }
+function local() { const store = other(); store.load() }
+function destructured({store}: any) { store.load() }
+function shadow() { if (flag) { var store = other() } store.load() }
+function caught() { try {} catch (store) { store.load() } }
+function loop() { for (const store of xs) { store.load() } }
+function capture(store: any) { return () => store.load() }
+function later() { store.load(); let store = other() }
+function masked() { const {slot: store} = other(); store.load() }
+function nested() { const store = other(); return () => store.load() }
+function unrelated() { var count = 0; store?.load() }
+function maskedVar() { for (var store of xs) {} store.load() }
+function childVar() { function inner() { var store = other() } store?.load() }
+function extracted() { if (flag) { var {slot: store} = other() } store.load() }
+function simple() { if (flag) { var {store: value} = other() } store?.load() }
+"""
+        for i, (src, owner) in enumerate([
+            (consumer, "Primary"),
+            (consumer.replace("Cache | undefined", "Replica | null"), "Replica"),
+            (consumer.replace("Cache | undefined", "Cache | Replica"), None),
+            (consumer.replace("export let store: Cache | undefined;", ""), None),
+            (consumer.replace("export let", "let"), "Primary"),
+            (consumer + "let store: Replica;\n", None),
+            (consumer, "Primary"),
+        ]):
+            self.put("client.ts", src)
+            cli(self.root, "sync" if i else "index")
+            graph = canonical(self.root)
+            names = {s[0]: (s[1], s[4]) for s in graph["symbols"]}
+            self.assertCountEqual(
+                [(line, *names[dst]) for path, _, dst, relation, line, _ in graph["edges"]
+                 if path == "client.ts" and relation in ("calls", "callback_calls")
+                 and names[dst][1].endswith("::load")],
+                [(n, "types.ts", owner + "::load") for n in (3, 4, 15, 17, 19)] if owner else [], i)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), i)
+
+    def test_namespace_parameter_uses_lexical_type_not_file_namesake(self):
+        src = """class Driver { open() {} }
+namespace Tasks {
+  class Driver { open() {} }
+  export function run(d: Driver) {
+    d.open(); d.open();
+    const later = () => d.open();
+    try {} catch (d) { d.open() }
+    return later;
+  }
+  function generic<Driver>(d: Driver) { d.open() }
+  function nested(d: Driver) { function hide(d: any) { d.open() } }
+}
+namespace Logs {
+  export interface Sink { open(): void }
+  export function send(s: Sink) { s.open() }
+}
+namespace Other {
+  export function start(d: Driver) { d.open() }
+}
+namespace Logs {
+  export function missing(s: Local) { s.open() }
+}
+namespace Logs {
+  class Local { open() {} }
+}
+namespace Queue {
+  class Item { open() {} }
+  function schedule(item: Item) { enqueue(() => item.open()) }
+}
+"""
+        for i, declaration in enumerate(["class Driver { open() {} }", "class Driver { static open() {} }",
+                                         "class Driver { open() {} }"]):
+            self.put("task.ts", src.replace("  class Driver { open() {} }", "  " + declaration))
+            cli(self.root, "sync" if i else "index")
+            graph = canonical(self.root)
+            names = {s[0]: s[4] for s in graph["symbols"]}
+            self.assertCountEqual(
+                [(line, names[dst]) for path, _, dst, relation, line, _ in graph["edges"]
+                 if path == "task.ts" and relation == "calls" and names[dst].endswith("::open")],
+                [(15, "Logs::Sink::open"), (18, "Driver::open")] +
+                ([(n, "Tasks::Driver::open") for n in (5, 5, 6)] if i != 1 else []), i)
+            self.assertEqual(
+                [(line, relation) for _, _, dst, relation, line, _ in graph["edges"]
+                 if names[dst] == "Queue::Item::open" and relation in ("calls", "callback_calls")],
+                [(28, "callback_calls")])
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root))
+
+    def test_catch_receivers_respect_exception_bindings(self):
+        self.put("service.ts", """export class Lease { close(){} }
+export class Other { close(){} }
+""")
+        source = """import {Lease} from './service'
+export class Task {
+  static run(){
+    const token = new Lease()
+    try {} catch (error) { token.close() }
+    try {} catch { token.close() }
+    try {} catch ({code: kind}) { token.close() }
+    try {} catch (token) { token.close() }
+    try {} catch ({code: token}) { token.close() }
+    try {} catch ([token]) { token.close() }
+    try {} catch (error) { const token = source(); token.close() }
+  }
+}
+function use(token: Lease) {
+  try {} catch (token) { token.close() }
+  try {} catch (other) { token.close() }
+}
+function create() {
+  try {} catch (Lease) { const t = new Lease(); t.close() }
+  try {} catch (Lease) { new Lease().close() }
+  try {} catch (err) { const v = new Lease(); v.close() }
+  try {} catch (err) { new Lease().close() }
+  try {} catch ({cause: Lease}) { if (ok) { const v = new Lease(); v.close() } }
+  const created = new Lease()
+  try {} catch (Lease) { created.close() }
+}
+"""
+        for i, binding in enumerate(("error", "token", "error")):
+            self.put("task.ts", source.replace("catch (error)", f"catch ({binding})", 1))
+            cli(self.root, "sync" if i else "index")
+            graph = canonical(self.root)
+            names = {s[0]: s[4] for s in graph["symbols"]}
+            self.assertCountEqual(
+                [(line, names[dst]) for path, _, dst, relation, line, _ in graph["edges"]
+                 if path == "task.ts" and relation == "calls" and names[dst].endswith("::close")],
+                [(n, "Lease::close") for n in ([5] if binding == "error" else []) + [6, 7, 16, 21, 22, 25]])
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root))
 
     def test_arrow_construction_crosses_only_disjoint_loop_bindings(self):
         self.put("items.ts", """class Store { add(){} }
@@ -1990,7 +3151,7 @@ function invalid(){api.read()}""",
         cli(self.root, "index")
         with sqlite3.connect(self.root / ".bloodgraph/index.sqlite") as db:
             db.execute(
-                "CREATE TRIGGER forbid_churn BEFORE DELETE ON edges WHEN old.derived=1 BEGIN SELECT RAISE(ABORT,'unrelated edge rewritten'); END"
+                "CREATE TRIGGER forbid_churn BEFORE DELETE ON edges WHEN old.derived IN (1,4) BEGIN SELECT RAISE(ABORT,'unrelated edge rewritten'); END"
             )
         self.put("solo.ts", "export function local() {return 1}")
         cli(self.root, "sync")
@@ -2017,7 +3178,7 @@ function invalid(){api.read()}""",
         for destination in ("impl.ts", "impl.js", None):
             with sqlite3.connect(self.root / ".bloodgraph/index.sqlite") as db:
                 db.execute(
-                    "CREATE TRIGGER keep_other BEFORE DELETE ON edges WHEN old.derived=1 AND old.path='other.ts' BEGIN SELECT RAISE(ABORT,'unrelated edge rewritten'); END"
+                    "CREATE TRIGGER keep_other BEFORE DELETE ON edges WHEN old.derived IN (1,4) AND old.path='other.ts' BEGIN SELECT RAISE(ABORT,'unrelated edge rewritten'); END"
                 )
             if destination == "impl.ts":
                 self.put(
@@ -2105,6 +3266,3389 @@ export function start(doc:Page) {doc.print();visit()}
             before = canonical(self.root)
             cli(self.root, "index")
             self.assertEqual(before, canonical(self.root))
+
+    def test_python_value_references_are_not_calls(self):
+        def verify(events):
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[2], s[3]) for s in graph["symbols"]}
+            got = [(sym[e[1]][2], *sym[e[2]], e[3], e[4]) for e in graph["edges"]
+                   if e[3] in ("references", "calls", "callback_calls")]
+            self.assertCountEqual(got, events)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root))
+
+        body = """def grüßen(): pass
+class Größe: pass
+class Service:
+    def connect(self): subscribe(self.handle)
+    def handle(self): pass
+    def other(self, obj): subscribe(obj.handle)
+    def hidden(self):
+        self = unknown
+        subscribe(self.handle)
+def handlers():
+    registry = {"c": Größe, "g": grüßen}
+def shadow(grüßen): subscribe(grüßen)
+@route
+def view(): pass
+callbacks = [view, view]
+"""
+        expected = [("connect", "app.py", "method", "handle", "references", 4),
+                    ("handlers", "app.py", "class", "Größe", "references", 11),
+                    ("handlers", "app.py", "function", "grüßen", "references", 11),
+                    ("callbacks", "app.py", "function", "view", "references", 15),
+                    ("callbacks", "app.py", "function", "view", "references", 15)]
+        self.put("other.py", "def view(): pass\n")
+        self.put("app.py", body)
+        cli(self.root, "index")
+        verify(expected)
+        self.put("app.py", body.replace("def handle(self)", "def renamed(self)"))
+        cli(self.root, "sync")
+        verify(expected[1:])
+        self.put("app.py", body.replace("def handlers()", "def handlers(Größe)"))
+        cli(self.root, "sync")
+        verify(expected[:1] + expected[2:])
+
+    def test_python_value_references_survive_partial_trees_and_repair(self):
+        body = """def handler(): pass
+def register():
+    return [handler]
+"""
+        self.put("app.py", "from . import\n" + body)
+        damaged = cli(self.root, "index")
+        self.assertEqual(damaged["incomplete"], 1)
+        # An unfinished import can swallow the following declaration. Never
+        # fabricate an endpoint. A bounded error leaves both definitions.
+        for prefix in ("from . import\n", "", "bad = )\n", "", "from . import\n", ""):
+            self.put("app.py", prefix + body)
+            self.assertEqual(cli(self.root, "sync")["incomplete"], int(bool(prefix)))
+            graph = canonical(self.root)
+            sym = {s[0]: s[3] for s in graph["symbols"]}
+            self.assertIn("register", sym.values())
+            if prefix != "from . import\n":
+                self.assertIn("handler", sym.values())
+            expected = ([("register", "handler", "references", 3 + bool(prefix))]
+                        if "handler" in sym.values() else [])
+            self.assertEqual([(sym[e[1]], sym[e[2]], e[3], e[4]) for e in graph["edges"]
+                              if e[3] != "contains"], expected)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root))
+
+    def test_php_import_order_and_load_collisions(self):
+        self.put("fees.php", "<?php namespace Fees; function sum(){} function tax(){}")
+        self.put("call.php", """<?php
+use function Fees\\sum as cost, Fees\\tax as levy;
+cost(); require_once __DIR__ . '/fees.php'; cost();
+require_once __DIR__ . '/fees.php';
+function after() { return levy(); }
+function firstClass() { return cost(...); }
+""")
+        self.put("invalid.php", """<?php
+require_once __DIR__ . '/fees.php';
+use function Fees\\sum as cost;
+function cost() { return 7; }
+function collide(){return cost();}
+""")
+        self.put("local.php", """<?php
+namespace App;
+function f(){ return 1;}
+function check(){ return \\App\\f(); }
+""")
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+        self.assertCountEqual(
+            [(*sym[x], *sym[y], line) for _, x, y, kind, line, _ in graph["edges"] if kind == "calls"],
+            [("call.php", "call.php", "fees.php", "sum", 3),
+             ("call.php", "after", "fees.php", "tax", 5),
+             ("local.php", "check", "local.php", "f", 4)])
+
+    def test_php_explicit_function_imports_follow_the_required_namespace(self):
+        php = """<?php
+require_once __DIR__ . '/amount.php';
+use function Rates\\price;
+use function Rates\\units as size;
+function total() { return price() * size() + price(); }
+function read($price) { return $price; }
+"""
+        provider = """<?php
+namespace Rates;
+function price() { return 12; }
+function units() { return 5; }
+"""
+        self.put("app/other.php", provider.replace("Rates", "Other"))
+        self.put("other/amount.php", provider.replace("Rates", "Distant"))
+        for stage, (entry, library, wanted) in enumerate([
+            (php, provider, ["price", "units", "price"]),
+            (php, None, []),
+            (php, provider.replace("Rates", "Updated"), []),
+            (php, provider, ["price", "units", "price"]),
+            (php.replace("'/amount.php'", "'/other.php'"), provider, []),
+            (php.replace("require_once", "if ($maybe) require_once"), provider, []),
+            (php, provider.replace("function price() { return 12; }", "if ($maybe) { function price() { return 12; } }"), ["units"]),
+            (php, provider, ["price", "units", "price"]),
+        ]):
+            self.put("app/client.php", entry)
+            if library is None:
+                (self.root / "app/amount.php").unlink()
+            else:
+                self.put("app/amount.php", library)
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+            self.assertCountEqual(
+                [(sym[x][1], *sym[y]) for _, x, y, kind, _, _ in graph["edges"] if kind == "calls"],
+                [("total", "app/amount.php", name) for name in wanted], stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_php_import_authority_and_call_sites(self):
+        library = """<?php
+namespace App\\Fees;
+function charge() { return 7; }
+function subtotal() { return 10; }
+"""
+        self.put("lib/fees.php", library)
+        self.put("lib/decoy.php", library.replace("Fees", "Legacy"))
+        src = """<?php
+namespace Client;
+require_once(__DIR__ . '/../lib/fees.php');
+require_once __DIR__ . '/../lib/decoy.php';
+use function App\\Fees\\{charge as bill, subtotal};
+function total() { return BILL() + subtotal(); }
+function explicit() { return \\App\\Fees\\charge(); }
+function callback() { return bill(...); }
+function dynamic($bill) { return $bill(); }
+function prop($x) { return $x->bill(); }
+"""
+        self.put("app/client.php", src)
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+        self.assertCountEqual(
+            [(sym[x][1], *sym[y]) for _, x, y, kind, _, _ in graph["edges"] if kind == "calls"],
+            [("total", "lib/fees.php", "charge"), ("total", "lib/fees.php", "subtotal"),
+             ("explicit", "lib/fees.php", "charge")])
+        self.put("lib/decoy.php", library)
+        cli(self.root, "sync")
+        self.assertFalse([e for e in canonical(self.root)["edges"] if e[3] == "calls"])
+        self.put("lib/decoy.php", library.replace("Fees", "Legacy"))
+        cli(self.root, "sync")
+        self.assertEqual(graph, canonical(self.root))
+
+    def test_php_namespace_alias_is_not_a_global_name_search(self):
+        self.put("fees.php", "<?php namespace Rates; function cost() { return 1; }")
+        head = "<?php\nrequire __DIR__ . '/fees.php';\n"
+        use = "use function Rates\\cost as amount;\n"
+        call = "function quote() { return amount(); }\n"
+        for stage, src in enumerate([
+            head + call + use,
+            head + use.replace("function ", "") + call,
+            head + use + "use function Other\\cost as Amount;\n" + call,
+            head.replace("__DIR__", "$dir") + use + call,
+            head + use.replace("Rates", "Other") + call,
+            head + use + call.replace("amount()", "amount(...)"),
+            head + use + call.replace("amount()", "$amount()"),
+            head + use + call.replace("amount()", "new amount()"),
+            head + use + call,
+        ]):
+            self.put("client.php", src)
+            cli(self.root, "sync" if stage else "index")
+            self.assertEqual([x["name"] for x in cli(self.root, "callers", "cost")],
+                             ["quote"] if stage == 8 else [], stage)
+            graph = canonical(self.root)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_bash_visible_functions_and_source_edits(self):
+        main = """#!/usr/bin/env bash
+source ./library/provider.sh
+echo_local() { echo main; }
+variable_only() { local charge=42; echo "$charge"; }
+run() {
+  local sum=$(local_total)
+  echo_local
+  charge
+  variable_only
+  echo "$sum"
+}
+"""
+        library = "local_total() { echo 13; }\ncharge() { echo provider; }\n"
+        self.put("other.sh", "charge() { echo wrong; }\n")
+        self.put("shared.sh", ". './library/provider.sh'\n")
+        self.put("never.sh", "echo script-executed > BG_NOT_EXECUTED\n")
+        for stage, (caller, provider, remote) in enumerate([
+            (main, library, ["local_total", "charge"]),
+            (main.replace("./library/provider.sh", "./shared.sh"), library, ["local_total", "charge"]),
+            (main.replace("source ./library/provider.sh", ""), library, []),
+            (main.replace("./library/provider.sh", "$provider"), library, []),
+            (main.replace("./library/provider.sh", "../provider.sh"), library, []),
+            (main, library.replace("charge", "changed"), ["local_total"]),
+            (main, None, []),
+            (main, library, ["local_total", "charge"]),
+        ]):
+            self.put("entry.sh", caller)
+            if provider is None:
+                (self.root / "library/provider.sh").unlink()
+            else:
+                self.put("library/provider.sh", provider)
+            cli(self.root, "sync" if stage else "index")
+            self.assertFalse((self.root / "BG_NOT_EXECUTED").exists())
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+            self.assertCountEqual(
+                [(sym[x][1], *sym[y]) for _, x, y, kind, _, _ in graph["edges"] if kind == "calls"],
+                [("run", "entry.sh", "echo_local"), ("run", "entry.sh", "variable_only")] +
+                [("run", "library/provider.sh", name) for name in remote], stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_bash_command_positions_and_dynamic_words(self):
+        self.put("main.bash", """cost() { echo 3; }
+function ask {
+  cost
+  MODE=dev cost arg
+  echo 'cost'
+  echo "$cost"
+  command cost
+  builtin cost
+  ./cost
+  "$fn"
+  cost"$suffix"
+  echo "$(cost)"
+  # cost
+  inner() { cost; }
+}
+""")
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        sym = {s[0]: s[3] for s in graph["symbols"]}
+        self.assertCountEqual(
+            [(sym[x], sym[y], line) for _, x, y, kind, line, _ in graph["edges"] if kind == "calls"],
+            [("ask", "cost", line) for line in (3, 4, 12)])
+
+    def test_bash_load_boundaries_and_repair(self):
+        main = "source ./fees.sh\nquote() { price; price; }\n"
+        lib = "price() { echo 7; }\n"
+        self.put("other.sh", lib)
+        self.put("other.tcl", "proc price {} {return 1}\n")
+        for stage, (app, provider, count) in enumerate([
+            (main, lib, 2),
+            (main.replace("./fees", "fees"), lib, 0),  # PATH-dependent
+            ("cd subdir\n" + main, lib, 0),
+            (main.replace("fees.sh", "fees.sh &"), lib, 0),
+            (main.replace("source ./fees.sh", "if ok; then source ./fees.sh; fi"), lib, 0),
+            (main + "source ./other.sh\n", lib, 0),
+            (main.replace("fees.sh", "other.tcl"), lib, 0),
+            (main + "unset -f price\n", lib, 0),
+            (main, lib[:-2], 0),
+            (main, lib, 2),
+        ]):
+            self.put("app.sh", app)
+            self.put("fees.sh", provider)
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+            self.assertCountEqual(
+                [(sym[x], sym[y]) for _, x, y, kind, _, _ in graph["edges"] if kind == "calls"],
+                [(("app.sh", "quote"), ("fees.sh", "price"))] * count, stage)
+            self.assertEqual([r[0] for r in graph["files"] if r[3]],
+                             ["fees.sh"] if stage == 8 else [], stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_r_script_calls_cannot_bind_to_later_assignments(self):
+        for i, body in enumerate([
+            "abs(-2); abs <- function(x) x; abs(-3)",
+            "abs(-2)\nabs <- function(x) x\nabs(-3)",
+            "abs <- function(x) x; abs(-3)",
+        ]):
+            self.put("script.R", body + "\n")
+            cli(self.root, "sync" if i else "index")
+            graph = canonical(self.root)
+            sym = {r[0]: r[4] for r in graph["symbols"]}
+            self.assertEqual([(sym[a], sym[b], line) for _, a, b, k, line, _ in
+                              graph["edges"] if k == "calls"],
+                             [("script.R", "abs", 3 if i == 1 else 1)], i)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), i)
+
+    def test_r_environment_paths_and_members_follow_sync(self):
+        tree = Path(__file__).parent / "fixtures/r"
+        entry = (tree / "entry.R").read_text()
+        provider = (tree / "lib/billing.R").read_text()
+        self.put("backup.R", (tree / "backup.R").read_text())
+        self.put("billing.R", provider)
+        for i, contents in enumerate([provider, provider.replace("tax <-", "other <-"),
+                                      None, provider, provider + "total <- 4\n", provider,
+                                      provider + "bad <- function(\n", provider]):
+            if contents is None:
+                (self.root / "lib/billing.R").unlink()
+            else:
+                self.put("lib/billing.R", contents)
+            self.put("entry.R", entry.replace("lib/billing.R", "backup.R") if i == 3 else entry)
+            state = cli(self.root, "sync" if i else "index")
+            self.assertEqual(state["incomplete"], int(i == 6), i)
+            graph = canonical(self.root)
+            self.assertEqual([r[0] for r in graph["files"] if r[3]],
+                             ["lib/billing.R"] if i == 6 else [])
+            sym = {r[0]: (r[1], r[4], r[5]) for r in graph["symbols"]}
+            expected = [("fallback", 7, "backup.R", "tax", 1),
+                        ("shadow", 10, "backup.R", "total", 2)]
+            path = "backup.R" if i == 3 else "lib/billing.R"
+            if i not in (2, 4, 6):
+                expected += [("duplicate", 6, path, "total", 2)] * 2
+                if i != 1:
+                    expected.append(("charge", 5, path, "tax", 1))
+            self.assertCountEqual([(sym[a][1], line, *sym[b]) for _, a, b, k, line, _ in
+                                   graph["edges"] if k == "calls"], expected, i)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), i)
+
+    def test_r_source_requires_a_stable_explicit_environment(self):
+        self.put("tools.R", "cost <- function() 3\n")
+        self.put("nested/tools.R", "cost <- function() 5\n")
+        prefix = "fees <- new.env()\n"
+        load = "sys.source('tools.R', envir = fees)\n"
+        for i, setup in enumerate([
+            prefix + load, load + prefix, prefix + load + load, prefix + load + prefix,
+            prefix + load + "fees$cost <- function() 42\n",
+            prefix + load + "rm(cost, envir=fees)\n",
+            prefix + load.replace("'tools.R'", "path"),
+            prefix + load.replace("tools.R", "../tools.R"),
+            prefix + load.replace("sys.source", "other::sys.source"),
+            prefix + load.replace("envir", "wrong"),
+            prefix + load + "sys.source <- function(...) NULL\n",
+            prefix + load.replace(", envir = fees", ""),
+            prefix + load.replace("envir = ", ""),
+        ]):
+            self.put("nested/use.R", setup + "apply_cost <- function() fees$cost()\n")
+            cli(self.root, "sync" if i else "index")
+            graph = canonical(self.root)
+            sym = {r[0]: (r[1], r[4]) for r in graph["symbols"]}
+            self.assertEqual([(sym[a][1], *sym[b]) for _, a, b, k, _, _ in
+                              graph["edges"] if k == "calls"],
+                             [("apply_cost", "tools.R", "cost")] if i in (0, 10, 12) else [], i)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), i)
+
+    def test_solidity_partial_trees_and_shadowed_state_do_not_bind(self):
+        provider = "library Rates { function fee() internal pure returns (uint) { return 7; } }"
+        caller = """import {Rates} from "./Rates.sol";
+interface IX { function fee() external view returns (uint); }
+contract Trial {
+    function valid() external pure returns (uint) { return Rates.fee(); }
+}
+contract WithState {
+    IX Rates;
+    function shadow() external view returns (uint) { return Rates.fee(); }
+}
+"""
+        for i, bad in enumerate([None, "Rates.sol", "User.sol", None]):
+            for name, text in [("Rates.sol", provider), ("User.sol", caller)]:
+                self.put(name, text.replace("return ", "return ( ") if name == bad else text)
+            summary = cli(self.root, "sync" if i else "index")
+            self.assertEqual(summary["incomplete"], int(bool(bad)), i)
+            graph = canonical(self.root)
+            self.assertEqual([r[0] for r in graph["files"] if r[3]], [bad] if bad else [])
+            names = {r[0]: r[4] for r in graph["symbols"]}
+            self.assertIn("Rates::fee", names.values())
+            self.assertCountEqual([(names[a], names[b]) for _, a, b, k, _, _ in
+                                   graph["edges"] if k == "calls"],
+                                  [] if bad else [("Trial::valid", "Rates::fee")], i)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), i)
+
+    def test_solidity_library_and_interface_imports_follow_sync(self):
+        tree = Path(__file__).parent / "fixtures/solidity"
+        caller = (tree / "shop/Cart.sol").read_text()
+        provider = (tree / "lib/Rates.sol").read_text()
+        self.put("other/Rates.sol", provider)
+        for stage, source in enumerate([
+            provider, provider.replace("fee() internal", "fee() private"),
+            provider.replace("library Rates", "library Different"),
+            None, provider, provider, provider,
+        ]):
+            if source is None:
+                (self.root / "lib/Rates.sol").unlink()
+            else:
+                self.put("lib/Rates.sol", source)
+            self.put("shop/Cart.sol", caller.replace("../lib/", "../other/") if stage == 4 else
+                     caller.replace("Rates as Charges", "Rates as Pay") if stage == 5 else caller)
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            self.assertFalse(any(f[3] for f in graph["files"]))
+            sym = {r[0]: (r[1], r[4], r[5]) for r in graph["symbols"]}
+            path = "other/Rates.sol" if stage == 4 else "lib/Rates.sol"
+            expected = [("Cart::indirect", 19, "shop/Cart.sol", "IFees::fee", 6),
+                        ("Cart::result", 23, "shop/Cart.sol", "IFees::fee", 6)]
+            if stage != 3:
+                expected.append(("Cart::base", 16, path, "Units::base", 5))
+            if stage in (0, 1, 4, 6):
+                expected += [("Cart::total", 10, path, "Rates::extra", 10),
+                             ("Cart::total", 10, path, "Rates::fee", 8)]
+            if stage in (0, 4, 6):
+                expected += [("Cart::twice", 13, path, "Rates::fee", 9)] * 2
+            self.assertCountEqual([(sym[a][1], line, *sym[b]) for _, a, b, k, line, _ in
+                                   graph["edges"] if k == "calls"], expected, stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_solidity_ambiguous_imports_overloads_and_local_shadows(self):
+        rates = """library Rates {
+    function fee(uint n) internal pure returns (uint) { return n; }
+    function fee(bytes32 n) internal pure returns (uint) { return 9; }
+    function tax() internal pure returns (uint) { return 2; }
+}
+"""
+        self.put("Rates.sol", rates)
+        self.put("alt/Rates.sol", rates)
+        body = """contract Audit {
+    function only() public pure returns (uint) { return Rates.tax(); }
+    function value() public pure { Rates.tax; }
+    function args() public pure returns (uint) { return Rates.tax(1); }
+    function ambiguous() public pure returns (uint) { return Rates.fee(5); }
+    function local() public pure returns (uint) { uint Rates = 1; return Rates.tax(); }
+}
+"""
+        for i, imports in enumerate([
+            'import {Rates} from "./Rates.sol";', '',
+            'import {Rates} from "./Rates.sol"; import {Rates} from "./alt/Rates.sol";',
+            'import {Rates} from "../Rates.sol";', 'import {Rates} from "Rates.sol";',
+            'import {Rates} from "./Rates.sol";',
+        ]):
+            self.put("Audit.sol", imports + "\n" + body)
+            cli(self.root, "sync" if i else "index")
+            graph = canonical(self.root)
+            sym = {r[0]: (r[1], r[4]) for r in graph["symbols"]}
+            self.assertEqual([(sym[a][1], *sym[b]) for _, a, b, k, _, _ in graph["edges"] if k == "calls"],
+                             [("Audit::only", "Rates.sol", "Rates::tax")] if i in (0, 5) else [], i)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), i)
+
+    def test_dotnet_escaped_bindings_still_shadow_type_names(self):
+        tree = Path(__file__).parent / "fixtures/dotnet"
+        for name in ("Rates.cs", "Hidden.cs", "Rates.vb", "Hidden.vb"):
+            self.put(name, (tree / name).read_text())
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        self.assertFalse(any(f[3] for f in graph["files"]))
+        self.assertFalse([e for e in graph["edges"] if e[3] == "calls"])
+
+    def test_dotnet_razor_embedded_methods_keep_component_ownership(self):
+        self.put("Cart.razor", "@code { public int Get() { return Rates.Fee(); } }\n")
+        self.put("Order.cshtml", "@functions { public int Get() { return Rates.Fee(); } }\n")
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        self.assertFalse(any(f[3] for f in graph["files"]))
+        self.assertCountEqual([r[4] for r in graph["symbols"] if r[2] == "method"],
+                              ["Cart::Get", "Order::Get"])
+        self.assertFalse([r for r in graph["refs"] if r[3].startswith("net_")])
+
+    def test_dotnet_static_members_share_namespace_not_language_or_directory(self):
+        tree = Path(__file__).parent / "fixtures/dotnet"
+        for ext in ("cs", "vb"):
+            for name in ("Cart", "Rates"):
+                self.put(f"{name}.{ext}", (tree / f"{name}.{ext}").read_text())
+            self.put(f"sub/Rates.{ext}", (tree / f"Rates.{ext}").read_text())
+        for stage in range(7):
+            for ext in ("cs", "vb"):
+                provider = (tree / f"Rates.{ext}").read_text()
+                if stage == 1:
+                    provider = provider.replace("public static int Fee", "private static int Fee")
+                    provider = provider.replace("Public Function Fee", "Private Function Fee")
+                elif stage == 2:
+                    provider = provider.replace("Billing", "Different")
+                elif stage == 3:
+                    provider = provider.replace("Fee()", "fee()")
+                elif stage == 4:
+                    self.put(f"Conflict.{ext}", provider.replace("Tax", "Other"))
+                elif stage == 5:
+                    (self.root / f"Conflict.{ext}").unlink()
+                    provider = provider.replace("Fee()", "Fee(int x)" if ext == "cs" else
+                                                "Fee(ByVal x As Integer)")
+                self.put(f"Rates.{ext}", provider)
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            self.assertFalse(any(f[3] for f in graph["files"]))
+            sym = {r[0]: (r[1], r[4]) for r in graph["symbols"]}
+            expected = []
+            for ext, total, twice in [("cs", 3, 4), ("vb", 4, 7)]:
+                if stage in (2, 4):
+                    continue
+                def call(owner, name, line):
+                    return (f"Cart.{ext}", "Billing::Cart::" + owner,
+                            f"Rates.{ext}", "Billing::Rates::" + name, line)
+                expected.append(call("Total", "Tax", total))
+                if stage in (0, 6) or (stage == 3 and ext == "vb"):
+                    name = "fee" if stage == 3 else "Fee"
+                    expected.append(call("Total", name, total))
+                    expected += [call("Twice", name, twice)] * 2
+            self.assertCountEqual([(*sym[a], *sym[b], line) for _, a, b, k, line, _ in
+                                   graph["edges"] if k == "calls"], expected, stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_dotnet_receiver_shadowing_alias_and_instance_block_static_binding(self):
+        self.put("Store.cs", """public class Store {
+    public static int Read() => 3;
+    public int Open() => 2;
+}""")
+        self.put("Api.cs", """public class Api {
+    public static int Good() => Store.Read();
+    public static int Wrong() => Store.Open();
+    public static int Local() { var Store = new Other(); return Store.Read(); }
+    public static int WrongCase() => store.Read();
+}""")
+        self.put("Alias.cs", "using Store = Other; public class Alias { public int Get() => Store.Read(); }")
+        self.put("Field.cs", "public class Field { Other Store; public int Get() => Store.Read(); }")
+        self.put("Main.vb", """Public Module Main
+    Public Function Read() As Integer
+        Dim Store As Other
+        Return Store.Read()
+    End Function
+End Module
+""")
+        self.put("Store.vb", """Public Module Store
+    Public Function Read() As Integer
+        Return 7
+    End Function
+End Module
+""")
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        sym = {r[0]: (r[1], r[4]) for r in graph["symbols"]}
+        self.assertEqual([(sym[a], sym[b]) for _, a, b, k, _, _ in graph["edges"] if k == "calls"],
+                         [(("Api.cs", "Api::Good"), ("Store.cs", "Store::Read"))])
+
+    def test_pascal_mode_objfpc_unit_visibility(self):
+        tree = Path(__file__).parent / "fixtures/pascal/mode"
+        rates = (tree / "rates.pas").read_text()
+        orders = (tree / "orders.pas").read_text()
+        self.put("other.pas", rates.replace("unit rates;", "unit other;"))
+        for stage, source in enumerate([
+            rates, rates.replace("function Fee(): Integer;", "", 1),
+            rates.replace("{$mode objfpc}", "{$mode objfpc}\n{$ifdef ACTIVE}\n{$endif}"),
+            rates.replace("{$mode objfpc}", "{$mode objfpcX}"),
+            rates.replace("{$mode objfpc}", "{$mode  ObjFPC }"), rates, rates,
+        ]):
+            self.put("rates.pas", source)
+            self.put("orders.pas", orders.replace("uses rates;", "uses other;") if stage == 5 else orders)
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            sym = {r[0]: (r[1], r[3]) for r in graph["symbols"]}
+            expected = []
+            if stage in (0, 1, 4, 6):
+                expected.append(("Total", "rates.pas", "Tax", 10))
+            if stage in (0, 4, 6):
+                expected.append(("Total", "rates.pas", "Fee", 10))
+                expected += [("Pair", "rates.pas", "Fee", 14)] * 2
+            self.assertCountEqual([(sym[a][1], *sym[b], line) for _, a, b, k, line, _ in
+                                   graph["edges"] if k == "calls"], expected, stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_erlang_remote_calls_follow_module_exports_and_exact_arity(self):
+        tree = Path(__file__).parent / "fixtures/erlang"
+        provider = (tree / "rates.erl").read_text()
+        self.put("cart.erl", (tree / "cart.erl").read_text())
+        self.put("other.erl", provider.replace("rates", "other"))
+        for stage, source in enumerate([
+            provider, provider.replace("fee/1, ", ""), provider.replace("rates", "renamed"),
+            None, provider, provider, provider,
+        ]):
+            if source is None:
+                (self.root / "rates.erl").unlink()
+            else:
+                self.put("rates.erl", source)
+            if stage == 5:
+                self.put("alt/rates.erl", "-module(rates).\n-export([x/0]).\nx() -> 9.\n")
+            if stage == 6:
+                (self.root / "alt/rates.erl").unlink()
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            self.assertFalse(any(f[3] for f in graph["files"]))
+            sym = {r[0]: (r[1], r[4]) for r in graph["symbols"]}
+            expected = [("cart::price/1", "cart.erl", "cart::fee/0", 5)]
+            if stage in (0, 1, 4, 6):
+                expected += [("cart::price/1", "rates.erl", "rates::fee/2", 5),
+                             ("cart::price/1", "rates.erl", "rates::tax/1", 5)]
+            if stage in (0, 4, 6):
+                expected += [("cart::twice/1", "rates.erl", "rates::fee/1", 6)] * 2
+            self.assertCountEqual([(sym[a][1], *sym[b], line) for _, a, b, k, line, _ in
+                                   graph["edges"] if k == "calls"], expected, stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_erlang_reject_private_ambiguous_and_noncall_targets(self):
+        self.put("a.erl", "-module(a).\n-export([f/1]).\nf(N) -> N.\ng() -> ok.\n")
+        self.put("b.erl", "-module(b).\n-export([f/1]).\nf(N) -> N.\n")
+        self.put("c.erl", """-module(c).
+-import(a, [f/1]).
+-import(b, [f/1]).
+run() -> {f(2), a:f(), a:g(), fun a:f/1, unknown:f(1)}.
+""")
+        cli(self.root, "index")
+        self.assertFalse([e for e in canonical(self.root)["edges"] if e[3] == "calls"])
+
+    def test_fsharp_ordered_bindings_pipes_and_visibility(self):
+        tree = Path(__file__).parent / "fixtures/fsharp"
+        provider = (tree / "Fees.fs").read_text()
+        self.put("Cart.fs", (tree / "Cart.fs").read_text())
+        self.put("R.fs", "module R\nlet fee x = x - 20\n")
+        self.put("Other.fs", "module Other\nlet fee x = x + 5\n")
+        for stage, source in enumerate([
+            provider, provider.replace("let fee", "let private fee"),
+            provider.replace("Billing.Fees", "Renamed"), provider + "let invalid = (\n",
+            None, provider, provider,
+        ]):
+            if source is None:
+                (self.root / "Fees.fs").unlink()
+            else:
+                self.put("Fees.fs", source)
+            cart = (tree / "Cart.fs").read_text()
+            self.put("Cart.fs", cart.replace("R = Billing.Fees", "R = Other") if stage == 5 else cart)
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            self.assertEqual([f[0] for f in graph["files"] if f[3]], ["Fees.fs"] if stage == 3 else [])
+            sym = {r[0]: (r[1], r[3]) for r in graph["symbols"]}
+            expected = [("local", "Cart.fs", "baseRate", 5), ("total", "Cart.fs", "baseRate", 6)]
+            expected += [("twice", "Cart.fs", "baseRate", 7)] * 2
+            if stage not in (3, 4):
+                expected.append(("fee", "Fees.fs", "offset", 3))
+            if stage in (0, 1, 5, 6):
+                expected += [("total", "Fees.fs", "tax", 6), ("total", "Fees.fs", "combine", 6)]
+            if stage in (0, 5, 6):
+                expected.append(("baseRate", "Other.fs" if stage == 5 else "Fees.fs", "fee", 4))
+            self.assertCountEqual([(sym[a][1], *sym[b], line) for _, a, b, k, line, _ in
+                                   graph["edges"] if k == "calls"], expected, stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_fsharp_duplicate_modules_partial_application_and_value_reads(self):
+        fees = "module Prices\nlet price a b = a + b\nlet private hidden () = 8\n"
+        self.put("Prices.fs", fees)
+        self.put("Orders.fs", """module Orders
+open Prices
+let run x = price 1 x
+let wrong () = Prices.hidden ()
+let partial x = price x
+let value = Prices.price
+let callback f = List.map (fun price -> price 1 4) f
+let forward x = x |> price 3
+let price a b = a - b
+let local x = price x 1
+""")
+        for stage, duplicate in enumerate([False, True, False]):
+            self.put("alt/Prices.fs", fees if duplicate else fees.replace("Prices", "Other"))
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            self.assertFalse(any(f[3] for f in graph["files"]))
+            sym = {r[0]: (r[1], r[3]) for r in graph["symbols"]}
+            expected = [("local", "Orders.fs", "price")]
+            if not duplicate:
+                expected += [("run", "Prices.fs", "price"), ("forward", "Prices.fs", "price")]
+            self.assertCountEqual([(sym[a][1], *sym[b]) for _, a, b, k, _, _ in
+                                   graph["edges"] if k == "calls"], expected, stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_haskell_qualified_exports_and_shadowing(self):
+        tree = Path(__file__).parent / "fixtures/haskell"
+        source = (tree / "Billing/Rates.hs").read_text()
+        provider = "Billing/Rates.hs"
+        self.put("Cart.hs", (tree / "Cart.hs").read_text())
+        self.put("Decoy.hs", source.replace("Billing.Rates", "Decoy"))
+        for stage, rates in enumerate([
+            source, source.replace("fee, combine", "combine"),
+            source.replace("Billing.Rates", "Renamed"), source + "oops x = (\n",
+            None, source,
+        ]):
+            if rates is None:
+                (self.root / provider).unlink()
+            else:
+                self.put(provider, rates)
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            self.assertEqual([f[0] for f in graph["files"] if f[3]], [provider] if stage == 3 else [])
+            sym = {r[0]: (r[1], r[3]) for r in graph["symbols"]}
+            expected = [("twice", "Cart.hs", "base", 7)] * 2
+            expected += [("total", "Cart.hs", "base", 6), ("fee", "Decoy.hs", "offset", 4)]
+            if stage not in (3, 4):
+                expected.append(("fee", provider, "offset", 4))
+            if stage in (0, 1, 5):
+                expected += [("total", provider, "tax", 6), ("total", provider, "combine", 6)]
+            if stage in (0, 5):
+                expected += [("base", provider, "fee", 5), ("closures", provider, "fee", 13)]
+            self.assertCountEqual([(sym[a][1], *sym[b], line) for _, a, b, k, line, _ in
+                                   graph["edges"] if k == "calls"], expected, stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_haskell_visibility_conflicts_before_application(self):
+        rates = "module Rates where\nfee x = x + 1\ntax x = x + 3\n"
+        self.put("Rates.hs", rates)
+        self.put("Other.hs", "module Other where\nfee x y = x + y\n")
+        self.put("Main.hs", """module Client where
+import Rates hiding (tax)
+import Other
+import qualified Rates as R (fee)
+bad x = tax x + R.tax x + Other.tax x
+good x = R.fee x
+unqualified x = fee x
+stored = R.fee
+""")
+        for stage, duplicate in enumerate([False, True, False]):
+            self.put("vendor/Rates.hs", rates if duplicate else rates.replace("Rates", "Archive"))
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            self.assertFalse(any(f[3] for f in graph["files"]))
+            sym = {r[0]: (r[1], r[3]) for r in graph["symbols"]}
+            self.assertCountEqual([(sym[a][1], *sym[b]) for _, a, b, k, _, _ in
+                                   graph["edges"] if k == "calls"],
+                                  [] if duplicate else [("good", "Rates.hs", "fee")])
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_julia_module_include_and_shadowing(self):
+        tree = Path(__file__).parent / "fixtures/julia"
+        rates = (tree / "lib/fees.jl").read_text()
+        cart = (tree / "cart.jl").read_text()
+        alt, lib = "alt/fees.jl", "lib/fees.jl"
+        self.put(alt, (tree / alt).read_text())
+        for stage, source in enumerate([
+            rates, rates, rates.replace("module Rates", "module Other"),
+            rates[:-5], None, rates, rates,
+        ]):
+            text = cart
+            if stage == 1:
+                text = text.replace(lib, alt)
+            if stage == 5:
+                text = text.replace("using .Rates", 'include("alt/fees.jl")\nusing .Rates')
+            self.put("cart.jl", text)
+            if source is None:
+                (self.root / lib).unlink()
+            else:
+                self.put(lib, source)
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            self.assertEqual([f[0] for f in graph["files"] if f[3]], [lib] if stage == 3 else [])
+            sym = {r[0]: (r[1], r[3], r[5]) for r in graph["symbols"]}
+            shift = int(stage == 5)
+            expected = [("twice", "cart.jl", "base", 6 + shift, 10 + shift)] * 2
+            expected.append(("total", "cart.jl", "base", 6 + shift, 8 + shift))
+            if stage not in (3, 4):
+                expected.append(("fee", lib, "offset", 5, 4))
+            if stage in (0, 1, 6):
+                path = alt if stage == 1 else lib
+                expected += [("base", path, "fee", 3, 6), ("base", path, "fee", 4, 6),
+                             ("total", path, "tax", 5 if stage == 1 else 6, 8),
+                             ("total", path, "fee", 4, 8)]
+            self.assertCountEqual([(sym[a][1], *sym[b], line) for _, a, b, k, line, _ in
+                                   graph["edges"] if k == "calls"], expected, stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_julia_resolves_imported_name_before_dispatch(self):
+        tree = Path(__file__).parent / "fixtures/julia"
+        for name in ("conflict.jl", "first.jl"):
+            self.put(name, (tree / name).read_text())
+        provider = (tree / "second.jl").read_text()
+        for stage, clash in enumerate([True, False, True]):
+            self.put("second.jl", provider if clash else provider.replace("export cost", ""))
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            self.assertFalse(any(f[3] for f in graph["files"]))
+            sym = {r[0]: (r[1], r[3]) for r in graph["symbols"]}
+            expected = [("specific", "first.jl", "cost")]
+            if not clash:
+                expected.append(("ambiguous", "first.jl", "cost"))
+            self.assertCountEqual([(sym[a][1], *sym[b]) for _, a, b, k, _, _ in
+                                   graph["edges"] if k == "calls"], expected, stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_julia_export_selection_and_ambiguous_dispatch(self):
+        self.put("src/client.jl", """module Client
+include("../lib.jl")
+using .Provider
+include("helpers.jl")
+run(x) = value(x) + helper(x)
+other(x) = Provider.value(x)
+bad(x) = value() + hidden(x) + Missing.value(x)
+stored() = Provider.value
+quoted() = :(Provider.value(2))
+scoped(x) = let value = identity; value(x) end
+end
+""")
+        self.put("src/helpers.jl", "helper(x) = x + 3\n")
+        self.put("decoy.jl", "module Missing\nvalue(x) = x\nend\n")
+        for stage, (export, extra) in enumerate([
+            ("export value", ""), ("", ""), ("export value", "value(x::String) = 2"),
+            ("export value", ""),
+        ]):
+            self.put("lib.jl", f"module Provider\n{export}\nvalue(x::Int) = x\n{extra}\nhidden(x) = x\nend\n")
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            self.assertFalse(any(f[3] for f in graph["files"]))
+            sym = {r[0]: (r[1], r[3]) for r in graph["symbols"]}
+            expected = [("run", "src/helpers.jl", "helper")]
+            if not extra:
+                expected.append(("other", "lib.jl", "value"))
+                if export:
+                    expected.append(("run", "lib.jl", "value"))
+            self.assertCountEqual([(sym[a][1], *sym[b]) for _, a, b, k, _, _ in
+                                   graph["edges"] if k == "calls"], expected, stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_elixir_visibility_aliases_pipe_and_capture(self):
+        tree = Path(__file__).parent / "fixtures/elixir"
+        rates = (tree / "rates.ex").read_text()
+        cart = (tree / "cart.ex").read_text()
+        self.put("other.ex", "defmodule Other do\n def fee(x), do: x\nend\n")
+        for stage, source in enumerate([
+            rates, rates.replace("def fee(x)", "defp fee(x)"),
+            rates.replace("Billing.Rates", "Changed"), rates[:-5], None, rates, rates,
+        ]):
+            self.put("cart.ex", cart if stage != 5 else cart.replace("alias Billing.Rates", "alias Other"))
+            if source is None:
+                (self.root / "rates.ex").unlink()
+            else:
+                self.put("rates.ex", source)
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            self.assertEqual([f[0] for f in graph["files"] if f[3]], ["rates.ex"] if stage == 3 else [])
+            sym = {r[0]: (r[1], r[3], r[5]) for r in graph["symbols"]}
+            expected = [("pair", "cart.ex", "net", 4, 9)] * 2
+            expected.append(("total", "cart.ex", "charge", 5, 7))
+            if stage not in (3, 4):
+                expected.append(("fee", "rates.ex", "adjust", 4, 2))
+            if stage in (0, 1, 6):
+                expected.append(("net", "rates.ex", "fee", 3, 4))
+            if stage in (0, 5, 6):
+                expected += [("net", "rates.ex", "fee", 2, 4)] * 2
+                path, start = ("other.ex", 2) if stage == 5 else ("rates.ex", 2)
+                expected += [("charge", path, "fee", start, 5), ("total", path, "fee", start, 7)]
+            self.assertCountEqual([(sym[a][1], *sym[b], line) for _, a, b, k, line, _ in
+                                   graph["edges"] if k == "calls"], expected, stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_elixir_duplicate_module_import_and_quoted_syntax(self):
+        provider = "defmodule Provider do\n def get(x), do: x\n defp secret(), do: 1\nend\n"
+        self.put("provider.ex", provider)
+        self.put("client.exs", """defmodule Client do
+  alias Provider, as: P
+  def run(), do: P.get(1)
+  def hidden(), do: P.secret()
+  def wrong(), do: P.get()
+  def bare(), do: get(2)
+  def quoted(), do: quote(do: P.get(3))
+  def variable(p), do: p.get(4)
+end
+""")
+        for stage, dup in enumerate([False, True, False]):
+            self.put("duplicate.ex", provider if dup else provider.replace("Provider", "Different"))
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            self.assertFalse(any(f[3] for f in graph["files"]))
+            sym = {r[0]: (r[1], r[3]) for r in graph["symbols"]}
+            self.assertCountEqual([(sym[a][1], *sym[b]) for _, a, b, k, _, _ in
+                                   graph["edges"] if k == "calls"],
+                                  [] if dup else [("run", "provider.ex", "get")])
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_fortran_module_procedures_and_incremental_visibility(self):
+        tree = Path(__file__).parent / "fixtures/fortran"
+        rates = (tree / "rates.f90").read_text()
+        self.put("cart.f90", (tree / "cart.f90").read_text())
+        self.put("alt.f90", rates.replace("Rates", "Other"))
+        for stage, source in enumerate([
+            rates, rates.replace("Fee, Apply", "Apply"), rates.replace("Rates", "Changed"),
+            rates.replace("end module", "integer function oops("), None, rates,
+        ]):
+            if source is None:
+                (self.root / "rates.f90").unlink()
+            else:
+                self.put("rates.f90", source)
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            self.assertEqual([f[0] for f in graph["files"] if f[3]], ["rates.f90"] if stage == 3 else [])
+            sym = {r[0]: (r[1], r[3]) for r in graph["symbols"]}
+            expected = [("cart.f90", "reduced", "cart.f90", "total", 13),
+                        ("cart.f90", "nested", "cart.f90", "fee", 26)]
+            for path in ["alt.f90"] + ([] if stage in (3, 4) else ["rates.f90"]):
+                expected += [(path, "Fee", path, "Offset", 8), (path, "Apply", path, "Fee", 16)]
+            if stage in (0, 1, 5):
+                expected.append(("cart.f90", "total", "rates.f90", "Apply", 8))
+            if stage in (0, 5):
+                expected += [("cart.f90", "total", "rates.f90", "Fee", 7)] * 2
+                expected.append(("cart.f90", "reduced", "rates.f90", "Fee", 13))
+            self.assertCountEqual([(*sym[a], *sym[b], line) for _, a, b, k, line, _ in
+                                   graph["edges"] if k == "calls"], expected, stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_fortran_import_conflicts_and_non_calls(self):
+        provider = (Path(__file__).parent / "fixtures/fortran/rates.f90").read_text()
+        self.put("rates.f95", provider)
+        self.put("other.f90", provider.replace("Rates", "Other"))
+        self.put("driver.f90", """module driver
+use Rates
+contains
+integer function go()
+go = fee(1) + offset(1)
+end function
+integer function wrong()
+call Fee(2)
+wrong = fee() + apply(2) + obj%fee(3)
+end function
+integer function local()
+integer :: fee(5)
+local = fee(2)
+end function
+integer function ambiguous()
+use rates, only: p => fee
+use other, only: p => fee
+ambiguous = p(1)
+end function
+end module
+""")
+        for stage, dup in enumerate([False, True, False]):
+            self.put("shadow.f90", provider if dup else "module empty\nend module\n")
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            self.assertFalse(any(f[3] for f in graph["files"]))
+            sym = {r[0]: (r[1], r[3]) for r in graph["symbols"]}
+            self.assertCountEqual([(sym[a][1], *sym[b]) for p, a, b, k, _, _ in
+                                   graph["edges"] if k == "calls" and p == "driver.f90"],
+                                  [] if dup else [("go", "rates.f95", "Fee")])
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_zig_module_visibility_and_alias_recovery(self):
+        tree = Path(__file__).parent / "fixtures/zig"
+        for path in tree.rglob("*.zig"):
+            self.put(str(path.relative_to(tree)), path.read_text())
+        provider = "billing/price.zig"
+        body = (tree / provider).read_text()
+        api = "billing/api.zig"
+        export = (tree / api).read_text()
+        for stage, (fee, bridge, visible) in enumerate([
+            (body, export, True),
+            (body.replace("pub fn fee", "fn fee"), export, False),
+            (body, export.replace("pub const", "const"), True),
+            (body, export.replace("price.zig", "../alt/price.zig"), True),
+            (body[:-3], export, False),
+            (None, export, False),
+            (body, export, True),
+        ]):
+            self.put(api, bridge)
+            if fee is None:
+                (self.root / provider).unlink()
+            else:
+                self.put(provider, fee)
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            self.assertEqual([f[0] for f in graph["files"] if f[3]], [provider] if stage == 4 else [])
+            sym = {r[0]: (r[1], r[3]) for r in graph["symbols"]}
+            expected = [("basket", "main.zig", "base", 5), ("local", "alt/price.zig", "fee", 9)]
+            if stage not in (4, 5):
+                expected += [("fee", provider, "offset", 2), ("basket", provider, "combine", 5)]
+            if visible:
+                expected += [("basket", provider, "fee", 5), ("inlineFee", provider, "fee", 11)]
+                expected += [("twice", provider, "fee", 6)] * 2
+                if stage != 2:
+                    expected.append(("viaApi", "alt/price.zig" if stage == 3 else provider, "fee", 12))
+            self.assertCountEqual([(sym[a][1], *sym[b], line) for _, a, b, k, line, _ in
+                                   graph["edges"] if k == "calls"], expected, stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_zig_conflicts_arity_and_cycles(self):
+        self.put("lib.zig", "pub fn run() u8 { return 7; }\n")
+        self.put("repeat.zig", 'pub const run = @import("repeat.zig").run;\n')
+        self.put("tool.zig", """const alias = lib;
+const lib = @import("./lib.zig");
+fn go() u8 { return alias.run( // zero arguments
+); }
+fn wrong() u8 { return lib.run(1); }
+fn unknown() u8 { return @import("lib").run(); }
+fn recursive() u8 { return @import("repeat.zig").run(); }
+fn outside() u8 { return @import("../lib.zig").run(); }
+fn nested() u8 { const t = struct { fn inside() u8 { return lib.run(); } }; return t.inside(); }
+fn mutable() u8 { var v = lib.run; return v(); }
+fn bare() u8 { return run(); }
+fn escaped() u8 { return @import("lib.zig").run(); }
+""")
+        self.put("peer.py", "def run(): return 42\n")
+        for stage, dup in enumerate([False, True, False]):
+            self.put("lib.zig", "pub fn run() u8 { return 7; }\n" * (2 if dup else 1))
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            self.assertFalse(any(f[3] for f in graph["files"]))
+            sym = {r[0]: (r[1], r[3]) for r in graph["symbols"]}
+            self.assertCountEqual([(sym[a][1], *sym[b]) for _, a, b, k, _, _ in
+                                   graph["edges"] if k == "calls"], [] if dup else [
+                                       ("go", "lib.zig", "run"), ("escaped", "lib.zig", "run")])
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_clojure_qualified_aliases_and_lexical_parameters(self):
+        tree = Path(__file__).parent / "fixtures/clojure"
+        provider = "src/ledger/fee_table.clj"
+        main = "src/ledger/cart.clj"
+        cart = (tree / main).read_text()
+        body = (tree / provider).read_text()
+        self.put("other.clj", "(ns other) (defn charge [x] x) (defn floor-price [] 77)")
+        for i, (caller, src, charge, floor) in enumerate([
+            (cart, body, 2, 2),
+            (cart.replace(":as fees", ":as costs"), body, 0, 1),
+            (cart, body.replace("defn charge", "defn- charge"), 0, 2),
+            (cart, body.replace("defn floor-price", "defn ^:private floor-price"), 2, 0),
+            (cart, body.replace("ledger.fee-table", "another"), 0, 0),
+            (cart, body[:-2], 0, 0),
+            (cart, None, 0, 0),
+            (cart, body, 2, 2),
+        ]):
+            self.put(main, caller)
+            if src is None:
+                (self.root / provider).unlink()
+            else:
+                self.put(provider, src)
+            cli(self.root, "sync" if i else "index")
+            graph = canonical(self.root)
+            self.assertEqual([f[0] for f in graph["files"] if f[3]], [provider] if i == 5 else [])
+            sym = {r[0]: (r[1], r[3]) for r in graph["symbols"]}
+            expected = [("quote-total", main, "subtotal", 5), ("shadow", main, "subtotal", 8)]
+            expected += [("quote-total", provider, "charge", line) for line in (5, 6)[:charge]]
+            expected += [("pair", provider, "floor-price", 7)] * floor
+            if i not in (5, 6):
+                expected.append(("charge", provider, "tax", 3))
+            self.assertCountEqual([(sym[a][1], *sym[b], line) for _, a, b, k, line, _ in
+                                   graph["edges"] if k == "calls"], expected, i)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), i)
+
+    def test_clojure_ambiguous_names_and_data_are_not_calls(self):
+        src = """(ns app (:require [shop :as s] [other :as o]))
+(defn fee [] 2)
+(defn direct [] (s/fee))
+(defn full [] (shop/fee))
+(defn ignored [] (quote (s/fee)) (comment (fee)) '(fee) #_(fee) "fee()")
+(defn run [fee] (fee))
+(defn read-value [] s/fee)
+(defn local [] (fee))
+"""
+        self.put("shop.clj", "(ns shop) (defn fee [] 3)")
+        self.put("other.clj", "(ns other) (defn fee [] 4)")
+        for i, (form, duplicate, external) in enumerate([
+            (src, False, ["direct", "full"]),
+            (src, True, []),
+            (src.replace(":as o", ":as s"), False, ["full"]),
+            (src.replace("[shop :as s]", "[shop :as-alias s]"), False, []),
+            (src, False, ["direct", "full"]),
+        ]):
+            self.put("app.clj", form)
+            if duplicate:
+                self.put("src/shop.clj", "(ns shop) (defn fee [] 0)")
+            else:
+                (self.root / "src/shop.clj").unlink(missing_ok=True)
+            cli(self.root, "sync" if i else "index")
+            graph = canonical(self.root)
+            sym = {r[0]: (r[1], r[3]) for r in graph["symbols"]}
+            self.assertCountEqual([(sym[a][1], *sym[b]) for _, a, b, k, _, _ in
+                                   graph["edges"] if k == "calls"],
+                                  [("local", "app.clj", "fee")] +
+                                  [(n, "shop.clj", "fee") for n in external], i)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), i)
+
+    def test_perl_package_scopes_and_static_loads(self):
+        tree = Path(__file__).parent / "fixtures/perl"
+        module = "lib/Market/Cost.pm"
+        body = (tree / module).read_text()
+        main = (tree / "basket.pl").read_text()
+        self.put("other/Market/Cost.pm", body)
+        self.put("names.py", "def net(): pass\n")
+        for stage, (caller, provider, clash, count) in enumerate([
+            (main, body, False, 3),
+            (main.replace("use Market::Cost ();", ""), body, False, 0),
+            (main.replace("use Market::Cost ();", "require $module;"), body, False, 0),
+            (main, body, True, 0),
+            (main, body.replace("Market::Cost", "Fake"), False, 0),
+            (main, body + "sub broken {", False, 0),
+            (main, None, False, 0),
+            (main, body, False, 3),
+        ]):
+            self.put("basket.pl", caller)
+            if provider is not None:
+                self.put(module, provider)
+            else:
+                (self.root / module).unlink()
+            if clash:
+                self.put("Market/Cost.pm", body)
+            else:
+                (self.root / "Market/Cost.pm").unlink(missing_ok=True)
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            sym = {r[0]: (r[1], r[4]) for r in graph["symbols"]}
+            expected = [("Cart::total", "basket.pl", "Cart::cents"),
+                        ("Refund::fee", "basket.pl", "Refund::cents")]
+            expected += [("Cart::total", module, "Market::Cost::net"),
+                         ("Cart::pair", module, "Market::Cost::cents"),
+                         ("Cart::pair", module, "Market::Cost::cents")][:count]
+            for f in graph["files"]:
+                if f[0].endswith(".pm") and not f[3]:
+                    name = "Fake" if f[0] == module and stage == 4 else "Market::Cost"
+                    expected.append((name + "::net", f[0], name + "::cents"))
+            self.assertCountEqual([(sym[x][1], *sym[y]) for _, x, y, kind, _, _ in
+                                   graph["edges"] if kind == "calls"], expected, stage)
+            self.assertEqual([r[0] for r in graph["files"] if r[3]], [module] if stage == 5 else [])
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_perl_explicit_call_and_file_scope(self):
+        self.put("lib/Fees.pm", "package Fees; sub rate { 11 } 1;\n")
+        self.put("other/Fees.pm", "package Fees; sub rate { 12 } 1;\n")
+        main = """use lib 'lib';
+use Fees ();
+package Port;
+sub quote { return &Fees::rate() }
+sub val { return \\&Fees::rate }
+sub ptr { my $cb = shift; return &$cb() }
+sub local_run { my sub rate { 2 } return rate(); }
+sub rate { 4 }
+sub fixed { rate() }
+my sub rate { 3 }
+sub later { rate() }
+1;
+"""
+        for i, inc in enumerate(["'lib'", "'other'", "$folder", "'lib'", "'../lib'"]):
+            self.put("ports.pl", main.replace("'lib'", inc))
+            cli(self.root, "sync" if i else "index")
+            graph = canonical(self.root)
+            self.assertFalse(any(f[3] for f in graph["files"]))
+            sym = {r[0]: (r[1], r[4]) for r in graph["symbols"]}
+            self.assertCountEqual([(sym[a][1], *sym[b]) for _, a, b, k, _, _ in graph["edges"]
+                                   if k == "calls"], [("Port::fixed", "ports.pl", "Port::rate")] +
+                                  ([("Port::quote", ("other" if i == 1 else "lib") + "/Fees.pm",
+                                     "Fees::rate")] if i in (0, 1, 3) else []))
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root))
+
+    def test_perl_lexicals_and_non_calls(self):
+        self.put("app.pm", r"""package App;
+use Fees ();
+sub charge { 2 }
+sub hidden { my sub charge { 3 } return charge(); }
+sub alias { return \&charge }
+sub delayed { return sub { charge() } }
+sub data { return "charge()" }
+sub method { return Fees->charge() }
+sub imp { return missing() }
+sub local_call { return charge() }
+sub explicit { return Fees::charge() }
+""")
+        self.put("Fees.pm", """package Fees;
+BEGIN { die "must not run project code" }
+sub charge { 4 }
+sub missing { 5 }
+1;
+""")
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        sym = {r[0]: r[4] for r in graph["symbols"]}
+        self.assertCountEqual([(sym[a], sym[b]) for _, a, b, k, _, _ in graph["edges"]
+                               if k == "calls"], [("App::explicit", "Fees::charge"),
+                                                  ("App::local_call", "App::charge")])
+        self.assertFalse(any(f[3] for f in graph["files"]))
+
+    def test_perl_conflicting_packages_and_loading_cycles(self):
+        self.put("A.pm", "package A; use B (); sub go { C::sum() } 1;\n")
+        self.put("B.pm", "package B; use A (); use C (); 1;\n")
+        self.put("C.pm", "package C; sub sum { 12 } 1;\n")
+        for i, extra in enumerate(["", "use D ();", ""]):
+            self.put("D.pm", "package C; sub sum { 13 } 1;\n")
+            self.put("B.pm", f"package B; use A (); use C (); {extra} 1;\n")
+            cli(self.root, "sync" if i else "index")
+            graph = canonical(self.root)
+            sym = {r[0]: (r[1], r[4]) for r in graph["symbols"]}
+            self.assertEqual([(sym[a], sym[b]) for _, a, b, k, _, _ in graph["edges"]
+                              if k == "calls"], [] if extra else [(("A.pm", "A::go"), ("C.pm", "C::sum"))])
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root))
+
+    def test_tcl_final_command_without_newline(self):
+        main = "source real.tcl\nproc quote {} {return [cost]}"
+        body = "proc cost {} {return 7}"
+        self.put("other.tcl", body)
+        for stage, (command, source, hits, errors) in enumerate([
+            (main, body, 1, []),
+            (main, body + "\n", 1, []),
+            (main, body[:-1], 0, ["real.tcl"]),
+            (main[:-2], body, 0, ["app.tcl"]),
+            ("cd subdir\n" + main, body, 0, []),
+            (main.replace("real.tcl", "../real.tcl"), body, 0, []),
+            (main, body, 1, []),
+        ]):
+            self.put("app.tcl", command)
+            self.put("real.tcl", source)
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            self.assertEqual([r[0] for r in graph["files"] if r[3]], errors, stage)
+            sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+            self.assertEqual([(sym[x], sym[y]) for _, x, y, kind, _, _ in graph["edges"]
+                              if kind == "calls"],
+                             [(("app.tcl", "quote"), ("real.tcl", "cost"))] * hits, stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root))
+
+    def test_tcl_semicolon_commands_keep_physical_positions(self):
+        src = """proc amber {} {return 1}
+proc both {} {set t [amber]; return [amber]}
+proc text {} {puts "a;β"; return [amber]}; proc direct {} {amber}
+proc data {} {return {[amber]; data}}
+"""
+        self.put("panel.tcl", src)
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        self.assertFalse([r[3] for r in graph["files"] if r[3]])
+        sym = {s[0]: s[3] for s in graph["symbols"]}
+        self.assertCountEqual(
+            [(sym[x], sym[y], line) for _, x, y, kind, line, _ in graph["edges"] if kind == "calls"],
+            [("both", "amber", 2)] * 2 + [("text", "amber", 3), ("direct", "amber", 3)])
+        direct, = [s for s in graph["symbols"] if s[3] == "direct"]
+        line = src.splitlines()[2]
+        self.assertEqual((direct[5], direct[6], direct[7], direct[10]),
+                         (3, 3, line.index("proc direct"), len(line)))
+        self.put("panel.tcl", src + "proc broken {} {amber; return [amber]\n")
+        cli(self.root, "sync")
+        broken = canonical(self.root)
+        self.assertTrue(broken["files"][0][3])
+        self.assertFalse([r for r in broken["edges"] if r[3] == "calls"])
+        self.put("panel.tcl", src)
+        cli(self.root, "sync")
+        self.assertEqual(canonical(self.root), graph)
+
+    def test_lua_conflicting_provider_retraction_and_recovery(self):
+        self.put("sub/check.lua", 'local m=require("rates")\nfunction use() return m.tax() end\n')
+        self.put("sub/check.luau", 'local m=require("./rates")\nlocal function use() return m.tax() end\n')
+        valid = "local function fee() return 1 end\nreturn {tax=fee}\n"
+        self.put("rates.lua", valid)
+        self.put("sub/rates.luau", valid)
+        for stage, conflicts, expected in [
+            ("initial", (), 2),
+            ("ambiguous", ("rates/init.lua", "sub/rates.lua"), 0),
+            ("other-init", ("sub/rates/init.luau",), 1),
+            ("remove-init", (), 2),
+            ("computed", (), 0),
+            ("repair", (), 2),
+        ]:
+            for path in ("rates/init.lua", "sub/rates.lua", "sub/rates/init.luau"):
+                if path in conflicts:
+                    self.put(path, valid)
+                else:
+                    (self.root / path).unlink(missing_ok=True)
+            for path in ("rates.lua", "sub/rates.luau"):
+                self.put(path, valid.replace("tax=", "[tax]=") if stage == "computed" else valid)
+            cli(self.root, "index" if stage == "initial" else "sync")
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+            edges = [(*sym[x], *sym[y]) for _, x, y, kind, _, _ in graph["edges"] if kind == "calls"]
+            self.assertCountEqual(edges, [
+                ("sub/check.lua", "use", "rates.lua", "fee"),
+                ("sub/check.luau", "use", "sub/rates.luau", "fee")][:expected], stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_lua_luau_reserved_init_and_directory_ambiguity(self):
+        module = "local function total() return 7 end\nreturn {fee=total}\n"
+        source = 'local m=require("./tax")\nlocal function use() return m.fee() end\n'
+        self.put("panel.luau", source)
+        self.put("tax.luau", module)
+        self.put("app/init.luau", source)
+        self.put("app/tax.luau", module)
+        self.put("lib/load.luau", source.replace("./tax", "./init"))
+        self.put("lib/init.luau", module)
+        for stage in ("conflict", "clear", "restore"):
+            if stage == "clear":
+                (self.root / "tax/detail.luau").unlink()
+                (self.root / "tax").rmdir()
+            else:
+                self.put("tax/detail.luau", "return 0\n")
+            cli(self.root, "index" if stage == "conflict" else "sync")
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+            self.assertEqual([(*sym[x], *sym[y]) for _, x, y, kind, _, _ in graph["edges"]
+                              if kind == "calls"],
+                             [("panel.luau", "use", "tax.luau", "total")] if stage == "clear" else [])
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_jvm_objects_comments_are_not_arguments_and_shadowing_is_not_static(self):
+        for path in (APP.parents[1] / "tests/fixtures/jvm").glob("*/*"):
+            self.put(path.name, path.read_text())
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        sym = {s[0]: (s[1], s[3], s[5]) for s in graph["symbols"]}
+        observed = [(sym[x][0], sym[x][1], *sym[y]) for _, x, y, kind, _, _ in graph["edges"]
+                    if kind == "calls" and sym[y][1] == "rate"]
+        self.assertCountEqual(observed, [
+            (src+"."+ext, caller, "Prices."+ext, "rate", line)
+            for ext in ("kt", "scala") for src, caller, line in (
+                ("Use", "live", 3), ("Use", "counted", 4), ("Alias", "quote", 3),
+                ("Use", "shadow", 7), ("Use", "masked", 7), ("Use", "bill", 7))])
+
+    def test_jvm_objects_instance_provider_changes_and_aliases(self):
+        for suffix, fn, rename in [("kt", "fun", "io.Reader as Input"),
+                                   ("scala", "def", "io.{Reader => Input}")]:
+            self.put("Use."+suffix, f"""package report
+import {rename}
+object Runner {{
+    {fn} run(x: Input): Int = x.read()
+}}
+""")
+        for stage in ("initial", "moved", "absent", "competing", "private", "restore"):
+            for suffix, fn in (("kt", "fun"), ("scala", "def")):
+                (self.root / ("Copy."+suffix)).unlink(missing_ok=True)
+                name = "Reader."+suffix
+                if stage == "absent":
+                    (self.root / name).unlink()
+                    continue
+                pkg = "other" if stage == "moved" else "io"
+                private = "private " if stage == "private" else ""
+                body = f"package {pkg}\nclass Reader {{\n    {private}{fn} read(): Int = 0\n}}\n"
+                self.put(name, body)
+                if stage == "competing":
+                    self.put("Copy."+suffix, body.replace("read(", "write("))
+            cli(self.root, "index" if stage == "initial" else "sync")
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+            edges = [(*sym[x], *sym[y]) for _, x, y, kind, _, _ in graph["edges"] if kind == "calls"]
+            self.assertCountEqual(edges, [("Use."+s, "run", "Reader."+s, "read")
+                for s in ("kt", "scala")] if stage in ("initial", "restore") else [], stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_jvm_objects_immutable_receiver_retargets_after_field_change(self):
+        for stage in ("initial", "new", "missing", "ambiguous", "restore"):
+            target = "New" if stage == "new" else "Old"
+            for ext, fn in (("kt", "fun"), ("scala", "def")):
+                for kind in ("Old", "New"):
+                    self.put(kind+"."+ext, f"package api\nclass {kind} {{\n    {fn} run(): Int = 1\n}}\n")
+                if ext == "kt":
+                    member = f"class Config(val client: {target})"
+                    use = "fun Config.start(): Int = client.run()"
+                else:
+                    member = f"trait Config {{ val client = new {target}() }}"
+                    use = "object Runner extends Config { def start(): Int = client.run() }"
+                self.put("Use."+ext, "package api\n"+use+"\n")
+                self.put("Config."+ext, "package api\n"+(member.replace("client", "other")
+                         if stage == "missing" else member)+"\n")
+                self.put("Also."+ext, "package api\n"+(member if stage == "ambiguous" else "")+"\n")
+            cli(self.root, "index" if stage == "initial" else "sync")
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+            edges = [(*sym[x], *sym[y]) for _, x, y, kind, _, _ in graph["edges"]
+                     if kind == "calls" and sym[y][1] == "run"]
+            self.assertCountEqual(edges, [("Use."+s, "start", target+"."+s, "run")
+                for s in ("kt", "scala")] if stage not in ("missing", "ambiguous") else [], stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_jvm_objects_ambiguous_types_and_mutable_values_do_not_bind(self):
+        for ext, fn in (("kt", "fun"), ("scala", "def")):
+            self.put("Reader."+ext, f"""package app
+class Reader {{
+    {fn} read(): Int = 0
+}}
+class Other {{
+    {fn} read(): Int = 1
+}}
+""")
+        self.put("Use.kt", """package app
+fun choice(a: Reader, b: Other, flag: Boolean): Int {
+    val r = if (flag) a else b
+    return r.read()
+}
+fun change(x: Reader): Int { var r = x; r = Reader(); return r.read() }
+fun <Reader> unknown(x: Reader): Int = x.read()
+class Box(var r: Reader)
+fun Box.loose(): Int = r.read()
+""")
+        self.put("Use.scala", """package app
+trait Box { var r = new Reader() }
+object Use extends Box {
+    def choice(a: Reader, b: Other, flag: Boolean): Int = {
+        val x = if (flag) a else b
+        x.read()
+    }
+    def change(a: Reader): Int = { var b = a; b = new Reader(); b.read() }
+    def unknown[Reader](a: Reader): Int = a.read()
+    def loose(): Int = r.read()
+}
+""")
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        sym = {s[0]: s[3] for s in graph["symbols"]}
+        self.assertFalse([(sym[x], sym[y]) for _, x, y, kind, _, _ in graph["edges"]
+                          if kind == "calls" and sym[y] == "read"])
+
+    def test_jvm_objects_keep_language_package_and_receiver_identity(self):
+        for suffix, fn in (("kt", "fun"), ("scala", "def")):
+            def provider(package, name):
+                return (f"package {package}\nobject {name} {{\n"
+                        f"    {fn} rate(): Int = 7\n"
+                        f"    {fn} rate(x: Int): Int = x\n}}\n")
+            self.put("remote/Prices." + suffix, provider("billing.eu", "Prices"))
+            self.put("decoy/Prices." + suffix, provider("billing.us", "Prices"))
+            self.put("local/Other." + suffix, provider("billing.eu", "Other"))
+            body = ("{ val Prices = newItem(); return Prices.rate() }" if suffix == "kt"
+                    else "= { val Prices = newItem(); Prices.rate() }")
+            self.put("local/Use." + suffix, f"""package billing.eu
+object Display {{
+    {fn} pair(): Int = Prices.rate() + Prices.rate()
+    {fn} single(): Int = Prices.rate(10)
+    {fn} also(): Int = Other.rate()
+    {fn} shadow(Prices: Item): Int = Prices.rate()
+    {fn} variable(): Int {body}
+}}
+""")
+            imp = "billing.eu.Prices as Book" if suffix == "kt" else "billing.eu.{Prices => Book}"
+            self.put("reader/Read." + suffix, f"""package sales
+import {imp}
+object Read {{
+    {fn} quote(): Int = Book.rate()
+}}
+""")
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        sym = {s[0]: (s[1], s[3], s[5]) for s in graph["symbols"]}
+        observed = [(sym[x][0], sym[x][1], *sym[y]) for _, x, y, kind, _, _ in graph["edges"]
+                    if kind == "calls" and sym[y][1] == "rate"]
+        expected = []
+        for ext in ("kt", "scala"):
+            expected.extend([("local/Use."+ext, "pair", "remote/Prices."+ext, "rate", 3)] * 2)
+            expected.extend([("local/Use."+ext, "single", "remote/Prices."+ext, "rate", 4),
+                             ("local/Use."+ext, "also", "local/Other."+ext, "rate", 3),
+                             ("reader/Read."+ext, "quote", "remote/Prices."+ext, "rate", 3)])
+        self.assertCountEqual(observed, expected)
+
+    def test_jvm_bridge_requires_the_singleton_and_exact_package_owners(self):
+        kotlin = """package billing
+@Reviewed
+class Invoice(val amount: Int)
+object Book {
+    fun post(entry: Invoice) {}
+}
+"""
+        java = 'package billing; @interface Reviewed { String by() default ""; }'
+        scala = """package billing
+class Batch {
+    def send(): Unit = Book.INSTANCE.post(new Invoice(2))
+    def invalid(): Unit = Book.post(new Invoice(2))
+    def shadow(Book: Other): Unit = Book.INSTANCE.post(new Invoice(2))
+}
+"""
+        self.put("Batch.scala", scala)
+        self.put("Reviewed.java", java)
+        self.put("Book.kt", kotlin)
+        good = [("send", "references", "Book"), ("send", "calls", "post"),
+                ("send", "instantiates", "Invoice")]
+        annotation = [("Invoice", "decorates", "Reviewed")]
+
+        def verify(operation, expected):
+            cli(self.root, operation)
+            data = canonical(self.root)
+            symbols = {row[0]: (row[1], row[3]) for row in data["symbols"]}
+            observed = [(symbols[src][1], kind, symbols[dst][1])
+                        for _, src, dst, kind, _, _ in data["edges"]
+                        if Path(symbols[src][0]).suffix != Path(symbols[dst][0]).suffix]
+            self.assertCountEqual(observed, expected)
+            if operation == "sync":
+                cli(self.root, "index")
+                self.assertEqual(data, canonical(self.root))
+
+        verify("index", good + annotation)
+        for state, source in (
+            ("other-package", kotlin.replace("billing", "accounts")),
+            ("private", kotlin.replace("fun post", "private fun post")),
+            ("wrong-type", kotlin.replace("entry: Invoice", "entry: String")),
+            ("wrong-constructor", kotlin.replace("amount: Int", "amount: String")),
+            ("overloaded", kotlin.replace("fun post", "fun post() {}\n    fun post")),
+        ):
+            with self.subTest(state=state):
+                self.put("Book.kt", source)
+                verify("sync", [] if state == "other-package" else annotation)
+        self.put("Book.kt", kotlin)
+        self.put("Again.kt", "package billing\nobject Book {}\n")
+        verify("sync", annotation)
+        (self.root / "Again.kt").unlink()
+        verify("sync", good + annotation)
+        self.put("Reviewed.java", 'package billing; interface Reviewed {}')
+        verify("sync", good)
+        self.put("Reviewed.java", java.replace(' default ""', ''))
+        verify("sync", good)
+        self.put("Reviewed.java", java)
+        (self.root / "Book.kt").unlink()
+        verify("sync", [])
+        self.put("Book.kt", kotlin)
+        verify("sync", good + annotation)
+
+    def test_jvm_objects_retract_ambiguous_missing_or_hidden_targets(self):
+        for suffix, fn in (("kt", "fun"), ("scala", "def")):
+            self.put("Caller."+suffix, f"""package report
+import tools.Sink
+object Caller {{
+    {fn} log(): Int = Sink.count()
+}}
+""")
+        for stage in ("initial", "moved", "removed", "private", "owner", "hidden",
+                      "competing", "overload", "default", "restored"):
+            for suffix, fn in (("kt", "fun"), ("scala", "def")):
+                path = "Sink."+suffix
+                (self.root / ("Also."+suffix)).unlink(missing_ok=True)
+                if stage == "removed":
+                    (self.root / path).unlink()
+                    continue
+                src = f"package tools\nobject Sink {{\n    {fn} count(): Int = 0\n}}\n"
+                if stage == "moved":
+                    src = src.replace("tools", "other")
+                if stage == "private":
+                    src = src.replace("object", "private object")
+                if stage == "owner":
+                    src = src.replace("object", "class")
+                if stage == "hidden":
+                    src = src.replace(fn+" count", "private "+fn+" count")
+                if stage == "competing":
+                    self.put("Also."+suffix, src.replace("count", "other"))
+                if stage in ("overload", "default"):
+                    param = "" if stage == "overload" else "x: Int = 1"
+                    src = src.replace("}", f"    {fn} count({param}): Int = 1\n}}")
+                self.put(path, src)
+            cli(self.root, "index" if stage == "initial" else "sync")
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+            edges = [(*sym[x], *sym[y]) for _, x, y, kind, _, _ in graph["edges"] if kind == "calls"]
+            self.assertCountEqual(edges, [("Caller."+s, "log", "Sink."+s, "count")
+                for s in ("kt", "scala")] if stage in ("initial", "restored") else [], stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_lua_returned_table_member_identity(self):
+        self.put("load.lua", """local m = require("tax")
+function charge() return m.fee(), m.fee() end
+function saved() return m.fee end
+""")
+        self.put("app/load.luau", """local m = require("./tax")
+local function charge(): number return m.fee() end
+local function saved() return m.fee end
+return {charge,saved}
+""")
+        provider = """local function first() return 7 end
+local function second() return 8 end
+return {fee=first}
+"""
+        self.put("decoy.lua", provider)
+        self.put("app/tax.luau", provider)
+        self.put("tax.luau", provider)
+        self.put("tax.lua", provider)
+        for stage, src, dest in [
+            ("initial", provider, "first"),
+            ("retarget", provider.replace("fee=first", "fee=second"), "second"),
+            ("broken", provider[:-2], None),
+            ("removed", None, None),
+            ("duplicate", provider.replace("fee=first", "fee=first,fee=second"), None),
+            ("restore", provider, "first"),
+        ]:
+            for path in ("tax.lua", "app/tax.luau"):
+                if src is None:
+                    (self.root / path).unlink()
+                else:
+                    self.put(path, src)
+            cli(self.root, "index" if stage == "initial" else "sync")
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+            expected = [] if not dest else [
+                ("load.lua", "charge", "tax.lua", dest),
+                ("load.lua", "charge", "tax.lua", dest),
+                ("app/load.luau", "charge", "app/tax.luau", dest)]
+            self.assertCountEqual([(*sym[x], *sym[y]) for _, x, y, kind, _, _ in graph["edges"]
+                                   if kind == "calls"], expected, stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_lua_dynamic_loaders_and_mutable_tables(self):
+        self.put("tax.lua", "local function cost() return 4 end\nreturn {fee=cost}\n")
+        for i, body in enumerate([
+            'local m = require("tax" .. suffix)',
+            'local m = require("tax")\nm.fee = alternate',
+            'local require = other\nlocal m = require("tax")',
+            'local m = require("tax")\nm = other',
+            'local m = require("tax")\nmodify(m)',
+            'local m = require("tax")\nlocal n = require("tax")\nn.fee = alternate',
+            'local m = require("tax")\npackage.loaded.tax = other',
+        ]):
+            self.put(f"use{i}.lua", body + "\nfunction charge() return m.fee() end\n")
+        self.put("shadow.lua", 'local m = require("tax")\nfunction calc(m) return m.fee() end\n')
+        self.put("before.lua", 'function calc() return m.fee() end\nlocal m=require("tax")\n')
+        self.put("foreign.luau", 'local m = require("./tax")\nfunction calc() return m.fee() end\n')
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        self.assertFalse([r for r in graph["edges"] if r[3] == "calls"])
+
+    def test_tcl_literal_sources_namespaces_and_recovery(self):
+        main = """source {lib/chain.tcl}
+proc amber {} {return 1}
+proc here {} {return [amber]}
+proc there {} {return [::paint::mix [amber]]}
+proc same {} {return "[paint::mix] [paint::mix]"}
+proc quiet {amber} {return $amber}
+proc literal {} {return {[amber]}}
+proc indirect {name} {return [$name]}
+proc composite {suffix} {return [amber$suffix]}
+proc comment {} {
+    # [amber]
+    return 0
+}
+"""
+        library = """namespace eval paint {
+    proc mix {args} {return 7}
+}
+"""
+        self.put("panel.tcl", main)
+        self.put("lib/paint.tcl", library)
+        self.put("lib/decoy.tcl", library)
+        self.put("lib/chain.tcl", 'source "./lib/paint.tcl"\n')
+        # Source paths start at the assumed working directory, not the
+        # directory of the script that contains the source command.
+        self.put("lib/lib/paint.tcl", library)
+        for stage, (caller, provider, count) in enumerate([
+            (main, library, 3),
+            (main.replace("source {lib/chain.tcl}", ""), library, 0),
+            (main.replace("{lib/chain.tcl}", "$file"), library, 0),
+            (main + "source lib/decoy.tcl\n", library, 0),
+            (main, library.replace("paint", "other"), 0),
+            (main, library.replace("mix", "tint"), 0),
+            (main, library[:-3], 0),
+            (main, None, 0),
+            (main, library, 3),
+        ]):
+            self.put("panel.tcl", caller)
+            if provider is None:
+                (self.root / "lib/paint.tcl").unlink()
+            else:
+                self.put("lib/paint.tcl", provider)
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+            self.assertCountEqual(
+                [(sym[x][1], *sym[y]) for _, x, y, kind, _, _ in graph["edges"] if kind == "calls"],
+                [("here", "panel.tcl", "amber"), ("there", "panel.tcl", "amber")] +
+                [(name, "lib/paint.tcl", "mix") for name in ("there", "same", "same")[:count]],
+                stage)
+            self.assertEqual([r[0] for r in graph["files"] if r[3]],
+                             ["lib/paint.tcl"] if stage == 6 else [])
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_tcl_namespace_precedence_and_no_project_execution(self):
+        self.put("api.tcl", """proc get {} {return 1}
+proc fallback {} {return 9}
+namespace eval outer {
+    proc get {} {return 4}
+    proc local {} {return [get]}
+    proc absolute {} {return [::get]}
+    proc globalcall {} {return [fallback]}
+    namespace eval inner {
+        proc nested {} {return [get]}
+    }
+}
+proc ::outer::direct {} {get}
+""")
+        self.put("unused.tcl", "proc get {} {return 0}\n")
+        self.put("side.tcl", "set f [open BG_NOT_EXECUTED w]\nclose $f\n")
+        cli(self.root, "index")
+        self.assertFalse((self.root / "BG_NOT_EXECUTED").exists())
+        graph = canonical(self.root)
+        sym = {s[0]: (s[1], s[3], s[5]) for s in graph["symbols"]}
+        self.assertCountEqual(
+            [(sym[x][1], sym[y][0], sym[y][2]) for _, x, y, kind, _, _ in graph["edges"]
+             if kind == "calls"],
+            [("local", "api.tcl", 4), ("absolute", "api.tcl", 1),
+             ("globalcall", "api.tcl", 2), ("nested", "api.tcl", 1), ("direct", "api.tcl", 4)])
+
+    def test_ocaml_compilation_unit_visibility_and_sync(self):
+        self.put("panel.ml", """let amber () = 11
+let nearcase () = amber ()
+let farcase () = Paints.cobalt ()
+let twincase () = Paints.violet () + Paints.violet ()
+let quietcase amber = amber
+let saved = Paints.violet
+let noise () = "Paints.violet ()" (* amber () *)
+""")
+        self.put("archive.ml", "let violet () = 19\n")
+        self.put("other/paints.ml", "let cobalt () = 0\n")
+        provider = "let cobalt () = 13\nlet violet () = 17\n"
+        public = "val cobalt : unit -> int\n"
+        for stage, (impl, interface, cobalt, violet) in enumerate([
+            (provider, None, 1, 2),
+            (provider, public, 1, 0),
+            (provider, public + "val violet : unit -> int\n", 1, 2),
+            (provider, "val cobalt : (", 0, 0),
+            (provider, None, 1, 2),
+            (provider.replace("violet", "other"), None, 1, 0),
+            (provider + "let violet = 1\n", None, 1, 0),
+            (None, public, 0, 0),
+            (provider, None, 1, 2),
+        ]):
+            for name, text in [("paints.ml", impl), ("paints.mli", interface)]:
+                if text is None:
+                    (self.root / name).unlink(missing_ok=True)
+                else:
+                    self.put(name, text)
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+            self.assertCountEqual(
+                [(sym[x][1], *sym[y], line) for _, x, y, kind, line, _ in graph["edges"]
+                 if kind == "calls"],
+                [("nearcase", "panel.ml", "amber", 2)] +
+                [("farcase", "paints.ml", "cobalt", 3)] * cobalt +
+                [("twincase", "paints.ml", "violet", 4)] * violet, stage)
+            self.assertEqual([r[0] for r in graph["files"] if r[3]],
+                             ["paints.mli"] if stage == 3 else [])
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_ocaml_local_scopes_and_unit_rename(self):
+        self.put("paints.ml", "let shade () = 5\n")
+        self.put("use.ml", """let shade () = 3
+let hidden () = let unused () = shade () in 0
+let masks arg = match arg with Some shade -> shade () | _ -> 0
+let local () = let open Paints in shade ()
+let via_parens () = (shade) ()
+module Art = Paints
+let via_alias () = Art.shade ()
+let direct () = Paints.shade ()
+module Paints = struct let shade () = 1 end
+let shadow () = Paints.shade ()
+let saved () = Art.shade ()
+""")
+        for stage in range(3):
+            if stage == 1:
+                (self.root / "paints.ml").rename(self.root / "other.ml")
+            if stage == 2:
+                (self.root / "other.ml").rename(self.root / "paints.ml")
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+            self.assertCountEqual(
+                [(sym[x][1], *sym[y]) for _, x, y, kind, _, _ in graph["edges"] if kind == "calls"],
+                [("via_parens", "use.ml", "shade")] + ([] if stage == 1 else [
+                    (name, "paints.ml", "shade") for name in ("via_alias", "direct", "saved")]))
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root))
+
+    def test_ocaml_lexical_identity_and_module_shadowing(self):
+        self.put("paints.ml", "let shade () = 5\n")
+        self.put("use.ml", """let shade () = 1
+let param shade = shade ()
+let local () = let shade () = 2 in shade ()
+let nested () = (fun shade -> shade ()) (fun () -> 5)
+let shade () = shade ()
+let alias = fun () -> shade ()
+let rec even n = if n then odd false else true
+and odd n = if n then even false else false
+let yes () = Paints.shade ()
+module Paints = struct let shade () = 8 end
+let no () = Paints.shade ()
+""")
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        sym = {s[0]: (s[1], s[5]) for s in graph["symbols"]}
+        self.assertCountEqual(
+            [(sym[x][1], *sym[y]) for _, x, y, kind, _, _ in graph["edges"] if kind == "calls"],
+            [(5, "use.ml", 1), (6, "use.ml", 5), (7, "use.ml", 8),
+             (8, "use.ml", 7), (9, "paints.ml", 1)])
+
+    def test_objc_selector_preserves_unlabelled_argument_positions(self):
+        self.put("Meter.h", """__attribute__((objc_root_class))
+@interface Meter
++ (int)rate:(int)x;
++ (int)rate:(int)x :(int)y;
++ (int)rate:(int)x :(int)y zone:(int)z;
+@end
+""")
+        self.put("Provider.m", """#import "Meter.h"
+@implementation Meter
++ (int)rate:(int)x { return x; }
++ (int)rate:(int)x :(int)y { return x+y; }
++ (int)rate:(int)x :(int)y zone:(int)z { return x+y+z; }
+@end
+""")
+        caller = """#import "Meter.h"
+int one(void) { return [Meter rate:1]; }
+int two(void) { return [Meter rate:1 :2]; }
+int three(void) { return [Meter rate:1 :2 zone:3]; }
+"""
+        for stage, args in enumerate(["rate:1 :2", "rate:2", "rate:1 :2"]):
+            self.put("Use.m", caller.replace("rate:1 :2]", args + "]"))
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            sym = {s[0]: (s[3], s[5]) for s in graph["symbols"]}
+            self.assertCountEqual(
+                [(sym[x][0], *sym[y]) for _, x, y, kind, _, _ in graph["edges"] if kind == "calls"],
+                [("one", "rate:", 3), ("two", "rate:", 3) if stage == 1 else ("two", "rate::", 4),
+                 ("three", "rate::zone:", 5)], stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_objc_class_receivers_respect_local_lifetimes(self):
+        header = """__attribute__((objc_root_class))
+@interface Meter
++ (int)rate;
+- (int)rate;
+@end
+"""
+        self.put("Provider.m", """#import "Meter.h"
+@implementation Meter
++ (int)rate { return 12; }
+- (int)rate { return 11; }
+@end
+""")
+        self.put("Use.m", """#import "Meter.h"
+int readLoop(id list) {
+    for (id Meter in list) { return [Meter rate]; }
+    return [Meter rate];
+}
+int readCatch(void) {
+    @try { return [Meter rate]; }
+    @catch(id Meter) { return [Meter rate]; }
+}
+int readBlock(void) {
+    { Meter *Meter = 0; [Meter rate]; }
+    return [Meter rate];
+}
+int readArg(Meter *Meter) { return [Meter rate]; }
+""")
+        for stage, prefix in enumerate(["", "#pragma once\n", "#define Meter Other\n", ""]):
+            self.put("Meter.h", prefix + header)
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[3], s[5]) for s in graph["symbols"]}
+            expected = [] if stage == 2 else [
+                ("readLoop", 4, "Provider.m", "rate", 3),
+                ("readCatch", 7, "Provider.m", "rate", 3),
+                ("readBlock", 12, "Provider.m", "rate", 3),
+            ]
+            self.assertCountEqual(
+                [(sym[x][1], line, *sym[y]) for _, x, y, kind, line, _ in graph["edges"]
+                 if kind == "calls"], expected, stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_objc_class_messages_require_visible_header_and_implementation(self):
+        header = """__attribute__((objc_root_class))
+@interface Meter
++ (int)rate;
+@end
+"""
+        source = """#import "Meter.h"
+int report(void) { return [Meter rate] + [Meter rate]; }
+"""
+        provider = """#import "Meter.h"
+@implementation Meter
++ (int)rate { return 12; }
+@end
+"""
+        self.put("Other.m", header.replace("Meter", "Other") +
+                 provider[provider.index("@implementation"):].replace("Meter", "Other"))
+        for stage, (decl, body, caller, expected) in enumerate([
+            (header, provider, source, 2),
+            (None, provider, source, 0),
+            (header.replace("+ (int)", "- (int)"), provider, source, 0),
+            (header, provider.replace("+ (int)", "- (int)"), source, 0),
+            (header, provider, source.replace("report(void)", "report(id Meter)"), 0),
+            (header, None, source, 0),
+            (header, provider, source, 2),
+        ]):
+            for name, text in [("Meter.h", decl), ("Meter.m", body), ("Report.m", caller)]:
+                if text is not None:
+                    self.put(name, text)
+                else:
+                    (self.root / name).unlink()
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+            self.assertCountEqual(
+                [(sym[x][1], *sym[y]) for _, x, y, kind, _, _ in graph["edges"] if kind == "calls"],
+                [("report", "Meter.m", "rate")] * expected, stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_objc_selector_signature_and_build_boundaries(self):
+        header = """__attribute__((objc_root_class))
+@interface Ledger
++ (int)fee:(int)base zone:(int)zone;
++ (int)fee:(int)base;
+@end
+"""
+        impl = """#import "Ledger.h"
+@implementation Ledger
++ (int)fee:(int)x zone:(int)y { return x + y; }
++ (int)fee:(int)x { return x; }
+@end
+"""
+        caller = """#import "Ledger.h"
+int outer(void) { return [Ledger fee:1 zone:2]; }
+int shortFee(void) { return [Ledger fee:4]; }
+int local(void) { id Ledger = 0; return [Ledger fee:3]; }
+"""
+        self.put("second/Ledger.h", header)
+        self.put("second/Impl.m", impl)
+        self.put("app/Ledger.h", header)
+        self.put("app/Impl.m", impl)
+        ok = [("outer", "app/Impl.m", "fee:zone:"), ("shortFee", "app/Impl.m", "fee:")]
+        category = """#import "Ledger.h"
+@implementation Ledger (Override)
++ (int)fee:(int)x { return x; }
+@end
+"""
+        for stage, (extra, src, decl, expected) in enumerate([
+            ("", caller, header, ok),
+            (impl, caller, header, []),
+            (category, caller, header, []),
+            ("", caller.replace('#import "Ledger.h"', ''), header, []),
+            ("", caller.replace('#import "Ledger.h"', '#import <Ledger.h>'), header, []),
+            ("", caller, header.replace("zone:(int)", "zone:(long)"), ok[1:]),
+            ("", caller, header.replace("+ (int)fee:(int)base;", ""), ok[:1]),
+            ("", caller, header, ok),
+        ]):
+            self.put("app/Extra.m", extra)
+            self.put("app/Report.m", src)
+            self.put("app/Ledger.h", decl)
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+            self.assertCountEqual(
+                [(sym[x][1], *sym[y]) for _, x, y, kind, _, _ in graph["edges"]
+                 if kind == "calls" and sym[x][0] == "app/Report.m"], expected, stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_python_aliases_resolve_at_each_read(self):
+        import ast
+        import symtable
+
+        self.put("pkg/__init__.py", "")
+        self.put("pkg/east.py", "def find(): return 1\n")
+        self.put("pkg/west.py", "def find(): return 2\n")
+        code = """from . import east, west
+from .east import find
+global_find = west.find
+
+def direct():
+    return global_find()
+
+def series():
+    f = find
+    f()
+    keep = f
+    f = west.find
+    f()
+    return keep()
+
+def modules():
+    mod = east
+    original = mod
+    mod = west
+    return mod.find(), original.find()
+
+def many():
+    f = east.find
+    f = west.find
+    f = east.find
+    return f()
+
+def inert():
+    f = east.find
+    f = west.find
+    return f
+"""
+        tree = ast.parse(code)
+        scopes = symtable.symtable(code, "use.py", "exec").get_children()
+        self.assertTrue(scopes[0].lookup("global_find").is_global())
+        self.assertTrue(scopes[1].lookup("f").is_local())
+        expected = {"direct": ["west"], "series": ["east", "west", "east"],
+                    "modules": ["west", "east"], "many": ["east"], "inert": []}
+        sites = []
+        for fn in (node for node in tree.body if isinstance(node, ast.FunctionDef)):
+            calls = sorted((n.lineno, n.col_offset) for n in ast.walk(fn) if isinstance(n, ast.Call))
+            for (line, _), target in zip(calls, expected[fn.name], strict=True):
+                sites.append((fn.name, line, target))
+        for stage, swap in enumerate([False, True, False]):
+            text = code.replace("west", "x").replace("east", "west").replace("x", "east") if swap else code
+            self.put("pkg/use.py", text)
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+            other = {"west": "east", "east": "west"}
+            self.assertCountEqual(
+                [(sym[x][1], line, *sym[y]) for _, x, y, kind, line, _ in graph["edges"]
+                 if kind == "calls"],
+                [(fn, line, "pkg/" + (other[t] if swap else t) + ".py", "find")
+                 for fn, line, t in sites], stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root))
+
+    def test_python_rebinding_does_not_override_dynamic_or_captured_writes(self):
+        self.put("a.py", "def find(): pass\n")
+        self.put("b.py", "def find(): pass\n")
+        self.put("dynamic.py", """import a, b
+alias = a.find
+globals().update(alias=b.find)
+def run():
+    return alias()
+""")
+        self.put("member.py", """import a, b
+saved_module = a
+def ask():
+    saved_module.find = b.find
+    return saved_module.find()
+""")
+        self.put("nonlocal_case.py", """import a, b
+def outer():
+    alias = a.find
+    alias = b.find
+    def inner():
+        nonlocal alias
+        alias = a.find
+    inner()
+    return alias()
+""")
+        self.put("branch.py", """import a, b
+def choice(flag):
+    f = a.find
+    if flag:
+        f = b.find
+    saved = f
+    return saved()
+""")
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+        self.assertEqual([(sym[x], sym[y]) for _, x, y, kind, _, _ in graph["edges"]
+                          if kind == "calls" and sym[y][1] == "find"], [])
+
+    def test_python_alias_history_rejects_unproven_targets(self):
+        self.put("provider.py", "def find(): pass\n")
+        self.put("other.py", "def find(): pass\n")
+        self.put("app.py", """import provider, other
+alias = provider.find
+def conflict():
+    global alias
+    alias = other.find
+def call_global():
+    return alias()
+def conditional(flag):
+    f = provider.find
+    if flag:
+        f = other.find
+    return f()
+def deferred():
+    f = provider.find
+    def callback():
+        return f()
+    f = other.find
+    return callback
+def deleted():
+    f = provider.find
+    f = other.find
+    del f
+    return f()
+def dynamic(unknown):
+    f = provider.find
+    f = unknown
+    return f()
+def before():
+    chosen = f
+    f = provider.find
+    f = other.find
+    return chosen()
+def loop(items):
+    f = provider.find
+    for f in items:
+        pass
+    return f()
+""")
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        sym = {s[0]: s[3] for s in graph["symbols"]}
+        self.assertEqual([(sym[x], sym[y]) for _, x, y, kind, _, _ in graph["edges"]
+                          if kind == "calls"], [])
+
+    def test_python_assigned_import_scope_and_rebinding(self):
+        import ast
+        import symtable
+
+        self.put("pair/__init__.py", "")
+        self.put("pair/left.py", "def ping(): return 11\n")
+        self.put("pair/right.py", "def ping(): return 22\n")
+        source = """from .right import ping
+from . import left
+import pair.left as mod
+import pair.right
+def use_named():
+    use = ping
+    return use(), use()
+def use_field():
+    ping = left.ping
+    return ping()
+def use_module():
+    mod = pair.right
+    return mod.ping()
+def use_chain():
+    owner = mod
+    read = owner.ping
+    invoke = read
+    return invoke()
+def outer():
+    saved = ping
+    def inner():
+        return saved()
+    return inner
+def conditional(ok):
+    if ok:
+        use = ping
+    return use()
+def changed():
+    use = ping
+    use = other
+    return use()
+def not_yet():
+    use()
+    use = ping
+def cyclic():
+    a = b
+    b = a
+    return a()
+def shadow(ping):
+    use = ping
+    return use()
+def nested():
+    saved = ping
+    def replace():
+        nonlocal saved
+        saved = other
+    return saved()
+def dynamic():
+    fn = choose(ping)
+    return fn()
+def masked():
+    mod = pair.right
+    mod.ping = other
+    return mod.ping()
+def delayed():
+    def before():
+        return later()
+    later = ping
+    return before
+def local():
+    from .left import ping
+    call = ping
+    return call()
+"""
+        functions = {s.get_name(): s for s in symtable.symtable(source, "client.py", "exec").get_children()}
+        self.assertTrue(functions["use_field"].lookup("ping").is_local())
+        self.assertTrue(functions["use_module"].lookup("mod").is_local())
+        self.assertTrue(functions["outer"].get_children()[0].lookup("saved").is_free())
+        self.assertTrue(functions["local"].lookup("ping").is_imported())
+        sites = {n.name: n.body[-1].lineno for n in ast.walk(ast.parse(source))
+                 if isinstance(n, ast.FunctionDef)}
+        self.put("pair/client.py", source)
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+        self.assertCountEqual(
+            [(sym[x][1], line, *sym[y]) for _, x, y, kind, line, _ in graph["edges"]
+             if kind == "calls" and sym[y][1] == "ping"],
+            [(name, sites[name], f"pair/{target}.py", "ping") for name, target in [
+                ("use_named", "right"), ("use_named", "right"), ("use_field", "left"),
+                ("use_module", "right"), ("use_chain", "left"), ("inner", "right"),
+                ("local", "left")]])
+
+    def test_python_assigned_import_rejects_mutated_members(self):
+        self.put("lib.py", "def start(): return 1\n")
+        self.put("client.py", """import lib
+def saved():
+    alias = lib
+    def inner():
+        lib.start = other
+        return alias.start()
+    return inner
+def competing():
+    alias = lib
+    other_alias = lib
+    other_alias.start = other
+    return alias.start()
+def reflected():
+    alias = lib
+    setattr(lib, 'start', other)
+    return alias.start()
+def removed():
+    alias = lib
+    del lib.start
+    return alias.start()
+def unpacked(other):
+    alias = lib
+    twin = lib
+    twin.start, val = other, 2
+    return alias.start()
+def deleted():
+    alias = lib
+    twin = lib
+    del twin.start, twin.work
+    return alias.start()
+def nested_write(other):
+    alias = lib
+    twin = lib
+    [val, (twin.start, flag)] = [2, (other, True)]
+    return alias.start()
+def unrelated(other):
+    alias = lib
+    twin = lib
+    twin.work, val = other, 2
+    return alias.start()
+def untouched():
+    alias = lib
+    lib.version = 2
+    return alias.start()
+""")
+        cli(self.root, "index")
+        self.assertCountEqual([x["name"] for x in cli(self.root, "callers", "start")],
+                              ["untouched", "unrelated"])
+
+    def test_python_assigned_import_relinks_on_provider_and_alias_changes(self):
+        self.put("left.py", "def ping(): return 1\n")
+        src = "from right import ping\ndef run():\n    call = ping\n    return call()\n"
+        provider = "def ping(): return 2\n"
+        for stage, (text, body, expected) in enumerate([
+            (src, provider, "right.py"),
+            (src, None, None),
+            (src, "def pong(): pass\n", None),
+            (src, "from left import ping\n", "left.py"),
+            (src, provider, "right.py"),
+            (src.replace("call = ping", "call = other"), provider, None),
+            (src.replace("call = ping", "call = ping\n    del call"), provider, None),
+            (src.replace("call = ping", "call = ping\n    if flag: call = other"), provider, None),
+            (src.replace("from right", "from left"), provider, "left.py"),
+            (src, provider, "right.py"),
+        ]):
+            self.put("client.py", text)
+            if body is None:
+                (self.root / "right.py").unlink()
+            else:
+                self.put("right.py", body)
+            result = cli(self.root, "index" if not stage else "sync")
+            self.assertFalse(result["callCoverage"]["exhaustive"])
+            self.assertEqual(result["callCoverage"]["unresolvedPythonImportCalls"],
+                             int(stage in (1, 2)), stage)
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+            self.assertEqual([(sym[x][1], *sym[y]) for _, x, y, k, _, _ in graph["edges"]
+                              if k == "calls"], [("run", expected, "ping")] if expected else [], stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root))
+
+    def test_python_imports_january_review_variants(self):
+        # Same eight spellings and same-line local calls as import_probe.py.
+        expected = []
+        for suffix, statement, call in [
+            ("a", "from dep_a import task_a", "task_a()"),
+            ("b", "from dep_b import task_b as renamed_b", "renamed_b()"),
+            ("c", "import dep_c", "dep_c.task_c()"),
+            ("d", "import dep_d as renamed_d", "renamed_d.task_d()"),
+            ("e", "from dep_e import task_e as renamed_e", "local_e() + renamed_e()"),
+            ("f", "from dep_f import task_f", "local_f() + task_f()"),
+            ("g", "from .dep_g import task_g", "task_g()"),
+            ("h", "from .dep_h import task_h as renamed_h", "renamed_h()"),
+        ]:
+            folder = "pkg/" if suffix in "gh" else ""
+            dep, entry = f"{folder}dep_{suffix}.py", f"{folder}entry_{suffix}.py"
+            self.put(dep, f"def task_{suffix}(): return 1\n")
+            self.put(entry, f"{statement}\n\ndef local_{suffix}(): return 7\n\n"
+                     f"def entry_{suffix}(): return {call}\n")
+            expected.append((entry, f"entry_{suffix}", dep, f"task_{suffix}", 5))
+            if suffix in "ef":
+                expected.append((entry, f"entry_{suffix}", entry, f"local_{suffix}", 5))
+        self.put("pkg/__init__.py", "")
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+        self.assertCountEqual([(*sym[e[1]], *sym[e[2]], e[4]) for e in graph["edges"]
+                               if e[3] in ("calls", "callback_calls")], expected)
+
+    def test_python_comprehension_targets_do_not_escape_or_mask_first_iterable(self):
+        import ast
+        import symtable
+
+        self.put("lib.py", "def visit(): return []\n")
+        body = """from lib import visit
+def collect(xs):
+    before = visit()
+    values = [visit() for visit in visit() if visit()]
+    mapping = {key: visit() for key, visit in xs}
+    unique = {visit() for visit in xs}
+    deferred = (visit() for visit in xs)
+    nested = [visit() for visit in xs for item in visit()]
+    return visit()
+def assign(xs):
+    values = [(visit := other) for other in xs]
+    return visit()
+def local(xs):
+    from lib import visit
+    def inner():
+        return [visit() for visit in xs], visit()
+    return inner
+"""
+        tree = ast.parse(body)
+        comps = [node for node in ast.walk(tree) if isinstance(node, ast.ListComp)]
+        self.assertEqual(comps[0].generators[0].iter.func.id, "visit")
+        functions = {t.get_name(): t for t in symtable.symtable(body, "consumer.py", "exec").get_children()}
+        self.assertTrue(functions["collect"].lookup("visit").is_global())
+        self.assertTrue(functions["assign"].lookup("visit").is_local())
+        self.assertTrue(functions["local"].get_children()[0].lookup("visit").is_free())
+        self.put("consumer.py", body)
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+        self.assertCountEqual(
+            [(sym[e[1]][1], e[4], *sym[e[2]]) for e in graph["edges"] if e[3] == "calls"],
+            [(caller, line, "lib.py", "visit") for caller, line in
+             [("collect", 3), ("collect", 4), ("collect", 9), ("inner", 16)]],
+        )
+
+    def test_python_nonlocal_rebinding_invalidates_captured_import_not_siblings(self):
+        import symtable
+
+        self.put("lib.py", "def visit(): pass\n")
+        self.put("other.py", "def visit(): pass\n")
+        body = """from other import visit
+def original():
+    from lib import visit
+    def replace(callback):
+        nonlocal visit
+        visit = callback
+    def captured(): visit()
+    return replace, captured
+def sibling():
+    from lib import visit
+    def reader():
+        nonlocal visit
+        visit()
+    def explicit():
+        global visit
+        visit()
+    return reader, explicit
+def ordinary(): visit()
+"""
+        outer, sibling, _ = symtable.symtable(body, "consumer.py", "exec").get_children()
+        changed = outer.get_children()[0].lookup("visit")
+        self.assertTrue(changed.is_nonlocal() and changed.is_assigned())
+        reader, explicit = sibling.get_children()
+        self.assertTrue(reader.lookup("visit").is_nonlocal())
+        self.assertFalse(reader.lookup("visit").is_assigned())
+        self.assertTrue(explicit.lookup("visit").is_declared_global())
+
+        def verify(operation, text, expected):
+            self.put("consumer.py", text)
+            cli(self.root, operation)
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+            self.assertCountEqual(
+                [(sym[e[1]][1], sym[e[2]][0]) for e in graph["edges"]
+                 if e[3] == "calls" and sym[e[2]][1] == "visit"], expected)
+            if operation == "sync":
+                cli(self.root, "index")
+                self.assertEqual(graph, canonical(self.root))
+
+        stable = [("reader", "lib.py"), ("explicit", "other.py"), ("ordinary", "other.py")]
+        verify("index", body, stable)
+        verify("sync", body.replace("visit = callback", "pass"), stable + [("captured", "lib.py")])
+        verify("sync", body.replace("visit = callback", "del visit"), stable)
+        verify("sync", body.replace("nonlocal visit\n        visit = callback", "global visit\n        visit = callback"),
+               [("reader", "lib.py"), ("captured", "lib.py")])
+
+    def test_python_directives_follow_defining_scopes_not_declaration_order(self):
+        self.put("ops.py", "def visit(): pass\n")
+        self.put("backup.py", "def visit(): pass\n")
+        self.put("consumer.py", """def early():
+    global visit
+    visit()
+def outer():
+    from backup import visit
+    def middle():
+        nonlocal visit
+        def setter(new):
+            nonlocal visit
+            visit = new
+        return setter
+    def shadow():
+        from ops import visit
+        def deep(): visit()
+        return deep
+    def dynamic(): visit()
+    return dynamic, middle, shadow
+from ops import visit
+""")
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+        self.assertCountEqual(
+            [(sym[e[1]][1], sym[e[2]][0]) for e in graph["edges"]
+             if e[3] == "calls" and sym[e[2]][1] == "visit"],
+            [("early", "ops.py"), ("deep", "ops.py")],
+        )
+
+    def test_python_sibling_module_imports_are_not_competing_aliases(self):
+        import ast
+        import symtable
+
+        for name in ("red", "blue", "green", "redmore"):
+            self.put(f"palette/{name}.py", "def paint(): pass\n")
+        self.put("other.py", "def paint(): pass\n")
+        body = """import palette.red
+import palette.blue
+def drawing():
+    palette.red.paint()
+    palette.blue.paint()
+    palette.green.paint()
+    palette.redmore.paint()
+def shadow(palette):
+    palette.blue.paint()
+def local():
+    import palette.green, palette.blue
+    palette.red.paint()
+    palette.green.paint()
+    def sketch(): palette.blue.paint()
+    return sketch
+def ordered():
+    import palette.red
+    palette.blue.paint()
+    palette.red.paint()
+    import palette.blue
+    palette.blue.paint()
+def collision():
+    import palette.red
+    import other as palette
+    palette.red.paint()
+def rebound():
+    import palette.red, palette.blue
+    palette = None
+    palette.blue.paint()
+"""
+        statements = ast.parse(body).body
+        self.assertEqual([stmt.names[0].name for stmt in statements[:2]],
+                         ["palette.red", "palette.blue"])
+        scopes = symtable.symtable(body, "consumer.py", "exec")
+        self.assertTrue(scopes.lookup("palette").is_imported())
+        local = next(t for t in scopes.get_children() if t.get_name() == "local")
+        self.assertTrue(local.lookup("palette").is_imported())
+        self.assertTrue(local.get_children()[0].lookup("palette").is_free())
+        self.put("consumer.py", body)
+        self.put("repeated.py", "import palette.red\nimport palette.red\ndef twice(): palette.red.paint()\n")
+        self.put("conditional.py", "import palette.red\nif enabled: import palette.blue\ndef skip(): palette.red.paint()\n")
+        self.put("masked.py", "import palette.red\nimport palette.blue\nfrom other import paint as palette\ndef skip(): palette.red.paint()\n")
+        expected = [("drawing", 4, "red"), ("drawing", 5, "blue"),
+                    ("local", 13, "green"), ("sketch", 14, "blue"),
+                    ("ordered", 19, "red"), ("ordered", 21, "blue"),
+                    ("twice", 3, "red")]
+
+        def verify(operation, wanted):
+            cli(self.root, operation)
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+            self.assertCountEqual(
+                [(sym[e[1]][1], e[4], *sym[e[2]]) for e in graph["edges"] if e[3] == "calls"],
+                [(caller, line, f"palette/{name}.py", "paint") for caller, line, name in wanted])
+            if operation == "sync":
+                cli(self.root, "index")
+                self.assertEqual(graph, canonical(self.root))
+
+        verify("index", expected)
+        (self.root / "palette/blue.py").unlink()
+        verify("sync", [row for row in expected if row[-1] != "blue"])
+        self.put("palette/blue.py", "def paint(): pass\n")
+        verify("sync", expected)
+        self.put("palette.py", "def paint(): pass\n")
+        verify("sync", [])
+
+    def test_python_assignment_expressions_do_not_hide_an_unrelated_callable(self):
+        import symtable
+
+        self.put("remote.py", "def score(): pass\n")
+        body = """import remote
+def visit(): return 1
+visit.flag = True
+def key(): return 2
+def local(table):
+    table[key()] = visit()
+    return key()
+def factory():
+    remote.score().flag = 1
+def patched():
+    remote.score = None
+    remote.score()
+def changed():
+    visit = None
+    visit()
+"""
+        scope = symtable.symtable(body, "consumer.py", "exec")
+        local = next(t for t in scope.get_children() if t.get_name() == "local")
+        self.assertTrue(local.lookup("key").is_global())
+        self.put("consumer.py", body)
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+        self.assertCountEqual(
+            [(sym[e[1]][1], e[4], *sym[e[2]]) for e in graph["edges"] if e[3] == "calls"],
+            [("local", 6, "consumer.py", "key"), ("local", 6, "consumer.py", "visit"),
+             ("local", 7, "consumer.py", "key"), ("factory", 9, "remote.py", "score")])
+
+    def test_python_package_star_requires_proof_of_child_exclusion(self):
+        import ast
+
+        self.put("service/__init__.py",
+                 "from .public import *\nif enabled:\n    from .optional import *\n")
+        self.put("service/optional.py", "__all__ = 'visible',\nvisible = 1\n")
+        self.put("service/jobs.py", "def send(): pass\n")
+        self.put("service/client.py", "from . import jobs\ndef dispatch(): jobs.send()\n")
+        self.put("entry.py", "from service import jobs\ndef direct(): jobs.send()\n"
+                 "from service import send\ndef missing(): send()\n")
+        public = "__all__ = ('send',)\ndef send(): pass\n"
+        self.assertEqual(ast.literal_eval(ast.parse(public).body[0].value), ("send",))
+        # A star gives no positive evidence for send, only a possible
+        # veto for the explicit child import. Never run these sources.
+        for i, (body, allowed) in enumerate([
+            (public, True),
+            ("__all__ = ['jobs']\njobs = None\n", False),
+            (public + "if flag: __all__ += ('jobs',)\n", False),
+            (public + "if flag: __all__ += ('other',)\n", True),
+            ("__all__ = ['send']\n__all__.append('jobs')\n", False),
+            ("__all__ = [dynamic()]\n", False),
+            ("__all__ = ('j\\x6fbs',)\n", False),
+            ("__all__ = ('__getattr__',)\n", False),
+            ("from elsewhere import *\n", False),
+            ("__all__ = (\n", False),
+            (None, False),
+            (public, True),
+        ]):
+            with self.subTest(body=body):
+                if body is None:
+                    (self.root / "service/public.py").unlink()
+                else:
+                    self.put("service/public.py", body)
+                cli(self.root, "sync" if i else "index")
+                graph = canonical(self.root)
+                sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+                calls = [(sym[e[1]][1], *sym[e[2]]) for e in graph["edges"]
+                         if e[3] == "calls" and sym[e[1]][1] in ("dispatch", "direct", "missing")]
+                self.assertCountEqual(calls, [(name, "service/jobs.py", "send")
+                                               for name in ("dispatch", "direct")] if allowed else [])
+                cli(self.root, "index")
+                self.assertEqual(graph, canonical(self.root))
+
+    def test_python_package_star_constant_provider_cannot_mask_an_unrelated_module(self):
+        self.put("menu/__init__.py", "from menu.constants import *\n")
+        self.put("menu/actions.py", "def run(): pass\n")
+        self.put("app.py", "from menu import actions\ndef select(): actions.run()\n")
+        for i, (source, visible) in enumerate([
+            ("YES = ON = 1\nNO = 'off'\n", True),
+            ("YES = actions = 1\n", False),
+            ("YES = compute()\n", False),
+            ("YES = 1\n__all__ = other\n", False),
+            ("YES = ON = 1\n", True),
+        ]):
+            self.put("menu/constants.py", source)
+            cli(self.root, "sync" if i else "index")
+            self.assertEqual([x["path"] for x in cli(self.root, "callees", "select")],
+                             ["menu/actions.py"] if visible else [])
+            graph = canonical(self.root)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root))
+
+    def test_python_package_star_distinguishes_global_reads_from_dynamic_writes(self):
+        self.put("panel/__init__.py", "")
+        self.put("panel/actions.py", "def run(): pass\n")
+        self.put("panel/flags.py", "ON = 1\n")
+        self.put("app.py", "from panel import actions\ndef select(): actions.run()\n")
+        for i, (extra, expected) in enumerate([
+            ("keys = [k for k, v in globals().items()]", True),
+            ("def setup(code):\n    sandbox = {}\n    exec(code, sandbox)", True),
+            ("globals().update(dynamic)", False),
+            ("vars().update(dynamic)", False),
+            ("locals().update(dynamic)", False),
+            ("exec(code)", False),
+            ("def setup(code):\n    exec(code, globals())", False),
+            ("def setup(code, env):\n    exec(code, env)", False),
+            ("actions = None", False),
+            ("", True),
+        ]):
+            with self.subTest(extra=extra):
+                self.put("panel/__init__.py", "from .flags import *\n" + extra + "\n")
+                cli(self.root, "sync" if i else "index")
+                self.assertEqual([x["path"] for x in cli(self.root, "callees", "select")],
+                                 ["panel/actions.py"] if expected else [])
+                graph = canonical(self.root)
+                cli(self.root, "index")
+                self.assertEqual(graph, canonical(self.root))
+
+    def test_python_import_coverage_follows_actual_link_results_not_line_counts(self):
+        # Two calls share one source line; a resolved neighbor must not
+        # hide a missing target. Deletion invalidates an unchanged importer.
+        self.put("a.py", "def query(): pass\n")
+        self.put("app.py", "from a import query\nfrom b import report\n"
+                 "def run(): query(); report(); report()\n")
+        def check(op, unresolved):
+            summary = cli(self.root, op)
+            self.assertEqual(summary["incomplete"], 0)
+            coverage = summary["callCoverage"]
+            self.assertIs(coverage["exhaustive"], False)
+            self.assertEqual(coverage["unresolvedPythonImportCalls"], unresolved)
+            self.assertEqual(cli(self.root, "status")["callCoverage"], coverage)
+            graph = canonical(self.root)
+            self.assertEqual(cli(self.root, "index")["callCoverage"], coverage)
+            self.assertEqual(canonical(self.root), graph)
+
+        check("index", 2)
+        self.put("b.py", "def report(): pass\n")
+        check("sync", 0)
+        self.put("b.py", "def other(): pass\n")
+        check("sync", 2)
+        self.put("b.py", "def report(): pass\n")
+        check("sync", 0)
+        (self.root / "a.py").unlink()
+        check("sync", 1)
+        self.put("app.py", "from b import report as query\ndef run(): query()\n")
+        check("sync", 0)
+        (self.root / "app.py").unlink()
+        (self.root / "b.py").unlink()
+        self.assertNotIn("callCoverage", cli(self.root, "sync"))
+
+    def test_python_coverage_and_callers_rollback_together(self):
+        self.put("service.py", "def publish(): pass\n")
+        self.put("app.py", "from service import publish\ndef update(): publish()\n")
+        cli(self.root, "index")
+        initial = canonical(self.root)
+        (self.root / "service.py").unlink()
+        database = self.root / ".bloodgraph/index.sqlite"
+        with closing(sqlite3.connect(database)) as db:
+            db.execute("""CREATE TRIGGER reject_summary BEFORE UPDATE ON python_coverage
+                          BEGIN SELECT RAISE(ABORT, 'summary interrupted'); END""")
+        with self.assertRaisesRegex(RuntimeError, "summary interrupted"):
+            cli(self.root, "sync")
+        self.assertEqual(cli(self.root, "status")["callCoverage"]["unresolvedPythonImportCalls"], 0)
+        self.assertEqual(initial, canonical(self.root))
+        self.assertEqual([x["name"] for x in cli(self.root, "callers", "publish")], ["update"])
+        with closing(sqlite3.connect(database)) as db:
+            db.execute("DROP TRIGGER reject_summary")
+        self.assertEqual(cli(self.root, "sync")["callCoverage"]["unresolvedPythonImportCalls"], 1)
+        self.assertEqual(cli(self.root, "callees", "update"), [])
+
+    def test_python_package_lazy_attribute_excludes_only_proven_names(self):
+        import ast
+        import symtable
+
+        self.put("pkg/consumer.py", """from . import child
+from . import masked
+def run(): child.visit()
+def dynamic(): masked.visit()
+""")
+        self.put("pkg/child.py", "def visit(): pass\n")
+        self.put("pkg/masked.py", "def visit(): pass\n")
+        self.put("elsewhere/child.py", "def visit(): pass\n")
+        guard = """def __getattr__(key):
+    if key == 'masked':
+        return other
+    raise AttributeError(key)
+"""
+        # Verify the bound using CPython syntax and lexical ownership,
+        # without importing the package or invoking either hook.
+        branch, fallback = ast.parse(guard).body[0].body
+        self.assertEqual(ast.literal_eval(branch.test.comparators[0]), "masked")
+        self.assertEqual(fallback.exc.func.id, "AttributeError")
+        scope = symtable.symtable(guard, "fixture.py", "exec").get_children()[0]
+        self.assertEqual(scope.get_parameters(), ("key",))
+        self.assertTrue(scope.lookup("AttributeError").is_global())
+        for i, (body, expected) in enumerate([
+            (guard, True),
+            ("from . import child\n" + guard, True),
+            (guard.replace("    raise", "    else:\n        raise"), True),
+            (guard.replace("return other", "yield other"), False),
+            (guard.replace("==", "!="), False),
+            (guard.replace("    raise", "    elif key == 'child': return alias\n    else: raise"), False),
+            (guard.replace("AttributeError(key)", "AttributeError(change())"), False),
+            (guard.replace("'masked'", "anything"), False),
+            (guard.replace("raise AttributeError(key)", "return alternate"), False),
+            ("@decorate\n" + guard, False),
+            ("async " + guard, False),
+            ("AttributeError = Custom\n" + guard, False),
+            ("child = other\n" + guard, False),
+            ("globals().update(values)\n" + guard, False),
+            ("def __dir__(): return globals().keys()\n" + guard, True),
+            ("def __dir__(): return list(globals())\n" + guard, True),
+            ("list = mutate\ndef __dir__(): return list(globals())\n" + guard, False),
+            (guard + "__getattr__ = other\n", False),
+            (guard, True),
+        ]):
+            with self.subTest(body=body):
+                self.put("pkg/__init__.py", body)
+                cli(self.root, "sync" if i else "index")
+                graph = canonical(self.root)
+                self.assertEqual([x["path"] for x in cli(self.root, "callees", "run")],
+                                 ["pkg/child.py"] if expected else [])
+                self.assertEqual(cli(self.root, "callees", "dynamic"), [])
+                cli(self.root, "index")
+                self.assertEqual(graph, canonical(self.root))
+
+    def test_python_delete_subscript_reads_receiver_without_calling_callback(self):
+        self.put("worker.py", """class Worker:
+    def boot(self): pass
+    def start(self, registry, queue):
+        queue(self.boot)
+        del registry[self]
+""")
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        sym = {s[0]: s[4] for s in graph["symbols"]}
+        self.assertEqual([(k, line) for _, a, b, k, line, _ in graph["edges"]
+                          if sym[a] == "Worker::start" and sym[b] == "Worker::boot"],
+                         [("references", 4)])
+
+    def test_python_conditional_provider_is_not_a_guaranteed_fallback(self):
+        self.put("plugin/impl.py", "def run(): pass\n")
+        self.put("plugin/consumer.py", "from . import impl\ndef use(): impl.run()\n")
+        direct = "from . import impl\n"
+        alternative = """try:
+    import native_backend as impl
+except ImportError:
+    from . import impl
+"""
+        for i, body in enumerate((direct, alternative, direct)):
+            self.put("plugin/__init__.py", body)
+            cli(self.root, "sync" if i else "index")
+            graph = canonical(self.root)
+            self.assertEqual([x["path"] for x in cli(self.root, "callees", "use")],
+                             [] if body == alternative else ["plugin/impl.py"])
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root))
+
+    def test_python_import_writes_and_value_patterns_are_not_rebindings(self):
+        import ast
+        import symtable
+
+        self.put("service.py", "def current(): pass\ndef replaced(): pass\n")
+        self.put("decoy.py", "def current(): pass\ndef replaced(): pass\n")
+        body = """import service as lib
+lib.flag = False
+def assign():
+    lib.current().flag = 1
+    del lib.current().flag
+    lib.current().cfg['key'] = 1
+def different():
+    lib.flag += 1
+    lib.current()
+def changed():
+    lib.replaced = None
+    lib.replaced()
+    lib.current()
+def removed():
+    del lib.replaced
+    lib.replaced()
+def local():
+    lib = obj
+    lib.current()
+def match_value(item):
+    match item:
+        case (lib.State.READY | lib.State.DONE):
+            lib.current()
+def captured(item):
+    match item:
+        case lib: lib.current()
+def closure():
+    lib.replaced = obj
+    def inner():
+        lib.replaced()
+"""
+        scope = symtable.symtable(body, "consumer.py", "exec")
+        for fn in scope.get_children():
+            self.assertEqual(fn.lookup("lib").is_local(), fn.get_name() in ("local", "captured"))
+        self.assertEqual(sum(isinstance(n, ast.MatchValue) for n in ast.walk(ast.parse(body))), 2)
+        for i, (src, lines) in enumerate([
+            (body, [4, 5, 6, 9, 13, 23]),
+            (body.replace("lib.flag = False", "lib.current = None"), []),
+            (body.replace("lib.flag = False", "lib = obj"), []),
+            (body, [4, 5, 6, 9, 13, 23]),
+        ]):
+            self.put("consumer.py", src)
+            cli(self.root, "sync" if i else "index")
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+            self.assertCountEqual(
+                [(e[4], *sym[e[2]]) for e in graph["edges"]
+                 if e[3] == "calls" and e[0] == "consumer.py"],
+                [(line, "service.py", "current") for line in lines])
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root))
+
+    def test_python_package_self_import_requires_a_real_unmasked_child(self):
+        self.put("entry.py", "from pkg import child\ndef run(): child.visit()\n")
+        self.put("pkg/child.py", "def visit(): pass\n")
+        self.put("other/child.py", "def visit(): pass\n")
+        for i, (body, expected) in enumerate([
+            ("from . import child", True),
+            ("from . import child\nchild = None", False),
+            ("from . import child\ndef __getattr__(name): return None", False),
+            ("from . import child", True),
+        ]):
+            self.put("pkg/__init__.py", body + "\n")
+            cli(self.root, "sync" if i else "index")
+            graph = canonical(self.root)
+            self.assertEqual([x["path"] for x in cli(self.root, "callees", "run")],
+                             ["pkg/child.py"] if expected else [])
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root))
+
+    def test_python_namespace_imports_respect_file_precedence_and_rebuilds(self):
+        # FileFinder checks exactly one search directory. Never load a provider.
+        from importlib.machinery import FileFinder, SourceFileLoader
+
+        def spec(directory, name):
+            return FileFinder(str(directory), (SourceFileLoader, [".py"])).find_spec(name)
+
+        body = "def serve(): pass\n"
+        self.put("acme/jobs/tasks.py", body)
+        self.put("flat.py", "from acme import serve\ndef single(): serve()\n")
+        self.put("acme/jobs/app.py", """from . import tasks as local
+from ..jobs.tasks import serve as invoke
+def relative(): local.serve(); invoke()
+""")
+        self.put("outer.py", """import acme.jobs.tasks as t
+def direct(): t.serve()
+def via_package():
+    from acme.jobs import tasks
+    tasks.serve()
+def shadow(t): t.serve()
+""")
+        self.put("bare.py", "import acme.jobs.tasks\ndef bare(): acme.jobs.tasks.serve()\n")
+        self.put("unknown.py", "from tasks import serve\ndef missing(): serve()\n")
+        self.put("implicit.py", "import acme.jobs\ndef implicit(): acme.jobs.tasks.serve()\n")
+        self.put("other/jobs/tasks.py", body)
+        self.put("acme/jobs/wrong.py", "from ...jobs.tasks import serve\ndef wrong(): serve()\n")
+
+        def verify(operation, kind):
+            target = spec(self.root, "acme")
+            if kind == "file":
+                self.assertIsNone(target.submodule_search_locations)
+            else:
+                self.assertEqual(target.loader is None, kind == "namespace")
+                jobs = spec(self.root / "acme", "jobs")
+                self.assertIsNone(jobs.loader)
+                tasks = spec(self.root / "acme/jobs", "tasks")
+                self.assertEqual(tasks.origin, str(self.root / "acme/jobs/tasks.py"))
+            cli(self.root, operation)
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+            expected = [
+                ("relative", 3), ("relative", 3), ("direct", 2),
+                ("via_package", 5), ("bare", 2),
+            ]
+            self.assertCountEqual(
+                [(sym[e[1]][1], e[4], *sym[e[2]]) for e in graph["edges"] if e[3] == "calls"],
+                [("single", 2, "acme.py", "serve")] if kind == "file" else
+                [(caller, line, "acme/jobs/tasks.py", "serve") for caller, line in expected],
+            )
+            if operation == "sync":
+                cli(self.root, "index")
+                self.assertEqual(graph, canonical(self.root))
+
+        verify("index", "namespace")
+        self.put("acme.py", body)
+        verify("sync", "file")
+        (self.root / "acme.py").unlink()
+        verify("sync", "namespace")
+        self.put("acme/__init__.py", "")
+        verify("sync", "package")
+        (self.root / "acme/__init__.py").unlink()
+        verify("sync", "namespace")
+
+    def test_python_imports_bind_only_selected_module_and_member(self):
+        forms = [
+            ("from lib import tick", "tick"),
+            ("from lib import tick as go", "go"),
+            ("import lib", "lib.tick"),
+            ("import lib as api", "api.tick"),
+            ("from .lib import tick", "tick"),
+            ("from .lib import tick as go", "go"),
+            ("from pkg.lib import tick", "tick"),
+            ("from pkg import lib", "lib.tick"),
+            ("import pkg.lib", "pkg.lib.tick"),
+            ("import pkg.lib as sub", "sub.tick"),
+            ("from pkg import tick as fire", "fire"),
+        ]
+        for path in ("lib.py", "pkg/lib.py", "other.py"):
+            self.put(path, "def tick(): return 1\n")
+        self.put("pkg/__init__.py", "from .lib import tick\n")
+        self.put("lib.ts", "export function tick() {}")
+        expected = []
+        for i, (statement, name) in enumerate(forms):
+            path = ("pkg/" if i in (4, 5) else "") + f"entry{i}.py"
+            self.put(path, f"{statement}\nasync def invoke{i}():\n    return {name}()\n")
+            expected.append((path, f"invoke{i}", "lib.py" if i < 4 else "pkg/lib.py", "tick", 3))
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+        self.assertCountEqual([(*sym[e[1]], *sym[e[2]], e[4]) for e in graph["edges"]
+                               if e[3] == "calls"], expected)
+
+    def test_python_imports_reject_shadowed_or_ambiguous_names(self):
+        self.put("lib.py", "def tick(): return 7\n")
+        self.put("decoy.py", "def tick(): return 8\n")
+        self.put("app.py", """from lib import tick as go
+import lib as service
+def direct(): go(); go()
+def shadow(go): go()
+def capture(go):
+    def inner(): go()
+    return inner
+def reassigned():
+    go()
+    go = None
+def loop(files):
+    for service in files: service.tick()
+def nested():
+    def live(): go()
+    return live
+def catcher():
+    try: pass
+    except Exception as go: go()
+def local():
+    from decoy import tick as go
+    go()
+def dynamic(): getattr(service, "tick")()
+def other():
+    service.tick()
+""")
+        self.put("conditional.py", "if TYPE_CHECKING:\n    from lib import tick\ndef fake(): tick()\n")
+        self.put("conflict.py", "from lib import tick\nfrom decoy import tick\ndef fake(): tick()\n")
+        self.put("unknown.py", "from absent import tick\ndef fake(): tick()\n")
+        self.put("cycle_a.py", "from cycle_b import tick\n")
+        self.put("cycle_b.py", "from cycle_a import tick\n")
+        self.put("cycled.py", "from cycle_a import tick\ndef fake(): tick()\n")
+        self.put("changed.py", """from lib import tick as go
+def replace():
+    global go
+    go = None
+def invoke(): go()
+""")
+        self.put("mask.py", "def tick(): pass\ndef change():\n    global tick\n    tick = None\n")
+        self.put("caller.py", "from mask import tick\ndef run(): tick()\n")
+        self.put("guard.py", "from lib import tick as act\nif enabled: act = None\ndef use(): act()\n")
+        self.put("wildcard.py", "from lib import *\ndef use(): tick()\n")
+        self.put("dec.py", "@decorator\ndef tick(): pass\n")
+        self.put("wrapped.py", "from dec import tick\ndef use(): tick()\n")
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+        self.assertCountEqual([(sym[e[1]][1], sym[e[2]][0]) for e in graph["edges"]
+                               if e[3] == "calls" and sym[e[2]][1] == "tick"],
+                              [("direct", "lib.py")] * 2 + [("live", "lib.py"), ("other", "lib.py"),
+                                                            ("local", "decoy.py")])
+
+    def test_python_imports_do_not_fall_back_to_hidden_same_file_functions(self):
+        self.put("lib.py", "def tick(): pass\n")
+        self.put("app.py", """def tick(): pass
+def plain(): tick()
+def parameter(tick): tick()
+def assigned():
+    tick()
+    tick = None
+def imported():
+    from lib import tick
+    tick()
+def qualified():
+    import lib as api
+    api.tick()
+def deferred():
+    from lib import tick
+    def nested(): tick()
+    return nested
+def before():
+    tick()
+    from lib import tick
+def conditional(flag):
+    if flag:
+        from lib import tick
+    tick()
+def capturing(tick):
+    def hidden(): tick()
+    return hidden
+def outer():
+    def tick(): pass
+    tick()
+""")
+        self.put("conflict.py", "def tick(): pass\nfrom lib import tick\ndef run(): tick()\n")
+        self.put("changed.py", "def tick(): pass\ndef run():\n    global tick\n    tick = None\n    tick()\n")
+        self.put("sibling.py", "def other():\n    def tick(): pass\ndef run(): tick()\n")
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        sym = {s[0]: (s[1], s[3], s[5]) for s in graph["symbols"]}
+        self.assertCountEqual([(sym[e[1]][1], sym[e[2]][0], sym[e[2]][2]) for e in graph["edges"]
+                               if e[3] == "calls" and sym[e[2]][1] == "tick"],
+                              [("plain", "app.py", 1), ("outer", "app.py", 28),
+                               ("imported", "lib.py", 1), ("qualified", "lib.py", 1),
+                               ("nested", "lib.py", 1)])
+
+    def test_python_imports_preserve_declared_calls_and_ignore_default_value_names(self):
+        self.put("lib.py", "def tick(): pass\n")
+        self.put("route.py", """from lib import tick
+@route("/view")
+def view(): pass
+def known(callback=tick):
+    tick()
+    view()
+def masked(tick=tick):
+    tick()
+""")
+        self.put("consumer.py", "from route import view\ndef run(): view()\n")
+        self.put("star.py", "def tick(): pass\nfrom lib import *\ndef run(): tick()\n")
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+        self.assertCountEqual([(*sym[e[1]], *sym[e[2]], e[4]) for e in graph["edges"]
+                               if e[3] == "calls" and sym[e[2]][1] in ("tick", "view")],
+                              [("route.py", "known", "lib.py", "tick", 5),
+                               ("route.py", "known", "route.py", "view", 6)])
+
+    def test_python_imports_sync_reexports_collisions_and_recovery(self):
+        self.put("pkg/__init__.py", "from .service import run as publish\n")
+        self.put("app.py", "from pkg import publish\ndef use(): publish()\n")
+        self.put("pkg/service.py", "def run(): pass\n")
+
+        def verify(target):
+            result = [(r["path"], r["name"]) for r in cli(self.root, "callees", "use")]
+            self.assertEqual(result, [(target, "run")] if target else [])
+            if target:
+                self.assertEqual([r["name"] for r in cli(self.root, "callers", "run")], ["use"])
+            graph = canonical(self.root)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root))
+
+        cli(self.root, "index")
+        verify("pkg/service.py")
+        for path, body, target in [
+            ("pkg/service.py", None, None),
+            ("pkg/service.py", "def run(:\n", None),
+            ("pkg/service.py", "def run(): pass\n", "pkg/service.py"),
+            ("pkg.py", "def run(): pass\n", None),
+            ("pkg.py", None, "pkg/service.py"),
+            ("pkg/service.py", None, None),
+            ("pkg/new.py", "def run(): pass\n", None),
+            ("pkg/__init__.py", "from .new import run as publish\n", "pkg/new.py"),
+            ("pkg/new.py", "def run(): pass\nrun = None\n", None),
+            ("pkg/new.py", "def run(): pass\n", "pkg/new.py"),
+        ]:
+            if body is None:
+                (self.root / path).unlink()
+            else:
+                self.put(path, body)
+            cli(self.root, "sync")
+            verify(target)
+
+    def test_non_null_factory_calls_keep_the_origin_and_exclude_competing_returns(self):
+        library = """export class Worker { act() {} }
+export class Other { act() {} }
+export function make(): Worker | undefined {return new Worker()}
+export function either(): Worker | Other {return new Other()}
+"""
+        self.put("factory.ts", library)
+        self.put("main.ts", """import {make, either} from './factory'
+class Worker { act() {} }
+function use() {
+  const x = make()!
+  const y = (make())!
+  const z = either()!
+  x.act()
+  y.act()
+  z.act()
+}
+function shadow(make: () => unknown) {
+  const x = make()!
+  x.act()
+}
+function conditional(flag: boolean) {
+  const x = (flag ? make() : either())!
+  x.act()
+}
+""")
+
+        def check(owner):
+            graph = canonical(self.root)
+            targets = {s[0]: (s[1], s[4]) for s in graph["symbols"]}
+            self.assertCountEqual(
+                [(e[4], *targets[e[2]]) for e in graph["edges"]
+                 if e[0] == "main.ts" and e[3] == "calls" and targets[e[2]][1].endswith("::act")],
+                [(n, "factory.ts", owner + "::act") for n in (7, 8)] if owner else [],
+            )
+            return graph
+
+        cli(self.root, "index")
+        check("Worker")
+        for ty, owner in (("Other", "Other"), ("Worker | Other", None), ("Worker", "Worker")):
+            self.put("factory.ts", library.replace("Worker | undefined", ty + " | undefined")
+                     .replace("return new Worker()", f"return new {owner or 'Other'}()"))
+            cli(self.root, "sync")
+            before = check(owner)
+            cli(self.root, "index")
+            self.assertEqual(before, canonical(self.root))
+
+    def test_asserted_receiver_uses_a_visible_type_not_a_same_named_value(self):
+        self.put("types.ts", """export class Worker { ping() {} }
+export interface Channel { ping(): void }
+""")
+        source = """import type * as api from './types'
+class Worker { ping() {} }
+function ping() {}
+class Host {
+  source: unknown
+  items: unknown[] = []
+  send(index: number) {
+    (this.source as api.Worker).ping()
+    ;(this.items[index] as Worker).ping()
+    ;(this.items[index] as api.Channel).ping()
+  }
+}
+function generic<Worker>(values: unknown[]) { (values[0] as Worker).ping() }
+function masked(values: unknown[]) { type Worker = any; (values[0] as Worker).ping() }
+function union(values: unknown[]) { (values[0] as Worker | api.Worker).ping() }
+function missing(values: unknown[]) { (values[0] as api.Missing).ping() }
+function staticOnly(values: unknown[]) { (values[0] as typeof Worker).ping() }
+function unaffected() { ping() }
+"""
+        self.put("main.ts", source)
+
+        def check(available):
+            graph = canonical(self.root)
+            targets = {s[0]: (s[1], s[4]) for s in graph["symbols"]}
+            calls = [(e[4], *targets[e[2]]) for e in graph["edges"]
+                     if e[0] == "main.ts" and e[3] in ("calls", "callback_calls")]
+            expected = [(9, "main.ts", "Worker::ping"), (18, "main.ts", "ping")]
+            if available:
+                expected.extend([(8, "types.ts", "Worker::ping"),
+                                 (10, "types.ts", "Channel::ping")])
+            self.assertCountEqual(calls, expected)
+            return graph
+
+        cli(self.root, "index")
+        check(True)
+        for specifier in ("./missing", "./types"):
+            self.put("main.ts", source.replace("./types", specifier))
+            cli(self.root, "sync")
+            incremental = check(specifier == "./types")
+            cli(self.root, "index")
+            self.assertEqual(incremental, canonical(self.root))
+
+    def test_namespace_pattern_calls_require_a_runtime_import_and_unique_export(self):
+        for suffix in ("ts", "js"):
+            path, lib = "main." + suffix, "lib." + suffix
+            source = """import * as other from './lib'
+function tick() {}
+function direct() {const {tick}=other; tick()}
+function alias() {const {tick: go}=other; go()}
+function captured() {const {tick: go}=other; return () => go()}
+function hide(other) {const {tick}=other; tick()}
+function block(input) {const other=input; const {tick}=other; tick()}
+function shadow() {const {tick: go}=other; return go=>go()}
+function rebound(input) {let {tick}=other; tick=input; tick()}
+function fallback() {const {tick=()=>{}}=other; tick()}
+function nested() {const {value:{tick}}=other; tick()}
+function missing() {const {absent: tick}=other; tick()}
+function loop(items) {for (const other of items) {const {tick}=other; tick()}}
+function local() {tick()}
+function inner() {function* other() {} const {tick}=other; tick()}
+function hoisted(input) {if (input) {var other=input} const {tick}=other; tick()}
+function classic(items) {const {tick}=other; for (let tick=items; items;) tick()}
+function variant(data) {const {tick}=other; tick()}
+function late() {tick(); const {tick}=other}
+function swapped() {const {tick}=other; return other => tick()}
+function two() {const {tick: go, missing}=other; go()}
+"""
+            exported = "export function tick() {}"
+            self.put(lib, exported)
+            self.put(path, source)
+
+            def check(positive):
+                graph = canonical(self.root)
+                targets = {s[0]: (s[1], s[4]) for s in graph["symbols"]}
+                calls = [(e[4], *targets[e[2]]) for e in graph["edges"]
+                         if e[0] == path and e[3] in ("calls", "callback_calls")]
+                expected = [(14, path, "tick")]
+                if positive:
+                    expected.extend((line, lib, "tick") for line in (3, 4, 5, 18, 20, 21))
+                self.assertCountEqual(calls, expected, suffix)
+                return graph
+
+            cli(self.root, "index")
+            check(True)
+            for file, text, positive in (
+                (lib, "export function missing() {}", False),
+                (lib, "export const tick=1", False),
+                (lib, exported + "\n" + exported, False),
+                (lib, exported, True),
+                (path, source.replace("import *", "import type *") if suffix == "ts"
+                 else source.replace("import * as other", "import other"), False),
+                (path, source, True),
+            ):
+                self.put(file, text)
+                cli(self.root, "sync")
+                incremental = check(positive)
+                cli(self.root, "index")
+                self.assertEqual(incremental, canonical(self.root))
+            barrel, second = "api." + suffix, "second." + suffix
+            self.put(path, source.replace("./lib", "./api"))
+            self.put(second, exported)
+            for exports, positive in (
+                ("export * from './lib'", True),
+                ("export * from './lib'\nexport * from './second'", False),
+                ("export {tick} from './lib'", True),
+            ):
+                self.put(barrel, exports)
+                cli(self.root, "sync")
+                incremental = check(positive)
+                cli(self.root, "index")
+                self.assertEqual(incremental, canonical(self.root))
+            for file in (lib, path, barrel, second):
+                (self.root / file).unlink()
+
+    def test_scoped_calls_do_not_reach_a_global_through_local_patterns(self):
+        for suffix in ("ts", "js"):
+            path = "local." + suffix
+            source = """function tick() {}
+function destruct(input) { const {tick} = input; tick() }
+function array(input) { let [{fn: tick}] = input; return () => tick() }
+function loop(items) { for (const tick of items) tick()
+  tick() }
+function loopAlias(items) { for (let {fn: tick} of items) { (()=>tick())() } }
+function caught() { try {} catch (tick) { tick() }
+  tick() }
+function key(input) { const {tick: other} = input; tick() }
+function shadow(items) { for (const tick of items) { { function tick() {} tick() } } }
+function other(items) { for (const {tick: cb} of items) tick() }
+function outer(input) { { const {tick} = input; tick() }
+  tick() }
+function unbound() {tick()}
+"""
+            self.put(path, source)
+
+            def calls():
+                graph = canonical(self.root)
+                targets = {s[0]: s[4] for s in graph["symbols"]}
+                return sorted(
+                    (e[4], targets[e[2]]) for e in graph["edges"]
+                    if e[0] == path and e[3] in ("calls", "callback_calls")
+                )
+
+            cli(self.root, "index")
+            self.assertEqual(calls(), [
+                (5, "tick"), (8, "tick"), (9, "tick"), (10, "shadow::tick"),
+                (11, "tick"), (13, "tick"), (14, "tick"),
+            ], suffix)
+            for changed in (source.replace("const {tick}", "const {tick: other}"), source):
+                self.put(path, changed)
+                cli(self.root, "sync")
+                self.assertEqual((2, "tick") in calls(), changed != source)
+                before = canonical(self.root)
+                cli(self.root, "index")
+                self.assertEqual(before, canonical(self.root))
+            (self.root / path).unlink()
+
+    def test_destructured_parameter_calls_follow_values_not_keys(self):
+        for suffix in ("ts", "js"):
+            path = "source." + suffix
+            body = """import {hook} from './lib'
+function run() {}
+function plain({run}) {run()}
+function alias({apply: run}) {run()}
+function key({run: other}) {run()}
+function nested({opts: {callback: hook}}) {return () => hook()}
+const inside = ([,run]) => run()
+function fallback({run = hook}) {run()}
+function viaDefault({cb: run = hook}) {run()}
+function right({cb = run}) {run()}
+function computed({[run.name]: cb}) {run()}
+function nestedScope({run}) { { function run(){}; run() } }
+function actual() {run();hook()}
+"""
+            self.put("lib." + suffix, "export function hook() {}")
+            self.put(path, body)
+            cli(self.root, "index")
+
+            def lines():
+                return sorted(
+                    e[4] for e in canonical(self.root)["edges"]
+                    if e[0] == path and e[3] in ("calls", "callback_calls")
+                )
+
+            self.assertEqual(lines(), [5, 10, 11, 12, 13, 13], suffix)
+            for changed in (body.replace("{apply: run}", "{run: apply}"), body):
+                self.put(path, changed)
+                cli(self.root, "sync")
+                self.assertEqual(lines().count(4), int(changed != body))
+                fresh = canonical(self.root)
+                cli(self.root, "index")
+                self.assertEqual(canonical(self.root), fresh)
+            for name in (path, "lib." + suffix):
+                (self.root / name).unlink()
+
+    def test_plain_parameter_calls_do_not_reach_global_or_imported_functions(self):
+        for suffix in ("ts", "js"):
+            annotation = ": () => void" if suffix == "ts" else ""
+            self.put("remote." + suffix, "export function consume(){}")
+            body = """import {consume} from './remote'
+function collect() {}
+function invoke(collectTYPE){collect()}
+function outer(collectTYPE){return () => collect()}
+function actual(){collect()}
+const inline = (collectTYPE) => collect()
+function forEach(items){items.map(collect=>collect())}
+function nested(collectTYPE){ function child(){function collect(){};collect()} }
+function imported(consumeTYPE){consume()}
+function use(){consume()}
+function replace(collectTYPE){ { function collect(){}; collect() } }
+""".replace("TYPE", annotation)
+            path = "app." + suffix
+            self.put(path, body)
+            cli(self.root, "index")
+            def calls():
+                graph = canonical(self.root)
+                return sorted(e[4] for e in graph["edges"] if e[0] == path
+                              and e[3] in ("calls", "callback_calls"))
+            self.assertEqual(calls(), [5, 8, 10, 11], suffix)
+            self.put(path, body.replace(f"invoke(collect{annotation})", "invoke()"))
+            cli(self.root, "sync")
+            self.assertEqual(calls(), [3, 5, 8, 10, 11], suffix)
+            changed = canonical(self.root)
+            cli(self.root, "index")
+            self.assertEqual(changed, canonical(self.root))
+            self.put(path, body)
+            cli(self.root, "sync")
+            self.assertEqual(calls(), [5, 8, 10, 11], suffix)
+            for name in (path, "remote." + suffix):
+                (self.root / name).unlink()
 
     def test_default_callback_parameter_hides_unrelated_global_and_import(self):
         for suffix in ("ts", "js"):

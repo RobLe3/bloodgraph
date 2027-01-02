@@ -79,7 +79,7 @@ fn validate(db: &Connection) -> Res<i32> {
         return Err("incomplete or pending snapshot".into());
     }
     let mut stmt = db.prepare("SELECT path,content_hash,language FROM cg.files ORDER BY path")?;
-    let (paths, _) = discover()?;
+    let (paths, _, _) = discover()?;
     if paths.len() != files as usize {
         return Err("different workspace file set".into());
     }
@@ -129,6 +129,7 @@ pub fn import(path: &Path) -> Res<Value> {
           coalesce(signature,''),coalesce(is_exported,0),end_column FROM cg.nodes;
         INSERT INTO edges SELECT a.file_path,e.source,e.target,e.kind,coalesce(e.line,a.start_line),0
           FROM cg.edges e JOIN cg.nodes a ON e.source=a.id;")?;
+    record_project(&tx)?;
     tx.pragma_update(None, "user_version", INDEX_VERSION)?;
     tx.commit()?;
     db.execute_batch("DETACH DATABASE cg;")?;

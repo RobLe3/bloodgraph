@@ -16,6 +16,33 @@ from coexist import BG, client
 
 
 class Fresh(unittest.TestCase):
+    def test_python_damaged_source_rejects_fresh_reads_until_repaired(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            (root / "app.py").write_text("from lib import work\ndef entry(): work()\n")
+            dep = root / "lib.py"
+            dep.write_text("def work(): return 1\n")
+            env = dict(os.environ, HOME=tmp, PATH="")
+            sp.run([BG, "index"], cwd=root, env=env, check=True, capture_output=True)
+            server = [BG, "serve", "--mcp", "--fresh"]
+            with client(server, root, env, native=True) as send:
+                def callers(seq):
+                    return send("tools/call", {"name": "bloodgraph_callers",
+                                               "arguments": {"symbol": "work"}}, seq)
+
+                def committed():
+                    with sqlite3.connect(root / ".bloodgraph/index.sqlite") as db:
+                        return db.execute("SELECT hash,error FROM files WHERE path='lib.py'").fetchone()
+
+                before = committed()
+                self.assertIn("function entry", callers(3)["content"][0]["text"])
+                dep.write_text("bad = )\ndef work(): return 2\n")
+                self.assertTrue(callers(4)["isError"])
+                self.assertEqual(committed(), before)
+                dep.write_text("def work(): return 3\n")
+                self.assertIn("function entry", callers(5)["content"][0]["text"])
+                self.assertNotEqual(committed()[0], before[0])
+
     def test_reused_scan_buffer_preserves_file_boundaries(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()

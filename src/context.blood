@@ -65,19 +65,28 @@ priv struct TaskContext {
 priv fn format_context(raw: str, query: str, json: bool) -> str fails { std.json.Bad } {
     let rows = std.json.decode<ContextRows>(raw)?
     if rows.blockIndices.len() != rows.blocks.len() { return "" }
-    let full = render_context(move rows, query, json)
+    if !json {
+        let markdown = context_markdown(rows, query)
+        if markdown.len() < 65536 { return markdown }
+        return shrink_context(rows, query, false)
+    }
+    let full = context_json(move rows, query)
     if full.len() < 65536 { return full }
 
     // Shrink only the captured snapshot. Never issue another query during
     // formatting: a sync might otherwise mix nodes from two generations.
     let captured = std.json.decode<ContextRows>(raw)?
+    shrink_context(captured, query, true)
+}
+
+priv fn shrink_context(captured: ContextRows, query: str, json: bool) -> str {
     let low: u64 = 0
     let high = captured.nodes.len()
     let best = ""
     while low + 1 < high {
         let keep = (low + high) / 2
         let smaller = context_prefix(captured, keep)
-        let text = render_context(move smaller, query, json)
+        let text = if json { context_json(move smaller, query) } else { context_markdown(smaller, query) }
         if text.len() < 65536 {
             best = move text
             low = keep
@@ -114,38 +123,26 @@ priv fn context_prefix(rows: ContextRows, keep: u64) -> ContextRows {
     }
 }
 
-priv fn render_context(move rows: ContextRows, query: str, json: bool) -> str {
+priv fn context_summary(rows: ContextRows) -> str {
+    let summary = "${rows.nodes.len()} symbols, ${rows.edges.len()} call relationships."
+    if rows.more { summary.push(" Additional matches, calls or source omitted.") }
+    summary
+}
+
+priv fn context_json(move rows: ContextRows, query: str) -> str {
+    let summary = context_summary(rows)
     let seen = Set.new<str>()
     let files: Vec<str> = []
     let seeds: Vec<ContextNode> = []
-    let labels = Map.new<str, str>()
-    let summary = "${rows.nodes.len()} symbols, ${rows.edges.len()} call relationships."
-    if rows.more { summary.push(" Additional matches, calls or source omitted.") }
-    let text = "## Code Context\n\n**Query:** $query\n\n$summary\n"
-    if rows.seeds > 0 { text.push("\n### Entry Points\n") }
     for i in 0..rows.nodes.len() {
-        let n = rows.nodes[i].clone()
+        let n = rows.nodes[i]
         if seen.insert(n.filePath.clone()) { files.push(n.filePath.clone()) }
-        let _ = labels.insert(n.id.clone(), n.qualifiedName.clone())
         if i < rows.seeds { seeds.push(n.clone()) }
-        if i == rows.seeds { text.push("\n### Related Symbols\n") }
-        text.push("- **${n.qualifiedName}** (${n.kind}) - ${n.filePath}:${n.startLine}\n")
-    }
-    if !rows.edges.is_empty() { text.push("\n### Calls\n") }
-    for edge in rows.edges {
-        let a = labels.get_cloned(edge.source) ?? "?"
-        let b = labels.get_cloned(edge.target) ?? "?"
-        let via = if edge.kind == "callback_calls" { " [callback]" } else { "" }
-        text.push("- $a -> $b$via (line ${edge.line})\n")
     }
     let size: u64 = 0
-    if !rows.blocks.is_empty() { text.push("\n### Code\n") }
     for block in rows.blocks {
         size += std.utf16.utf8_to_utf16(block.content).len()
-        text.push("\n#### ${block.nodeName} (${block.filePath}:${block.startLine})\n")
-        for line in block.content.split("\n") { text.push("    $line\n") }
     }
-    if !json { return text.trim() }
     let stats = ContextStats {
         nodeCount: rows.nodes.len(), edgeCount: rows.edges.len(), fileCount: files.len(),
         codeBlockCount: rows.blocks.len(), totalCodeSize: size
@@ -154,6 +151,32 @@ priv fn render_context(move rows: ContextRows, query: str, json: bool) -> str {
         query: query.clone(), summary: summary, entryPoints: seeds, nodes: rows.nodes,
         edges: rows.edges, codeBlocks: rows.blocks, relatedFiles: files, stats: stats
     })
+}
+
+priv fn context_markdown(rows: ContextRows, query: str) -> str {
+    let summary = context_summary(rows)
+    let labels = Map.new<str, str>()
+    let text = "## Code Context\n\n**Query:** $query\n\n$summary\n"
+    if rows.seeds > 0 { text.push("\n### Entry Points\n") }
+    for i in 0..rows.nodes.len() {
+        let n = rows.nodes[i]
+        let _ = labels.insert(n.id.clone(), n.qualifiedName.clone())
+        if i == rows.seeds { text.push("\n### Related Symbols\n") }
+        text.push("- **${n.qualifiedName}** (${n.kind}) - ${n.filePath}:${n.startLine}\n")
+    }
+    if !rows.edges.is_empty() { text.push("\n### Calls\n") }
+    for edge in rows.edges {
+        let a = labels.get_view(edge.source) ?? "?"
+        let b = labels.get_view(edge.target) ?? "?"
+        let via = if edge.kind == "callback_calls" { " [callback]" } else { "" }
+        text.push("- $a -> $b$via (line ${edge.line})\n")
+    }
+    if !rows.blocks.is_empty() { text.push("\n### Code\n") }
+    for block in rows.blocks {
+        text.push("\n#### ${block.nodeName} (${block.filePath}:${block.startLine})\n")
+        for line in block.content.split("\n") { text.push("    $line\n") }
+    }
+    text.trim()
 }
 
 // Do not let common request words outrank the symbol in a task.

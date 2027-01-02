@@ -1,0 +1,229 @@
+{"pins": {"release": "1dd70eb2f9987e2110f8962557f467f6107a94ae", "development": "84428f9836c126e8fff812c0e4bb592d0bc3f13f"}, "workers": {"baseline": "d59f09f3953770858cd813d912b667aa0521fda8be5fdb6fbcdc0c8fa7c20926", "bloodgraph": "823690a940b6a2b97f741f4b0ad5f39597010dbdc605f0e86051f013ab9bb0de"}, "sources": {"bare_0020.cfc": "4b1ffc90e7ac3af64ac7391f61d0a2e55caacfbe7e2598d25aa26b2461501dbd", "nested_0020.cfc": "2d982b9c252af7a48da8f471c9cee582d9125c1e3739bd892520536584b6c556", "member_0020.cfc": "7a6dc6b23562643b1d5f40f2f3b7178b4b960898b18d29516cbf10b50646c9ec", "static_0020.cfc": "55723c8f91f3448439e4ec5c6b2a7c4f16d58d077238505c5e91e98b7534f558", "dynamic_0020.cfc": "27be9a1c69c680677142cd0d8961d4ebe3781e3ffefe6c3c928d387d74007f55", "bare_200a.cfc": "35552360a4ab54901af78f099cb208e087626f453a64583e93502c8098452e27", "nested_200a.cfc": "75aa28964bdb9da4b678df6d941c645b6240d1fb228cec52f771775c5e595ab2", "member_200a.cfc": "e4e91d2b0c75c3138920dfcf8c949fafe99ad0d6c81a7c9bbbd266ee152326bf", "static_200a.cfc": "436092e43cc92918b1cc16cb6c7b2b060dc05e3291801b98e67549087550de28", "dynamic_200a.cfc": "f22ee11999b4c8114a167716ad622bee66e73d17d784e453f7ba5cacc8d2f3d1", "bare_200b.cfc": "8f3d4ef1f282f2c935984a177108bcc61ae6bfc7f685362a1583c2a05242cbd9", "nested_200b.cfc": "8efa416a8502cd38526f4066e1d27bf3321cb2145beb35a89b206bc6a67803e6", "member_200b.cfc": "e2a033752863e3057cfbe2ba03d283e8755198253c44a8bf685202bec4517f36", "static_200b.cfc": "5f3c31b773baf777df469de3b8ae097bce4e44c9ff8014aed1a1d22160f3cc87", "dynamic_200b.cfc": "eca0ec6b03671b1d390a35786a0fb1c8d2b21d5c1e9f205b950121b89eb6d739", "bare_2060.cfc": "e80ca9b72cfdf7e997519e68ae51881838e07207b78b875e62f40f8d2eb09e19", "nested_2060.cfc": "2699ce1f64f3f612c0a4dc760005d18b983cd0072e8d86776adb1bb20f3d325a", "member_2060.cfc": "cdb594d65b3016f2625dc717b5b7615c86bc2e571c20e75afb2bf371d8da8af3", "static_2060.cfc": "d4cf524aba844fcbbf912add71057d2bfeaed8b7db6be9e7f5ccc1b15528e909", "dynamic_2060.cfc": "52c56be09411646249d641ede5b6f1050bce35fd4112b06b1a84a4549e2e9597", "bare_00a0.cfc": "3c2c630a13772134b6ea0c5772447704a36ce08bc1e3f3e5e3cba3b1b629252c", "nested_00a0.cfc": "45d93045625a8ecd35b7ed5ecd0658228a5af77ba9d8617617d9a9e88a782ad4", "member_00a0.cfc": "5285ba0ee8bb0104424a9aa4738e72bcd98bea869726b30069f0f004ae5967d7", "static_00a0.cfc": "89ef48f679ee994e61bb094a19c7e39b91f6d0eb7831805258387c9b8ed4ec55", "dynamic_00a0.cfc": "a87d993a526d5b1e571b59c838e6caf8abab246f07abe00d8a23d787f461f080", "bare_feff.cfc": "f36d87e82f2314408a54892af9da37b6c4278ba007d15831189419677274dc9b", "nested_feff.cfc": "666a872637fedda6040efea218d787f3f3d7051906de993c558e55347d5bec21", "member_feff.cfc": "b50294bfc6867844a775d46292dc2fcf2bc80689239e301ab2023a39bcfea4f7", "static_feff.cfc": "90e5b90a4850b6ec73eca8188bac687a2455e0bd4c17016ef41ec015768bb87e", "dynamic_feff.cfc": "dc3fcd516f2eeb48a5e99379a2fbe617dc04c360cd2fd801a18936d0c3857e49", "prefix_0024.cfc": "a32ba953764d94b1385e215b407cacdeaef32f3e2e43306d6a6aadcb76ffa10a", "prefix_00e9.cfc": "0ae4bdf1e6dc2b5c71c00a905413d5cf4b8aa46e89f0a75ee30796dcd3684ad3", "prefix_0041.cfc": "2c8019e0390af475dd063bcb664aaf0b621fa369849f2a095bfdf60019dfb57a", "prefix_005f.cfc": "6146523de712550a6f566232a84683ef6ef85aa84d72ad83cada4567dd4ffce2", "prefix_200c.cfc": "ff1ce5213a1fc8323e2426c843624031b2e0553b7ccd62e2b07ed5ec583db5bc", "prefix_2061.cfc": "10784df283bb81aef1d113f23c5b05726cca702c69600e7f68317bf6d7ee065f", "prefix_1f343.cfc": "9da3fadd71146db62c736c24662994a93946b21525888093e09a4256f660c819", "baseline_single_lf.cfc": "7aa8bd8ab8960c67dd6cbfacc8da4cd431efbe9e52dd1902d4bdc6fda19e95b2", "baseline_single_crlf.cfc": "2acdf3d97c6ca27b9e23af1641629bfc9d81d8c976803a18a205c036d36365d4", "baseline_double_lf.cfc": "e182345ecf5fcbc19463b8bc23da59b26c76c8727f1e2f0987f0f901bcd0df8d", "baseline_double_crlf.cfc": "8528d25f300e3ac03192287fdd12d7d2f0560ac9c62faf123953a7984693514c", "quoted_single_lf.cfc": "e22859f13a0131d2742c55e128f1d0489fd87338cbb6e5ef0b460bfe24a66ab8", "quoted_single_crlf.cfc": "289369a65bf76f3327794bc89657e0709cf1d7b5746642edfce5a4a5bd1fd2e2", "quoted_double_lf.cfc": "e60a19f002ad5752ebd5e2e5ca5867d2098dc1eadad816db47e884f46bfcc5ce", "quoted_double_crlf.cfc": "8890b3b6c93dd776b06c05acee224cfa33e3992e91edf626bbaa80e4e59c6202", "comment_single_lf.cfc": "949ccc94115fd2de4c21c81ab7ebb78d3bf8e09a7cec1c19159ff8e7120c52cb", "comment_single_crlf.cfc": "9dcf3b8d2240d96288c6e5a4f2ef9352c4f78c44a15642fde93a92d7156075ed", "comment_double_lf.cfc": "0e94159beafd4717664b4b909b1701bc1bbd2358fcbfc1c76f1221b2c348882d", "comment_double_crlf.cfc": "dc61ea92ce784c8b06cf02ee24c2bdd6b9a689959055f74b00b24e442175bdf7", "literal_single_lf.cfc": "57d294e33977f60e08ec2bd8a0686250ae3c8ec902819d29f41488b7b62724f8", "literal_single_crlf.cfc": "39cf73f51b765353c855722b07bc10319b81b9a169db0f0dd92e58d3741301f2", "literal_double_lf.cfc": "13918d11d88dbc1f7d7c71b76175f836d32e1cd3ef56f8cf9f100ba8bd3bf171", "literal_double_crlf.cfc": "b1ce700394aa87ee639edebc8e84094d2f7f2875e2753b3fa389bfded50556d8", "nested_single_lf.cfc": "8847ce249dfd4155f997e8cf416d01573f3e9653f87c96f386f10280ab7b6faa", "nested_single_crlf.cfc": "f3b3e5e689316c0b0e74d18c984321cb1e51861be932e9a1a2f6daadf5f41540", "nested_double_lf.cfc": "9b0c6aa7eb83fa31939e9a42aa13dd9496554447e2a661ef1093d4a12e497800", "nested_double_crlf.cfc": "9a75a3d359511f045b32bc5c7ee7e56382c42f59c84ea498b5278ca0ea25df39"}}
+{"engine": "baseline", "path": "bare_0020.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "baseline", "path": "nested_0020.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "baseline", "path": "member_0020.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "baseline", "path": "static_0020.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "baseline", "path": "dynamic_0020.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "baseline", "path": "bare_200a.cfc", "methods": true, "missing": [], "extra": [["readEntries", "queryExecute", 3]]}
+{"engine": "baseline", "path": "nested_200a.cfc", "methods": true, "missing": [], "extra": [["readEntries", "QuErYeXeCuTe", 3]]}
+{"engine": "baseline", "path": "member_200a.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "baseline", "path": "static_200a.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "baseline", "path": "dynamic_200a.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "baseline", "path": "bare_200b.cfc", "methods": true, "missing": [], "extra": [["readEntries", "queryExecute", 3]]}
+{"engine": "baseline", "path": "nested_200b.cfc", "methods": true, "missing": [], "extra": [["readEntries", "QuErYeXeCuTe", 3]]}
+{"engine": "baseline", "path": "member_200b.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "baseline", "path": "static_200b.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "baseline", "path": "dynamic_200b.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "baseline", "path": "bare_2060.cfc", "methods": true, "missing": [], "extra": [["readEntries", "queryExecute", 3]]}
+{"engine": "baseline", "path": "nested_2060.cfc", "methods": true, "missing": [], "extra": [["readEntries", "QuErYeXeCuTe", 3]]}
+{"engine": "baseline", "path": "member_2060.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "baseline", "path": "static_2060.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "baseline", "path": "dynamic_2060.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "baseline", "path": "bare_00a0.cfc", "methods": true, "missing": [], "extra": [["readEntries", "queryExecute", 3]]}
+{"engine": "baseline", "path": "nested_00a0.cfc", "methods": true, "missing": [], "extra": [["readEntries", "QuErYeXeCuTe", 3]]}
+{"engine": "baseline", "path": "member_00a0.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "baseline", "path": "static_00a0.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "baseline", "path": "dynamic_00a0.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "baseline", "path": "bare_feff.cfc", "methods": true, "missing": [], "extra": [["readEntries", "queryExecute", 3]]}
+{"engine": "baseline", "path": "nested_feff.cfc", "methods": true, "missing": [], "extra": [["readEntries", "QuErYeXeCuTe", 3]]}
+{"engine": "baseline", "path": "member_feff.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "baseline", "path": "static_feff.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "baseline", "path": "dynamic_feff.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "baseline", "path": "prefix_0024.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "baseline", "path": "prefix_00e9.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "baseline", "path": "prefix_0041.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "baseline", "path": "prefix_005f.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "baseline", "path": "prefix_200c.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "baseline", "path": "prefix_2061.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "baseline", "path": "prefix_1f343.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "baseline", "path": "baseline_single_lf.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "baseline", "path": "baseline_single_crlf.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "baseline", "path": "baseline_double_lf.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "baseline", "path": "baseline_double_crlf.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "baseline", "path": "quoted_single_lf.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "baseline", "path": "quoted_single_crlf.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "baseline", "path": "quoted_double_lf.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "baseline", "path": "quoted_double_crlf.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "baseline", "path": "comment_single_lf.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "baseline", "path": "comment_single_crlf.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "baseline", "path": "comment_double_lf.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "baseline", "path": "comment_double_crlf.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "baseline", "path": "literal_single_lf.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "baseline", "path": "literal_single_crlf.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "baseline", "path": "literal_double_lf.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "baseline", "path": "literal_double_crlf.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "baseline", "path": "nested_single_lf.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "baseline", "path": "nested_single_crlf.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "baseline", "path": "nested_double_lf.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "baseline", "path": "nested_double_crlf.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "bare_0020.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "nested_0020.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "member_0020.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "static_0020.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "dynamic_0020.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "bare_200a.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "nested_200a.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "member_200a.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "static_200a.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "dynamic_200a.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "bare_200b.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "nested_200b.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "member_200b.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "static_200b.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "dynamic_200b.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "bare_2060.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "nested_2060.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "member_2060.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "static_2060.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "dynamic_2060.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "bare_00a0.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "nested_00a0.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "member_00a0.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "static_00a0.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "dynamic_00a0.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "bare_feff.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "nested_feff.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "member_feff.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "static_feff.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "dynamic_feff.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "prefix_0024.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "prefix_00e9.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "prefix_0041.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "prefix_005f.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "prefix_200c.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "prefix_2061.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "prefix_1f343.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "baseline_single_lf.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "baseline_single_crlf.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "baseline_double_lf.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "baseline_double_crlf.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "quoted_single_lf.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "quoted_single_crlf.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "quoted_double_lf.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "quoted_double_crlf.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "comment_single_lf.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "comment_single_crlf.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "comment_double_lf.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "comment_double_crlf.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "literal_single_lf.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "literal_single_crlf.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "literal_double_lf.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "literal_double_crlf.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "nested_single_lf.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "nested_single_crlf.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "nested_double_lf.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "bloodgraph", "path": "nested_double_crlf.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "release", "path": "bare_0020.cfc", "methods": true, "missing": [["readEntries", "price", 3], ["readEntries", "rate", 3]], "extra": []}
+{"engine": "release", "path": "nested_0020.cfc", "methods": true, "missing": [["readEntries", "arg", 3], ["readEntries", "innerRate", 3], ["readEntries", "tailItem", 3], ["readEntries", "wrap", 3]], "extra": []}
+{"engine": "release", "path": "member_0020.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "release", "path": "static_0020.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "release", "path": "dynamic_0020.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "release", "path": "bare_200a.cfc", "methods": true, "missing": [["readEntries", "price", 3], ["readEntries", "rate", 3]], "extra": []}
+{"engine": "release", "path": "nested_200a.cfc", "methods": true, "missing": [["readEntries", "arg", 3], ["readEntries", "innerRate", 3], ["readEntries", "tailItem", 3], ["readEntries", "wrap", 3]], "extra": []}
+{"engine": "release", "path": "member_200a.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "release", "path": "static_200a.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "release", "path": "dynamic_200a.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "release", "path": "bare_200b.cfc", "methods": true, "missing": [["readEntries", "price", 3], ["readEntries", "rate", 3]], "extra": []}
+{"engine": "release", "path": "nested_200b.cfc", "methods": true, "missing": [["readEntries", "arg", 3], ["readEntries", "innerRate", 3], ["readEntries", "tailItem", 3], ["readEntries", "wrap", 3]], "extra": []}
+{"engine": "release", "path": "member_200b.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "release", "path": "static_200b.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "release", "path": "dynamic_200b.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "release", "path": "bare_2060.cfc", "methods": true, "missing": [["readEntries", "price", 3], ["readEntries", "rate", 3]], "extra": []}
+{"engine": "release", "path": "nested_2060.cfc", "methods": true, "missing": [["readEntries", "arg", 3], ["readEntries", "innerRate", 3], ["readEntries", "tailItem", 3], ["readEntries", "wrap", 3]], "extra": []}
+{"engine": "release", "path": "member_2060.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "release", "path": "static_2060.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "release", "path": "dynamic_2060.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "release", "path": "bare_00a0.cfc", "methods": true, "missing": [["readEntries", "price", 3], ["readEntries", "rate", 3]], "extra": []}
+{"engine": "release", "path": "nested_00a0.cfc", "methods": true, "missing": [["readEntries", "arg", 3], ["readEntries", "innerRate", 3], ["readEntries", "tailItem", 3], ["readEntries", "wrap", 3]], "extra": []}
+{"engine": "release", "path": "member_00a0.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "release", "path": "static_00a0.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "release", "path": "dynamic_00a0.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "release", "path": "bare_feff.cfc", "methods": true, "missing": [["readEntries", "price", 3], ["readEntries", "rate", 3]], "extra": []}
+{"engine": "release", "path": "nested_feff.cfc", "methods": true, "missing": [["readEntries", "arg", 3], ["readEntries", "innerRate", 3], ["readEntries", "tailItem", 3], ["readEntries", "wrap", 3]], "extra": []}
+{"engine": "release", "path": "member_feff.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "release", "path": "static_feff.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "release", "path": "dynamic_feff.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "release", "path": "prefix_0024.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "release", "path": "prefix_00e9.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "release", "path": "prefix_0041.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "release", "path": "prefix_005f.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "release", "path": "prefix_200c.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "release", "path": "prefix_2061.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "release", "path": "prefix_1f343.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "release", "path": "baseline_single_lf.cfc", "methods": true, "missing": [["loadRows", "formatRow", 3], ["loadRows", "lookup", 3], ["loadRows", "totalCount", 3]], "extra": []}
+{"engine": "release", "path": "baseline_single_crlf.cfc", "methods": true, "missing": [["loadRows", "formatRow", 3], ["loadRows", "lookup", 3], ["loadRows", "totalCount", 3]], "extra": []}
+{"engine": "release", "path": "baseline_double_lf.cfc", "methods": true, "missing": [["loadRows", "lookup", 3]], "extra": [["loadRows", "queryExecute", 3]]}
+{"engine": "release", "path": "baseline_double_crlf.cfc", "methods": true, "missing": [["loadRows", "lookup", 3]], "extra": [["loadRows", "queryExecute", 3]]}
+{"engine": "release", "path": "quoted_single_lf.cfc", "methods": true, "missing": [["loadRows", "formatRow", 3], ["loadRows", "lookup", 3], ["loadRows", "outerCall", 3], ["loadRows", "totalCount", 3]], "extra": []}
+{"engine": "release", "path": "quoted_single_crlf.cfc", "methods": true, "missing": [["loadRows", "formatRow", 3], ["loadRows", "lookup", 3], ["loadRows", "outerCall", 3], ["loadRows", "totalCount", 3]], "extra": []}
+{"engine": "release", "path": "quoted_double_lf.cfc", "methods": true, "missing": [], "extra": [["loadRows", "queryExecute", 3], ["loadRows", "queryExecute", 3]]}
+{"engine": "release", "path": "quoted_double_crlf.cfc", "methods": true, "missing": [], "extra": [["loadRows", "queryExecute", 3], ["loadRows", "queryExecute", 3]]}
+{"engine": "release", "path": "comment_single_lf.cfc", "methods": true, "missing": [["loadRows", "formatRow", 3], ["loadRows", "lookup", 3], ["loadRows", "outerCall", 3], ["loadRows", "totalCount", 3]], "extra": []}
+{"engine": "release", "path": "comment_single_crlf.cfc", "methods": true, "missing": [["loadRows", "formatRow", 3], ["loadRows", "lookup", 3], ["loadRows", "outerCall", 3], ["loadRows", "totalCount", 3]], "extra": []}
+{"engine": "release", "path": "comment_double_lf.cfc", "methods": true, "missing": [], "extra": [["loadRows", "queryExecute", 3], ["loadRows", "queryExecute", 3]]}
+{"engine": "release", "path": "comment_double_crlf.cfc", "methods": true, "missing": [], "extra": [["loadRows", "queryExecute", 3], ["loadRows", "queryExecute", 3]]}
+{"engine": "release", "path": "literal_single_lf.cfc", "methods": true, "missing": [["loadRows", "formatRow", 3], ["loadRows", "lookup", 3], ["loadRows", "outerCall", 3], ["loadRows", "totalCount", 3]], "extra": []}
+{"engine": "release", "path": "literal_single_crlf.cfc", "methods": true, "missing": [["loadRows", "formatRow", 3], ["loadRows", "lookup", 3], ["loadRows", "outerCall", 3], ["loadRows", "totalCount", 3]], "extra": []}
+{"engine": "release", "path": "literal_double_lf.cfc", "methods": true, "missing": [], "extra": [["loadRows", "queryExecute", 3], ["loadRows", "queryExecute", 3]]}
+{"engine": "release", "path": "literal_double_crlf.cfc", "methods": true, "missing": [], "extra": [["loadRows", "queryExecute", 3], ["loadRows", "queryExecute", 3]]}
+{"engine": "release", "path": "nested_single_lf.cfc", "methods": true, "missing": [["loadRows", "formatRow", 3], ["loadRows", "label", 3], ["loadRows", "lookup", 3], ["loadRows", "outerCall", 3], ["loadRows", "totalCount", 3]], "extra": []}
+{"engine": "release", "path": "nested_single_crlf.cfc", "methods": true, "missing": [["loadRows", "formatRow", 3], ["loadRows", "label", 3], ["loadRows", "lookup", 3], ["loadRows", "outerCall", 3], ["loadRows", "totalCount", 3]], "extra": []}
+{"engine": "release", "path": "nested_double_lf.cfc", "methods": true, "missing": [], "extra": [["loadRows", "queryExecute", 3], ["loadRows", "queryExecute", 3]]}
+{"engine": "release", "path": "nested_double_crlf.cfc", "methods": true, "missing": [], "extra": [["loadRows", "queryExecute", 3], ["loadRows", "queryExecute", 3]]}
+{"engine": "development", "path": "bare_0020.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "development", "path": "nested_0020.cfc", "methods": true, "missing": [], "extra": [["readEntries", "QuErYeXeCuTe", 3]]}
+{"engine": "development", "path": "member_0020.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "development", "path": "static_0020.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "development", "path": "dynamic_0020.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "development", "path": "bare_200a.cfc", "methods": true, "missing": [], "extra": [["readEntries", "queryExecute", 3]]}
+{"engine": "development", "path": "nested_200a.cfc", "methods": true, "missing": [], "extra": [["readEntries", "QuErYeXeCuTe", 3]]}
+{"engine": "development", "path": "member_200a.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "development", "path": "static_200a.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "development", "path": "dynamic_200a.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "development", "path": "bare_200b.cfc", "methods": true, "missing": [], "extra": [["readEntries", "queryExecute", 3]]}
+{"engine": "development", "path": "nested_200b.cfc", "methods": true, "missing": [], "extra": [["readEntries", "QuErYeXeCuTe", 3]]}
+{"engine": "development", "path": "member_200b.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "development", "path": "static_200b.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "development", "path": "dynamic_200b.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "development", "path": "bare_2060.cfc", "methods": true, "missing": [], "extra": [["readEntries", "queryExecute", 3]]}
+{"engine": "development", "path": "nested_2060.cfc", "methods": true, "missing": [], "extra": [["readEntries", "QuErYeXeCuTe", 3]]}
+{"engine": "development", "path": "member_2060.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "development", "path": "static_2060.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "development", "path": "dynamic_2060.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "development", "path": "bare_00a0.cfc", "methods": true, "missing": [], "extra": [["readEntries", "queryExecute", 3]]}
+{"engine": "development", "path": "nested_00a0.cfc", "methods": true, "missing": [], "extra": [["readEntries", "QuErYeXeCuTe", 3]]}
+{"engine": "development", "path": "member_00a0.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "development", "path": "static_00a0.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "development", "path": "dynamic_00a0.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "development", "path": "bare_feff.cfc", "methods": true, "missing": [], "extra": [["readEntries", "queryExecute", 3]]}
+{"engine": "development", "path": "nested_feff.cfc", "methods": true, "missing": [], "extra": [["readEntries", "QuErYeXeCuTe", 3]]}
+{"engine": "development", "path": "member_feff.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "development", "path": "static_feff.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "development", "path": "dynamic_feff.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "development", "path": "prefix_0024.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "development", "path": "prefix_00e9.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "development", "path": "prefix_0041.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "development", "path": "prefix_005f.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "development", "path": "prefix_200c.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "development", "path": "prefix_2061.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "development", "path": "prefix_1f343.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "development", "path": "baseline_single_lf.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "development", "path": "baseline_single_crlf.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "development", "path": "baseline_double_lf.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "development", "path": "baseline_double_crlf.cfc", "methods": true, "missing": [], "extra": []}
+{"engine": "development", "path": "quoted_single_lf.cfc", "methods": true, "missing": [["loadRows", "formatRow", 3], ["loadRows", "lookup", 3], ["loadRows", "outerCall", 3]], "extra": []}
+{"engine": "development", "path": "quoted_single_crlf.cfc", "methods": true, "missing": [["loadRows", "formatRow", 3], ["loadRows", "lookup", 3], ["loadRows", "outerCall", 3]], "extra": []}
+{"engine": "development", "path": "quoted_double_lf.cfc", "methods": true, "missing": [["loadRows", "formatRow", 3], ["loadRows", "lookup", 3], ["loadRows", "outerCall", 3]], "extra": []}
+{"engine": "development", "path": "quoted_double_crlf.cfc", "methods": true, "missing": [["loadRows", "formatRow", 3], ["loadRows", "lookup", 3], ["loadRows", "outerCall", 3]], "extra": []}
+{"engine": "development", "path": "comment_single_lf.cfc", "methods": true, "missing": [], "extra": [["loadRows", "queryExecute", 3], ["loadRows", "queryExecute", 3]]}
+{"engine": "development", "path": "comment_single_crlf.cfc", "methods": true, "missing": [], "extra": [["loadRows", "queryExecute", 3], ["loadRows", "queryExecute", 3]]}
+{"engine": "development", "path": "comment_double_lf.cfc", "methods": true, "missing": [], "extra": [["loadRows", "queryExecute", 3], ["loadRows", "queryExecute", 3]]}
+{"engine": "development", "path": "comment_double_crlf.cfc", "methods": true, "missing": [], "extra": [["loadRows", "queryExecute", 3], ["loadRows", "queryExecute", 3]]}
+{"engine": "development", "path": "literal_single_lf.cfc", "methods": true, "missing": [["loadRows", "formatRow", 3], ["loadRows", "lookup", 3], ["loadRows", "outerCall", 3]], "extra": [["loadRows", "ignore", 3]]}
+{"engine": "development", "path": "literal_single_crlf.cfc", "methods": true, "missing": [["loadRows", "formatRow", 3], ["loadRows", "lookup", 3], ["loadRows", "outerCall", 3]], "extra": [["loadRows", "ignore", 3]]}
+{"engine": "development", "path": "literal_double_lf.cfc", "methods": true, "missing": [["loadRows", "formatRow", 3], ["loadRows", "lookup", 3], ["loadRows", "outerCall", 3]], "extra": [["loadRows", "ignore", 3]]}
+{"engine": "development", "path": "literal_double_crlf.cfc", "methods": true, "missing": [["loadRows", "formatRow", 3], ["loadRows", "lookup", 3], ["loadRows", "outerCall", 3]], "extra": [["loadRows", "ignore", 3]]}
+{"engine": "development", "path": "nested_single_lf.cfc", "methods": true, "missing": [["loadRows", "formatRow", 3], ["loadRows", "label", 3], ["loadRows", "lookup", 3], ["loadRows", "outerCall", 3]], "extra": []}
+{"engine": "development", "path": "nested_single_crlf.cfc", "methods": true, "missing": [["loadRows", "formatRow", 3], ["loadRows", "label", 3], ["loadRows", "lookup", 3], ["loadRows", "outerCall", 3]], "extra": []}
+{"engine": "development", "path": "nested_double_lf.cfc", "methods": true, "missing": [["loadRows", "formatRow", 3], ["loadRows", "label", 3], ["loadRows", "lookup", 3], ["loadRows", "outerCall", 3]], "extra": []}
+{"engine": "development", "path": "nested_double_crlf.cfc", "methods": true, "missing": [["loadRows", "formatRow", 3], ["loadRows", "label", 3], ["loadRows", "lookup", 3], ["loadRows", "outerCall", 3]], "extra": []}

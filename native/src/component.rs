@@ -109,13 +109,13 @@ pub fn refresh(
     }
     transfer(db, &tx, "edges", &local, "AND derived=0")?;
     resolve::resolve(&tx, &local)?;
-    let mut edges = db.prepare_cached("DELETE FROM edges WHERE path=? AND derived IN (1,3)")?;
+    let mut edges = db.prepare_cached("DELETE FROM edges WHERE path=? AND derived IN (1,3,4)")?;
     let mut bindings = db.prepare_cached("DELETE FROM bindings WHERE path=?")?;
     for p in &local {
         edges.execute([p])?;
         bindings.execute([p])?;
     }
-    transfer(&tx, db, "edges", &local, "AND derived IN (1,3)")?;
+    transfer(&tx, db, "edges", &local, "AND derived IN (1,3,4)")?;
     transfer(&tx, db, "bindings", &local, "")?;
     Ok(true)
 }

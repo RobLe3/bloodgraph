@@ -409,3 +409,209 @@ echo '[["src/compiler/utilities.ts",[10056]]]' |
 ```
 
 The contract test also checks renamed imports. Removing then restoring the parameter in both JS and TS gave four matching seven-table sync/rebuild comparisons. [Conditional dependency work](https://github.com/RobLe3/bloodgraph/issues/38) remains open. See [ADR 075](../docs/adr/075.md).
+
+## Nested this paths, format 60
+
+[Preservation by identity](preservation-v60.csv) retained 33,359 named functions and the five existing method scores. [Outside the selected controls](call-delta-v60.csv), the compiler supported 86 additional source-only sites, 82 as single matches. See [the removed map link and workspace comparison](WORKSPACES.md#nested-receiver-audit-on-format-60). To reproduce, run `python3 -B benchmarks/call_delta.py --previous PREVIOUS/dist --candidate CANDIDATE/dist --node "$NODE24"` with 5a4fe62 and the format-60 pair. Repeat with `--preservation`. Neither command reads a retired evaluation.
+
+## Local factories on shared lines, format 61
+
+[ADR 085](../docs/adr/085.md) addresses an undercount on a small, independent TypeScript 5.9.3 fixture. The checker identified `create`, inherited `touch` and `Service.write`. Format 60 lost the last call when the first two shared a line. Run `python3 -B tests/call_targets.py --node "$NODE24"` with the prepared compiler. All 19 compiler checks passed. In [the 40-importer control](../tests/test_contracts.py), adding and removing the inherited method changed its edge without losing or rewriting the local initializer. Repeated initializers and same-name method collisions still abstain.
+
+[Preservation](preservation-v61.csv) versus the retained format-60 pair: all 45,709 previously exact answers retained out of 45,890, no gains or new competing targets. [Full source-only delta](factory-v61-delta.csv): zero added or removed call sites on the three development snapshots. This is a fixture-level correction, not an improvement to those aggregate scores. Reproduce with `python3 -B benchmarks/call_delta.py --previous PREVIOUS/dist --candidate CANDIDATE/dist --node "$NODE24" --preservation`, then repeat without the final flag.
+
+Blood SHA-256 `f117c62eec7e83bcab0f7509036fa55f4a7b8a60a564ee8c0820ee60eab2f3e9`; first format-61 worker `d0575075e9f202434d6b52a87ac24c49744a6830bb52d58223ba5f0bd7597555`. After the owner check, worker `08874b0367b41d218a43a2d6fb711d66ef9a9a2af331cbac80d8c785cd6411d2` matched all eight graph tables across the same three snapshots and the language matrix (1,444 files, 16 unchanged diagnostics) versus the retained format-60 writer. The four Excalidraw workspace inventories matched byte for byte. The 37 binding-only additions remain open.
+
+## Plain parameters on format 63
+
+Format 62 linked `function invoke(collect) { collect() }` to a same-named global. A typed parameter, a captured parameter, a parenthesized arrow, an inline unparenthesized callback and a same-named import reproduced the error. [ADR 089](../docs/adr/089.md) keeps the parameter reference without claiming a runtime destination. Removing the parameter makes the ordinary global call visible again. Genuine globals and nearer nested declarations remain. Both TS and JS syncs matched rebuilds.
+
+The [unrestricted comparison](call-delta-v63.csv) found 50 distinct Microsoft TypeScript caller-line destinations removed, no additions and no CodeGraph or Excalidraw site changes. Signature-based classification reported all 50 as unknown. The [lexical audit](parameters-v63.json) instead counted 51 edge occurrences on 50 lines, including a duplicate. TypeScript 5.9.3 bound all 51 matching callee names to parameters. The audit checks source, line, owner and reference multiplicity in the graph and file, line, spelling and multiplicity against the compiler. This is not expression-column attribution.
+
+[Identity preservation](preservation-v63.csv) retained 45,709/45,890 exact answers with no new competing targets. The removed false positives are outside those positive controls. No score increase is claimed. All four Excalidraw source and workspace inventories matched the format-61 replay byte for byte. The 37 binding-only occurrences remain separate.
+
+Reproduce with `python3 -B benchmarks/parameter_delta.py --previous V62/dist --candidate V63/dist --node NODE24` on the frozen development sources. Pass those same arguments to `benchmarks/call_delta.py` with and without `--preservation`. Development worker SHA-256 `8aab0756bf13c39f7d25c50801107c3b9e9aad20aef1c085ec12c02d19a9121f`, compared with `37ab7383571febc9572dbef5a6b7b3212e59c25b7812b7160fd11b76bfbc738f`.
+
+## Destructured parameters on format 65
+
+[ADR 092](../docs/adr/092.md) · [Preservation](preservation-v65.csv) · [Call changes](call-delta-v65.csv) · [Lexical checks](parameters-v65.jsonl).
+
+On macOS ARM64, worker SHA-256 `976219729a9584cd3608d38a080e339662414076c149611577414e3c3ed1ce6e`. The old TypeScript fixture emitted twelve calls instead of six. The new reader kept the six intended calls separately for TypeScript and JavaScript. Switching an alias to a key restored the real call, and reversing that edit removed it. Each sync matched a clean index. The compiler fixture distinguishes captured, renamed, defaulted and array bindings from a property key, initializer or non-parameter local.
+
+Against format 64, the 45,709 correct source-only controls remained correct by identity (45,890 total). No gains on the remaining 181. Ten Microsoft TypeScript call occurrences and one Excalidraw occurrence disappeared. No other call-site differences in this comparison. Signature matching alone could not adjudicate these removals. For all eleven, the TypeScript compiler bound the callee to a binding element inside a parameter, not the global. That does not identify a runtime argument. [Workspace replay](WORKSPACES.md#format-65-parameter-replay) verified the same single removal on enriched inputs.
+
+Reproduce with the [format-63 commands](#plain-parameters-on-format-63) using V64 and V65. Add `--patterns --project typescript` to `parameter_delta.py`, then repeat with `--project excalidraw`. Run the new `destructured_parameter_calls` contract and `tests/call_targets.py` against the matching binaries. These are development controls, not release evaluation.
+
+Separate negative probes still found unrelated global `tick` calls for `const {tick} = input; tick()`, `for (const tick of items) tick()` and `catch (tick) { tick() }` in TS and JS. Each requires its own scope boundary. Keep LOCAL-SHADOW open.
+
+## Local pattern scopes on format 66
+
+[ADR 093](../docs/adr/093.md) · [Preservation](preservation-v66.csv) · [Call changes](call-delta-v66.csv) · [Compiler checks](locals-v66.jsonl).
+
+The expanded regression fixture against format 65 returned thirteen direct relationships instead of seven. Format 66 kept the seven expected links independently in TS and JS, including calls after scope exit and a nearer nested function. Renaming a bound identifier to a property key restored the global link. Both edits matched rebuilds. Separate TypeScript compiler probes checked lexical declarations at seven call lines for each language, including closures. No project code ran.
+
+On the public development inputs, one Microsoft and one Excalidraw occurrence were removed, no other site differences. Both callee identifiers resolve to local bindings in the compiler. This evidence rejects the old name-based target; it does not identify a runtime value. The same 45,709/45,890 identities remain exact. [Workspace replay](WORKSPACES.md#local-scope-replay) retained all 1,540 positives. The 181 non-exact development answers are still open.
+
+Run the [previous procedure](#destructured-parameters-on-format-65) with V65 → V66, substituting `--locals` for `--patterns`. Use `python3 -B tests/test_contracts.py -k scoped_calls` on a matching build. In separate import probes neither build linked bare calls after destructuring a namespace import or a require result. This limitation still needs module evidence.
+
+## Destructured namespace functions on format 67
+
+[ADR 094](../docs/adr/094.md) · [Identity comparison](preservation-v67.csv) · [Graph delta](call-delta-v67.csv).
+
+On macOS ARM64 the format-66 worker missed all three TypeScript compiler targets: shorthand, renamed and captured calls. In the first experiment a generator shadow produced a false link, while the substring `var` in a function name blocked a real one. Reject conflicting declarations and match a whole token. The revised pair matched 3/3 declarations separately in TS and JS. The extended contract checked six positive namespace calls per language, a real global, shadowing, mutable bindings, defaults, late declarations, absent, non-callable and duplicate exports. Changes to the import, target and barrel (including conflicting star exports) matched clean rebuilds after all nine transitions per language.
+
+Run `python3 -B tests/test_contracts.py -k namespace_pattern` and `python3 -B tests/call_targets.py --node "$NODE24" --oracle .build/oracle` against the matching build. Repeat the source-only procedure with format 66 as previous and 67 as candidate. No site changes on the three public development projects: 45,709/45,890 retained, not an accuracy gain. The [workspace replay](WORKSPACES.md#namespace-pattern-replay) was also unchanged.
+
+The development diagnostic `python3 -B benchmarks/member_gaps.py --node "$NODE24" --by-declaration` reproduced the [format-54 buckets](receiver-types-v54.csv). All 181 remaining lines lack the selected endpoint without a competing call in this control. Eight Microsoft TS receivers were parenthesized type assertions. Test their declared types separately from runtime dispatch. No retired holdout used.
+
+Worker SHA-256 `64c2cfe06bf32369f13dfd68d47b17c5d4cf612160cb3b1eed90b23862058fb9`; launcher `f117c62eec7e83bcab0f7509036fa55f4a7b8a60a564ee8c0820ee60eab2f3e9`.
+
+## Asserted selections and factory results on format 68
+
+[ADR 095](../docs/adr/095.md) · [Site preservation](preservation-v68.csv) · [Full change counts](call-delta-v68.csv).
+
+Microsoft TypeScript improved from **2,929 to 2,941/3,066** on the development control. Eight recoveries came from parenthesized type assertions; retaining non-null factory origins added four more. No previously exact answer was lost and no competing destination was added on the controls. The other seven groups were unchanged, including 33,359/33,359 named bindings. The combined result is 45,721/45,890, with 125 Microsoft, 33 CodeGraph and 11 Excalidraw TS misses. This is not independent evaluation.
+
+The first candidate added 11 Microsoft graph calls, all single compiler matches. The final candidate added 22 relative to 142cf1a: 19 single matches and three lines with multiple expressions. No other additions or removals. The compiler identified one compatible expression on each of the three lines in `src/server/session.ts`: the inner `getLanguageService` at 1570, and the outer `positionToLineOffset` at 2416 and 2512. These are not three more single-call lines. Graph edges still lack expression spans.
+
+The new JSONL diagnostic includes every compiler call beginning on a changed line, including unresolved and repeated targets. Offsets are absolute UTF-16 code units, end exclusive. This output is for review only. The regression test distinguishes two calls to the same target after a non-BMP character.
+
+Run in an isolated development checkout with both pairs and the frozen inputs:
+
+```sh
+python3 -B tests/test_contracts.py -k asserted_receiver -k non_null_factory
+python3 -B tests/call_targets.py --node "$NODE24" --oracle .build/oracle
+python3 -B benchmarks/call_delta.py --node "$NODE24" --previous "$V67" --candidate "$V68" --preservation
+python3 -B benchmarks/call_delta.py --node "$NODE24" --previous "$V67" --candidate "$V68"
+python3 -B benchmarks/call_delta.py --node "$NODE24" --previous "$V67" --candidate "$V68" --spans
+```
+
+V67 and V68 point to the respective binary directories. The synthetic fixtures also checked type-only namespace imports, a same-named local class, generic and block masks, interfaces, unresolved names, union results and changed factory owners. Incremental results matched rebuilds. Type assertions are statements by the program author, not proof of runtime dispatch. The worker SHA-256 on macOS ARM64 was `3d95e093ac4ccf8ae09691c2b8f27c8b764580a67129783846db2d4d45a39a6b`, same launcher as format 67.
+
+## Catch bindings
+
+Format 81 vs 87ee66e (80), local macOS ARM64. The frozen CodeGraph
+`recreate` handler calls `lock.release()` at src/index.ts:583. TypeScript
+5.9.3 selects FileLock.release at src/utils.ts:660. The exception name
+is disjoint from lock. Conversely, an exception named like an enclosing
+parameter can invalidate a previously plausible method target.
+
+Run `python3 tests/test_contracts.py -k test_catch_receivers` and
+`python3 tests/call_targets.py --node "$NODE24"` after building the
+candidate and preparing the frozen compiler. The independent Ticket
+test went from two missed and two incorrect targets to all five outcomes
+matching the checker. A first change still linked through a catch binding
+shadowing the constructor. The final candidate passes that case, nested
+patterns, all three sync/rebuild states and all 27 compiler diagnostics.
+
+[Preservation](preservation-v81.csv) gained six exact identities with
+none lost or newly competing. CodeGraph TS 5,007→5,012/5,040, Microsoft
+TS 2,941→2,942/3,066. Other groups unchanged: **45,727/45,890** combined.
+[Full delta](call-delta-v81.csv): eleven added calls, no removals. Six
+lines had a single matching expression. Five had multiple expressions
+including one matching target; no one-to-one span claim. The other six
+non-reference graph tables matched across 1,444 earlier inputs. No edge
+changed in the 211-file matrix. The two compatibility development replays
+kept 284/300 and 294/300 exact, both 75/75 located, without endpoint losses.
+
+Use `benchmarks/call_delta.py` with `--previous`, `--candidate` and
+`--node` as above. Run separately with `--preservation` and `--spans`.
+The counts above group the latter by project and change. Exact compiler
+spans, graph differences, rejected attempts and replay logs are in
+`.build/catch81/`. [ADR 111](../docs/adr/111.md) explains the two scopes.
+
+### Namespace parameter types
+
+Format 83 could send a call to a file-level class instead of the class
+declared with its caller inside a namespace. A generic parameter with
+the same spelling could also reach that class. Format 84 uses the
+annotation's declaration block, including for captured parameters.
+[ADR 114](../docs/adr/114.md) describes the scope limits.
+
+Run `python3 -B tests/call_targets.py --node "$NODE24"` with the prepared
+TypeScript 5.9.3 oracle and `python3 -B tests/test_contracts.py -k test_namespace_parameter`
+on a built checkout. The compiler fixture changed from three missing
+targets and two incorrect ones to all five outcomes matching. The edit
+test compares three states with rebuilds and checks that an anonymous
+callback keeps its relationship kind.
+
+[Site preservation](preservation-v84.csv): Microsoft TypeScript
+2,942→2,950/3,066, no losses or new competing answers in any of eight
+groups. Combined: **45,735/45,890**. [Full delta](call-delta-v84.csv):
+15 additions, no removals. Eleven are the sole expression on the line;
+four have a matching expression among several. All are in
+`src/services/findAllReferences.ts`. The first audit assumed direct calls
+only and rejected line 2711. The source and format-83 references confirm
+one callback there. All 15 kinds match the prior references: 14 direct,
+one callback.
+
+Of 19 changed references, 18 now carry a namespace owner, including
+three calls through function-valued fields that remain unresolved.
+The nineteenth is an intersection alias in `harnessIO.ts`, not a class.
+The other six graph tables matched on 1,444 inputs. No graph rows
+changed in the depth sample. Repeat the two `call_delta.py` commands
+[above](#catch-bindings) with formats 83 and 84. Local evidence,
+including the failed assumption: `.build/tsnamespace84/`.
+
+### Module cache annotations
+
+On macOS ARM64, format 84 indexed the lazy cache fixture without warnings
+but missed all three compiler-selected calls. Format 85 matches all three
+and leaves both namesakes unresolved. Reproduce after building:
+
+```sh
+python3 -B tests/call_targets.py --node "$NODE24"
+python3 -B tests/test_contracts.py -k test_module_let
+```
+
+The first patch suppressed every function containing `var`. It missed three
+valid calls, including one where a nested function owned the shadow.
+[ADR 115](../docs/adr/115.md) describes the revised check. The edit test
+compares seven states to rebuilds: imported alias, changed owner,
+ambiguous union, removal, private binding, conflict and restoration.
+
+The next patch passed the compiler fixture but failed the existing
+`test_typed_namespace_requires_value_evidence` contract. The annotation
+`typeof Enabled | undefined` describes a namespace value. Treating it as
+an instance removed the valid local call to `Enabled.send`. The revised
+walker now accepts only one nominal owner plus optional nullish types.
+It leaves type queries to the value resolver.
+
+[Site preservation](preservation-v85.csv) gained six exact Microsoft
+TypeScript sites (2,950→2,956/3,066), with no losses or new competing
+answers in the eight groups. Total: **45,741/45,890**. The wider
+[graph comparison](call-delta-v85.csv) added 19 TypeScript and three
+CodeGraph edges, each matching the only compiler expression on its line.
+No edge was removed. All 41 changed references preserved their file,
+caller, line, relationship kind and method. Nineteen have no new edge:
+their declared types include unindexed platform and library APIs. No
+rows changed in the depth sample. Repeat `call_delta.py` with formats
+84 and 85 using both `--preservation` and `--spans` separately. Local
+evidence: `.build/lazy-typed85/`. No timing conclusion.
+
+## Instance fields on factory results
+
+Formats 85 → 86, macOS ARM64. TypeScript 5.9.3 selects three
+`Catalog.lookup` calls through a constructor parameter property in the
+[fixture](../tests/call_targets.py). Format 85 retained the three
+`fetch` calls but missed every lookup. Format 86 matches all six calls.
+[Retargeting tests](../tests/test_contracts.py) follow an imported field
+type across two modules, remove it and restore it. Sync matches a clean
+index after each change. Ordinary parameters, static members, generic
+shadows, overloads and conflicting owners produce no new target.
+
+[Preservation by identity](preservation-v86.csv): Microsoft TypeScript
+2,956 → 2,958/3,066, total **45,743/45,890**. No previously exact
+site was lost or gained a competing answer. The wider
+[graph comparison](call-delta-v86.csv) added six direct calls in
+`src/server/scriptVersionCache.ts`. On lines 343 and 344 there is just
+one expression. On 330, 334, 338 and 370 the compiler selects both
+`_getSnapshot` and the outer method on its `index` field. The latter four
+are not four additional single-expression control answers.
+
+No edge was removed. Two reference changes in CodeGraph's
+`src/db/queries.ts` (2474, 5150) concern `includes` on a string, not a
+project method. Neither created an edge. Excalidraw and the language
+sample were unchanged. Repeat `call_delta.py` with `--preservation` and
+`--spans` separately on these two formats. Local evidence:
+`.build/field86/rc/`. [Decision](../docs/adr/117.md).

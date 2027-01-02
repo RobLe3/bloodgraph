@@ -1,5 +1,10 @@
 # Reproduce the M1 lookup comparison
 
+For a standalone run, use the [external kit](portable/README.md). It uses
+the same input manifest, measurement code and scorer, but runs both pinned
+source builds under Node 24 instead of selecting an installed release.
+Keep the two runtime configurations separate when reporting timings.
+
 This is a definition-location test, not the held-out semantic suite. Run it in a fresh clone after `make test`. Use Python 3.12 with `psutil==7.2.2`. Keep CodeGraph 1.6.7 on PATH (tested with the npm shim under Node 20.20.2). Set `NODE24` to the absolute path of Node 24.20.0. Build only in a disposable directory; do not install over a running CodeGraph.
 
 ## Prepare the pinned reference and inputs

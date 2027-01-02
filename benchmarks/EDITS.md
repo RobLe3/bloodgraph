@@ -498,3 +498,353 @@ No increase had a median interval entirely above equality. Six improvements excl
 - On CodeGraph the single-reader rename maxima fell both times. The eight-reader rename elapsed maximum changed from a 9.5% improvement to a 20.7% regression. Retain the tails and repeat with longer sessions.
 
 Keep #41 open. These internal comparisons do not establish superiority over either CodeGraph pin.
+
+## Binding publication on format 58
+
+Local #27 and #41 follow-up. At c05671c the high-fan-in TypeScript fixture has 213 importers of `src/compiler/types.ts`. Adding an unrelated exported function left the complete binding multiset unchanged. Yet the writer cleared and rewrote 16,097 rows across 240 files. The [change](../docs/adr/078.md) retains complete resolution but limits writes to changed importers.
+
+Reproduce on disposable copies with the public M1 manifest. Run the first two commands separately on each pair. The trace adds triggers; never use its WAL size as a performance metric. The plain check pins a reader across one sync after truncating the disposable WAL. Compare the resulting graph hashes before interpreting byte differences. The [explicit-sync comparison](sync_cost.py) alternates two builds for ten pairs, checks the marker and graph after every pair, and can retain raw JSONL in a new file. Reverse the two directories and use another output path to check order effects.
+
+```bash
+python3 -B benchmarks/binding_writes.py --bin-dir "$PAIR" --trace
+python3 -B benchmarks/binding_writes.py --bin-dir "$PAIR"
+python3 -B benchmarks/sync_cost.py --previous "$OLD" --candidate "$NEW" \
+  --project typescript --raw .build/binding-pairs.jsonl
+```
+
+The trace fell to **17 deletes and 17 inserts on one file**. The uninstrumented allocated WAL fell from 7,280,072 to 4,556,752 bytes (−37.4%). This is not a permanent storage saving: both explicit-sync series ended at 66,981,888 bytes per index. The first prototype held all value bindings in a map and raised median sampled RSS 5.0%. Rejected it in favor of one importer at a time.
+
+| Ten alternating pairs per order | Old median | New median | Change |
+|---|---:|---:|---:|
+| Original first, elapsed ms | 903.45 | 896.30 | −0.8% |
+| Original first, CPU ms | 890.98 | 886.20 | −0.5% |
+| Candidate first, elapsed ms | 942.61 | 921.81 | −2.2% |
+| Candidate first, CPU ms | 930.83 | 915.43 | −1.7% |
+
+Neither elapsed interval excluded equality. The CPU interval excluded equality only in the first order. Sampled RSS rose 0.2% / 1.7%, both intervals spanning equality. The local evidence supports fewer writes, not a reliable speedup. Track memory during larger edits. First-order and rejected-variant runs retained aggregates only. The reversed run retained all 20 samples using the new `--raw` option. These are development builds, not measurements against CodeGraph or a repeat of the loaded-writer qualification.
+
+## Controlled load on v58
+
+[Thirty edits](stress-v58.csv), eight readers, same Microsoft TS dense path. **28/30 timely, 30/30 correct, 3/3 rebuilds, zero disconnected clients.** Median 1,555.280 ms, p95 2,142.809 ms, maximum 2,334.948 ms. The gate failed. Run `python3 -B benchmarks/stress.py --node "$NODE24" --oracle "$DEV_ROOT" --bin-dir "$PAIR"` with the pinned development build and a disposable copy of the pinned npm release first on PATH. The local run used a separate home, offline builds and disabled remote networking, downloads, watcher, daemon and updates. Only temporary project copies were indexed.
+
+| Concurrent builds / indexes spanning an edit | Timely v57 | Timely v58 |
+|---|---:|---:|
+| 1 / 1 | 4/4 | 3/3 |
+| 2 / 1 | 19/19 | 20/20 |
+| 2 / 2 | 2/7 | 5/7 |
+
+Both misses spanned two builds and two index jobs. Cycle 7 removal spent 2,129.186 ms waiting for live answers, 13.087 ms checking dependencies. Cycle 8 rename spent 2,318.159 and 16.528 ms respectively. The fastest reader on the rename needed 2,179.307 ms. Retry policy alone cannot explain this: profile time inside shared resolution and post-commit verification under the same overlap. No paired speed claim. The earlier 270/270 standard result belongs to v57.
+
+SHA-256: Blood `36f81a7644a59d842046812538c30d5bd0f995fcc3e8ca06ae6382d20f2d1001`, worker `47c723035538e7194f050fc8f89ab3a76c6c4363252bbd5cda21a116e1c8f422`, release load launcher `e888db479d999529005bfeea18b9a631f720b528624c6fa7ae735001f956392d`.
+
+### Keeping failed stress runs
+
+The v58 CSV above records the fastest and slowest of eight readers per edit. It does not contain individual reader samples. Subsequent [stress runs](stress.py) also write a new ignored `.build/stress-*.jsonl` file. The runner prints its location to stderr and flushes each edit outside the timer. The log retains all client delays and the load slots present before and after the edit. Slot numbers are local to the job type and run, not operating system process IDs. Only the same job spanning both boundaries counts.
+
+If a run stops early, keep the partial log. Without a final `audited` record with `accepted: true`, it cannot pass. The CSV and exit status still require identical binaries, every client, correct answers, rebuild checks, continuous overlap and 30/30 timely edits. The [progress monitor](../scripts/progress.py) shows each overlap group separately. Do not mix samples from different trials to fill gaps.
+
+## Lexical invalidation on format 59
+
+A temporary instrumented v58 worker on macOS ARM64 logged monotonic wall and writer-thread CPU time around each phase, outside the stored graph. One writer and seven peers handled each of 30 edits. [Phase medians and the missed removal](phases-v58.csv) are milliseconds, not additive percentiles. The locked interval includes resolution and commit; peer verification overlaps writer verification. The two read intervals cover the files before and after the changed path. They are not independent consistency passes.
+
+At cycle 8 removal, 2,198.102 ms elapsed. Writer acquisition took 0.19 ms. The writer spent 1,847 ms in the update, including 595 ms in lexical resolution (344 ms CPU), then 290 ms rechecking and answering. All answers and rebuilds matched. One of five edits with double overlap missed. Wall minus CPU includes waiting and scheduling; it does not identify a scheduler defect. This was diagnosis, not a qualifying run.
+
+[ADR 080](../docs/adr/080.md) limits lexical recomputation to affected importers. Ten alternating pairs changed the same high-fan-in Microsoft file (213 importers) against 6dbb2c4. Every pair required equal stored graphs and the new marker.
+
+- [First attempt](sync-v59-scan.csv): 909 → 883 ms median. The paired interval included no effect. Three dirty files still produced a symbol-first scan. A query-plan regression test reproduced it.
+- [Reference-first lookup](sync-v59-lexical.csv): 952 → 790 ms elapsed, 941 → 781 ms CPU, both about 17% lower. Paired elapsed ratio interval 0.819–0.833. Sampled resident memory rose 2.0% at 100 ms polling (interval 0.990–1.055); no memory win. Both databases measured 67,022,848 bytes. This is explicit sync versus Bloodgraph, not live latency or a CodeGraph comparison.
+
+Reproduce with `python3 -B benchmarks/sync_cost.py --previous PREVIOUS/dist --candidate CANDIDATE/dist --project typescript --raw NEW.jsonl`. Blood SHA-256 as in v58. Worker hashes: previous `0a80fcd1755ed35e993ea6ccc2f68293f40774a188c63e58af3c3786cfe0136b`, first attempt `e01d8e789b42d718dc3fa22fbbfb24a4c8eb503c43aba29ffe0cdfa6997f8b70`, reference-first `e1eb3e8a2472340c9e19fe27764f002a9f1f62687c4ef93cb837e06d7b284b5f`.
+
+## Maximum load on format 59
+
+[Maximum-load run](stress-v59-maximum.csv), reference-first worker above. On the prepared host add `--maximum-load` to the [stress runner](stress.py) command. Start two clean offline Cargo builds (six jobs each) and two isolated CodeGraph indexing jobs before edits, not on the staggered 20/55-second schedule. Replace finished children only between edits. Require two of each kind with unchanged process identities across **every** edit. This is a separate, stricter workload, not a paired comparison with v58. The old staggered reproduction remains required.
+
+**Failed both deadline and coverage checks.** All 30 edits were correct. All eight readers continued and all three rebuilds matched. Only 18/30 were timely: six additions, six renames and six removals. Median 1,874 ms, p95 2,592 ms, maximum 2,740 ms. One build ended during cycle 7 addition. Of the 29 properly covered edits, 17 met the deadline. The incomplete overlap cannot count as a pass. These measurements do not establish that the lexical change caused a loaded regression: there was no matched maximum-load run on the prior build.
+
+## Sparse facts and receiver filtering
+
+Two further ten-pair tests against the same Microsoft edit. Do not multiply the ratios: these were separate runs. Use the same explicit sync command as above. All 20 pairs required graph equality.
+
+1. [Index only sparse reference kinds](sync-v59-sparse.csv) after 252d26a. Median wall 774 → 685 ms, CPU 769 → 680 ms. Sampled resident memory was inconclusive. The partial index avoids repeated full reference scans for fields, lexical arrows and export evidence. On [fresh database inspection](storage_cost.py) this cost 126,976 extra bytes for CodeGraph, 135,168 for Microsoft and 36,864 for Excalidraw, entirely in the new index. After dense sync, Microsoft allocated 147,456 more bytes (+0.22%). Keep this storage regression visible.
+2. [Filter owner lookups](sync-v59-owner.csv) before joining method declarations on staged JS/TS refresh. Only 3,649 of 76,377 call references on the diagnostic copy had a `this.` or `super.` prefix. Other languages still use the full implicit-receiver rules. Median wall 689 → 671 ms, CPU 683 → 662 ms; unchanged storage, inconclusive sampled memory.
+
+Worker hashes: sparse `c2b5e6cacb8c5aa5cc783467f39243c03f73b2c0b92b7e684819d2f4ad40ca61`, filtered `fb4dc7602bf89f00e94e274ab628fb76efd95495f4bc0e976396a90ac5400314`. Both matched 6dbb2c4 across all eight stored graph tables on 1,444 files, including 16 unchanged diagnostics. Workspace add, rebuild and removal checks passed. A separate clean checkout passed make test, SDK lifecycle, ranking, ownership, 492 open cycles, 984 committed/uncommitted reader observations and four local distribution checks. That checkout's worker bytes differed from the timed worker. These are development tests, not independent distribution qualification.
+
+[Original staggered reproduction](stress-v59-staggered.csv) with the filtered worker: **28/30 timely**, 30/30 correct, 3/3 rebuilds, zero disconnected readers. Median 1,433.282 ms, p95 2,024.084 ms and maximum 2,302.404 ms. Cycle 7 removal and cycle 8 rename missed, both among the six edits spanning two builds and two indexing jobs. The other 24 edits were timely. Lower isolated CPU did not eliminate this failure. This does not supersede the separate maximum-load failure.
+
+## Standard replay on format 60
+
+[All nine cells](edits-v60.csv) passed on macOS ARM64. Each workload had 30/30 correct edits below two seconds and continued operation of all its clients. The three dense cells matched clean rebuilds after each first-cycle action (9/9). The standard maximum was **898.761 ms**, Microsoft TypeScript dense with eight readers. Blood binary SHA-256 `36f81a7644a59d842046812538c30d5bd0f995fcc3e8ca06ae6382d20f2d1001`, worker `c1a694a5448bf8218c76fd46d384e3117182caf999a07cf82c33b14d55c37b4b`. This was a serial development run without concurrent builds or indexers. Neither the staggered nor the maximum-load gate is cleared by these 270 edits.
+
+## Timing isolation incident
+
+During a format-60 follow-up to #41, a local shell wrapper reported an empty-array error but continued to the next command. A retry briefly overlapped the first Excalidraw timing attempt. Both partial series were interrupted and kept only as failed evidence. Neither is eligible for a score. The earlier standard matrix and loaded runs were separate.
+
+The command-line entry points for `fresh_cost.py`, `sync_cost.py`, `stress.py` and `edit_matrix.py` now require a [nonblocking OS lock](timing_guard.py) in the checkout's ignored build directory. A second process must fail before starting its workload. The [process test](test_timing_guard.py) also requires a successful acquisition after the holder raises an exception. Closing the descriptor releases the reservation. Do not remove the file while in use. This only coordinates those four commands in one checkout. Other programs, other clones, child processes after an abnormal parent exit and direct Python API calls still require explicit scheduling and inspection.
+
+## Linked eight-reader follow-up on 4bbd5b5
+
+[Two clean starting orders](linked-v60-v55.csv) against the original v55 pair, not CodeGraph. Use the linked recheck procedure above with the format-60 pair identified in the standard replay and `--clients 8`. All 120 edits per build passed, 30/30 separately per repository and starting order. Retain the tails: ten samples per action give a coarse p95.
+
+- Microsoft additions: elapsed medians fell 8.5% and 8.9%, CPU 10.3% and 9.7%. All four paired intervals excluded equality. Both p95 metrics also fell.
+- Excalidraw removals: median elapsed fell 0.8% and 4.6%, CPU 4.9% and 8.5%. Only the candidate-first intervals excluded equality. In the previous-first series p95 elapsed and CPU rose 5.8% and 6.9%; in the reverse series they fell 7.2% and 15.0%.
+- Excalidraw candidate-first renames regressed 2.2% in elapsed median and 2.5% in CPU, both inconclusive and opposite to the other order. Candidate-first additions had worse p95 (+1.7% elapsed, +6.9% CPU). Do not close #41 or attribute a stable improvement across all edits.
+
+## Maximum load on format 60
+
+[19b6470](stress-v60-maximum.csv), macOS ARM64, same maximum-load protocol as format 59. Each edit spanned two builds and two indexing jobs. All eight readers survived, all 30 answers were correct and 3/3 rebuilds matched. **29/30 timely**: median 1,238.801 ms, p95 1,929.091 ms, maximum 2,122.991 ms. The cycle 8 removal failed. Its write took 0.366 ms, live stage 2,107.951 ms and dependency check 14.674 ms. Reader durations ranged from 1,907.390 to 2,107.094 ms. This locates the delay in the live stage but does not separate shared writer cost from scheduling or post-commit verification. Do not infer a 29/30 success probability or a paired speedup from one series.
+
+Blood SHA-256 `f117c62eec7e83bcab0f7509036fa55f4a7b8a60a564ee8c0820ee60eab2f3e9`, worker `2a9c248aada57fec3f9a38013062d939d6bad6e7c638fc6d02a2332083219441`. The standard matrix above used different binaries.
+
+## Keep clean lexical calls in place
+
+[Ten alternating pairs](sync-v60-retained.csv) on the Microsoft TypeScript edit with 213 importers compared 19b6470 with the [retained lexical writer](../docs/adr/084.md). Same Blood binary as the maximum-load format-60 test. Candidate worker SHA-256 `416e9080197461096c74ac8295b3675b169ef2b49df7667f3133202afe1796c4`. Reproduce with `python3 -B benchmarks/sync_cost.py --previous PREVIOUS/dist --candidate CANDIDATE/dist --project typescript --raw NEW.jsonl`. Each edit must expose the new marker and match the previous writer's graph.
+
+Median elapsed fell 656.156 → 575.701 ms (−12.3%, paired ratio interval 0.858–0.887). CPU fell 650.612 → 567.037 ms (−12.8%, 0.855–0.882). Both indexes measured 67,190,784 bytes. Median sampled RSS fell by 3.6% but 100 ms polling can miss peaks. This measures explicit sync against Bloodgraph, not reader latency or superiority to CodeGraph.
+
+[Maximum load with the retained writer](stress-v60-retained.csv) failed both gates. All answers were correct, eight readers continued and 3/3 rebuilds matched. **25/30 timely**; median 1,374.548 ms, p95 2,293.778 ms, maximum 2,354.076 ms. A build ended during the cycle 9 addition, leaving 24 timely edits among 29 with complete coverage. Preserve that missing overlap as a failure.
+
+Compared with the preceding 29/30, this is a worse observation, not evidence that the change caused a four-edit regression. On the first addition and cycle 5 addition and rename, even the fastest reader exceeded two seconds. On the cycle 8 and 9 removals only one reader each exceeded two seconds. An optimization focused only on the last reader would miss the first three failures. Profile writer and reader CPU and scheduling together before repeating qualification. Keep the explicit-sync improvement separate; do not treat it as a loaded fix.
+
+[Standard matrix with the same retained writer](edits-v60-retained.csv): 270/270 timely and correct, 30/30 separately, all readers connected, 9/9 rebuilds, maximum 1,048.921 ms. Reproduce with `python3 -B benchmarks/edit_matrix.py --bin-dir CANDIDATE/dist`.
+
+Do not hide adverse movements behind the pass. Relative to the earlier format-60 matrix, dense median changed −7.2% on CodeGraph, −10.7% on Microsoft and +1.6% on Excalidraw. Microsoft maximum rose 16.7%; Excalidraw dense p95 rose 20.5%. All six linked medians rose 2.6–10.0%; the largest linked p95 rise was 22.1% (Excalidraw, eight clients). These are separate runs with different binaries, not a controlled attribution. Recheck #41 with alternating builds and separate actions before crediting or blaming the staged writer. A linked edit can bypass staging.
+
+## Format 61 maximum-load profile
+
+[Instrumented timing rows](stress-v61-instrumented.csv) and [phase measurements](phase-v61.csv) on macOS ARM64, **not an acceptance build**. The private timing build emitted per-process monotonic wall and thread CPU deltas in milliseconds after each request. This uses the maximum-load protocol, not the staggered protocol. The older Blood front end used for this diagnostic passed through the fresh-session protocol. Blood SHA-256 `36f81a7644a59d842046812538c30d5bd0f995fcc3e8ca06ae6382d20f2d1001`, instrumented worker `df5897196786f1fd4ff140fd6c1763831bfdcd85735eb345451e0f87ee762705`.
+
+**22/30 timely**, 30/30 correct, eight readers survived, 3/3 rebuilds. Neither build spanned the entire cycle 9 rename, leaving 21/29 timely under complete overlap. Median 1,797.982 ms, p95 2,479.775 ms, maximum 2,762.396 ms. In six of the eight misses all eight readers exceeded two seconds. In the other two, seven and one reader exceeded it. Do not compare this instrumented run directly to uninstrumented v60 as an effect estimate.
+
+On missed edits the median shared writer interval from lock acquisition through publication and handoff was 1,850 ms elapsed versus 914 ms of writer CPU. Median acquisition was below 1 ms. The gap includes preemption and other waits, not just SQLite. On three misses the shared writer interval alone exceeded two seconds.
+
+| Writer phase on eight misses | Median wall ms | Median CPU ms |
+|---|---:|---:|
+| Receiver resolution | 390 | 196 |
+| Module bindings | 274 | 151 |
+| Parsing and extraction | 247 | 115 |
+| Storing extracted facts | 162 | 88 |
+| Factory results | 141 | 65 |
+| Lexical resolution | 16 | 10 |
+| Commit through handoff | 18 | 14 |
+| Post-commit pre-query check | 206 | 76 |
+| Post-commit post-query check | 146 | 64 |
+
+Medians do not add. The last two checks are outside the writer interval. Peer verification records the maximum across the other seven workers for each metric independently. Never skip either check. Receiver work and module binding now take priority over another lexical or busy-timeout change.
+
+### Rejected import filter
+
+The isolated Microsoft snapshot contained 16,097 value bindings and 20 direct constructions, none an exported constant. A local SQLite 3.54.0 probe filtered `(target,name)` against exported constructions before shadow and uniqueness lookups. Over ten alternating pairs, this one query's median CPU fell from 26.095 to 2.064 ms. Both outputs were empty, so this is not a positive matching test.
+
+[End-to-end explicit sync](sync-v61-import-trial.csv) compared the format-61 owner-check worker with experimental worker `d833f50a58b30486baecce11ae51a8f26936660b62903cf552abc25aa69eadcf`. All ten pairs matched graphs. The imported-constant fixture also passed. Elapsed median fell 3.8%, CPU 3.0%, but both intervals crossed equality (0.838–1.019 and 0.833–1.014). The host was variable and this says nothing about projects with many exported instances. **Not shipped.** Preserve the simpler lookup. Next isolate the per-reference receiver loop, then test both sparse and export-heavy repositories.
+
+## Format 61 pause checkpoint
+
+[Standard edit replay](edits-v61-replay.csv), clean macOS ARM64 development build. All nine cells passed 30/30 separately, 270/270 timely and correct, 9/9 rebuilds, all clients operational, maximum 848.016 ms. Blood SHA-256 `f117c62eec7e83bcab0f7509036fa55f4a7b8a60a564ee8c0820ee60eab2f3e9`, worker `7b46dc77f93248af646b322012d11cbd3bda4019026d6e7ea9d4652bf8fddf31`. Reproduce with `python3 -B benchmarks/edit_matrix.py --bin-dir CANDIDATE/dist`.
+
+Compared with the unpaired retained-writer replay, the worst dense Microsoft edit fell from 1,048.921 ms to 848.016 ms. All three dense medians rose. Linked eight-client p95 rose on all three projects, including Microsoft 247.803 → 277.826 ms. No attribution or comparative speed claim. This does not clear the separate maximum-load failure.
+
+## Empty exported instance set
+
+Format 61, macOS ARM64. Three instrumented, unloaded Microsoft TypeScript edits separated receiver setup from the reference loop. Median wall time: 33.126 ms for imported instances, 34.909 ms enumerating 24,125 dotted calls and 31.102 ms dispatching 5,226 candidates. The 16,097 bindings could not lead to an exported constructed constant. [ADR 086](../docs/adr/086.md) skips this join, not local lookup. On a second trace the empty branch took under 0.001 ms at the median. Excalidraw still ran the full join. These traces characterize work, not speedup.
+
+[Ten alternating pairs](sync-v61-export-guard.csv) on the 213-importer file, without instrumentation: median explicit sync fell from 616.992 to 585.752 ms (−5.1%, paired 95% bootstrap ratio 0.934–0.959); CPU from 609.714 to 575.545 ms (−5.6%, 0.931–0.958). Storage was unchanged; sampled RSS was inconclusive. Every pair matched the graph and expected marker. The four graph controls matched and four workspace inventories were byte-identical to the prior replay, including 1,540/1,540 positive sites with metadata. No maximum-load or CodeGraph speed claim.
+
+Reproduce with `python3 -B benchmarks/sync_cost.py --previous BASE/dist --candidate GUARDED/dist --project typescript --raw PRIVATE.jsonl`. Same Blood launcher as the pause checkpoint; local workers SHA-256 `08874b0367b41d218a43a2d6fb711d66ef9a9a2af331cbac80d8c785cd6411d2` (ed33c1b rebuild) and `4105b953ed159e48b1ac3e10f095ebb7a51d3160af6b220b9e7a249dfbdb559d`. The rebuilt baseline is not the pause binary.
+
+## Declaration-only refresh
+
+[ADR 087](../docs/adr/087.md) retains nonlexical calls only after proving the extraction delta and its possible uses are isolated. It does not skip module binding, parsing, the source scans or lexical invalidation. In the 40-importer fixture the previous worker hit the trigger protecting unchanged receivers. The new path preserved them, including two identical direct calls per importer, and matched clean rebuilds through add, rename, delete, re-add and export loss. An injected publication failure left all prior graph rows intact; retry matched a rebuild. A separate set covered namespace calls, star conflicts, aliasing and competing factory calls.
+
+Uninstrumented macOS ARM64 development pair, same Blood launcher as above, worker SHA-256 `45e2599c12466be0279b9cc87bc136a9e6d45efb484f40683f5d349c3d839aeb`. [Full-overlap replay](stress-v61-leaf.csv): all 30 edits correct, below two seconds and covered throughout by two builds and two indexing jobs. All eight readers survived and 3/3 rebuilds matched. Median 730.343 ms, p95 1,118.091 ms, maximum 1,162.498 ms. The raw audit and a second check of the job IDs and binary hashes agreed. The outer zsh wrapper tried to assign its read-only `status` after the harness finished; use a different variable when collecting exit codes. Do not compare this timing directly with the old instrumented profile.
+
+[Standard matrix](edits-v61-leaf.csv): 270/270 correct and timely, 30/30 separately in all nine cells, 9/9 rebuilds, maximum 614.873 ms. The raw logs were independently rescored with `edit_score.py --percentiles` after the same exit-code collection mistake. Unpaired against the [pause replay](edits-v61-replay.csv), dense Microsoft median fell from 793.644 to 576.358 ms. Linked one-reader Excalidraw median rose 132.809 → 136.178 ms, its p95 rose 145.224 → 148.150 ms and Microsoft maximum rose 165.841 → 167.124 ms. These are signals for matched probes, not causal estimates. Do not pool linked and dense results.
+
+[Original staggered stress](stress-v61-leaf-staggered.csv), same uninstrumented build: 30/30 correct, timely and covered under the original one-of-each policy, 3/3 rebuilds, all clients operational, median 787.460 ms, p95 860.673 ms, maximum 911.869 ms. This separate control cannot qualify the two-of-each workload.
+
+[Ten alternating explicit-sync pairs](sync-v61-leaf.csv) against 8bc5392, same 213-importer Microsoft workload and `sync_cost.py` command as above. All markers and graphs matched. Median elapsed 531.495 → 385.624 ms (−27.4%, paired 95% ratio 0.707–0.731); CPU 525.588 → 374.547 ms (−28.7%, 0.699–0.718). **Regressions:** sampled RSS rose 41,566,208 → 42,901,504 bytes (+3.2%, ratio 1.024–1.044); median database-directory bytes rose 16,384 (+0.024%). The proof copies the edited file's facts and republishes dirty lexical rows. No new persistent table exists. Investigate the cost separately; sampling every 100 ms does not establish peak RSS. Keep the latency gain for #27, not as evidence for #35.
+
+[Full-overlap repeat](stress-v61-leaf-repeat.csv), same pair: 30/30 correct, timely and fully covered, all readers operational, 3/3 rebuilds, median 1,008.578 ms, p95 1,585.276 ms, maximum 1,683.772 ms. Despite both passes, the second run's slowest edit left only 316 ms of margin. Reproduce in a disposable, offline environment with both oracle pins as above: run `python3 -B benchmarks/stress.py --oracle DEV --node NODE24 --bin-dir CANDIDATE/dist --maximum-load` twice, separately, and once without the last flag for the staggered control. Use the pinned release CLI copy on PATH, not a live service. The harness must retain its per-reader timings and job IDs. Longer sessions and broader edit shapes remain open.
+
+## Linked edit check on 15466d2
+
+[Both starting orders](linked-v61-leaf.csv), uninstrumented ed33c1b rebuild vs 15466d2, eight readers. All four 30-edit streams per build passed. For Excalidraw removals the candidate/previous median elapsed ratios were 0.987 and 1.034, CPU 1.012 and 1.084. Microsoft additions: elapsed 1.013 and 1.004, CPU 1.020 and 1.005. Every paired interval for these two actions included equality. Neither a win nor a resolved #41.
+
+A Microsoft deletion slowdown appeared only with the earlier build first: 221.527 → 227.601 ms (ratio interval 1.015–1.055). Candidate-first: 220.859 → 221.123 ms (0.985–1.027). Both deletion p95s rose. Excalidraw rename benefited in only one order. Investigate verification and scheduling separately; these linked changes are not the single-file dense declaration case.
+
+Run `python3 -B benchmarks/fresh_cost.py --linked --clients 8 --project typescript --previous BASE --candidate NEXT`, reverse the binaries, then repeat for `excalidraw`. Use `benchmarks/linked_recheck.py --previous BASE --candidate NEXT --pair FORWARD REVERSE` with a separate pair of evidence directories for each project.
+
+## Format 63 edit replay
+
+The TypeScript extractor changed after the declaration-delta tests. Rechecked a7e030c on macOS ARM64, uninstrumented launcher SHA-256 `f117c62eec7e83bcab0f7509036fa55f4a7b8a60a564ee8c0820ee60eab2f3e9`, worker `8aab0756bf13c39f7d25c50801107c3b9e9aad20aef1c085ec12c02d19a9121f`. Run the [same isolated stress command](#declaration-only-refresh) with `--maximum-load`, then separately `python3 -B benchmarks/edit_matrix.py --bin-dir CANDIDATE/dist`.
+
+[Full overlap](stress-v63-parameters.csv): 30/30 Microsoft edits correct and below two seconds, 3/3 rebuilds. Median 729.115 ms, p95 1,081.842 ms, maximum 1,088.148 ms (rename). Rechecked both binary identities, every reader record and the intersection of live build and index job IDs across each edit's samples. All eight readers stayed connected. Every edit retained two builds and two indexing jobs. This one run does not establish a speedup over the two earlier passes or replace the separate staggered control.
+
+[Standard matrix](edits-v63-replay.csv): 30/30 in each cell, 270/270 overall, 9/9 dense rebuilds. Maximum 597.214 ms on dense Microsoft edits. Against [15466d2](edits-v61-leaf.csv), eight of nine medians fell. Microsoft linked eight-reader median rose 223.462 → 225.529 ms. All three eight-reader linked p95s rose (CodeGraph +1.227, Microsoft +7.553, Excalidraw +1.098 ms); the slowest actions were rename, deletion and addition respectively. Dense Excalidraw p95 rose 1.115 ms while its median and maximum fell. These unpaired observations do not isolate extractor cost. Keep #41 open, particularly the recurring Microsoft deletion tail.
+
+[Separate staggered run](stress-v63-staggered.csv), same pair without `--maximum-load`: all eight readers operational, 30/30 correct, timely and covered by at least one continuously running job of each kind, 3/3 rebuilds. Median 769.954 ms, p95 854.232 ms, maximum 915.851 ms (+3.982 ms versus the unpaired 15466d2 maximum). These are development controls, not evidence of sustained reliability.
+
+## Linked reader path probe on format 64
+
+On macOS ARM64, de87965, a four-second `sample` trace at a 1 ms interval on one of the eight disposable Microsoft readers showed 1,156/3,007 main-thread samples inside source reads, 640 in canonicalization, and 389 in working-directory lookup. These stacks overlap; they are neither independent costs nor percentages of CPU time. All 30 edits were correct and all clients stayed connected. Do not score the profiled latency.
+
+**Rejected.** Using the known absolute path for canonicalization avoided repeated relative resolution but added descriptor and canonical-target metadata comparisons. That experiment retained relative opens, full hashes and both scan passes. In a separate [alternating diagnostic](linked-v64-path-probe.csv), both workers passed all 30 edits. Candidate/previous median elapsed ratios for addition, rename and deletion were 0.993, 1.006 and 0.979; CPU ratios 0.997, 1.006 and 1.010. All six intervals included equality. Rename p95 rose 235.012 → 238.164 ms. Do not infer a regression or gain from a single starting order. No second batch warranted. The alternate path is not in the product. Keep #41 open. Do not remove identity checks to rescue a timing result.
+
+Reproduce with `python3 -B benchmarks/fresh_cost.py --linked --clients 8 --project typescript --previous BASE/dist --candidate PROBE/dist`. Launcher SHA-256 as in the [format-63 replay](#format-63-edit-replay), [baseline worker](DEPTH.md#dart-construction-sites-on-format-64), experimental worker `cc7e6093ddb5b4e119a616a4d31c2a3a356c56a58f470c7998ac9b1624460b39`. The unshipped source, profile, binaries and paired logs are local, indexed by `.build/linked64/manifest.json`.
+
+## Format 66 maximum load
+
+[Load rows](stress-v66-locals.csv). Both TS/JS scope changes affect extraction, so we replayed the 213-importer Microsoft workload without instrumentation on macOS ARM64. Same launcher and [maximum-load command](#format-63-edit-replay), worker SHA-256 `2c150353cecd8b7766bb2f4065de6de81bb9765e57ce79b387a0ab5d6c20a15b`. All 30 edits were correct and timely. The audit verified job identity overlap for two builds and two indexing jobs across every edit, per-reader responses, binary hashes and 3/3 rebuilds. All eight readers remained connected.
+
+Median 768.918 ms, p95 1,044.177 ms and maximum 1,059.441 ms. Against the separate format-63 pass the median rose 39.803 ms while both tails fell. No paired speed claim. This check is neither sustained development nor the full standard or staggered matrix for the new build.
+
+## Format 68 edit replay
+
+The [receiver changes](RECEIVERS.md#asserted-selections-and-factory-results-on-format-68) affect extraction and resolution, so we replayed all nine cells on the uninstrumented macOS ARM64 pair. Use the [format-63 procedure](#format-63-edit-replay) with the matching binaries. The [standard matrix](edits-v68-replay.csv) passed 30/30 separately and 270/270 overall, plus 9/9 dense rebuilds. The slowest edit was a CodeGraph dense rename, 985.721 ms. Rescoring all nine raw streams reproduced the CSV byte for byte. All medians, p95s and maxima were higher than the unpaired format-63 matrix. The eight-reader linked medians rose by 66–100 ms, versus 3–6 ms with one reader.
+
+### Linked checks in both orders
+
+[Alternating comparisons](linked-v68-replay.csv) used the same format-63 and format-68 binary identities as those two matrices, eight readers, ten paired edits per action per order. All 120 edits per binary across Microsoft TS and Excalidraw were timely, correct and connected. The standard matrix's large eight-reader shifts did not reproduce as paired median differences. That does not clear #41:
+
+- Microsoft additions: candidate/previous median elapsed ratios 0.985 and 1.004; CPU 0.960 and 1.010. Both p95s rose for both metrics. Elapsed p95 went from 286.937 to 301.608 ms with 63 first and 293.113 to 321.149 ms with 68 first. Deletions improved on both elapsed medians, with only the first order excluding equality.
+- Excalidraw deletions: 1.031 elapsed and 1.100 CPU with 63 first, both paired intervals above equality. Reversing the start gave 0.997 and 1.017, both inconclusive. Both deletion tails rose. Excalidraw addition CPU increased 7.1% with 68 first, not confirmed in the other order. Its elapsed p95 rose in both orders, reaching 450.163 ms with 68 first.
+- Rename median intervals included equality. Elapsed p95 rose only when 63 ran first. Excalidraw rename CPU p95 rose in both orders. With ten observations, nearest-rank p95 is the maximum. These short comparisons flag risks, not stable production tails.
+
+Repeat [both starting orders](#linked-edit-check-on-15466d2) with the two versions above. The edited linked probe is a small synthetic dependency, not an asserted selection. Measure reader verification separately from changed-file extraction before attributing these differences to resolver work. The CPU metric covers the client group, not just the writer. These are internal comparisons, not evidence against either CodeGraph pin.
+
+### Maximum load failed on format 68
+
+[Failure retained](stress-v68-assertions.csv). On the same uninstrumented binary, with the offline copy of the pinned release CLI, 30/30 edits had two builds and two indexing jobs throughout. All eight readers stayed operational, all answers were correct and 3/3 rebuilds matched. Only **20/30** met the strict deadline. Median 1,613.218 ms, p95 2,822.049 ms, maximum 2,842.961 ms. The harness rejected this run. Rechecking binary hashes, job intersections, per-reader durations and the raw audit reproduced the failure.
+
+Three additions, four renames and three removals missed. On nine of the ten misses even the fastest reader crossed two seconds. On the other, seven of eight crossed it. The separate dependency check cost at most 68.923 ms across the run. Neither that check nor one slow reader explains the failures. Isolate shared writer time from contention during the eight content scans. The earlier format-66 pass was not a matched comparison. Do not attribute this to assertions, scheduling or SQLite without phase evidence. The staggered run was not repeated for this failing candidate.
+
+## Value-only leaf binding
+
+[ADR 099](../docs/adr/099.md) · [Paired sync](sync-v70-values.csv)
+
+On format 70, macOS ARM64, an offline instrumented run of the 213-importer
+Microsoft TypeScript case materialized 16,128 annotation targets on addition,
+16,127 on rename and 16,127 on removal. Binding the import stream cost
+31.152, 31.324 and 32.181 ms, respectively. These are unloaded phase
+measurements, not writer wait or full freshness times. The probe counts
+the rows in the temporary type table at the end of the binding pass.
+The retained reader and factory relationships do not use that table.
+
+The candidate skips those lookups only when the declaration-only proof
+succeeds. It still rebuilds value bindings and handles type-only exclusions.
+The two uninstrumented workers matched on ten alternating explicit-sync
+pairs. Median time fell 390.72 → 365.21 ms (−6.5%, paired 95% bootstrap
+ratio 0.913–0.943); CPU fell 378.83 → 354.44 ms (−6.4%, 0.919–0.946).
+Sampled RSS fell 42,770,432 → 42,205,184 bytes at a 100 ms sample interval.
+Index bytes stayed at 67,235,840. A sampled RSS change is not a bound
+on peak memory. This is a comparison to 939ba6f, not a peer speed claim.
+
+Reproduce with `python3 -B benchmarks/sync_cost.py --previous BASE/dist --candidate CANDIDATE/dist --project typescript --raw PRIVATE.jsonl`.
+Same launcher SHA-256 `363974a10ded6c6c3439eb31b295d82071070c3cca7d495893a978cd949cc9fb`.
+Baseline worker `7d8c8bf864ec434562353d7385b9f10c6ec3bd6bc70c180b2f4bc33c97c51828`,
+candidate `8b8fd3e4e7fd3f04ae1fe7790e4f35b22a22593566a18b03bcef3503728f09fa`.
+No change to the format, client protocol or either source-consistency pass.
+
+### Uninstrumented freshness replay
+
+The same macOS ARM64 pair ran these workloads serially. Each row has
+30/30 timely and correct answers, all eight readers still connected,
+3/3 dense rebuild comparisons and 30/30 edits with the specified load
+throughout. Times include the dependency check. The p99 is the maximum
+at this sample size.
+
+| Microsoft TS dense edits | Jobs required (builds × indexes) | Median ms | p95 ms | Max ms |
+|---|---:|---:|---:|---:|
+| [Maximum](stress-v70-values.csv) | 2 × 2 | 754.663 | 1,169.858 | 1,170.278 |
+| [Maximum repeat](stress-v70-values-repeat.csv) | 2 × 2 | 926.226 | 1,369.259 | 1,395.550 |
+| [Staggered](stress-v70-values-staggered.csv) | ≥1 × ≥1 | 831.798 | 908.609 | 976.869 |
+
+Between the two maximum runs, the [standard matrix](edits-v70-replay.csv)
+passed 30/30 in every cell, 270/270 overall and 9/9 rebuilds. The slowest
+edit took 556.044 ms. Every median and p95 was below the separate
+[format-68 sample](edits-v68-replay.csv), including linked edits that
+cannot benefit from this change. Do not attribute those differences to
+the optimization. The earlier [loaded failure](#maximum-load-failed-on-format-68)
+remains relevant: even these two successes differ by 172 ms at the median.
+Keep #41 paired tail checks and #27 sustained development open.
+
+Use the [standard runner](edit_matrix.py) and [stress runner](stress.py)
+with the candidate's `--bin-dir`, pinned development checkout via
+`--oracle` for stress, and `--maximum-load` only for the two maximum runs.
+Rescoring all nine standard streams reproduced the same cells. The stress
+audit checked each client's timings, binary identities and continuous job
+IDs separately. Local raw records: `.build/values70/`. These are development
+checks, not a Linux comparison or a qualified distribution.
+
+[Cold row comparison](equivalence-v70-values.csv) against 939ba6f matched
+all eight table multisets across 1,233 application files and the 211-file
+matrix. The 19 matrix diagnostics were unchanged. Fresh application
+database object sizes, payloads and unused bytes matched. This does not
+settle upgraded index growth or LEAF-COST. In the [workspace
+replay](WORKSPACES.md#format-58-replay) both workers found 1,540/1,540
+positive sites, added 4,627 calls and lost none after mapping. The call
+inventories matched byte for byte before, after, on clean rebuild and
+after removing the mapping. The 109 multi-target lines still require
+separate precision evidence.
+
+## Format 146 recovery and load replay
+
+On macOS ARM64, [077120c](https://github.com/RobLe3/bloodgraph/commit/077120c50b2b013aebe2f7c12eec07a5c764e99e)
+passed the local #27 checks with uninstrumented executables. The earlier
+format 68 result (20/30 on time, 2,842.961 ms maximum) remains a failure.
+These samples do not isolate the effect of any single change.
+
+| Sequence | Correct and below 2 s | Rebuilds | Median ms | p95 ms | Maximum ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [Maximum, first](stress-v146-first.csv) | 30/30 | 3/3 | 736.126 | 1,001.220 | 1,187.165 |
+| [Standard, nine cells](edits-v146-replay.csv) | 270/270 | 9/9 | per cell | per cell | 1,043.410 |
+| [Maximum, repeat](stress-v146-repeat.csv) | 30/30 | 3/3 | 1,006.960 | 1,672.541 | 1,910.579 |
+| [Staggered](stress-v146-staggered.csv) | 30/30 | 3/3 | 958.329 | 1,283.624 | 1,349.375 |
+
+Every standard cell passed 30/30. Each maximum-load edit overlapped two
+compiler builds and two indexing jobs from start to finish. The separate
+staggered gate requires one of each. Eight connected readers queried
+Microsoft TypeScript after each mutation. No wrong answer, stale reply or
+lost reader was observed. The slowest repeat rename left just 89.421 ms
+before the deadline. The fastest reader also took over 1.79 s.
+
+**Keep #41 open.** Compared with the unpaired format 141 run, eight of
+nine standard medians and every p95 and maximum rose. The slowest standard
+edit was a dense CodeGraph rename. [By action](drift-v141-v146.csv), the
+eight-reader median rose 23.7% for linked TypeScript additions and 6.9%
+for Excalidraw deletions (10 observations per action). Test both starting
+orders before attributing these changes to code.
+
+**Interrupted writers.** A separate [local recovery test](recovery-v146-writers.csv)
+stopped a disposable sync, index or fresh-session writer after at least
+1 MiB of uncommitted WAL. SQLite integrity, rollback, stale rejection and
+an unrelated sentinel were checked. The same eight preconnected fresh MCP
+clients recovered without manual sync in each case (24/24 answers, at
+most 48.717 ms per group). Each group then saw 300 same-size, same-mtime
+edits: 7,200/7,200 replies, 96.638 ms worst edit and three matching final
+rebuilds. Removing automatic refresh in a disposable copy failed all three
+recovery cases as expected. This one-file test ran separately, not under
+compiler load or during an all-day pilot.
+
+Reproduce in a disposable checkout with the pinned sources, the release
+CodeGraph launcher on PATH, isolated home and prepared input manifests.
+Run sequentially. Put the tested pair in dist for the recovery tests.
+Use a fresh output directory and retain the path printed by each stress run.
+
+```sh
+python3 -B benchmarks/edit_matrix.py --bin-dir dist --evidence "$OUT/raw" > "$OUT/standard.csv"
+python3 -B benchmarks/edit_score.py --percentiles --bin-dir dist "$OUT"/raw/*.jsonl
+python3 -B benchmarks/stress.py --oracle "$BUILDS/development" --node "$NODE24" --bin-dir dist --maximum-load > "$OUT/first.csv"
+python3 -B benchmarks/stress_review.py "$RAW" --mode maximum --bin-dir dist --launcher "$(command -v codegraph)"
+python3 -B tests/crash_recovery.py --sustained
+```
+
+Repeat maximum load with a different output path. For staggered, omit
+`--maximum-load` and review with `--mode staggered`. The reviewer checks
+the binary pair, release launcher, timing records, job IDs at both edit
+boundaries and final score, not just CSV pass flags. Local raw records:
+`.build/load146/`. SHA-256 launcher
+`70782be55fb33baba4dcc00dac2277e701d253b6f2843dede783cc73bc28e182`,
+worker `5d84f032a55759d6902dc8510242171eedc0b6dbd02cb42fcd1642bb394a1a4f`.
+These are development checks, not independent distribution qualification.

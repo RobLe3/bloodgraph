@@ -1,23 +1,35 @@
 // SQLite and kernel adapter. Query policy and presentation belong to the Blood client.
 mod ancestry;
 mod bridge;
+mod c_linkage;
 mod component;
 mod context;
+mod dart;
 mod delphi;
+mod pascal;
 mod dispatch;
+mod dotnet;
 mod evidence;
 mod extract;
 mod jsdoc;
+mod leaf;
 mod listing;
+mod lua;
 mod modules;
 mod namespace_alias;
 mod next;
 mod node;
+mod objc;
+mod php;
+mod python;
+mod r_env;
 mod resolve;
 mod routes;
 mod ruby;
 mod rust;
 mod snapshot;
+mod solidity;
+mod workspace;
 use rusqlite::{params, Connection, OpenFlags};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -27,7 +39,8 @@ use std::{
     path::{Component, Path},
 };
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
-const INDEX_VERSION: i32 = 57;
+const INDEX_VERSION: i32 = 148;
+const FIRST_OWNED_INDEX: i32 = 59;
 const SCHEMA: &str = concat!(
     include_str!("schema.sql"),
     include_str!("indexes.sql"),
@@ -41,6 +54,17 @@ fn language(p: &str) -> Option<&'static str> {
         "js" | "cjs" | "mjs" => Some("javascript"),
         "jsx" => Some("jsx"),
         "py" => Some("python"),
+        "ml" | "mli" => Some("ocaml"),
+        "sh" | "bash" => Some("bash"),
+        "f90" | "f95" | "f03" | "f08" | "f18" | "F90" | "F95" | "F03" | "F08" | "F18" => Some("fortran"),
+        "ex" | "exs" => Some("elixir"),
+        "fs" => Some("fsharp"),
+        "hs" => Some("haskell"),
+        "jl" => Some("julia"),
+        "zig" => Some("zig"),
+        "clj" => Some("clojure"),
+        "pm" | "pl" => Some("perl"),
+        "tcl" => Some("tcl"),
         "go" => Some("go"),
         "java" => Some("java"),
         "ets" => Some("arkts"),
@@ -133,7 +157,8 @@ fn source(path: &str) -> Res<String> {
     read_source(&std::env::current_dir()?, path, &mut buf)?;
     Ok(buf)
 }
-fn discover() -> Res<(Vec<String>, HashSet<String>)> {
+fn discover() -> Res<(Vec<String>, HashSet<String>, workspace::Entries)> {
+    let mut metadata = HashSet::new();
     let mut frameworks = HashSet::new();
     let mut paths = Vec::new();
     let walker = ignore::WalkBuilder::new(".")
@@ -173,6 +198,9 @@ fn discover() -> Res<(Vec<String>, HashSet<String>)> {
             .strip_prefix(".")?
             .to_str()
             .ok_or("non-UTF8 path")?;
+        if workspace::metadata(p) {
+            metadata.insert(p.to_owned());
+        }
         if next::activates(p) {
             frameworks.insert(p.rsplit_once('/').map_or("", |(dir, _)| dir).to_owned());
         }
@@ -181,10 +209,12 @@ fn discover() -> Res<(Vec<String>, HashSet<String>)> {
         }
     }
     paths.sort();
-    Ok((paths, frameworks))
+    let entries = workspace::derive(&paths, &metadata)?;
+    Ok((paths, frameworks, entries))
 }
-// Keep the writer single-threaded and deterministic. Each parser may hold
-// only one pending file. Dropping all receivers releases senders on rollback.
+// Single ordered writer. A lane can get ahead by at most eight small
+// results (1 MiB of payload). For larger results wait until the writer
+// takes ownership before parsing more. Drop both channels on rollback.
 fn load(
     paths: &[String],
     full: bool,
@@ -200,27 +230,35 @@ fn load(
     };
     if count == 0 {
         for p in paths {
-            visit(p, extract::Parsed::read(p))?;
+            visit(p, extract::Parsed::read(p)?)?;
         }
         return Ok(());
     }
     std::thread::scope(|scope| {
         let mut receivers = Vec::new();
         for offset in 0..count {
-            let (send, recv) = std::sync::mpsc::sync_channel(0);
+            let (send, recv) = std::sync::mpsc::sync_channel(8);
+            let (resume, wait) = std::sync::mpsc::sync_channel(0);
             std::thread::Builder::new()
                 .stack_size(8 * 1024 * 1024)
                 .spawn_scoped(scope, move || {
                     for p in paths.iter().skip(offset).step_by(count) {
-                        if send.send(extract::Parsed::read(p).prepare(p)).is_err() {
+                        let parsed = extract::Parsed::read(p).map(|file| file.prepare(p));
+                        let large = parsed.as_ref().map_or(true, |r| r.retained() > 128 * 1024);
+                        if send.send((parsed, large)).is_err() || (large && wait.recv().is_err()) {
                             break;
                         }
                     }
                 })?;
-            receivers.push(recv);
+            receivers.push((recv, resume));
         }
         for (i, p) in paths.iter().enumerate() {
-            visit(p, receivers[i % count].recv()?)?;
+            let (recv, resume) = &receivers[i % count];
+            let (parsed, large) = recv.recv()?;
+            if large {
+                resume.send(())?;
+            }
+            visit(p, parsed?)?;
         }
         Ok(())
     })
@@ -246,6 +284,9 @@ fn index(tx: rusqlite::Transaction<'_>, full: bool, automatic: bool) -> Res<Valu
     )? {
         tx.execute_batch("ALTER TABLE symbols ADD COLUMN end_col INTEGER NOT NULL DEFAULT 0")?;
     }
+    if tx.pragma_query_value(None, "user_version", |r| r.get::<_, i32>(0))? != INDEX_VERSION {
+        record_project(&tx)?;
+    }
     tx.pragma_update(None, "user_version", INDEX_VERSION)?;
     let old: std::collections::HashMap<String, String> = tx
         .prepare("SELECT path,hash FROM files")?
@@ -263,8 +304,13 @@ fn index(tx: rusqlite::Transaction<'_>, full: bool, automatic: bool) -> Res<Valu
     if imported {
         tx.execute_batch("DROP TABLE imported_snapshot;")?;
     }
-    let (paths, roots) = discover()?;
+    let (paths, roots, entries) = discover()?;
+    let remap = workspace::stored(&tx)? != entries;
+    if remap {
+        workspace::replace(&tx, &entries)?;
+    }
     let mut changed = HashSet::new();
+    let mut snapshot = false;
     load(&paths, full, |p, mut parsed| {
         let lang = parsed.lang;
         let hash = std::mem::take(&mut parsed.hash);
@@ -275,6 +321,17 @@ fn index(tx: rusqlite::Transaction<'_>, full: bool, automatic: bool) -> Res<Valu
         let reuse = !full
             && old.contains_key(p)
             && matches!(lang, "typescript" | "tsx" | "javascript" | "jsx");
+        if reuse
+            && changed.len() == 1
+            && paths.len() > 32
+            && paths.len() == old.len()
+            && !remap
+            && entries.is_empty()
+            && roots.is_empty()
+            && matches!(lang, "typescript" | "tsx")
+        {
+            snapshot = leaf::snapshot(&tx, p)?;
+        }
         if !fresh {
             forget(&tx, p, reuse)?;
         }
@@ -313,16 +370,35 @@ fn index(tx: rusqlite::Transaction<'_>, full: bool, automatic: bool) -> Res<Valu
             changed.insert(p.clone());
         }
     }
+    // Workspace imports are not part of the relative-component closure.
     if full
+        || remap
+        || (!entries.is_empty() && !changed.is_empty())
         || (!changed.is_empty()
             && !modules::isolated(&tx, &old, &paths, &changed)?
             && !component::refresh(&tx, &old, &paths, &changed)?)
     {
-        resolve::refresh(&tx, &paths, full)?
+        let lexical_only =
+            snapshot && changed.len() == 1 && leaf::eligible(&tx, changed.iter().next().unwrap())?;
+        if lexical_only {
+            resolve::refresh_leaf(&tx, &paths, &changed)?;
+        } else {
+            resolve::refresh(&tx, &paths, full, &changed)?
+        }
+    }
+    if snapshot {
+        tx.execute_batch("DROP TABLE temp.before_symbols; DROP TABLE temp.before_edges;
+         DROP TABLE temp.before_refs; DROP TABLE temp.before_static_members; DROP TABLE IF EXISTS temp.leaf_ids;")?;
     }
     let previous = next::stored(&tx)?;
-    if roots != previous || (!roots.is_empty() && (full || !changed.is_empty())) {
-        next::refresh(&tx, &paths, &roots, full || roots != previous, &changed)?;
+    if roots != previous || (!roots.is_empty() && (full || remap || !changed.is_empty())) {
+        next::refresh(
+            &tx,
+            &paths,
+            &roots,
+            full || remap || roots != previous,
+            &changed,
+        )?;
     }
     let mut report = status(&tx)?;
     if automatic && report["incomplete"] != 0 {
@@ -357,12 +433,51 @@ fn status(db: &Connection) -> Res<Value> {
         "calls":n("SELECT count(*) FROM edges WHERE kind IN ('calls','callback_calls')")?,
         "incomplete":n("SELECT count(*) FROM files WHERE error<>''")?
     });
+    if n("SELECT EXISTS(SELECT 1 FROM files WHERE lang='python')")? != 0 {
+        result["callCoverage"] = json!({
+            "exhaustive": false,
+            "warning": "Python calls may be unresolved. An empty caller list does not prove non-use."
+        });
+    }
     if n("SELECT count(*) FROM sqlite_schema WHERE name='imported_snapshot'")? != 0 {
         result["origin"] = json!("codegraph");
         result["next_sync"] = json!("full rebuild");
+    } else if let Some(coverage) = result.get_mut("callCoverage") {
+        coverage["unresolvedPythonImportCalls"] =
+            json!(n("SELECT unresolved FROM python_coverage WHERE slot=1")?);
     }
     Ok(result)
 }
+// Explicit CLI scan only. Use the same eligibility, metadata and byte
+// checks as sync, never infer deletions from an unreadable directory.
+fn pending_status(db: &Connection) -> Res<Value> {
+    use rusqlite::OptionalExtension;
+    let mut report = status(db)?;
+    let (paths, roots, entries) = discover()?;
+    let root = std::env::current_dir()?;
+    let mut buf = String::new();
+    let mut added = 0usize;
+    let mut modified = 0usize;
+    let mut lookup = db.prepare("SELECT hash FROM files WHERE path=?")?;
+    for path in &paths {
+        read_source(&root, path, &mut buf)
+            .map_err(|e| format!("cannot verify source {path:?}: {e}"))?;
+        let old: Option<String> = lookup.query_row([path], |row| row.get(0)).optional()?;
+        match old {
+            None => added += 1,
+            Some(hash) if hash != digest(buf.as_bytes()) => modified += 1,
+            _ => {}
+        }
+    }
+    let previous: usize = db.query_row("SELECT count(*) FROM files", [], |r| r.get(0))?;
+    report["pendingChanges"] = json!({
+        "added": added, "modified": modified, "removed": previous - (paths.len() - added)
+    });
+    report["resolutionChanged"] =
+        json!(workspace::stored(db)? != entries || next::stored(db)? != roots);
+    Ok(report)
+}
+
 // The only name index has NOCASE collation. Use it to find candidates
 // and keep the binary equality check: scan and Scan are different names.
 const EXACT: &str = "((s.name=?1 COLLATE NOCASE AND s.name=?1) OR s.id=?1 OR s.q=?1)";
@@ -555,6 +670,48 @@ fn rows_filtered(
     }
     Ok(Value::Array(out))
 }
+// Keep a local provenance check, not an absolute path or a global registry.
+// A moved database is not a trusted import. Roots can be renamed on Unix.
+fn project_identity() -> Res<String> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let root = fs::metadata(".")?;
+        Ok(digest(
+            format!("unix:{}:{}", root.dev(), root.ino()).as_bytes(),
+        ))
+    }
+    #[cfg(not(unix))]
+    {
+        let root = std::env::current_dir()?;
+        let path = root.to_str().ok_or("non-UTF8 workspace")?;
+        Ok(digest(
+            format!("path:{}", path.replace('\\', "/")).as_bytes(),
+        ))
+    }
+}
+
+fn record_project(db: &Connection) -> Res<()> {
+    db.execute(
+        "INSERT INTO project_identity(slot,owner) VALUES(1,?) ON CONFLICT(slot) DO NOTHING",
+        [project_identity()?],
+    )?;
+    check_project(db)
+}
+
+fn check_project(db: &Connection) -> Res<()> {
+    use rusqlite::OptionalExtension;
+    let owner: String = db
+        .prepare_cached("SELECT owner FROM project_identity WHERE slot=1")?
+        .query_row([], |r| r.get(0))
+        .optional()?
+        .ok_or("missing workspace owner; restore the original index or use a clean copy")?;
+    if owner != project_identity()? {
+        return Err("workspace mismatch; restore the original index or use a clean copy".into());
+    }
+    Ok(())
+}
+
 fn open(write: bool, create: bool) -> Res<(Connection, i32)> {
     let dir = Path::new(".bloodgraph");
     if create && !dir.exists() {
@@ -595,6 +752,11 @@ fn schema_version(db: &Connection, write: bool) -> Res<i32> {
     if version != INDEX_VERSION && !(write && (0..INDEX_VERSION).contains(&version)) {
         return Err("unsupported index version".into());
     }
+    // Owned formats must prove identity before any DDL or owner insertion,
+    // including explicit upgrades and a writer that waited for its lock.
+    if version >= FIRST_OWNED_INDEX {
+        check_project(db)?;
+    }
     Ok(version)
 }
 
@@ -625,6 +787,7 @@ fn read_snapshot(
         "compat_graph" => node::graph(db, q),
         "compat_files" => listing::select(db, q),
         "status" => status(db),
+        "status_changes" => pending_status(db),
         "path" => snapshot::snapshot(db, q, target),
         "file_graph" => modules::file_graph(db),
         "files" => {
@@ -642,8 +805,8 @@ fn read_snapshot(
 fn current(db: &Connection) -> Res<bool> {
     let mut stmt = db.prepare_cached("SELECT path,hash,error FROM files ORDER BY path")?;
     let mut rows = stmt.query([])?;
-    let (paths, roots) = discover()?;
-    if next::stored(db)? != roots {
+    let (paths, roots, entries) = discover()?;
+    if workspace::stored(db)? != entries || next::stored(db)? != roots {
         return Ok(false);
     }
     // Reuse storage, not evidence. Verify every byte on each pass.

@@ -41,10 +41,26 @@ fn uses(node: Node, src: &str) -> Vec<(String, String)> {
     out
 }
 
+enum CallFact {
+    Deferred(String, usize, &'static str),
+    Local {
+        qualified: String,
+        declaration: usize,
+        site: usize,
+    },
+}
+
 // Inspect top-level statements in source order. A simple let shadows the
 // previous receiver only after its initializer. Unit constructor names
 // are hypotheses until the file graph proves the referenced struct shape.
-fn calls(node: Node, src: &str, prelude_box: bool) -> Vec<(String, usize, &'static str)> {
+fn calls<'a>(
+    node: Node<'a>,
+    src: &'a str,
+    fields: &mut Option<fields::Fields<'a>>,
+    prelude_box: bool,
+    modules: &HashSet<&str>,
+    direct_receivers: bool,
+) -> Vec<CallFact> {
     let mut out = Vec::new();
     let Some(params) = node.child_by_field_name("parameters") else {
         return out;
@@ -55,6 +71,11 @@ fn calls(node: Node, src: &str, prelude_box: bool) -> Vec<(String, usize, &'stat
     let text = |n: Node| &src[n.byte_range()];
     // A single, inline trait bound establishes an obligation, not the
     // concrete method selected at monomorphization.
+    // A statement-level attribute can remove the call before compilation.
+    // Do not infer this new path form in a potentially configured body.
+    let plain = children::eligible(node) && !text(body).contains('#');
+    let child_calls = !modules.is_empty() && plain;
+    let projections = plain && !text(params).contains('#');
     let mut bounds = HashMap::new();
     if let Some(parameters) = node.child_by_field_name("type_parameters") {
         if node
@@ -122,6 +143,11 @@ fn calls(node: Node, src: &str, prelude_box: bool) -> Vec<(String, usize, &'stat
                 types.insert(text(pat), (text(inner), "rust_box"));
             }
         }
+        if direct_receivers && child_calls && projections && ty.kind() == "scoped_type_identifier" {
+            if let Some(path) = children::parameter(text(ty), modules) {
+                types.insert(text(pat), (path, "rust_child_receiver"));
+            }
+        }
         if ty.kind() == "type_identifier" {
             if let Some(bound) = bounds.get(text(ty)) {
                 types.insert(text(pat), (*bound, "rust_bound"));
@@ -130,7 +156,18 @@ fn calls(node: Node, src: &str, prelude_box: bool) -> Vec<(String, usize, &'stat
             }
         }
     }
+    let aliases = if child_calls && text(body).contains("use") {
+        let Some(map) = children::aliases(body, src, modules) else {
+            return Vec::new();
+        };
+        map
+    } else {
+        HashMap::new()
+    };
     for statement in body.named_children(&mut body.walk()) {
+        if !aliases.is_empty() && statement.kind() == "use_declaration" {
+            continue;
+        }
         let binding = statement.kind() == "let_declaration";
         let value = if binding {
             statement.child_by_field_name("value")
@@ -145,6 +182,23 @@ fn calls(node: Node, src: &str, prelude_box: bool) -> Vec<(String, usize, &'stat
                 | "struct_item" | "const_item" | "static_item" | "mod_item" | "enum_item"
                 | "type_item" => return Vec::new(),
                 "call_expression" => {
+                    if child_calls {
+                        if let Some(f) = n
+                            .child_by_field_name("function")
+                            .filter(|f| f.kind() == "scoped_identifier")
+                        {
+                            if let Some((module, member)) = text(f).split_once("::") {
+                                let module = aliases.get(module).copied().unwrap_or(module);
+                                if modules.contains(module) && resolve::identifier(member) {
+                                    out.push(CallFact::Deferred(
+                                        format!("{module}::{member}"),
+                                        f.start_position().row + 1,
+                                        "rust_child_call",
+                                    ));
+                                }
+                            }
+                        }
+                    }
                     // Trait::method(param) names the contract, but the
                     // first argument can also prove one concrete body.
                     if let (Some(f), Some(arg)) = (
@@ -160,7 +214,7 @@ fn calls(node: Node, src: &str, prelude_box: bool) -> Vec<(String, usize, &'stat
                                 .filter(|p| p.kind() == "identifier"),
                             f.child_by_field_name("name"),
                         ) {
-                            out.push((
+                            out.push(CallFact::Deferred(
                                 format!("{ty}::{}::{}", text(owner), text(method)),
                                 f.start_position().row + 1,
                                 "rust_ufcs",
@@ -176,11 +230,38 @@ fn calls(node: Node, src: &str, prelude_box: bool) -> Vec<(String, usize, &'stat
                             f.child_by_field_name("field"),
                         ) {
                             if let Some(&(ty, relation)) = types.get(text(recv)) {
-                                out.push((
-                                    format!("{ty}::{}", text(method)),
+                                let mut key = format!("{ty}::{}", text(method));
+                                if relation == "rust_child_receiver" {
+                                    let Some(args) = n.child_by_field_name("arguments") else {
+                                        continue;
+                                    };
+                                    let arity = args
+                                        .named_children(&mut args.walk())
+                                        .filter(|v| !v.is_extra())
+                                        .count();
+                                    key.push_str(&format!("/{arity}"));
+                                }
+                                out.push(CallFact::Deferred(
+                                    key,
                                     f.start_position().row + 1,
                                     relation,
                                 ));
+                            } else if projections
+                                && matches!(recv.kind(), "field_expression" | "call_expression")
+                            {
+                                if let Some(root) = node.parent().filter(|n| !n.has_error()) {
+                                    let index = fields
+                                        .get_or_insert_with(|| fields::Fields::new(root, src));
+                                    if let Some((qualified, declaration)) =
+                                        index.target(n, recv, &types)
+                                    {
+                                        out.push(CallFact::Local {
+                                            qualified,
+                                            declaration,
+                                            site: f.start_position().row + 1,
+                                        });
+                                    }
+                                }
                             }
                         }
                     }
@@ -211,6 +292,11 @@ fn calls(node: Node, src: &str, prelude_box: bool) -> Vec<(String, usize, &'stat
             }
             locals.insert(key);
         }
+    }
+    if !aliases.is_empty() {
+        // A local import can change trait lookup too. Do not opt these
+        // bodies into the independent receiver and contract solvers.
+        out.retain(|fact| matches!(fact, CallFact::Deferred(_, _, "rust_child_call")));
     }
     out
 }
@@ -287,6 +373,8 @@ fn canonical_import(path: &str, full: String) -> Option<String> {
 // offsets. Keep them only until the same-file syntax tree is available.
 pub type Site<'a> = (&'a str, &'a str, &'a str, u32, usize);
 
+pub(super) mod children;
+mod fields;
 mod locals;
 
 pub fn supplement(db: &Connection, path: &str, src: &str, sites: &[Site<'_>]) -> Res<()> {
@@ -295,6 +383,8 @@ pub fn supplement(db: &Connection, path: &str, src: &str, sites: &[Site<'_>]) ->
         && !src.contains('.')
         && !src.contains("impl ")
         && !src.contains("struct")
+        && !src.contains("mod")
+        && !src.contains("pub")
     {
         return Ok(());
     }
@@ -303,11 +393,26 @@ pub fn supplement(db: &Connection, path: &str, src: &str, sites: &[Site<'_>]) ->
     let tree = parser.parse(src, None).ok_or("Rust parser stopped")?;
     let root = tree.root_node();
     locals::capture(db, path, src, root, sites)?;
+    let modules = children::declarations(db, path, src, root)?;
+    // A by-value trait method in scope can win before auto-borrowing
+    // for an inherent &self method. Do not guess through trait imports.
+    let direct_receivers = !modules.is_empty()
+        && !root.named_children(&mut root.walk()).any(|n| {
+            matches!(
+                n.kind(),
+                "trait_item"
+                    | "use_declaration"
+                    | "extern_crate_declaration"
+                    | "macro_invocation"
+                    | "macro_definition"
+            ) || n.kind() == "impl_item" && n.child_by_field_name("trait").is_some()
+        });
     let text = |n: Node| &src[n.byte_range()];
     let mut insert = db.prepare_cached("INSERT INTO refs VALUES(?,?,?,?,?)")?;
     let mut lookup = db.prepare_cached(
         "SELECT min(id) FROM symbols WHERE path=? AND q=? AND start=? HAVING count(*)=1",
     )?;
+    let mut fields = None;
     let prelude_box = src.contains("Box")
         && !src.contains("no_implicit_prelude")
         && !src.contains("no_std")
@@ -365,20 +470,40 @@ pub fn supplement(db: &Connection, path: &str, src: &str, sites: &[Site<'_>]) ->
                 let Some(name) = n.child_by_field_name("name") else {
                     continue;
                 };
-                let refs = calls(n, src, prelude_box);
+                let refs = calls(n, src, &mut fields, prelude_box, &modules, direct_receivers);
                 if refs.is_empty() {
                     continue;
                 }
                 let mut ids = lookup.query(params![path, text(name), line])?;
                 if let Some(id) = ids.next()? {
-                    for (target, site, relation) in refs {
-                        insert.execute(params![
-                            path,
-                            id.get::<_, String>(0)?,
-                            target,
-                            relation,
-                            site
-                        ])?;
+                    let caller = id.get_ref(0)?.as_str()?;
+                    for fact in refs {
+                        match fact {
+                            CallFact::Local {
+                                qualified,
+                                declaration,
+                                site,
+                            } => {
+                                // This proof depends only on this file. Keep multiplicity
+                                // and publish in the same savepoint as its declarations.
+                                db.prepare_cached(
+                                    "INSERT INTO edges SELECT ?1,?2,min(id),'calls',?3,0
+                                     FROM symbols INDEXED BY sym_q
+                                     WHERE path=?1 AND q=?4 AND start=?5 AND kind='method'
+                                     HAVING count(*)=1",
+                                )?
+                                .execute(params![
+                                    path,
+                                    caller,
+                                    site,
+                                    qualified,
+                                    declaration
+                                ])?;
+                            }
+                            CallFact::Deferred(target, site, relation) => {
+                                insert.execute(params![path, caller, target, relation, site])?;
+                            }
+                        }
                     }
                 }
             }

@@ -1,0 +1,33 @@
+{"archive": "5caa37e579a6c8cc9abc1690f03610f1d51b5edc0eb0136405bca9f15b0a3d42", "pins": {"release": "1dd70eb2f9987e2110f8962557f467f6107a94ae", "development": "84428f9836c126e8fff812c0e4bb592d0bc3f13f"}, "workers": {"baseline": "9dcadef3da4843f5cd7c4db0dd79c9a9b6105d589fb10a188dee0031d62d37dc", "bloodgraph": "6e103a47e6328d5e735e0e769dfafedc6c44c48c0b897cef1fe725e01c9ecfa8"}}
+{"language": "Go", "variant": "original", "engine": "baseline", "matched": 2, "missing": [], "extra": []}
+{"language": "Go", "variant": "original", "engine": "bloodgraph", "matched": 2, "missing": [], "extra": []}
+{"language": "Go", "variant": "original", "engine": "release", "matched": 2, "missing": [], "extra": []}
+{"language": "Go", "variant": "original", "engine": "development", "matched": 2, "missing": [], "extra": []}
+{"language": "Go", "variant": "edited", "engine": "baseline", "matched": 2, "missing": [], "extra": []}
+{"language": "Go", "variant": "edited", "engine": "bloodgraph", "matched": 2, "missing": [], "extra": []}
+{"language": "Go", "variant": "edited", "engine": "release", "matched": 2, "missing": [], "extra": []}
+{"language": "Go", "variant": "edited", "engine": "development", "matched": 2, "missing": [], "extra": []}
+{"language": "Java", "variant": "original", "engine": "baseline", "matched": 2, "missing": [], "extra": []}
+{"language": "Java", "variant": "original", "engine": "bloodgraph", "matched": 2, "missing": [], "extra": []}
+{"language": "Java", "variant": "original", "engine": "release", "matched": 2, "missing": [], "extra": []}
+{"language": "Java", "variant": "original", "engine": "development", "matched": 2, "missing": [], "extra": []}
+{"language": "Java", "variant": "edited", "engine": "baseline", "matched": 2, "missing": [], "extra": []}
+{"language": "Java", "variant": "edited", "engine": "bloodgraph", "matched": 2, "missing": [], "extra": []}
+{"language": "Java", "variant": "edited", "engine": "release", "matched": 2, "missing": [], "extra": []}
+{"language": "Java", "variant": "edited", "engine": "development", "matched": 2, "missing": [], "extra": []}
+{"language": "Rust", "variant": "original", "engine": "baseline", "matched": 2, "missing": [], "extra": []}
+{"language": "Rust", "variant": "original", "engine": "bloodgraph", "matched": 2, "missing": [], "extra": []}
+{"language": "Rust", "variant": "original", "engine": "release", "matched": 2, "missing": [], "extra": []}
+{"language": "Rust", "variant": "original", "engine": "development", "matched": 2, "missing": [], "extra": []}
+{"language": "Rust", "variant": "edited", "engine": "baseline", "matched": 2, "missing": [], "extra": []}
+{"language": "Rust", "variant": "edited", "engine": "bloodgraph", "matched": 2, "missing": [], "extra": []}
+{"language": "Rust", "variant": "edited", "engine": "release", "matched": 2, "missing": [], "extra": []}
+{"language": "Rust", "variant": "edited", "engine": "development", "matched": 2, "missing": [], "extra": []}
+{"language": "Java", "variant": "mixed", "engine": "baseline", "matched": 2, "missing": [["direct", "rates/Remote.java", "fourth"], ["foreign", "rates/Remote.java", "third"]], "extra": []}
+{"language": "Java", "variant": "mixed", "engine": "bloodgraph", "matched": 4, "missing": [], "extra": []}
+{"language": "Java", "variant": "mixed", "engine": "release", "matched": 4, "missing": [], "extra": []}
+{"language": "Java", "variant": "mixed", "engine": "development", "matched": 4, "missing": [], "extra": []}
+{"language": "Go", "variant": "mixed", "engine": "baseline", "matched": 2, "missing": [["direct", "rates/remote.go", "Fourth"], ["foreign", "rates/remote.go", "Third"]], "extra": []}
+{"language": "Go", "variant": "mixed", "engine": "bloodgraph", "matched": 4, "missing": [], "extra": []}
+{"language": "Go", "variant": "mixed", "engine": "release", "matched": 4, "missing": [], "extra": []}
+{"language": "Go", "variant": "mixed", "engine": "development", "matched": 4, "missing": [], "extra": []}

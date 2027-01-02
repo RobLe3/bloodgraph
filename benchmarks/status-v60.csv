@@ -1,0 +1,7 @@
+engine,phase,added,modified,removed,exact
+bloodgraph,initial,0,0,0,1
+bloodgraph,unstaged,1,1,2,1
+release,initial,0,0,0,1
+release,unstaged,1,1,2,1
+development,initial,0,0,0,1
+development,unstaged,1,1,2,1

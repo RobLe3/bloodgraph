@@ -1,0 +1,27 @@
+{2, :local_function, Billing.Rates, :fee, :adjust, 1}
+{Billing.Rates, :__info__, 1, {:call_ext_only, 2, {:extfunc, :erlang, :get_module_info, 2}}}
+{Billing.Rates, :__info__, 1, {:call_only, 1, {Billing.Rates, :"-inlined-__info__/1-", 1}}}
+{Billing.Rates, :fee, 1, {:call_only, 1, {Billing.Rates, :adjust, 1}}}
+{Billing.Rates, :module_info, 0, {:call_ext_only, 1, {:extfunc, :erlang, :get_module_info, 1}}}
+{Billing.Rates, :module_info, 1, {:call_ext_only, 2, {:extfunc, :erlang, :get_module_info, 2}}}
+{4, :imported_function, Billing.Cart, :net, Billing.Rates, :fee, 1}
+{4, :remote_function, Billing.Cart, :net, Billing.Rates, :fee, 0}
+{4, :remote_function, Billing.Cart, :net, Billing.Rates, :fee, 1}
+{5, :remote_function, Billing.Cart, :charge, Billing.Rates, :fee, 1}
+{7, :remote_function, Billing.Cart, :total, Billing.Rates, :fee, 1}
+{7, :local_function, Billing.Cart, :total, :charge, 1}
+{9, :local_function, Billing.Cart, :pair, :net, 1}
+{9, :local_function, Billing.Cart, :pair, :net, 1}
+{11, :remote_function, Billing.Cart, :fun, Billing.Rates, :fee, 1}
+{Billing.Cart, :__info__, 1, {:call_ext_only, 2, {:extfunc, :erlang, :get_module_info, 2}}}
+{Billing.Cart, :__info__, 1, {:call_only, 1, {Billing.Cart, :"-inlined-__info__/1-", 1}}}
+{Billing.Cart, :charge, 1, {:call_ext_only, 1, {:extfunc, Billing.Rates, :fee, 1}}}
+{Billing.Cart, :net, 1, {:call_ext, 1, {:extfunc, Billing.Rates, :fee, 1}}}
+{Billing.Cart, :net, 1, {:call_ext, 0, {:extfunc, Billing.Rates, :fee, 0}}}
+{Billing.Cart, :net, 1, {:call_ext, 1, {:extfunc, Billing.Rates, :fee, 1}}}
+{Billing.Cart, :pair, 1, {:call, 1, {Billing.Cart, :net, 1}}}
+{Billing.Cart, :pair, 1, {:call, 1, {Billing.Cart, :net, 1}}}
+{Billing.Cart, :total, 1, {:call, 1, {Billing.Cart, :charge, 1}}}
+{Billing.Cart, :total, 1, {:call_ext_last, 1, {:extfunc, Billing.Rates, :fee, 1}, 0}}
+{Billing.Cart, :module_info, 0, {:call_ext_only, 1, {:extfunc, :erlang, :get_module_info, 1}}}
+{Billing.Cart, :module_info, 1, {:call_ext_only, 2, {:extfunc, :erlang, :get_module_info, 2}}}

@@ -1,0 +1,31 @@
+{"compiler": "b50971f6c2e0263c6f0c88bd3c7f23e9df5fa986245178ce8fdd0b568432c2f4", "rtl": "bb3a8d3276dafae33d4d3ff15f6a684ffbe2174e2c5e4276f7aaed26a814e740", "pins": {"release": "1dd70eb2f9987e2110f8962557f467f6107a94ae", "development": "84428f9836c126e8fff812c0e4bb592d0bc3f13f"}, "workers": {"bloodgraph": "9f8145a7a4ed441b1632cfde8dad0acc8c4e0ea0202f8eedee4a81bdd2074184", "baseline": "44a92e8a1478d3af1a48108bceab4a15b1eb4f9bc7fa4858070d1fab26bb2ff2"}}
+{"variant": "valid", "source": "24fc934e98e7123fc6f3e7955f43bf5b5cd11871780a73d83b522bf6762499d2", "expected": [[20, 17, 22], [28, 4, 30], [28, 4, 30], [28, 8, 31], [28, 8, 32], [28, 11, 33], [28, 14, 33], [28, 20, 34]]}
+{"variant": "valid", "engine": "bloodgraph", "matched": 8, "missing": [], "extra": []}
+{"variant": "valid", "engine": "baseline", "matched": 4, "missing": [[20, 17, 22], [28, 11, 33], [28, 14, 33], [28, 20, 34]], "extra": [[24, 4, 26]]}
+{"variant": "valid", "engine": "release", "matched": 8, "missing": [], "extra": [[24, 4, 26]]}
+{"variant": "valid", "engine": "development", "matched": 8, "missing": [], "extra": [[24, 4, 26]]}
+{"variant": "nested", "source": "8939802911c0f04d54172d2d350e6a3e5914d15c25eb5cb5ad1492b7b506244f", "expected": [[20, 17, 22], [28, 4, 31], [28, 4, 31], [28, 8, 32], [28, 8, 33], [28, 20, 35], [28, 29, 34]]}
+{"variant": "nested", "engine": "bloodgraph", "matched": 7, "missing": [], "extra": []}
+{"variant": "nested", "engine": "baseline", "matched": 4, "missing": [[20, 17, 22], [28, 20, 35], [28, 29, 34]], "extra": [[24, 4, 26]]}
+{"variant": "nested", "engine": "release", "matched": 7, "missing": [], "extra": [[24, 4, 26]]}
+{"variant": "nested", "engine": "development", "matched": 7, "missing": [], "extra": [[24, 4, 26]]}
+{"variant": "too_many", "source": "f9786fc61b8dd96bee5cf7dd03ada576a6d805497ef8ad53ed33082259a7eb6e", "expected": [[20, 17, 22], [28, 4, 30], [28, 4, 30], [28, 8, 31], [28, 8, 32], [28, 11, 33], [28, 14, 33], [28, 20, 34]]}
+{"variant": "too_many", "engine": "bloodgraph", "matched": 8, "missing": [], "extra": []}
+{"variant": "too_many", "engine": "baseline", "matched": 4, "missing": [[20, 17, 22], [28, 11, 33], [28, 14, 33], [28, 20, 34]], "extra": [[24, 4, 26], [28, 4, 30]]}
+{"variant": "too_many", "engine": "release", "matched": 8, "missing": [], "extra": [[24, 4, 26], [28, 4, 30]]}
+{"variant": "too_many", "engine": "development", "matched": 8, "missing": [], "extra": [[24, 4, 26], [28, 4, 30]]}
+{"variant": "too_few", "source": "26fcbe583a64c7d03294e9792181c9702ede777ed8c0f01736d8096cf059f0f1", "expected": [[20, 17, 22], [28, 4, 30], [28, 4, 30], [28, 8, 32], [28, 11, 33], [28, 14, 33], [28, 20, 34]]}
+{"variant": "too_few", "engine": "bloodgraph", "matched": 7, "missing": [], "extra": []}
+{"variant": "too_few", "engine": "baseline", "matched": 3, "missing": [[20, 17, 22], [28, 11, 33], [28, 14, 33], [28, 20, 34]], "extra": [[24, 4, 26], [28, 8, 31]]}
+{"variant": "too_few", "engine": "release", "matched": 7, "missing": [], "extra": [[24, 4, 26], [28, 8, 31]]}
+{"variant": "too_few", "engine": "development", "matched": 7, "missing": [], "extra": [[24, 4, 26], [28, 8, 31]]}
+{"variant": "extra_default", "source": "9b7b3d9a5c996879910a1c57bad30742a3a31d3a18f57107e215211f5427f7f8", "expected": [[20, 17, 22], [28, 4, 30], [28, 4, 30], [28, 8, 31], [28, 11, 33], [28, 14, 33], [28, 20, 34]]}
+{"variant": "extra_default", "engine": "bloodgraph", "matched": 7, "missing": [], "extra": []}
+{"variant": "extra_default", "engine": "baseline", "matched": 3, "missing": [[20, 17, 22], [28, 11, 33], [28, 14, 33], [28, 20, 34]], "extra": [[24, 4, 26], [28, 8, 32]]}
+{"variant": "extra_default", "engine": "release", "matched": 7, "missing": [], "extra": [[24, 4, 26], [28, 8, 32]]}
+{"variant": "extra_default", "engine": "development", "matched": 7, "missing": [], "extra": [[24, 4, 26], [28, 8, 32]]}
+{"variant": "wrong_type", "source": "7697292dc50349c55219c9e4f4378f69285d4ed12b17c09beaae4e8db6f2e5ad", "expected": [[20, 17, 22], [28, 4, 30], [28, 4, 30], [28, 8, 31], [28, 8, 32], [28, 11, 33], [28, 20, 34]]}
+{"variant": "wrong_type", "engine": "bloodgraph", "matched": 7, "missing": [], "extra": []}
+{"variant": "wrong_type", "engine": "baseline", "matched": 4, "missing": [[20, 17, 22], [28, 11, 33], [28, 20, 34]], "extra": [[24, 4, 26]]}
+{"variant": "wrong_type", "engine": "release", "matched": 7, "missing": [], "extra": [[24, 4, 26], [28, 14, 33]]}
+{"variant": "wrong_type", "engine": "development", "matched": 7, "missing": [], "extra": [[24, 4, 26], [28, 14, 33]]}

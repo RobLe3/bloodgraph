@@ -110,6 +110,151 @@ REFERENCES = {}
 
 
 class RustCompiler(unittest.TestCase):
+    def test_record_variant_creation_is_not_pattern_matching(self):
+        source = """enum Mode { A, C { x: u32 } }
+fn apply(mode: Mode) -> u32 {
+    match mode {
+        Mode::A => 0,
+        Mode::C { x } => x,
+    }
+}
+fn create(x: u32) -> Mode { Mode::C { x } }
+#[cfg(any())]
+fn disabled(x: u32) -> Mode { Mode::C { x } }
+trait Store { fn put(&mut self, key: &str) {} }
+struct Config { inner: Host }
+struct Host;
+struct Channel;
+impl Host { fn store(&self) -> Channel { Channel } }
+impl Channel { fn put(&mut self, key: &str) {} }
+fn chains(s: &Config) { s.inner.store().put("k"); }
+"""
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            work = root / "probe"
+            work.mkdir()
+            (work / "lib.rs").write_text(source)
+            out = root / "proof.mir"
+            cmd = ["rustc", "-Awarnings", "--edition=2021", "--crate-type=lib",
+                   "--emit=mir", "lib.rs", "-o", out]
+            sp.run(cmd, cwd=work, check=True, timeout=30)
+            mir = out.read_text()
+            apply = mir.split("fn apply(", 1)[1].split("\n}", 1)[0]
+            create = mir.split("fn create(", 1)[1].split("\n}", 1)[0]
+            chains = mir.split("fn chains(", 1)[1].split("\n}", 1)[0]
+            self.assertNotIn("fn disabled(", mir)
+            self.assertIn("discriminant(", apply)
+            self.assertNotIn(" = Mode::C {", apply)
+            self.assertIn(" = Mode::C {", create)
+            self.assertIn(" = Host::store(", chains)
+            self.assertIn(" = Channel::put(", chains)
+            sp.run([APP, "index"], cwd=work, check=True, capture_output=True)
+            with closing(sqlite3.connect(work / ".bloodgraph/index.sqlite")) as db:
+                rows = db.execute("""SELECT a.q,b.q,e.kind,e.line FROM edges e
+                    JOIN symbols a ON a.id=e.src JOIN symbols b ON b.id=e.dst
+                    WHERE e.kind='instantiates' OR (a.q='chains' AND e.kind='calls')""").fetchall()
+            self.assertCountEqual(rows, [("create", "Mode::C", "instantiates", 8),
+                                         ("chains", "Host::store", "calls", 17),
+                                         ("chains", "Channel::put", "calls", 17)])
+            # A shared trait receiver is eligible before auto-borrowing
+            # mutably for the inherent method. Never claim the latter.
+            competing = source.replace("trait Store { fn put(&mut self",
+                                       "trait Store { fn put(&self") + "impl Store for Channel {}\n"
+            (work / "lib.rs").write_text(competing)
+            sp.run(cmd, cwd=work, check=True, timeout=30)
+            dispatch = out.read_text().split("fn chains(", 1)[1].split("\n}", 1)[0]
+            self.assertIn(" = <Channel as Store>::put(", dispatch)
+            sp.run([APP, "sync"], cwd=work, check=True, capture_output=True)
+            with closing(sqlite3.connect(work / ".bloodgraph/index.sqlite")) as db:
+                targets = db.execute("""SELECT b.q FROM edges e JOIN symbols a ON a.id=e.src
+                    JOIN symbols b ON b.id=e.dst WHERE a.q='chains' AND e.kind='calls'""").fetchall()
+            self.assertCountEqual(targets, [("Host::store",), ("Store::put",)])
+            override = competing.replace("impl Store for Channel {}",
+                "impl Store for Channel { fn put(&self, key: &str) {} }")
+            (work / "lib.rs").write_text(override)
+            sp.run(cmd, cwd=work, check=True, timeout=30)
+            dispatch = out.read_text().split("fn chains(", 1)[1].split("\n}", 1)[0]
+            self.assertIn(" = <Channel as Store>::put(", dispatch)
+            sp.run([APP, "sync"], cwd=work, check=True, capture_output=True)
+            with closing(sqlite3.connect(work / ".bloodgraph/index.sqlite")) as db:
+                targets = db.execute("""SELECT b.q,b.start FROM edges e JOIN symbols a ON a.id=e.src
+                    JOIN symbols b ON b.id=e.dst WHERE a.q='chains' AND e.kind='calls'""").fetchall()
+            self.assertCountEqual(targets, [("Host::store", 15), ("Channel::put", 18)])
+            (work / "lib.rs").write_text(source.replace("inner: Host", "retries: u32"))
+            bad = sp.run(cmd, cwd=work, capture_output=True, text=True, timeout=30)
+            self.assertNotEqual(bad.returncode, 0)
+            self.assertIn("E0609", bad.stderr)
+
+    def test_child_receiver_does_not_override_a_by_value_trait_method(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            work = root / "probe"
+            work.mkdir()
+            (work / "types.rs").write_text(
+                "pub struct Alpha;\nimpl Alpha { pub fn score(&self) -> i32 { 1 } }\n")
+            trait = ("pub trait Own { fn score(self) -> i32; }\n"
+                     "impl Own for types::Alpha { fn score(self) -> i32 { 3 } }\n")
+            for extra, target in [("", "Alpha::score"), (trait, "<Alpha as Own>::score"),
+                                  ("", "Alpha::score")]:
+                (work / "lib.rs").write_text(
+                    "mod types;\n" + extra +
+                    "pub fn query(item: types::Alpha) -> i32 { item.score() }\n")
+                out = root / "proof.mir"
+                sp.run(["rustc", "--edition=2021", "--crate-type=lib", "--emit=mir",
+                        "lib.rs", "-o", out], cwd=work, check=True, timeout=30)
+                mir = out.read_text().split("fn query(", 1)[1].split("\n}", 1)[0]
+                self.assertIn(f" = {target}(", mir)
+                op = "sync" if (work / ".bloodgraph").exists() else "index"
+                sp.run([APP, op], cwd=work, check=True, capture_output=True)
+                with closing(sqlite3.connect(
+                    (work / ".bloodgraph/index.sqlite").as_uri() + "?mode=ro&immutable=1", uri=True
+                )) as db:
+                    rows = db.execute("""SELECT b.q FROM edges e JOIN symbols a ON a.id=e.src
+                        JOIN symbols b ON b.id=e.dst WHERE e.kind='calls' AND a.name='query'
+                        AND b.path='types.rs'""").fetchall()
+                self.assertEqual(rows, [] if extra else [("Alpha::score",)])
+
+    def test_external_module_calls_follow_rustc_not_a_public_decoy(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            work = root / "probe"
+            work.mkdir()
+            (work / "lib.rs").write_text(
+                "mod jobs;\nmod spare;\n"
+                "pub fn request() -> i32 { jobs::send() + jobs::send() }\n"
+                "pub fn indirect() -> i32 { use spare as jobs; jobs::send() }\n"
+                "pub fn disabled() { #[cfg(any())] jobs::send(); }\n"
+                "pub fn later() -> i32 { let n = jobs::send(); use spare as jobs; n }\n"
+            )
+            (work / "jobs.rs").write_text("pub fn send() -> i32 { 3 }\n")
+            (work / "spare.rs").write_text("pub fn send() -> i32 { 9 }\n")
+            out = root / "proof.mir"
+            sp.run(["rustc", "--edition=2021", "--crate-type=lib", "--emit=mir",
+                    "lib.rs", "-o", out], cwd=work, check=True, timeout=30)
+            mir = out.read_text()
+            request = mir.split("fn request(", 1)[1].split("\n}", 1)[0]
+            indirect = mir.split("fn indirect(", 1)[1].split("\n}", 1)[0]
+            self.assertEqual(request.count(" = jobs::send() ->"), 2)
+            self.assertIn(" = spare::send() ->", indirect)
+            later = mir.split("fn later(", 1)[1].split("\n}", 1)[0]
+            self.assertIn(" = spare::send() ->", later)
+            disabled = mir.split("fn disabled(", 1)[1].split("\n}", 1)[0]
+            self.assertNotIn("jobs::send()", disabled)
+            sp.run([APP, "index"], cwd=work, check=True, capture_output=True)
+            with closing(sqlite3.connect(
+                (work / ".bloodgraph/index.sqlite").as_uri() + "?mode=ro&immutable=1", uri=True
+            )) as db:
+                rows = db.execute("""SELECT a.name,b.path,b.name,e.line
+                    FROM edges e JOIN symbols a ON a.id=e.src JOIN symbols b ON b.id=e.dst
+                    WHERE e.kind='calls' AND b.name='send'""").fetchall()
+            self.assertEqual(rows.count(("request", "jobs.rs", "send", 3)), 2)
+            self.assertNotIn(("indirect", "jobs.rs", "send", 4), rows)
+            self.assertNotIn(("request", "spare.rs", "send", 3), rows)
+            self.assertFalse(any(row[0] == "disabled" for row in rows))
+            self.assertCountEqual(rows, [("request", "jobs.rs", "send", 3)] * 2
+                                  + [("indirect", "spare.rs", "send", 4),
+                                     ("later", "spare.rs", "send", 6)])
+
     def test_local_values_are_not_runtime_calls(self):
         src = """#![allow(dead_code)]
 struct Task { cost: u32 }

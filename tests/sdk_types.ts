@@ -7,8 +7,14 @@ async function inspect(root: string) {
     CodeGraph.openSync(root), Common.openSync(root, {readOnly: true}),
   ];
   for (const handle of handles) {
+    const exhaustive: false = handle.getCallCoverage().exhaustive;
+    const misses: number | undefined = handle.getCallCoverage().unresolvedPythonImportCalls;
     const found: Node | undefined = handle.searchNodes("read")[0]?.node;
     if (found) {
+      const byId: Map<string, Node> = handle.getNodesByIds([found.id] as const);
+      byId.get(found.id);
+      // @ts-expect-error IDs are strings, not SQLite row numbers.
+      handle.getNodesByIds([0]);
       const caller: Common.Neighbor | undefined = handle.getCallers(found.id)[0];
       if (caller) await handle.getCode(caller.edge.source);
     }

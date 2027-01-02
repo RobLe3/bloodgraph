@@ -287,10 +287,10 @@ fn namespace_calls(
         }
     }
     let mut calls=db.prepare_cached(
-        "SELECT name,src,line,kind FROM refs INDEXED BY refs_path WHERE path=? AND src IS NOT NULL AND kind IN ('calls','callback_calls') AND instr(name,'.')>0 ORDER BY rowid"
+        "SELECT name,src,line,kind FROM refs INDEXED BY refs_path WHERE path=? AND src IS NOT NULL AND kind IN ('calls','callback_calls','namespace_pattern_call') AND instr(name,'.')>0 ORDER BY rowid"
     )?;
     let mut owners = db.prepare_cached("SELECT sig,q FROM symbols WHERE id=?")?;
-    let mut insert = db.prepare_cached("INSERT INTO edges SELECT ?1,?2,min(id),?6,?3,1 FROM symbols WHERE path=?4 AND q=?5 AND exported=1 AND kind IN ('function','variable','constant') HAVING count(*)=1")?;
+    let mut insert = db.prepare_cached("INSERT INTO edges SELECT ?1,?2,min(id),?6,?3,1 FROM symbols WHERE path=?4 AND q=?5 AND exported=1 AND kind IN ('function','variable','constant') HAVING count(*)=1 AND (?7=0 OR min(kind)='function')")?;
     let mut static_call = db.prepare_cached(
         "INSERT INTO edges SELECT ?1,?2,min(m.id),?6,?3,1
          FROM symbols c CROSS JOIN symbols m INDEXED BY sym_q
@@ -312,12 +312,17 @@ fn namespace_calls(
             let Some(remote) = aliases.get(alias) else {
                 continue;
             };
+            let kind = row.get_ref(3)?.as_str()?;
+            let picked = kind == "namespace_pattern_call";
+            if picked && !matches!(remote, Space::Module(_)) {
+                continue;
+            }
             let source = row.get_ref(1)?.as_str()?;
             let mut caller_info = owners.query([source])?;
             let Some(owner) = caller_info.next()? else {
                 continue;
             };
-            if resolve::may_shadow(owner.get_ref(0)?.as_str()?, alias) {
+            if !picked && resolve::may_shadow(owner.get_ref(0)?.as_str()?, alias) {
                 continue;
             }
             if let Space::Namespace {
@@ -338,7 +343,7 @@ fn namespace_calls(
                 }
             }
             let line = row.get::<_, i64>(2)?;
-            let kind = row.get_ref(3)?.as_str()?;
+            let kind = if picked { "calls" } else { kind };
             if !emitted.insert((source.to_owned(), name.to_owned(), line, kind.to_owned())) {
                 continue;
             }
@@ -362,7 +367,7 @@ fn namespace_calls(
                 if let Some(method) = method.as_ref() {
                     static_call.execute(params![path, source, line, file, symbol, kind, method])?;
                 } else {
-                    insert.execute(params![path, source, line, file, symbol, kind])?;
+                    insert.execute(params![path, source, line, file, symbol, kind, picked])?;
                 }
             }
         }
@@ -399,7 +404,53 @@ impl QualifiedTypes {
     }
 }
 
-pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<QualifiedTypes> {
+// Compare one importer at a time, retaining duplicates. Even an unedited
+// importer can lose its final target. forget() already removed deleted paths.
+fn publish_bindings(
+    db: &Connection,
+    path: &str,
+    current: &mut Vec<(String, String, String)>,
+) -> Res<()> {
+    let mut previous =
+        db.prepare_cached("SELECT alias,target,name FROM bindings WHERE path=? ORDER BY rowid")?;
+    let mut rows = previous.query([path])?;
+    let mut same = true;
+    for (alias, target, name) in current.iter() {
+        let Some(row) = rows.next()? else {
+            same = false;
+            break;
+        };
+        if row.get_ref(0)?.as_str()? != alias
+            || row.get_ref(1)?.as_str()? != target
+            || row.get_ref(2)?.as_str()? != name
+        {
+            same = false;
+            break;
+        }
+    }
+    if !same || rows.next()?.is_some() {
+        drop(rows);
+        // Any value-binding change can create or remove a lexical candidate,
+        // even when a re-exporting file rather than the importer was edited.
+        db.prepare_cached("INSERT OR IGNORE INTO temp.lexical_dirty VALUES(?)")?
+            .execute([path])?;
+        db.prepare_cached("DELETE FROM bindings WHERE path=?")?
+            .execute([path])?;
+        let mut insert = db.prepare_cached("INSERT INTO bindings VALUES(?,?,?,?)")?;
+        for (alias, target, name) in current.iter() {
+            insert.execute(params![path, alias, target, name])?;
+        }
+    }
+    current.clear();
+    Ok(())
+}
+
+pub fn bind(
+    db: &Connection,
+    files: &HashSet<&str>,
+    staged: Option<&[String]>,
+    resolve_namespaces: bool,
+) -> Res<QualifiedTypes> {
     let mut exports = Exports::default();
     // A public object member can carry the exported flag without being a
     // module export. Such a member must not compete with a real export in
@@ -454,13 +505,26 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<QualifiedTypes> {
     let mut imports = Vec::new();
     let mut spaces = Spaces::new();
     let mut type_spaces = Spaces::new();
-    let mut stmt=db.prepare("SELECT path,name,sig FROM symbols WHERE kind='import' AND name LIKE '.%' ORDER BY path,start,col")?;
+    let entries = workspace::stored(db)?;
+    let mut stmt = db.prepare(if entries.is_empty() {
+        "SELECT path,name,sig FROM symbols WHERE kind='import' AND name LIKE '.%' ORDER BY path,start,col"
+    } else {
+        "SELECT path,name,sig FROM symbols WHERE kind='import' AND (name LIKE '.%' OR (name LIKE '@%' AND path NOT GLOB '*.d.ts' AND (path GLOB '*.ts' OR path GLOB '*.tsx'))) ORDER BY path,start,col"
+    })?;
     let mut rows = stmt.query([])?;
     while let Some(row) = rows.next()? {
         let path: String = row.get(0)?;
         let module: String = row.get(1)?;
         let sig: String = row.get(2)?;
-        let Some(dest) = target(files, &path, &module) else {
+        let dest = if module.starts_with('@') {
+            entries
+                .iter()
+                .find(|(root, name, _)| name == &module && Path::new(&path).starts_with(root))
+                .map(|(_, _, target)| target.as_str())
+        } else {
+            target(files, &path, &module)
+        };
+        let Some(dest) = dest else {
             continue;
         };
         let sig = sig.trim_start();
@@ -627,14 +691,36 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<QualifiedTypes> {
     // Cache only completed lookups, including ambiguous results. Values
     // and annotations have distinct export graphs. Discard both after
     // this transaction; a later sync must re-evaluate the whole chain.
-    let public = db.prepare_cached(
-        "SELECT path,q FROM symbols WHERE kind='namespace' AND exported=1 GROUP BY path,q HAVING count(*)=1"
-    )?.query_map([],|r|Ok((r.get(0)?,r.get(1)?)))?.collect::<Result<HashSet<Symbol>,_>>()?;
-    types.index_stars();
+    // Only the ordinary pass consumes annotation targets and namespace
+    // calls. A proven leaf refresh retains those edges (ADR 087); it still
+    // needs every value import, including re-exports and namespace picks.
+    let public = if resolve_namespaces {
+        types.index_stars();
+        db.prepare_cached(
+            "SELECT path,q FROM symbols WHERE kind='namespace' AND exported=1 GROUP BY path,q HAVING count(*)=1"
+        )?.query_map([],|r|Ok((r.get(0)?,r.get(1)?)))?.collect::<Result<HashSet<Symbol>,_>>()?
+    } else {
+        HashSet::new()
+    };
     exports.index_stars();
     let mut type_cache = HashMap::new();
     let mut value_cache = HashMap::new();
+    let mut batch = Vec::new();
+    let mut remaining = staged.unwrap_or_default().iter().peekable();
+    if staged.is_some() {
+        // Namespace picks may follow the path-ordered import stream.
+        // Keep the original order within a path.
+        imports.sort_by(|((a, _), ..), ((b, _), ..)| a.cmp(b));
+    }
     for ((path, alias), remote, type_only) in imports {
+        if staged.is_some() {
+            while let Some(previous) = remaining.next_if(|p| **p < path) {
+                publish_bindings(db, previous, &mut batch)?;
+            }
+            if remaining.peek().copied() != Some(&path) {
+                return Err("untracked importer in binding batch".into());
+            }
+        }
         for (space, insert, cache, roots, is_type) in [
             (
                 &types,
@@ -645,6 +731,9 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<QualifiedTypes> {
             ),
             (&exports, &mut value, &mut value_cache, &mut spaces, false),
         ] {
+            if (is_type && !resolve_namespaces) || (!is_type && type_only) {
+                continue;
+            }
             let unique = cache
                 .entry(remote.clone())
                 .or_insert_with(|| space.unique(&remote.0, &remote.1));
@@ -655,7 +744,11 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<QualifiedTypes> {
                         .or_default()
                         .push(Space::Module(dest.clone()));
                 } else {
-                    insert.execute(params![path, alias, dest, name])?;
+                    if !is_type && staged.is_some() {
+                        batch.push((alias.clone(), dest.clone(), name.clone()));
+                    } else {
+                        insert.execute(params![path, alias, dest, name])?;
+                    }
                     // Type aliases can lead to public namespaces, but
                     // must not introduce a runtime value binding.
                     if is_type && public.contains(target) {
@@ -669,13 +762,15 @@ pub fn bind(db: &Connection, files: &HashSet<&str>) -> Res<QualifiedTypes> {
                     }
                 }
             }
-            if type_only {
-                break;
-            }
         }
     }
-    drop((type_cache, value_cache));
-    namespace_calls(db, &exports, spaces, &public)?;
+    drop((type_cache, value_cache, value));
+    for path in remaining {
+        publish_bindings(db, path, &mut batch)?;
+    }
+    if resolve_namespaces {
+        namespace_calls(db, &exports, spaces, &public)?;
+    }
     Ok(QualifiedTypes {
         roots: type_spaces,
         public,

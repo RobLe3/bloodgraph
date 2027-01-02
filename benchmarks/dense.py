@@ -39,7 +39,7 @@ def snapshot(root):
         # These are disposable test indexes. WAL may need a new shared-memory file.
         db.execute("PRAGMA query_only=ON")
         db.execute("BEGIN")
-        for table in (
+        tables = (
             "files",
             "symbols",
             "edges",
@@ -47,7 +47,10 @@ def snapshot(root):
             "bindings",
             "static_members",
             "next_roots",
-        ):
+        )
+        if db.execute("PRAGMA user_version").fetchone()[0] >= 58:
+            tables += ("workspace_entries",)
+        for table in tables:
             # Compare multisets, not SQLite row IDs or insertion order.
             digest = sha256()
             count = 0

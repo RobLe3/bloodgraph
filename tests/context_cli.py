@@ -86,7 +86,15 @@ def check(cmd, label):
             len(b["content"].encode("utf-16-le")) // 2 for b in context["codeBlocks"]
         )
         assert {"app.ts", "api.ts"} <= set(context["relatedFiles"])
-        assert "updateView" in run("context", "updateView")
+        rendered = run("context", "updateView")
+        assert "updateView" in rendered
+        if native:
+            assert context["summary"] in rendered
+            assert "page 🐝" in rendered
+            assert "updateView -> renderPage" in rendered
+            structure = run("context", "updateView", "--no-code")
+            assert "updateView -> renderPage" in structure
+            assert "### Code" not in structure and "page 🐝" not in structure
         minimal = json.loads(
             run("context", "updateView", "-n", "1", "-f", "json", "--no-code")
         )

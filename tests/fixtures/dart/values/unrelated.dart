@@ -1,0 +1,2 @@
+void click() {}
+void other() {}

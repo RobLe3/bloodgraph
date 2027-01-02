@@ -103,10 +103,12 @@ def release():
 
 
 def bar(name, values):
-    total = len(values)
+    return count_bar(name, sum(values), len(values))
+
+
+def count_bar(name, done, total):
     if not total:
         return f"{name:<21} unavailable"
-    done = sum(values)
     blocks = 20 * done // total
     return f"{name:<21} {'█' * blocks}{'░' * (20 - blocks)} {100 * done / total:5.1f}%  {done}/{total}"
 
@@ -262,6 +264,7 @@ def preservation_progress(rows):
         ("excalidraw", "members", ".tsx"): (1121, 1121),
     }
     cells, details = [], []
+    exact = total = gains = losses = 0
     for row in rows:
         key = (row["project"], row["control"], row["caller_extension"])
         if key not in baseline:
@@ -287,12 +290,21 @@ def preservation_progress(rows):
             or min(extras, removed) < 0
         ):
             raise ValueError("inconsistent site delta")
+        total += size
+        exact += after
+        gains += gained
+        losses += lost
         cells.append(lost == extras == 0)
         if not cells[-1]:
             details.append(f"  {' '.join(key)}: lost {lost}, new extras {extras}")
     if baseline:
         raise ValueError("missing site group")
-    return [bar("Groups without loss", cells), *details]
+    return [
+        bar("Groups without loss", cells),
+        count_bar("Development exact", exact, total),
+        f"  {total - exact} non-exact; gained {gains}, lost {losses} by identity",
+        *details,
+    ]
 
 
 def edit_progress(rows, label="M5 edit workloads"):
@@ -378,7 +390,7 @@ def depth_progress(rows):
     return result
 
 
-def load_progress(rows):
+def load_progress(rows, *, maximum=False):
     """Report one eight-reader stress cell, never pool it with the matrix."""
     expected = [
         (str(i), action) for i in range(10) for action in ("add", "rename", "remove")
@@ -387,10 +399,17 @@ def load_progress(rows):
     if [(r["cycle"], r["action"]) for r in rows] != expected:
         raise ValueError("incomplete or reordered load trial")
     timings = []
+    coverage = []
+    # In a maximum-load *failure* even both children can exit mid-edit.
+    # Record the missed coverage, never count it as a valid overlap.
+    counts = ("0", "1", "2") if maximum else ("1", "2")
+    groups = {}
     for row in rows:
+        covered = not maximum or row["builds"] == row["indexes"] == "2"
         if (
-            row["overlap"] != "True"
-            or min(int(row["indexes"]), int(row["builds"])) < 1
+            row["overlap"] != str(covered)
+            or row["indexes"] not in counts
+            or row["builds"] not in counts
             or row["correct"] != "True"
             or row["alive"] != "True"
             or row["rebuild"] != ("True" if row["cycle"] == "0" else "")
@@ -407,16 +426,30 @@ def load_progress(rows):
         if not math.isfinite(wall) or wall <= 0 or row["passed"] != str(wall < 2000):
             raise ValueError("inconsistent deadline evidence")
         timings.append(wall)
-    return [
-        bar("Controlled load", [t < 2000 for t in timings]),
+        coverage.append(covered)
+        key = (row["builds"], row["indexes"])
+        groups.setdefault(key, []).append(wall < 2000)
+    overlap = ", ".join(
+        f"{builds}×{indexes}: {sum(ok)}/{len(ok)}"
+        for (builds, indexes), ok in sorted(groups.items())
+    )
+    lines = [
+        bar("Maximum load deadlines" if maximum else "Controlled load", [t < 2000 for t in timings]),
         f"  Microsoft TS dense ×8 only, max {max(timings):.3f} ms, rebuilds 3/3",
+        "  Timely by builds × index jobs: " + overlap,
     ]
+    if maximum:
+        lines.append(bar("  Full 2×2 overlap", coverage))
+        lines.append(bar("  Timely with full overlap", [
+            ok and t < 2000 for ok, t in zip(coverage, timings, strict=True)
+        ]))
+    return lines
 
 
 def recorded_edits(root):
     doc = (root / "PROGRESS.md").read_text()
     matches = re.findall(
-        r"\[Recorded edit matrix\]\(benchmarks/edits-([0-9a-f]{7,40}|v[0-9]+-(?:replay|staged))\.csv\)",
+        r"\[Recorded edit matrix\]\(benchmarks/edits-([0-9a-f]{7,40}|v[0-9]+-(?:replay|staged|retained|leaf))\.csv\)",
         doc,
     )
     if len(matches) != 1:
@@ -440,6 +473,15 @@ def recorded_edits(root):
         if stress[0] == revision:
             raise ValueError("stress and baseline must be separate reports")
         lines.extend(matrix("Concurrent development", stress[0], "Stress workloads"))
+    maximum = re.findall(
+        r"\[Maximum load\]\(benchmarks/stress-([a-z0-9-]+)\.csv\)", doc
+    )
+    if len(set(maximum)) != doc.count("[Maximum load]"):
+        raise ValueError("invalid or duplicate maximum-load report")
+    for revision in maximum:
+        with (root / f"benchmarks/stress-{revision}.csv").open(newline="") as stream:
+            lines.append(f"Maximum load ({revision}, not live qualification):")
+            lines.extend(load_progress(csv.DictReader(stream), maximum=True))
     trials = re.findall(
         r"\[Controlled load\]\(benchmarks/stress-([a-z0-9-]+)\.csv\)", doc
     )

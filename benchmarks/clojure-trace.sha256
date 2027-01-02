@@ -1,0 +1,6 @@
+a58bf807ecefecaea222b8b8b47e14368ee8e32cb4540b3ffefff8ca0953480d  jars/clojure-1.12.2.jar
+eb73ac08cf49ba840c88ba67beef11336ca554333d9408808d78946e0feb9ddb  jars/core.specs.alpha-0.4.74.jar
+94cd99b6ea639641f37af4860a643b6ed399ee5a8be5d717cff0b663c8d75077  jars/spec.alpha-0.5.238.jar
+1466933597ee820c80a87207b54d4e29b81cd1bb8b21c85b13fdbb2f7835f931  src/ledger/cart.clj
+5d8ad415cabbad2b7f56d5abe4565c6e1f44d5969bcb30c30ae609a89cb4d5af  src/ledger/fee_table.clj
+2a61f5a8afba17aa6e452d9b6133625b6d87b322626306fb6e0ef6db39d35d05  clojure_trace.clj

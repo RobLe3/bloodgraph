@@ -1,0 +1,18 @@
+{"archive": "5caa37e579a6c8cc9abc1690f03610f1d51b5edc0eb0136405bca9f15b0a3d42", "pins": {"release": "1dd70eb2f9987e2110f8962557f467f6107a94ae", "development": "84428f9836c126e8fff812c0e4bb592d0bc3f13f"}, "workers": {"baseline": "3f56d053e6151ab1f94d2eb451f9351e56484308c98103e94667d5eedb871a38", "bloodgraph": "d3a5c4bdee0397f0fb2c7dcbfbb474393a7b62dbfe0dd8c3e76dd1eadfea7ceb"}, "language": "Kotlin", "compilers": "1ded289db72d9d456a6d86e29f88d2c3535c0c138089ef29150bdf5cf24652eb"}
+{"engine": "baseline", "variant": "duplicate", "matched": 1, "missing": [["Counter.kt", "mintFresh", "Quarry.kt", "freshStone"], ["Counter.kt", "mintNamed", "Quarry.kt", "commonStone"]], "extra": []}
+{"engine": "bloodgraph", "variant": "duplicate", "matched": 3, "missing": [], "extra": []}
+{"engine": "release", "variant": "duplicate", "matched": 3, "missing": [], "extra": []}
+{"engine": "development", "variant": "duplicate", "matched": 3, "missing": [], "extra": []}
+{"engine": "baseline", "variant": "distinct", "matched": 1, "missing": [["Counter.kt", "mintFresh", "Quarry.kt", "freshStone"], ["Counter.kt", "mintNamed", "Quarry.kt", "commonStone"]], "extra": []}
+{"engine": "bloodgraph", "variant": "distinct", "matched": 3, "missing": [], "extra": []}
+{"engine": "release", "variant": "distinct", "matched": 3, "missing": [], "extra": []}
+{"engine": "development", "variant": "distinct", "matched": 3, "missing": [], "extra": []}
+{"archive": "5caa37e579a6c8cc9abc1690f03610f1d51b5edc0eb0136405bca9f15b0a3d42", "pins": {"release": "1dd70eb2f9987e2110f8962557f467f6107a94ae", "development": "84428f9836c126e8fff812c0e4bb592d0bc3f13f"}, "workers": {"baseline": "3f56d053e6151ab1f94d2eb451f9351e56484308c98103e94667d5eedb871a38", "bloodgraph": "d3a5c4bdee0397f0fb2c7dcbfbb474393a7b62dbfe0dd8c3e76dd1eadfea7ceb"}, "language": "Scala", "compilers": "1ded289db72d9d456a6d86e29f88d2c3535c0c138089ef29150bdf5cf24652eb"}
+{"engine": "baseline", "variant": "duplicate", "matched": 1, "missing": [["Counter.scala", "mintFresh", "Quarry.scala", "freshStone"], ["Counter.scala", "mintNamed", "Quarry.scala", "commonStone"]], "extra": []}
+{"engine": "bloodgraph", "variant": "duplicate", "matched": 3, "missing": [], "extra": []}
+{"engine": "release", "variant": "duplicate", "matched": 3, "missing": [], "extra": []}
+{"engine": "development", "variant": "duplicate", "matched": 3, "missing": [], "extra": []}
+{"engine": "baseline", "variant": "distinct", "matched": 1, "missing": [["Counter.scala", "mintFresh", "Quarry.scala", "freshStone"], ["Counter.scala", "mintNamed", "Quarry.scala", "commonStone"]], "extra": []}
+{"engine": "bloodgraph", "variant": "distinct", "matched": 3, "missing": [], "extra": []}
+{"engine": "release", "variant": "distinct", "matched": 3, "missing": [], "extra": []}
+{"engine": "development", "variant": "distinct", "matched": 3, "missing": [], "extra": []}

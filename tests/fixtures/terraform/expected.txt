@@ -1,0 +1,12 @@
+output.tag local.prefix 1
+output.src data.example_item.main 2
+output.dst example_item.main 3
+output.id module.worker 4
+output.list local.rows 5
+output.keys local.rows 6
+output.region var.region 7
+output.pair local.prefix 8
+output.pair local.prefix 8
+output.text local.rows 9
+output.nested local.rows 10
+output.nested local.rows 10

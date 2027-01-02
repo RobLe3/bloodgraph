@@ -1,3 +1,16 @@
+mod bash;
+pub(crate) mod erlang;
+pub(crate) mod elixir;
+pub(crate) mod fortran;
+pub(crate) mod fsharp;
+pub(crate) mod haskell;
+pub(crate) mod julia;
+pub(crate) mod zig;
+pub(crate) mod clojure;
+mod perl;
+pub(crate) mod ocaml;
+pub(crate) mod scripts;
+pub(crate) mod tcl;
 use crate::*;
 use codegraph_kernel::buffers::*;
 use tree_sitter_language::LanguageFn;
@@ -55,24 +68,51 @@ pub struct Parsed {
 }
 
 impl Parsed {
-    pub fn read(path: &str) -> Self {
-        let data = source(path).map_err(|error| error.to_string());
+    // Count allocated buffers, not just used bytes. A preparation error
+    // also forces handoff before the lane continues.
+    pub fn retained(&self) -> usize {
+        let input = self.data.as_ref().map_or_else(String::capacity, String::capacity);
+        let output = match &self.kernel {
+            None => 0,
+            Some(Err(_)) => return usize::MAX,
+            Some(Ok((b, diagnostics))) => {
+                b.arena.capacity() + b.nodes.capacity() + b.edges.capacity()
+                    + b.refs.capacity() + b.meta.capacity() + diagnostics.capacity()
+            }
+        };
+        input + output + self.hash.capacity()
+    }
+
+    pub fn read(path: &str) -> Result<Self, String> {
+        // A failed OS read is not evidence that declarations disappeared.
+        // Abort the transaction, including any earlier successful files.
+        // Keep invalid text and size-limit diagnostics on the ordinary path.
+        let data = match source(path) {
+            Err(error)
+                if error
+                    .downcast_ref::<std::io::Error>()
+                    .is_some_and(|e| e.kind() != std::io::ErrorKind::InvalidData) =>
+            {
+                return Err(format!("cannot read source {path:?}: {error}"));
+            }
+            result => result.map_err(|error| error.to_string()),
+        };
         let lang = detected(path, data.as_deref().unwrap_or_default()).unwrap();
         let hash = data
             .as_ref()
             .map(|s| digest(s.as_bytes()))
             .unwrap_or_default();
-        Self {
+        Ok(Self {
             data,
             lang,
             hash,
             kernel: None,
-        }
+        })
     }
 
     pub fn prepare(mut self, path: &str) -> Self {
         if let Ok(src) = &self.data {
-            if self.lang != "blood" {
+            if !matches!(self.lang, "blood" | "ocaml" | "tcl" | "perl" | "clojure" | "zig" | "fortran" | "elixir" | "julia" | "haskell" | "fsharp" | "bash") {
                 self.kernel = Some(extract(path, src, self.lang));
             }
         }
@@ -82,6 +122,39 @@ impl Parsed {
     pub fn store(self, db: &Connection, path: &str, staged: bool) -> Res<String> {
         let src = self.data?;
         let lang = self.lang;
+        if lang == "bash" {
+            return bash::store(db, path, &src);
+        }
+        if lang == "fsharp" {
+            return fsharp::store(db, path, &src);
+        }
+        if lang == "haskell" {
+            return haskell::store(db, path, &src);
+        }
+        if lang == "julia" {
+            return julia::store(db, path, &src);
+        }
+        if lang == "elixir" {
+            return elixir::store(db, path, &src);
+        }
+        if lang == "fortran" {
+            return fortran::store(db, path, &src);
+        }
+        if lang == "zig" {
+            return zig::store(db, path, &src);
+        }
+        if lang == "clojure" {
+            return clojure::store(db, path, &src);
+        }
+        if lang == "perl" {
+            return perl::store(db, path, &src);
+        }
+        if lang == "tcl" {
+            return tcl::store(db, path, &src);
+        }
+        if lang == "ocaml" {
+            return ocaml::store(db, path, &src);
+        }
         if lang == "blood" {
             return blood(db, path, &src).map(|_| String::new());
         }
@@ -93,7 +166,7 @@ impl Parsed {
                 DELETE FROM temp.next_symbols;",
             )?;
         }
-        if let Some(message) = decode(db, path, &out, staged, &src)? {
+        if let Some(message) = decode(db, path, &out, staged, &src, lang)? {
             // Recover only the kernel's single empty-tree warning. A
             // different warning, partial tree or decoder error must survive.
             let package = (lang == "pascal"
@@ -137,7 +210,9 @@ impl Parsed {
             )?
             .execute([path])?;
         }
-        if lang == "arkts" {
+        if diagnostic.is_empty() && lang == "erlang" && path.ends_with(".erl") {
+            erlang::capture(db, path, &src)?;
+        } else if lang == "arkts" {
             routes::components(db, path, &src)?;
         } else if lang == "dart" {
             routes::dart_scope(db, path)?;
@@ -222,6 +297,7 @@ fn decode(
     out: &EmitOut,
     staged: bool,
     source: &str,
+    lang: &str,
 ) -> Res<Option<String>> {
     let m = &out.meta;
     if m.len() != 36
@@ -236,9 +312,31 @@ fn decode(
     }
     let arena = &out.arena;
     let errors = text(m, 20, arena)?;
-    let diagnostic =
+    let mut diagnostic =
         (!errors.is_empty() && errors != "[]").then(|| format!("kernel diagnostics: {errors}"));
+    let recovered_line = if path.ends_with(".tf")
+        && errors.contains("tf_trailing_bracket")
+        && serde_json::from_str::<Vec<Value>>(errors).is_ok_and(
+            |items| matches!(items.as_slice(), [item] if item["code"] == "tf_trailing_bracket"),
+        ) {
+        source
+            .lines()
+            .position(|line| line.contains(']'))
+            .map(|n| n as u32 + 1)
+    } else {
+        None
+    };
     let mut ids = Vec::new();
+    let python = language(path) == Some("python");
+    let r_script = language(path) == Some("r");
+    let mut r_definitions = std::collections::HashMap::new();
+    let mut py_targets = std::collections::HashMap::new();
+    // A .h file may have been classified as C++ from its contents.
+    let cpp = lang == "cpp" || path.ends_with(".mm");
+    let mut cpp_names = std::collections::HashMap::new();
+    let mut cpp_signatures = std::collections::HashMap::new();
+    let mut cpp_prototypes = HashSet::new();
+    let mut cpp_sites = Vec::new();
     let mut seen = HashSet::new();
     for row in out.nodes.chunks_exact(96) {
         let s = |i| text(row, i, arena);
@@ -282,6 +380,31 @@ fn decode(
         if (row[2] & 0x30) == 0x30 && NODE_KINDS[row[0] as usize] == "method" {
             db.prepare_cached("INSERT INTO static_members VALUES(?,?)")?
                 .execute(params![id, path])?;
+        }
+        // A fresh build has no sym_path yet. Keep only the file's borrowed
+        // declaration keys, never scan the growing symbols table per value.
+        if python {
+            let kind = NODE_KINDS[row[0] as usize];
+            if matches!(kind, "class" | "method" | "function") {
+                py_targets
+                    .entry((kind, word(row, 4)?, s(20)?))
+                    .and_modify(|v| *v = None)
+                    .or_insert(Some(id));
+            }
+        }
+        if cpp {
+            let kind = NODE_KINDS[row[0] as usize];
+            if matches!(kind, "function" | "method") && s(28)?.contains("::") {
+                cpp_names
+                    .entry(s(28)?)
+                    .and_modify(|v| *v = None)
+                    .or_insert(Some((id, kind, (word(row, 4)?, word(row, 12)?))));
+            }
+        }
+        if r_script && NODE_KINDS[row[0] as usize] == "function" && s(20)? == s(28)? {
+            r_definitions
+                .entry(s(20)?)
+                .or_insert((word(row, 8)?, word(row, 16)? as usize));
         }
         ids.push(id);
     }
@@ -327,9 +450,11 @@ fn decode(
         )
     )
     .then(|| source.lines().collect::<Vec<_>>());
+    let mut dart_new = std::collections::BTreeMap::new();
     let mut type_sites = Vec::new();
     let mut rust_sites = Vec::new();
     let rust_file = language(path) == Some("rust");
+    let terraform = language(path) == Some("terraform");
     let typed = language(path)
         .filter(|lang| matches!(*lang, "go" | "java" | "dart") && diagnostic.is_none());
     for r in out.refs.chunks_exact(40) {
@@ -339,7 +464,73 @@ fn decode(
         {
             return Err("invalid reference flags".into());
         }
-        let kind = if r[4] == 200 {
+        // These private rows are local proof, not additional user-facing
+        // references. Use the remapped document IDs, never a split row index.
+        if cpp && (161..=163).contains(&r[4]) {
+            let name = text(r, 16, arena)?;
+            match r[4] {
+                161 => {
+                    cpp_prototypes.insert(name);
+                }
+                162 => {
+                    cpp_signatures.insert(ident(r, 0, 32)?, name);
+                }
+                _ => cpp_sites.push((ident(r, 0, 32)?, name, (word(r, 8)?, word(r, 12)?))),
+            }
+            continue;
+        }
+        let kind = if r[4] == 165 && language(path) == Some("swift") {
+            "swift_tuple_call"
+        } else if (166..=167).contains(&r[4]) && language(path) == Some("swift") {
+            ["swift_static_member", "swift_static_call"][(r[4] - 166) as usize]
+        } else if (168..=169).contains(&r[4]) && language(path) == Some("r") {
+            ["r_provider", "r_env_call"][(r[4] - 168) as usize]
+        } else if (170..=172).contains(&r[4]) && language(path) == Some("solidity") {
+            ["sol_import", "sol_member", "sol_call"][(r[4] - 170) as usize]
+        } else if (173..=174).contains(&r[4]) && matches!(language(path), Some("csharp" | "vbnet")) {
+            ["net_member", "net_call"][(r[4] - 173) as usize]
+        } else if (175..=179).contains(&r[4])
+            && matches!(language(path), Some("kotlin" | "scala"))
+        {
+            ["jvm_field", "jvm_field_call", "jvm_owner", "jvm_member", "jvm_call"][(r[4] - 175) as usize]
+        } else if (180..=181).contains(&r[4]) && matches!(language(path), Some("lua" | "luau")) {
+            ["lua_loader", "lua_table"][(r[4] - 180) as usize]
+        } else if (182..=187).contains(&r[4]) && (path.ends_with(".h") || path.ends_with(".m"))
+        {
+            [
+                "objc_owner",
+                "objc_blocked",
+                "objc_import",
+                "objc_declaration",
+                "objc_definition",
+                "objc_site",
+            ][(r[4] - 182) as usize]
+        } else if (188..=191).contains(&r[4]) && language(path) == Some("php") {
+            [
+                "php_conditional",
+                "php_require",
+                "php_declaration",
+                "php_call",
+            ][(r[4] - 188) as usize]
+        } else if r[4] == 192 && matches!(language(path), Some("c" | "cpp")) {
+            "c_header_site"
+        } else if r[4] == 193 && matches!(language(path), Some("c" | "cpp")) {
+            "c_prototype"
+        } else if r[4] == 194 && language(path) == Some("pascal") {
+            "pascal_checked"
+        } else if r[4] == 195 && matches!(language(path), Some("kotlin" | "scala" | "java")) {
+            "jvm_bridge"
+        } else if r[4] == 195 && path.rsplit('/').next() == Some("Package.swift") {
+            "swift_independent_target"
+        } else if r[4] == 196 && path.ends_with(".swift") {
+            "swift_extension"
+        } else if r[4] == 197 && path.rsplit('/').next() == Some("Package.swift") {
+            "swift_target"
+        } else if r[4] == 198 && path.ends_with(".swift") {
+            "swift_member"
+        } else if r[4] == 199 && path.ends_with(".swift") {
+            "swift_param"
+        } else if r[4] == 200 {
             "function_ref"
         } else if r[4] == 201 {
             // Private code in the pinned TS/JS walker, not an upstream ABI kind.
@@ -370,6 +561,92 @@ fn decode(
             "instance_field"
         } else if r[4] == 214 {
             "default_parameter_call"
+        } else if r[4] == 215 {
+            "parameter_call"
+        } else if r[4] == 216 {
+            "local_pattern_call"
+        } else if r[4] == 217 {
+            "namespace_pattern_call"
+        } else if r[4] == 218 {
+            "py_import"
+        } else if r[4] == 219 {
+            "py_function"
+        } else if r[4] == 220 {
+            "py_blocked"
+        } else if r[4] == 221 {
+            "py_import_call"
+        } else if r[4] == 222 {
+            "py_scoped_call"
+        } else if r[4] == 223 {
+            "py_unresolved_call"
+        } else if r[4] == 224 {
+            "py_value"
+        } else if r[4] == 226 {
+            "py_star"
+        } else if r[4] == 227 {
+            "py_export_bound"
+        } else if r[4] == 228 {
+            "py_lazy_key"
+        } else if r[4] == 229 {
+            "rb_load"
+        } else if r[4] == 230 {
+            "rb_owner"
+        } else if r[4] == 231 {
+            "rb_singleton"
+        } else if r[4] == 232 {
+            "rb_site"
+        } else if r[4] == 233 {
+            "c_external"
+        } else if r[4] == 234 {
+            "c_site"
+        } else if r[4] == 235 {
+            "c_internal"
+        } else if r[4] == 236 {
+            "rb_class"
+        } else if r[4] == 237 {
+            "rb_self_arity"
+        } else if r[4] == 238 {
+            "rb_class_call"
+        } else if r[4] == 239 {
+            "rb_class_replaced"
+        } else if r[4] == 240 {
+            "rb_static_changed"
+        } else if r[4] == 241 {
+            "swift_instance"
+        } else if r[4] == 242 {
+            "swift_blocked"
+        } else if r[4] == 243 {
+            "swift_value"
+        } else if r[4] == 244 {
+            "swift_type"
+        } else if r[4] == 245 {
+            "swift_local"
+        } else if r[4] == 246 {
+            "swift_alias"
+        } else if r[4] == 247 {
+            "swift_init"
+        } else if r[4] == 248 {
+            diagnostic.get_or_insert_with(|| {
+                "Swift property type composition was not parsed; partial results".into()
+            });
+            continue;
+        } else if r[4] == 249 {
+            "swift_stored"
+        } else if r[4] == 250 {
+            "swift_nested"
+        } else if r[4] == 251 {
+            "swift_field"
+        } else if r[4] == 252 {
+            "dart_library"
+        } else if r[4] == 253 {
+            "pascal_unit"
+        } else if r[4] == 254 {
+            "pascal_type"
+        } else if r[4] == 225 {
+            diagnostic.get_or_insert_with(|| {
+                "Python syntax tree contains errors; partial results".into()
+            });
+            "py_blocked"
         } else {
             *EDGE_KINDS.get(r[4] as usize).ok_or("bad ref")?
         };
@@ -377,6 +654,69 @@ fn decode(
         let name = text(r, 16, arena)?;
         let line = word(r, 8)?;
         let column = word(r, 12)? as usize;
+        // Direct script evaluation is ordered. Function bodies, in
+        // contrast, can refer to definitions assigned after their owner.
+        if r_script
+            && kind == "calls"
+            && word(r, 0)? == 0
+            && r_definitions
+                .get(name)
+                .is_some_and(|&end| (line, column) < end)
+        {
+            refs.execute(params![path, owner, name, "r_before_assignment", line])?;
+            continue;
+        }
+        if kind == "pascal_unit" && language(path) == Some("pascal") {
+            if let Some(row) = name.strip_prefix("direct ") {
+                // A proven same-file statement uses the current kernel's
+                // symbol table, never an id from a previous generation.
+                let dst = ids.get(row.parse::<usize>()?).ok_or("bad Pascal target")?;
+                edges.execute(params![path, owner, dst, "calls", line])?;
+                continue;
+            }
+        }
+        if kind == "pascal_unit" && name == "partial tree" {
+            diagnostic.get_or_insert_with(|| {
+                "Pascal syntax tree contains errors; partial results".into()
+            });
+            continue;
+        }
+        // Provider tokens are private to the Terraform walker. A traversal
+        // root cannot contain a colon. Never interpret another language's
+        // reference (or a plain provider.* value) as a configuration role.
+        if terraform && kind == "references" {
+            if let Some(address) = name.strip_prefix(":tf_config:") {
+                refs.execute(params![path, owner, address, "tf_config", line])?;
+                continue;
+            }
+            if let Some(address) = name.strip_prefix(":tf_selection:") {
+                refs.execute(params![path, owner, address, "tf_selection", line])?;
+                continue;
+            }
+        }
+        // Preserve the warning. Only an independently delimited output
+        // after the damaged block can use this narrower route.
+        if let Some(damage) = recovered_line.filter(|_| kind == "references") {
+            let index = word(r, 0)?;
+            if index != u32::MAX {
+                let at = index as usize * 96;
+                let symbol = &out.nodes[at..at + 96]; // ident validated the local row.
+                if word(symbol, 4)? > damage && text(symbol, 28, arena)?.starts_with("output.") {
+                    refs.execute(params![path, owner, name, "tf_suffix", line])?;
+                    continue;
+                }
+            }
+        }
+        if kind == "py_value" {
+            // All symbols in this file are present. Publish a file-local edge
+            // in the same savepoint, never a global name match or call.
+            let (kind, site) = name.split_once(' ').ok_or("invalid Python value")?;
+            let (start, key) = site.split_once(' ').ok_or("invalid Python site")?;
+            if let Some(Some(target)) = py_targets.get(&(kind, start.parse::<u32>()?, key)) {
+                edges.execute(params![path, owner, target, "references", line])?;
+            }
+            continue;
+        }
         if rust_file
             && (matches!(kind, "references" | "instantiates" | "function_ref")
                 || (kind == "calls" && name.contains("::") && name.contains("().")))
@@ -385,6 +725,31 @@ fn decode(
         }
         if matches!(typed, Some("go" | "dart")) && kind == "references" {
             type_sites.push((owner, name, line, column));
+        }
+        if typed == Some("dart")
+            && kind == "instantiates"
+            && line > 0
+            && lines
+                .as_ref()
+                .and_then(|v| v.get(line as usize - 1))
+                .is_some_and(|s| routes::dart_new(s, column, name))
+        {
+            // The same expression can be revisited under both its local
+            // function and an enclosing function. Preserve the UTF-16
+            // column until those visits have been reconciled.
+            let index = word(r, 0)?;
+            if index != u32::MAX {
+                let row = &out.nodes[index as usize * 96..][..96];
+                if matches!(NODE_KINDS[row[0] as usize], "method" | "function") {
+                    let start = (word(row, 4)?, word(row, 12)?);
+                    let end = (word(row, 8)?, word(row, 16)?);
+                    dart_new
+                        .entry((line, column))
+                        .or_insert_with(Vec::new)
+                        .push((start, end, owner, name));
+                }
+            }
+            continue;
         }
         let owner_site = kind == "calls"
             && line > 0
@@ -423,6 +788,20 @@ fn decode(
             refs.execute(params![path, owner, name, "owner_call", line])?;
         }
     }
+    for ((line, _), visits) in dart_new {
+        // Require one owner nested within every other visit. A tie
+        // between different owners is not evidence for either one.
+        if let Some(&(_, _, owner, name)) = visits.iter().find(|&&(start, end, id, name)| {
+            visits.iter().all(|&(left, right, other, callee)| {
+                name == callee
+                    && left <= start
+                    && end <= right
+                    && (left != start || end != right || id == other)
+            })
+        }) {
+            refs.execute(params![path, owner, name, "dart_local_new", line])?;
+        }
+    }
     if rust_file {
         // Only JS/TS stages symbols. Local lookup must happen after
         // all of this Rust file's symbols and kernel rows are present.
@@ -430,6 +809,21 @@ fn decode(
             return Err("unexpected staged Rust file".into());
         }
         rust::supplement(db, path, source, &rust_sites)?;
+    }
+    if cpp && diagnostic.is_none() {
+        for (src, key, site) in cpp_sites {
+            let (kind, key) = key.split_once(' ').ok_or("invalid C++ call")?;
+            let (arity, q) = key.split_once(' ').ok_or("invalid C++ target")?;
+            if let Some(&Some((dst, expected, start))) = cpp_names.get(q) {
+                if kind == expected
+                    && start <= site
+                    && !cpp_prototypes.contains(q)
+                    && cpp_signatures.get(dst) == Some(&arity)
+                {
+                    edges.execute(params![path, src, dst, "calls", site.0])?;
+                }
+            }
+        }
     }
     if let Some(lang) = typed {
         dispatch::capture(db, path, lang, source, &type_sites)?;
@@ -677,7 +1071,7 @@ mod tests {
         change(&mut out);
         let db = Connection::open_in_memory()?;
         db.execute_batch(SCHEMA)?;
-        decode(&db, "x.ts", &out, false, "").map(|_| ())
+        decode(&db, "x.ts", &out, false, "", "typescript").map(|_| ())
     }
     #[test]
     fn dart_duplicate_ids_preserve_local_index_integrity() {
@@ -687,7 +1081,7 @@ mod tests {
         rows.meta[4..8].copy_from_slice(&n.to_le_bytes());
         let db = Connection::open_in_memory().unwrap();
         db.execute_batch(SCHEMA).unwrap();
-        decode(&db, "x.dart", &rows, false, "").unwrap();
+        decode(&db, "x.dart", &rows, false, "", "dart").unwrap();
         let count: i64 = db
             .query_row("SELECT count(*) FROM symbols", [], |r| r.get(0))
             .unwrap();
@@ -697,7 +1091,35 @@ mod tests {
             [],
         )
         .unwrap();
-        assert!(decode(&db, "y.dart", &rows, false, "").is_err());
+        assert!(decode(&db, "y.dart", &rows, false, "", "dart").is_err());
+    }
+    #[test]
+    fn cfml_query_separators_keep_original_columns() {
+        for gap in [' ', '\u{00a0}', '\u{200a}', '\u{200b}', '\u{2060}', '\u{feff}'] {
+            let line = format!(
+                r#"  log("é🍃"); wrap({gap}queryExecute("SELECT #price(/* # */ rate())#", [amount()])); finish();"#
+            );
+            let src = format!("component {{\r\n function readEntries() {{\r\n{line}\r\n }}\r\n}}");
+            let out = codegraph_kernel::extract_extra("query.cfc", &src, "cfml").unwrap();
+            let mut actual = out
+                .refs
+                .chunks_exact(40)
+                .filter(|r| EDGE_KINDS.get(r[4] as usize) == Some(&"calls"))
+                .map(|r| {
+                    (
+                        word(r, 8).unwrap(),
+                        word(r, 12).unwrap(),
+                        text(r, 16, &out.arena).unwrap(),
+                    )
+                })
+                .collect::<Vec<_>>();
+            actual.sort_unstable();
+            let expected = ["log", "wrap", "price", "rate", "amount", "finish"].map(|name| {
+                let prefix = line.split_once(name).unwrap().0;
+                (3, prefix.encode_utf16().count() as u32, name)
+            });
+            assert_eq!(actual, expected, "gap U+{:04X}", gap as u32);
+        }
     }
     #[test]
     fn cfml_nested_argument_positions_are_original_utf16_columns() {

@@ -1,0 +1,13 @@
+first,operation,measure,samples,baseline_us,candidate_us,ratio_low,ratio_high
+baseline,top4,p50,1792,24.417,20.917,,
+baseline,top4,p95,1792,29.75,25.708,,
+baseline,top4,p99,1792,37.916,33.25,,
+baseline,top64,p50,1792,99.917,94.583,,
+baseline,top64,p95,1792,110.0,102.792,,
+baseline,top64,p99,1792,120.375,113.083,,
+candidate,top4,p50,1792,24.375,21.5,,
+candidate,top4,p95,1792,27.167,26.167,,
+candidate,top4,p99,1792,34.75,34.875,,
+candidate,top64,p50,1792,97.875,97.625,,
+candidate,top64,p95,1792,108.042,107.584,,
+candidate,top64,p99,1792,122.917,118.125,,

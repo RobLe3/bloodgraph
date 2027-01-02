@@ -35,7 +35,7 @@ const program = ts.createProgram([...files.keys()], options, {
 });
 const checker = program.getTypeChecker();
 const mode = process.argv[5] ?? "imports";
-if (mode === "call-targets" || mode === "call-implementations" || mode === "call-fields" || mode === "call-bindings" || mode === "call-parameters") {
+if (mode === "call-spans" || mode === "call-targets" || mode === "call-implementations" || mode === "call-fields" || mode === "call-bindings" || mode === "call-parameters" || mode === "call-parameter-patterns" || mode === "call-local-patterns") {
   // Inspect the property symbol independently. A field can hold a wrapped
   // function or implement a contract without owning the selected signature.
   function fieldOrigin(expr) {
@@ -101,14 +101,41 @@ if (mode === "call-targets" || mode === "call-implementations" || mode === "call
             decl = bindings?.length === 1 && ts.isParameter(bindings[0]) &&
               ts.isIdentifier(bindings[0].name) ? bindings[0] : undefined;
           }
+          if (mode === "call-parameter-patterns" || mode === "call-local-patterns") {
+            // A binding element may instead be a local declarator. Walk
+            // only through enclosing patterns up to a formal parameter.
+            const bindings = ts.isIdentifier(node.expression)
+              ? checker.getSymbolAtLocation(node.expression)?.declarations : undefined;
+            const value = bindings?.length === 1 ? bindings[0] : undefined;
+            let owner = value;
+            while (owner && ts.isBindingElement(owner)) owner = owner.parent.parent;
+            if (mode === "call-parameter-patterns") {
+              decl = value && ts.isBindingElement(value) && ts.isIdentifier(value.name) &&
+                owner && ts.isParameter(owner) ? value : undefined;
+            } else {
+              decl = undefined;
+              if (owner && ts.isVariableDeclaration(owner) && ts.isIdentifier(value.name)) {
+                const list = owner.parent;
+                const lexical = ts.isVariableDeclarationList(list) &&
+                  (list.flags & (ts.NodeFlags.Let | ts.NodeFlags.Const));
+                if (ts.isCatchClause(list) || (lexical && (ts.isBindingElement(value) ||
+                    ts.isForInStatement(list.parent) || ts.isForOfStatement(list.parent)))) {
+                  decl = value;
+                }
+              }
+            }
+          }
           const dest = decl?.getSourceFile();
           const target = dest && decl.name?.text ? [
             dest.fileName.slice(root.length), decl.name.text,
             dest.getLineAndCharacterOfPosition(decl.getStart(dest)).line + 1,
           ] : null;
-          rows.push(mode === "call-fields"
-            ? [file, row, target, ...fieldOrigin(node.expression)]
-            : [file, row, target]);
+          const record = [file, row, target];
+          if (mode === "call-fields") record.push(...fieldOrigin(node.expression));
+          // Absolute UTF-16 offsets, end exclusive. These describe compiler
+          // expressions only. The graph still stores line-level references.
+          if (mode === "call-spans") record.push(node.getStart(source), node.getEnd());
+          rows.push(record);
         }
       }
       ts.forEachChild(node, visit);

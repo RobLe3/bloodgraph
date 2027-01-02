@@ -55,15 +55,18 @@ pub(super) fn identifier(s: &str) -> bool {
 
 // Keep the owner's prefix intact. A nested receiver (self.child.send) is
 // not the same thing as a call on self, even if both types have a send.
-fn owner_calls(db: &Connection) -> Res<()> {
+fn owner_calls(db: &Connection, staged_js: bool) -> Res<()> {
+    // A JS-only refresh cannot emit implicit Ruby or template receivers.
+    // Filter on the reference before SQLite looks up its owner and file.
     let mut stmt = db.prepare(
         "SELECT r.path,r.src,r.name,r.line,a.q,f.lang,r.kind,a.id FROM refs r
          LEFT JOIN temp.arrow_owner ar ON ar.src=r.src
          JOIN symbols a ON a.id=coalesce(ar.method,r.src) JOIN files f ON f.path=r.path
          WHERE r.kind IN ('calls','callback_calls') AND a.kind='method'
+         AND (NOT ?1 OR r.name GLOB 'super.*' OR r.name GLOB 'this.*')
          AND (r.name GLOB 'super.*' OR r.name GLOB 'this.*' OR r.name GLOB 'self.*' OR r.name GLOB 'Self::*' OR f.lang IN ('ruby','cfml','cfscript','razor'))",
     )?;
-    let mut rows = stmt.query([])?;
+    let mut rows = stmt.query([staged_js])?;
     let mut insert = db.prepare_cached(
         "INSERT INTO edges SELECT ?1,?2,min(id),?6,?3,1 FROM symbols
          WHERE path=?1 AND q=?4 AND kind='method' AND
@@ -771,20 +774,30 @@ fn receivers(db: &Connection, mut types: modules::QualifiedTypes) -> Res<()> {
     // Most dotted calls have no local construction or static member
     // anywhere in the graph. Use only necessary conditions as filters;
     // a name hit must still pass the original module and ambiguity checks.
-    let constructed_names = db
-        .prepare(
-            "SELECT s.q FROM temp.constructions c CROSS JOIN symbols s ON s.id=c.id
-         WHERE s.kind='constant'",
-        )?
-        .query_map([], |r| r.get(0))?
-        .collect::<Result<HashSet<String>, _>>()?;
+    let mut constructed_names = HashSet::<String>::new();
+    let mut has_exported_instance = false;
+    {
+        let mut constants = db.prepare(
+            "SELECT s.q, s.exported IS 1 FROM temp.constructions c CROSS JOIN symbols s ON s.id=c.id
+             WHERE s.kind='constant'",
+        )?;
+        let mut rows = constants.query([])?;
+        while let Some(row) = rows.next()? {
+            constructed_names.insert(row.get(0)?);
+            has_exported_instance |= row.get::<_, bool>(1)?;
+        }
+    }
     let mut imports = std::collections::HashMap::<
         String,
         std::collections::HashMap<String, (String, String)>,
     >::new();
     // Follow only exported, directly constructed constants through value
     // bindings. The class lives in the defining module, not the caller.
-    let mut imported = db.prepare(
+    // The join requires an exported constant in this transaction's
+    // constructions. If none exists, do not visit any import bindings.
+    // Local constants above remain eligible even without an export.
+    if has_exported_instance {
+        let mut imported = db.prepare(
         "SELECT b.path,b.alias,min(c.target),min(c.class)
          FROM bindings b CROSS JOIN symbols s INDEXED BY sym_q
           ON s.path=b.target AND s.q=b.name AND s.kind='constant' AND s.exported=1
@@ -794,12 +807,13 @@ fn receivers(db: &Connection, mut types: modules::QualifiedTypes) -> Res<()> {
          AND (SELECT count(*) FROM bindings t WHERE t.path=b.path AND t.alias=b.alias)=1
          GROUP BY b.path,b.alias HAVING count(*)=1"
     )?;
-    let mut imported_rows = imported.query([])?;
-    while let Some(row) = imported_rows.next()? {
-        imports
-            .entry(row.get(0)?)
-            .or_default()
-            .insert(row.get(1)?, (row.get(2)?, row.get(3)?));
+        let mut imported_rows = imported.query([])?;
+        while let Some(row) = imported_rows.next()? {
+            imports
+                .entry(row.get(0)?)
+                .or_default()
+                .insert(row.get(1)?, (row.get(2)?, row.get(3)?));
+        }
     }
     let mut static_names = HashSet::new();
     let mut statics =
@@ -882,7 +896,40 @@ fn receivers(db: &Connection, mut types: modules::QualifiedTypes) -> Res<()> {
             instance(path, class, true)?;
             continue;
         }
-        let ty = if let Some((annotation, key)) = receiver
+        let ty = if let Some((outer, inner)) = receiver
+            .strip_prefix("this.")
+            .and_then(|v| v.split_once('.'))
+        {
+            // Each class must own exactly one declared instance field.
+            // Resolve aliases in the declaring module at each step.
+            if !identifier(outer)
+                || !identifier(inner)
+                || row.get_ref(6)?.as_str()? != "method"
+                || row.get::<_, bool>(8)?
+            {
+                continue;
+            }
+            let Some((owner, _)) = row.get_ref(5)?.as_str()?.rsplit_once("::") else {
+                continue;
+            };
+            let mut first = chain.query(params![path, owner, outer])?;
+            let Some(hit) = first.next()? else { continue };
+            let file: String = hit.get(0)?;
+            let annotation: String = hit.get(1)?;
+            let Some(host) = nominal_owner(&annotation).filter(|v| identifier(v)) else {
+                continue;
+            };
+            drop(first);
+            let mut next = chain.query(params![file, host, inner])?;
+            let Some(hit) = next.next()? else { continue };
+            module = hit.get(0)?;
+            property = hit.get(1)?;
+            scope = &module;
+            let Some(ty) = nominal_owner(&property) else {
+                continue;
+            };
+            ty
+        } else if let Some((annotation, key)) = receiver
             .strip_prefix("<host ")
             .and_then(|v| v.rsplit_once(">."))
         {
@@ -912,8 +959,22 @@ fn receivers(db: &Connection, mut types: modules::QualifiedTypes) -> Res<()> {
                 };
                 ty
             }
+        } else if let Some(owner) = receiver
+            .strip_prefix("<scoped ")
+            .and_then(|v| v.strip_suffix('>'))
+        {
+            // Already anchored to a local namespace by the annotation AST.
+            // A qualified symbol key cannot be a source import alias.
+            if !owner
+                .split_once("::")
+                .is_some_and(|(ns, name)| identifier(ns) && identifier(name))
+            {
+                continue;
+            }
+            owner
         } else if let Some(annotation) = receiver
             .strip_prefix("<declared ")
+            .or_else(|| receiver.strip_prefix("<asserted "))
             .or_else(|| receiver.strip_prefix("<inline "))
             .and_then(|r| r.strip_suffix('>'))
         {
@@ -1177,17 +1238,36 @@ fn receivers(db: &Connection, mut types: modules::QualifiedTypes) -> Res<()> {
 // A factory name alone is not evidence. Require one already-resolved
 // direct call at the initializer, and a named concrete return type in the
 // factory's own module. Do not follow untyped or competing union results.
-fn factory_calls(db: &Connection) -> Res<()> {
+fn factory_calls(db: &Connection, staged: bool) -> Res<()> {
     let mut stmt = db.prepare_cached(
         "SELECT r.path,r.src,r.name,r.line,r.kind,s.sig FROM refs r JOIN symbols s ON s.id=r.src
          WHERE r.kind IN ('calls','callback_calls') AND r.name GLOB '<factory *'",
     )?;
     let mut rows = stmt.query([])?;
-    let mut result = db.prepare_cached(
-        "SELECT min(t.path),min(t.id),min(t.name),min(t.sig) FROM edges e JOIN symbols t ON t.id=e.dst
-         WHERE e.src=?1 AND e.line=?2 AND e.kind IN ('calls','callback_calls')
-         HAVING count(*)=1 AND min(t.kind) IN ('method','function')",
-    )?;
+    // The staged pass does not copy clean lexical rows. Look them up only
+    // for the initializer in question. Keep duplicate calls: ambiguity must
+    // still block inference, even if both edges have the same destination.
+    let inputs = if staged {
+        "SELECT dst,derived,kind FROM temp.edges WHERE src=?1 AND line=?2 AND kind IN ('calls','callback_calls')
+           UNION ALL
+         SELECT dst,derived,kind FROM main.edges WHERE src=?1 AND line=?2 AND derived=4
+             AND kind IN ('calls','callback_calls') AND path NOT IN temp.lexical_dirty"
+    } else {
+        "SELECT dst,derived,kind FROM edges WHERE src=?1 AND line=?2 AND kind IN ('calls','callback_calls')"
+    };
+    let mut result = db.prepare_cached(&format!(
+        "WITH candidates AS ({inputs})
+         SELECT min(t.path),min(t.id),min(t.name),min(t.sig),count(*)
+           FROM candidates e CROSS JOIN symbols t ON t.id=e.dst
+           HAVING count(*)>1 OR (count(*)=1 AND min(t.kind) IN ('method','function'))"
+    ))?;
+    let mut local = db.prepare_cached(&format!(
+        "WITH candidates AS ({inputs})
+         SELECT min(t.path),min(t.id),min(t.name),min(t.sig)
+           FROM candidates e CROSS JOIN symbols t ON t.id=e.dst
+           WHERE e.derived=4 AND e.kind='calls'
+           HAVING count(*)=1 AND min(t.kind)='function' AND min(t.path)=?3 AND min(t.q)=?4"
+    ))?;
     // Signatures already retain the annotation. Only the exceptions
     // need separate records: generic bindings are absent from signatures.
     let mut generic = db.prepare_cached("SELECT src FROM refs WHERE kind='generic_result'")?;
@@ -1242,8 +1322,8 @@ fn factory_calls(db: &Connection) -> Res<()> {
             AND NOT EXISTS (SELECT 1 FROM static_members WHERE id IN (caller.id,factory.id))
             AND f.src=host.id AND f.field=?3 HAVING count(*)=1",
     )?;
-    // A flat object pattern selects a field in the result interface's
-    // module. The local name is not necessarily the property spelling.
+    // Resolve the property type in the result owner's declaration module.
+    // Only instance fields qualify, never a same-named constructor argument.
     let mut picked_field = db.prepare_cached(
         "WITH candidates(path,name) AS (
            SELECT ?1,?2 UNION SELECT target,name FROM temp.type_bindings WHERE path=?1 AND alias=?2
@@ -1251,7 +1331,7 @@ fn factory_calls(db: &Connection) -> Res<()> {
            SELECT t.id,t.path,t.kind FROM candidates b CROSS JOIN symbols t INDEXED BY sym_q
            ON t.path=b.path AND t.q=b.name AND t.kind IN ('interface','class','type_alias')
          ) SELECT min(o.path),min(f.ty) FROM owners o CROSS JOIN temp.instance_fields f
-           ON f.src=o.id AND f.field=?3 WHERE o.kind='interface' AND (SELECT count(*) FROM owners)=1
+           ON f.src=o.id AND f.field=?3 WHERE o.kind IN ('interface','class') AND (SELECT count(*) FROM owners)=1
            AND EXISTS (SELECT 1 FROM symbols caller CROSS JOIN symbols factory
              WHERE caller.id=?4 AND factory.id=?5 AND caller.path=?1
                AND caller.kind='method' AND factory.kind='method'
@@ -1316,6 +1396,48 @@ fn factory_calls(db: &Connection) -> Res<()> {
         }
         let mut hits = result.query(params![origin, line])?;
         let Some(hit) = hits.next()? else { continue };
+        // A separate this.method() on the initializer line cannot be
+        // the local free function call. Require distinct raw spellings,
+        // exactly one direct lexical edge and a local declaration. Never
+        // select by terminal name among imported aliases or callbacks.
+        let mut local_hits;
+        let hit = if hit.get::<_, usize>(4)? > 1 {
+            if origin != source || !identifier(name) || step.is_some() {
+                continue;
+            }
+            let path = row.get_ref(0)?.as_str()?;
+            let mut calls = raw.query(params![path, origin, line])?;
+            let mut exact = 0;
+            let mut siblings = 0;
+            while let Some(call) = calls.next()? {
+                let callee = call.get_ref(0)?.as_str()?;
+                if call.get_ref(1)?.as_str()? != "calls" {
+                    exact = 0;
+                    break;
+                }
+                if callee == name {
+                    exact += 1;
+                } else if callee
+                    .strip_prefix("this.")
+                    .is_some_and(|m| m != name && identifier(m))
+                {
+                    siblings += 1;
+                } else {
+                    exact = 0;
+                    break;
+                }
+            }
+            if exact != 1 || siblings == 0 {
+                continue;
+            }
+            local_hits = local.query(params![origin, line, path, name])?;
+            let Some(target) = local_hits.next()? else {
+                continue;
+            };
+            target
+        } else {
+            hit
+        };
         let terminal = hit.get_ref(2)?.as_str()?;
         if name.rsplit('.').next() != Some(terminal) {
             continue;
@@ -1518,41 +1640,85 @@ fn blood_contracts(db: &Connection) -> Res<()> {
     Ok(())
 }
 
-// Do not prune dependencies in a dense component. Resolve every file,
-// but avoid rewriting all three edge indexes for unchanged callers.
-pub fn refresh(db: &Connection, paths: &[String], full: bool) -> Res<()> {
+// Only after leaf::eligible has proved nonlexical inputs unchanged.
+// Rebind every importer and publish the dirty lexical calls atomically.
+pub fn refresh_leaf(db: &Connection, paths: &[String], changed: &HashSet<String>) -> Res<()> {
+    lexical_inputs(db, changed)?;
+    let all = paths.iter().map(String::as_str).collect();
+    modules::bind(db, &all, Some(paths), false)?;
+    db.execute_batch(
+        "INSERT INTO main.edges SELECT * FROM temp.before_edges WHERE derived IN (1,3);
+        DELETE FROM main.edges WHERE derived=4 AND path IN temp.lexical_dirty;",
+    )?;
+    db.execute_batch(DIRTY_CALLS)?;
+    db.execute_batch("DROP TABLE temp.lexical_dirty;")?;
+    Ok(())
+}
+
+pub fn refresh(
+    db: &Connection,
+    paths: &[String],
+    full: bool,
+    changed: &HashSet<String>,
+) -> Res<()> {
     // In this subset the only edge inputs are containment (explicitly
     // main.edges in ancestry) and current calls (factory inference).
     // If any non-resolver call could contribute, use the ordinary path.
     if full || paths.len() <= 32 || db.query_row(
         "SELECT EXISTS(SELECT 1 FROM files WHERE lang NOT IN ('typescript','tsx','javascript','jsx'))
-          OR EXISTS(SELECT 1 FROM edges WHERE derived NOT IN (1,3) AND kind IN ('calls','callback_calls'))",
+          OR EXISTS(SELECT 1 FROM edges WHERE derived NOT IN (1,3,4) AND kind IN ('calls','callback_calls'))",
         [], |r|r.get::<_,bool>(0))? {
         return resolve(db, paths);
     }
     // Connection-local shadow. The caller owns a single write transaction;
     // a failure rolls back both the staging schema and published rows.
     db.execute_batch("CREATE TEMP TABLE edges AS SELECT * FROM main.edges WHERE 0;")?;
+    lexical_inputs(db, changed)?;
     derive(db, paths, true)?;
     db.execute_batch("CREATE INDEX temp.staged_path ON edges(path);")?;
     publish(db, paths)?;
-    db.execute_batch("DROP TABLE temp.edges;")?;
+    db.execute_batch("DROP TABLE temp.edges; DROP TABLE temp.lexical_dirty;")?;
+    Ok(())
+}
+
+// A lexical call depends on local declarations and on the exported
+// candidates of its bound name. An edit can change the latter (including
+// ambiguity) without changing the binding. Check the old bindings before
+// modules::bind marks importers with added, removed or retargeted bindings.
+fn lexical_inputs(db: &Connection, changed: &HashSet<String>) -> Res<()> {
+    db.execute_batch("CREATE TEMP TABLE lexical_dirty(path TEXT PRIMARY KEY) WITHOUT ROWID;")?;
+    let mut add = db.prepare("INSERT INTO temp.lexical_dirty VALUES(?)")?;
+    for path in changed {
+        add.execute([path])?;
+    }
+    db.execute_batch(
+        "CREATE TEMP TABLE affected_alias(path TEXT,alias TEXT,PRIMARY KEY(path,alias)) WITHOUT ROWID;
+         INSERT OR IGNORE INTO temp.affected_alias
+           SELECT path,alias FROM bindings WHERE target IN temp.lexical_dirty;
+         INSERT OR IGNORE INTO temp.lexical_dirty
+           SELECT r.path FROM refs r CROSS JOIN temp.affected_alias b
+           ON b.path=r.path AND b.alias=r.name WHERE r.kind IN ('calls','callback_calls');
+         DROP TABLE temp.affected_alias;",
+    )?;
     Ok(())
 }
 
 fn publish(db: &Connection, paths: &[String]) -> Res<()> {
     // EXCEPT alone would discard multiplicities. Compare ordered tuples
     // one at a time; stop on the first difference, including an extra row.
-    let mut old = db.prepare(
-        "SELECT src,dst,kind,line,derived FROM main.edges WHERE path=? AND derived IN (1,3) ORDER BY 1,2,3,4,5",
-    )?;
+    // Publish exactly the evidence classes staged for each path. A changed
+    // receiver or factory on a lexical-clean path must not erase its calls.
+    let replaced = "path=?1 AND (derived IN (1,3) OR (derived=4 AND ?1 IN temp.lexical_dirty))";
+    let mut old = db.prepare(&format!(
+        "SELECT src,dst,kind,line,derived FROM main.edges WHERE {replaced} ORDER BY 1,2,3,4,5"
+    ))?;
     let mut new = db.prepare(
         "SELECT src,dst,kind,line,derived FROM temp.edges WHERE path=? ORDER BY 1,2,3,4,5",
     )?;
-    let mut erase = db.prepare("DELETE FROM main.edges WHERE path=? AND derived IN (1,3)")?;
+    let mut erase = db.prepare(&format!("DELETE FROM main.edges WHERE {replaced}"))?;
     let mut insert = db.prepare("INSERT INTO main.edges SELECT * FROM temp.edges WHERE path=?")?;
     for path in paths {
-        if !same_edges(old.query([path])?, new.query([path])?)? {
+        if !same_rows(old.query([path])?, new.query([path])?)? {
             erase.execute([path])?;
             insert.execute([path])?;
         }
@@ -1560,12 +1726,16 @@ fn publish(db: &Connection, paths: &[String]) -> Res<()> {
     Ok(())
 }
 
-fn same_edges(mut old: rusqlite::Rows<'_>, mut new: rusqlite::Rows<'_>) -> Res<bool> {
+pub(super) fn same_rows(mut old: rusqlite::Rows<'_>, mut new: rusqlite::Rows<'_>) -> Res<bool> {
     loop {
         match (old.next()?, new.next()?) {
             (None, None) => return Ok(true),
             (Some(l), Some(r)) => {
-                for i in 0..5 {
+                let width = l.as_ref().column_count();
+                if width != r.as_ref().column_count() {
+                    return Ok(false);
+                }
+                for i in 0..width {
                     if l.get_ref(i)? != r.get_ref(i)? {
                         return Ok(false);
                     }
@@ -1577,12 +1747,15 @@ fn same_edges(mut old: rusqlite::Rows<'_>, mut new: rusqlite::Rows<'_>) -> Res<b
 }
 
 pub fn resolve(db: &Connection, paths: &[String]) -> Res<()> {
-    db.execute_batch("DELETE FROM edges WHERE derived IN (1,3);")?;
+    db.execute_batch("DELETE FROM edges WHERE derived IN (1,3,4);")?;
     derive(db, paths, false)
 }
 
 fn derive(db: &Connection, paths: &[String], staged: bool) -> Res<()> {
-    db.execute_batch("DELETE FROM bindings;")?;
+    // Only the staged JS/TS pass has a single producer of value bindings.
+    if !staged {
+        db.execute_batch("DELETE FROM bindings;")?;
+    }
     let all: HashSet<_> = paths.iter().map(String::as_str).collect();
     // Resolve only the languages in this transaction's complete file set.
     // Re-evaluate after additions and removals, never just from the edit set.
@@ -1596,35 +1769,130 @@ fn derive(db: &Connection, paths: &[String], staged: bool) -> Res<()> {
     if present("rust")? {
         rust_bindings(db, &all)?;
         rust::relations(db)?;
+        rust::children::link(db, &all)?;
+    }
+    if present("c")? || present("cpp")? {
+        c_linkage::link(db)?;
+    }
+    if present("ruby")? {
+        ruby::relative(db)?;
+        ruby::scoped_classes(db)?;
+    }
+    if present("go")? || present("java")? {
+        dispatch::packages::link(db)?;
+    }
+    if present("bash")? {
+        extract::scripts::link(db, extract::scripts::Dialect::Bash)?;
+    }
+    if present("csharp")? || present("vbnet")? {
+        dotnet::link(db)?;
+    }
+    if present("r")? {
+        r_env::link(db)?;
+    }
+    if present("solidity")? {
+        solidity::link(db)?;
+    }
+    if present("erlang")? {
+        extract::erlang::link(db)?;
+    }
+    if present("fsharp")? {
+        extract::fsharp::link(db)?;
+    }
+    if present("haskell")? {
+        extract::haskell::link(db)?;
+    }
+    if present("julia")? {
+        extract::julia::link(db)?;
+    }
+    if present("elixir")? {
+        extract::elixir::link(db)?;
+    }
+    if present("fortran")? {
+        extract::fortran::link(db)?;
+    }
+    if present("zig")? {
+        extract::zig::link(db)?;
+    }
+    if present("clojure")? {
+        extract::clojure::link(db)?;
+    }
+    if present("perl")? {
+        extract::scripts::link(db, extract::scripts::Dialect::Perl)?;
+    }
+    if present("tcl")? {
+        extract::scripts::link(db, extract::scripts::Dialect::Tcl)?;
+    }
+    if present("kotlin")? || present("scala")? {
+        dispatch::jvm::link(db)?;
+        if present("kotlin")? && (present("scala")? || present("java")?) {
+            dispatch::jvm::bridge(db)?;
+        }
+    }
+    if present("lua")? || present("luau")? {
+        lua::link(db)?;
+    }
+    if present("ocaml")? {
+        extract::ocaml::link(db)?;
+    }
+    if present("objc")? {
+        objc::link(db)?;
+    }
+    if present("php")? {
+        php::link(db)?;
+    }
+    if present("python")? {
+        python::link(db)?;
+    } else {
+        db.execute_batch("DROP TABLE IF EXISTS python_coverage")?;
     }
     if present("blood")? {
         blood_contracts(db)?;
     }
-    let types = modules::bind(db, &all)?;
+    let types = modules::bind(db, &all, staged.then_some(paths), true)?;
     ancestry::prepare(db)?;
     receivers(db, types)?;
-    owner_calls(db)?;
+    owner_calls(db, staged)?;
+    let packages = !staged
+        && (all.contains("Package.swift") || paths.iter().any(|p| p.ends_with("/Package.swift")));
+    dispatch::swift::link(db, packages)?;
     routes::link(db)?;
+    if present("pascal")? {
+        pascal::link(db)?;
+    }
+    if present("dart")? {
+        dart::link(db)?;
+    }
     if present("javascript")? || present("jsx")? {
         jsdoc::link(db, &all)?;
     }
     // Only link calls with a single matching declaration. Never select by global popularity.
-    db.execute_batch(CALLS)?;
+    if staged {
+        db.execute_batch(DIRTY_CALLS)?;
+    } else {
+        db.execute_batch(CALLS)?;
+    }
     if present("typescript")? || present("tsx")? {
         if staged {
             db.execute_batch("CREATE INDEX temp.staged_src ON edges(src,line)")?;
         }
-        factory_calls(db)?;
+        factory_calls(db, staged)?;
     }
     Ok(())
 }
 
 // Drive the join from references. Starting from a binding scans every
 // reference in an importing file once per binding on large barrels.
-const CALLS: &str = "WITH choices AS (
+// Format 59 assigns the lexical pass its own provenance (4). Receiver
+// priority (3) and callback kind retain their previous public meanings.
+// Keep original rowids: duplicate references on the same line are
+// independent calls, not competing candidates.
+macro_rules! lexical_sql {
+    ($input:literal) => {
+        concat!("WITH lexical_refs AS NOT MATERIALIZED (", $input, "), choices AS (
       SELECT r.rowid k,r.path,r.src,s.id dst,r.line,r.kind relation,
        CASE WHEN local.lang IN ('typescript','tsx','javascript','jsx') THEN length(s.q)-length(s.name) ELSE 0 END depth
-       FROM refs r JOIN symbols s ON s.path=r.path AND s.name=r.name
+       FROM lexical_refs r CROSS JOIN symbols s INDEXED BY sym_path ON s.path=r.path AND s.name=r.name
        JOIN files local ON local.path=r.path AND local.lang!='blood'
        WHERE r.kind IN ('calls','callback_calls') AND s.kind IN ('function','class','variable','constant')
        AND s.id NOT IN (SELECT src FROM refs WHERE kind='member_value' AND src IS NOT NULL)
@@ -1636,7 +1904,7 @@ const CALLS: &str = "WITH choices AS (
              AND substr(caller.q||'::',1,length(s.q)-length(s.name)) =
                  substr(s.q,1,length(s.q)-length(s.name)))))
       UNION ALL
-      SELECT r.rowid,r.path,r.src,s.id,r.line,r.kind,0 FROM refs r CROSS JOIN bindings b INDEXED BY bind_path ON b.path=r.path AND b.alias=r.name
+      SELECT r.rowid,r.path,r.src,s.id,r.line,r.kind,0 FROM lexical_refs r CROSS JOIN bindings b INDEXED BY bind_path ON b.path=r.path AND b.alias=r.name
        CROSS JOIN symbols s INDEXED BY sym_path ON s.path=b.target AND s.name=b.name CROSS JOIN files target ON target.path=b.target
        WHERE s.kind!='namespace' AND (s.q=s.name OR target.lang NOT IN ('typescript','tsx','javascript','jsx'))
        AND (s.exported=1 OR (target.lang='rust' AND s.kind='function')) AND r.kind IN ('calls','callback_calls')
@@ -1644,8 +1912,15 @@ const CALLS: &str = "WITH choices AS (
        -- Eligible owner paths are prefixes of the same caller path.
        -- The longest prefix wins, but equal-depth conflicts remain unresolved.
        SELECT *,max(depth) OVER (PARTITION BY k) nearest FROM choices
-    ) INSERT INTO edges SELECT path,src,min(dst),relation,line,1 FROM lexical WHERE depth=nearest
-      GROUP BY k HAVING count(DISTINCT dst)=1;";
+    ) INSERT INTO edges SELECT path,src,min(dst),relation,line,4 FROM lexical WHERE depth=nearest
+      GROUP BY k HAVING count(DISTINCT dst)=1;")
+
+    };
+}
+const CALLS: &str = lexical_sql!("SELECT rowid,* FROM refs");
+const DIRTY_CALLS: &str = lexical_sql!(
+    "SELECT r.rowid,r.* FROM temp.lexical_dirty d CROSS JOIN refs r INDEXED BY refs_path ON r.path=d.path"
+);
 
 #[test]
 fn import_call_lookup_uses_alias_and_path() {
@@ -1667,6 +1942,22 @@ fn import_call_lookup_uses_alias_and_path() {
             .iter()
             .any(|r| r.contains("USING INDEX refs_path (path=?)")),
         "{rows:?}"
+    );
+    lexical_inputs(&db, &HashSet::new()).unwrap();
+    let mut dirty = db
+        .prepare(&format!("EXPLAIN QUERY PLAN {DIRTY_CALLS}"))
+        .unwrap();
+    let plan = dirty
+        .query_map([], |r| r.get::<_, String>(3))
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    assert_eq!(
+        plan.iter()
+            .filter(|r| r.contains("sym_path (path=? AND name=?)"))
+            .count(),
+        2,
+        "{plan:?}"
     );
 }
 
@@ -1744,6 +2035,31 @@ fn ambiguous_nearest_scope_hides_unique_global_and_duplicate_sites_survive() -> 
 }
 
 #[test]
+fn lexical_inputs_follow_calls_and_callbacks_not_unused_aliases() -> Res<()> {
+    let db = Connection::open_in_memory()?;
+    db.execute_batch(SCHEMA)?;
+    db.execute_batch(
+        "INSERT INTO bindings VALUES
+            ('caller.ts','a','lib.ts','work'),
+            ('handler.ts','b','lib.ts','work'),
+            ('unused.ts','c','lib.ts','work'),
+            ('other.ts','a','other-lib.ts','work');
+         INSERT INTO refs VALUES
+            ('caller.ts','1','a','calls',1),
+            ('handler.ts','2','b','callback_calls',1),
+            ('unused.ts','3','a','calls',1),
+            ('other.ts','4','a','calls',1);",
+    )?;
+    lexical_inputs(&db, &HashSet::from(["lib.ts".to_owned()]))?;
+    let dirty = db
+        .prepare("SELECT path FROM temp.lexical_dirty ORDER BY path")?
+        .query_map([], |r| r.get::<_, String>(0))?
+        .collect::<Result<Vec<_>, _>>()?;
+    assert_eq!(dirty, ["caller.ts", "handler.ts", "lib.ts"]);
+    Ok(())
+}
+
+#[test]
 fn dense_updates_keep_unchanged_paths_and_replace_duplicate_calls() -> Res<()> {
     let mut db = Connection::open_in_memory()?;
     let tx = db.transaction()?;
@@ -1777,21 +2093,22 @@ fn dense_updates_keep_unchanged_paths_and_replace_duplicate_calls() -> Res<()> {
             |r| r.get::<_, usize>(0),
         )
     };
+    let changed = HashSet::from(["unit1.ts".to_owned()]);
     assert_eq!(count()?, 2);
-    refresh(&tx, &paths, false)?;
+    refresh(&tx, &paths, false, &changed)?;
     assert_eq!(count()?, 1);
     // Same endpoints, line and kind; only the receiver evidence changed.
     // Keep this on the staged path: the trigger rejects a full rewrite.
     tx.execute("UPDATE edges SET derived=3 WHERE path='unit1.ts'", [])?;
-    refresh(&tx, &paths, false)?;
+    refresh(&tx, &paths, false, &changed)?;
     assert_eq!(
         tx.query_row("SELECT derived FROM edges WHERE path='unit1.ts'", [], |r| {
             r.get::<_, usize>(0)
         })?,
-        1
+        4
     );
     tx.execute("UPDATE refs SET line=4 WHERE path='unit1.ts'", [])?;
-    refresh(&tx, &paths, false)?;
+    refresh(&tx, &paths, false, &changed)?;
     assert_eq!(
         tx.query_row("SELECT line FROM edges WHERE path='unit1.ts'", [], |r| {
             r.get::<_, usize>(0)
@@ -1799,7 +2116,7 @@ fn dense_updates_keep_unchanged_paths_and_replace_duplicate_calls() -> Res<()> {
         4
     );
     tx.execute("DELETE FROM refs WHERE path='unit1.ts'", [])?;
-    refresh(&tx, &paths, false)?;
+    refresh(&tx, &paths, false, &changed)?;
     assert_eq!(count()?, 0);
     assert_eq!(
         tx.query_row("SELECT count(*) FROM edges", [], |r| r.get::<_, usize>(0))?,

@@ -49,9 +49,219 @@ def apply(kernel: Path, adapter: Path):
         target.write_text(text)
 
     readers(kernel, "cfml", CFML_PIN, CFML_FILES)
+    # The pinned CFScript lexer also treats U+200B and U+2060 as
+    # separators. Retain the qualifier across exactly this whitespace.
+    # Inspect the original UTF-8 bytes at char boundaries; never trim or
+    # rewrite the source, which would move subsequent reference columns.
+    edit(
+        "cfscript.rs",
+        (
+            "let mut after_dot = false;",
+            r"""let mut after_dot = false;
+    let bg_cf_space = |c: char| is_js_space(c) || matches!(c, '\u{200b}' | '\u{2060}');""",
+        ),
+        (
+            """if source.is_char_boundary(at) && !source[at..].chars().next().is_some_and(is_js_space) {
+                after_dot = ch == T::from(b'.');
+            }""",
+            """if source.is_char_boundary(at) && !source[at..].chars().next().is_some_and(bg_cf_space) {
+                after_dot = ch == T::from(b'.')
+                    || (ch == T::from(b':') && source[..at].ends_with(':'));
+            }""",
+        ),
+        (
+            """let prev = at.checked_sub(1).map(|i| source.as_bytes()[i]);
+            if !prev.is_some_and(|c| !c.is_ascii() || c.is_ascii_alphanumeric() || matches!(c, b'_' | b'.' | b'$')) {""",
+            r"""let prefix = source[..at].chars().next_back();
+            let identifier = prefix.is_some_and(|c| {
+                !bg_cf_space(c) && (c >= '\u{7f}' || c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '$'))
+            });
+            if !identifier {""",
+        ),
+    )
     readers(kernel, "ruby", RUBY_PIN, RUBY_FILES)
     edit(
+        "terraform.rs",
+        (
+            'let tree = crate::tree::parse(&mut parser, source, "terraform")?;',
+            'let mut tree = crate::tree::parse(&mut parser, source, "terraform")?;\n'
+            '    let mut recovered = false;\n'
+            '    if tree.root_node().has_error() && file_path.ends_with(".tf") {\n'
+            '        if let Some(clean) = bg_recover_attribute(&mut parser, source) {\n'
+            '            tree = clean; recovered = true;\n'
+            '        }\n'
+            '    }',
+        ),
+        (
+            'let errors = if w.error_tree && w.tables.node_count <= 1 {',
+            'let errors = if recovered { w.arena.put(r#"[{"code":"tf_trailing_bracket","severity":"warning","message":"Recovered after stray closing bracket; partial results"}]"#) }\n'
+            '    else if w.error_tree && w.tables.node_count > 1 { w.arena.put(r#"[{"code":"tf_partial_tree","severity":"warning","message":"Terraform syntax tree contains errors; partial results"}]"#) }\n'
+            '    else if w.error_tree && w.tables.node_count <= 1 {',
+        ),
+        (
+            "if let Some(body) = body {\n            self.stack.push(row);",
+            "self.bg_provider(node, row, block_type, &labels, body);\n"
+            "        if let Some(body) = body {\n            self.stack.push(row);",
+        ),
+        ("    error_tree: bool,", "    error_tree: bool,\n    bg_bound: std::collections::HashSet<usize>,"),
+        ("error_tree: tree.root_node().has_error(),", "error_tree: tree.root_node().has_error(),\n        bg_bound: Default::default(),"),
+        ('w.visit(&mut cursor, "", "");', 'w.bg_scopes(tree.root_node());\n    w.visit(&mut cursor, "", "");'),
+        ("if is_builtin_head(head) {", "if is_builtin_head(head) || self.bg_bound.contains(&var_expr.start_byte()) {"),
+    )
+    with (kernel / "src/terraform.rs").open("a") as out:
+        out.write("\n" + (adapter.parent / "terraform_scope.rs").read_text())
+        out.write("\n" + (adapter.parent / "terraform_provider.rs").read_text())
+
+    edit(
+        "pascal.rs",
+        ("w.visit_node(root, None);", "w.visit_node(root, None);\n    w.bg_units(root);\n    w.bg_implicit_statements(root);\n    w.bg_explicit_calls(root);"),
+        ("struct Candidate<'t> {", "struct Candidate<'t> {\n    bg_header: Node<'t>,"),
+        ("let cand = Candidate {", "let cand = Candidate {\n            bg_header: header,"),
+        (
+            "    cands: Vec<Candidate<'t>>,",
+            "    cands: Vec<Candidate<'t>>,\n"
+            "    bg_parens: Vec<(usize, Node<'t>, bool)>,\n"
+            "    bg_nested: Vec<(usize, usize, Node<'t>)>,",
+        ),
+        (
+            "        cands: Vec::new(),",
+            "        cands: Vec::new(),\n        bg_parens: Vec::new(),\n        bg_nested: Vec::new(),",
+        ),
+        (
+            "self.walk_routine(node, row, class_qn, name.to_lowercase(), qn);",
+            "self.bg_nested.push((self.top(), row, decl_proc));\n"
+            "        self.walk_routine(node, row, class_qn, name.to_lowercase(), qn);",
+        ),
+        (
+            'if !callee.is_empty() && !vague_link && !with_member {',
+            """if !callee.is_empty() && !vague_link && !with_member {
+            if first.kind() == "identifier" {
+                let masked = self.with_depth > 0
+                    || self.local_type(&callee.to_ascii_lowercase(), None).is_some();
+                self.bg_parens.push((self.refs.len(), node, masked));
+            }""",
+        ),
+        (
+            "if let Some(c) = decl_class {\n                    self.extract_inheritance(c, row);",
+            "self.bg_type(row, node, body);\n                if let Some(c) = decl_class {\n                    self.extract_inheritance(c, row);",
+        ),
+    )
+    with (kernel / "src/pascal.rs").open("a") as out:
+        out.write("\n" + (adapter.parent / "pascal_units.rs").read_text())
+        out.write("\n" + (adapter.parent / "pascal_calls.rs").read_text())
+
+    edit(
+        "dart.rs",
+        (
+            "let ref_name = self.text(n);",
+            """// A qualified selector isn't a bare constant. bg_members
+                    // already handled the class and its lexical masks.
+                    if n.parent().is_some_and(|p| p.kind() == "unconditional_assignable_selector") {
+                        continue;
+                    }
+                    let ref_name = self.text(n);""",
+        ),
+        ("    value_scopes: Vec<ValueScope<'t>>,", "    value_scopes: Vec<ValueScope<'t>>,\n    bg_classes: HashMap<String, Option<u32>>,"),
+        ("        value_scopes: Vec::new(),", "        value_scopes: Vec::new(),\n        bg_classes: HashMap::new(),"),
+        (
+            "self.node_ids.push(id.clone());",
+            """self.node_ids.push(id.clone());
+        if kind == "class" && node.kind() == "class_definition" {
+            self.bg_classes.entry(name.to_owned()).and_modify(|r| *r = None).or_insert(Some(row));
+        }""",
+        ),
+        ("w.flush_fn_ref_candidates();", "w.bg_library(tree.root_node());\n    w.flush_fn_ref_candidates();"),
+        (
+            "fn extract_name(&self, node: Node<'t>) -> String {",
+            """fn extract_name(&self, node: Node<'t>) -> String {
+        // The ON type is a receiver constraint, not a local declaration.
+        if node.kind() == "extension_declaration" && node.child_by_field_name("name").is_none() {
+            return format!("<extension@{}:{}>", self.line_of(node), self.col_of(node));
+        }""",
+        ),
+    )
+    with (kernel / "src/dart.rs").open("a") as out:
+        out.write("\n" + (adapter.parent / "dart_library.rs").read_text())
+        out.write("\n" + (adapter.parent / "dart_members.rs").read_text())
+
+    edit(
+        "swift.rs",
+        (
+            "let func = peel_call_wrappers(func, self.src);",
+            """let func = peel_call_wrappers(func, self.src);
+        if let Some(slot) = bg_tuple_slot(func) {
+            self.push_ref_at(caller, self.text(slot), 165, node);
+            return;
+        }""",
+        ),
+        ("self.node_ids.push(id);", "self.node_ids.push(id);\n        self.bg_target_function(row, kind, node);"),
+        ("    tree_has_error: bool,", "    bg_owner_syntax: bool,\n    tree_has_error: bool,"),
+        (
+            "tree_has_error: tree.root_node().has_error(),",
+            "bg_owner_syntax: bg_owner_syntax(tree.root_node(), source),\n        tree_has_error: tree.root_node().has_error(),",
+        ),
+        (
+            "w.visit_node(tree.root_node());",
+            'if w.tree_has_error && w.bg_owner_syntax { w.push_ref_at(0, "composition", 248, tree.root_node()); }\n    w.visit_node(tree.root_node());',
+        ),
+        (
+            "w.flush_fn_ref_candidates();",
+            "w.bg_manifest(tree.root_node());\n    w.bg_values(tree.root_node());\n    w.flush_fn_ref_candidates();",
+        ),
+        (
+            'self.push_ref_at(from_row, &type_name, edge_kind_index("references").unwrap(), node);',
+            'self.bg_field_alias(from_row, node);\n                self.push_ref_at(from_row, &type_name, edge_kind_index("references").unwrap(), node);',
+        ),
+        (
+            'self.push_ref_at(caller, &callee_name.clone(), edge_kind_index("calls").unwrap(), node);',
+            'if let Some(q) = self.bg_stored(node, func) { self.push_ref_at(caller, &q, 249, node); }\n            '
+            'let kind = if self.bg_struct_init(node, func) { 247 } else { self.bg_instance(node, func).unwrap_or_else(|| edge_kind_index("calls").unwrap()) };'
+            '\n            self.push_ref_at(caller, &callee_name, kind, node);',
+        ),
+    )
+    with (kernel / "src/swift.rs").open("a") as out:
+        out.write("\n" + (adapter.parent / "swift_manifest.rs").read_text())
+        out.write("\n" + (adapter.parent / "swift_parameters.rs").read_text())
+        out.write("\n" + (adapter.parent / "swift_owner.rs").read_text())
+        out.write("\n" + (adapter.parent / "swift_values.rs").read_text())
+        out.write("\n" + (adapter.parent / "swift_stored.rs").read_text())
+
+    edit(
         "ruby.rs",
+        (
+            'let Some(row) = self.create_node("class", &name, node, extra) else { return };',
+            'let Some(row) = self.create_node("class", &name, node, extra) else { return };'
+            '\n        if self.bg_direct_class(node) { self.push_ref_at(row, &name, 236, node); }',
+        ),
+        (
+            'let Some(row) = self.create_node("method", &name, node, extra) else { return };',
+            'let Some(row) = self.create_node("method", &name, node, extra) else { return };'
+            '\n        self.bg_class_method(row, node);',
+        ),
+        (
+            "if !skip && is_constant_path(receiver) {",
+            "if !skip && is_constant_path(receiver) {\n            self.bg_class_call(caller, node, receiver, method_name);",
+        ),
+        (
+            "    w.visit_node(tree.root_node());",
+            "    w.visit_node(tree.root_node());\n    w.bg_relative(tree.root_node());\n    w.bg_class_barriers(tree.root_node());",
+        ),
+        (
+            "    fs_values: HashMap<String, u32>,",
+            "    bg_locals: HashMap<&'t str, usize>,\n    fs_values: HashMap<String, u32>,",
+        ),
+        (
+            "        fs_values: HashMap::new(),",
+            "        bg_locals: HashMap::new(),\n        fs_values: HashMap::new(),",
+        ),
+        (
+            "    fn visit_for_calls_and_structure(&mut self, node: Node<'t>) {",
+            "    fn bg_visit_body(&mut self, node: Node<'t>) {",
+        ),
+        (
+            "        is_bare_call(name, node.parent()?.kind()).then_some(name)",
+            "        (is_bare_call(name, node.parent()?.kind()) && !self.bg_locals.contains_key(name)).then_some(name)",
+        ),
         (
             '    let mut tree = crate::tree::parse(&mut parser, source, "ruby")?;\n    if may_have_quoted_append(source, &tree) {',
             '''    let original = crate::tree::parse(&mut parser, source, "ruby");
@@ -66,7 +276,8 @@ def apply(kernel: Path, adapter: Path):
         ),
     )
     with (kernel / "src/ruby.rs").open("a") as out:
-        out.write("\n" + (adapter.parent / "ruby_append.rs").read_text())
+        for source in ("ruby_append.rs", "ruby_scope.rs", "ruby_relative.rs", "ruby_class.rs"):
+            out.write("\n" + (adapter.parent / source).read_text())
     (kernel / "src/doc/embedded.rs").write_bytes(adapter.read_bytes())
     edit("doc/mod.rs", ("pub mod astro;", "mod embedded;\npub mod astro;"))
     edit(

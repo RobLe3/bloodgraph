@@ -1,0 +1,13 @@
+case,readers,samples,metric_us,bloodgraph,release,development,best,target,diagnostic
+hot,1,1320,p50,14.583,0.125,0.125,release+development,0.0625,RED
+hot,1,1320,p95,17.084,0.167,0.167,release+development,0.0835,RED
+hot,1,1320,p99,26.334,0.416,0.667,release,0.208,RED
+hot,1,1320,cpu_mean,22.3553,0.2371,0.3083,release,0.1186,RED
+sweep,1,1320,p50,14.292,0.167,0.167,release+development,0.0835,RED
+sweep,1,1320,p95,14.917,0.209,0.209,release+development,0.1045,RED
+sweep,1,1320,p99,19.959,0.667,0.708,release,0.3335,RED
+sweep,1,1320,cpu_mean,20.6515,0.2591,0.2697,release,0.1295,RED
+batch,1,1320,p50,23.083,8.125,8.125,release+development,4.0625,RED
+batch,1,1320,p95,28.041,9.958,10.0,release,4.979,RED
+batch,1,1320,p99,51.416,15.75,20.125,release,7.875,RED
+batch,1,1320,cpu_mean,27.9288,8.3455,8.2364,development,4.1182,RED

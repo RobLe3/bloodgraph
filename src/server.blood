@@ -73,8 +73,8 @@ priv fn catalog(compat: bool, fresh: bool) -> mcp.Catalog needs { std.sys.Env } 
             "node" => if compat { "Read symbol metadata or request includeCode. Use file alone for numbered source or symbolsOnly for an outline." } else { "Read source for an exact name, qualified name or ID." }
             "explore" => "Find declarations and read matching source."
             "impact" => "Find callers up to three hops away."
-            "callers" => "Find callers, marking calls inside anonymous callbacks."
-            "callees" => "Find callees, marking calls inside anonymous callbacks."
+            "callers" => "Find indexed callers, marking anonymous callbacks. Empty results do not prove non-use."
+            "callees" => "Find indexed callees, marking anonymous callbacks. Unresolved calls can be missing."
             "needs" => "Find declared Blood service requirements and Rust single-bound method obligations."
             "providers" => "Find explicitly named Blood layers in provide blocks or service defaults."
             "fails" => "Find named Blood failure types on declarations."

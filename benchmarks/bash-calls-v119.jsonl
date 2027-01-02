@@ -1,0 +1,9 @@
+{"archive": "5caa37e579a6c8cc9abc1690f03610f1d51b5edc0eb0136405bca9f15b0a3d42", "pins": {"release": "1dd70eb2f9987e2110f8962557f467f6107a94ae", "development": "84428f9836c126e8fff812c0e4bb592d0bc3f13f"}, "workers": {"baseline": "1b55b620e067a476dd958e7fe6ba1d5692387fb2cc9cca060dbe9a2ef02f3ea0", "bloodgraph": "a047f4cfd771fb4076206d66a0e579b6b76cd1d86bd6620323633f6f14a444c4"}, "bash": "GNU bash, version 3.2.57(1)-release (arm64-apple-darwin26)"}
+{"engine": "baseline", "variant": "duplicate", "indexed": 0, "status": "undiscovered"}
+{"engine": "bloodgraph", "variant": "duplicate", "matched": 3, "missing": [], "extra": []}
+{"engine": "release", "variant": "duplicate", "indexed": 0, "status": "undiscovered"}
+{"engine": "development", "variant": "duplicate", "indexed": 0, "status": "undiscovered"}
+{"engine": "baseline", "variant": "distinct", "indexed": 0, "status": "undiscovered"}
+{"engine": "bloodgraph", "variant": "distinct", "matched": 3, "missing": [], "extra": []}
+{"engine": "release", "variant": "distinct", "indexed": 0, "status": "undiscovered"}
+{"engine": "development", "variant": "distinct", "indexed": 0, "status": "undiscovered"}

@@ -98,3 +98,42 @@ python3 benchmarks/cfml_queries.py --node "$NODE24"
 (cd native && CFLAGS=-fsigned-char cargo test --release --locked cfml_nested)
 python3 tests/test_contracts.py Contract.test_cfml_query_repair_replaces_old_operands_and_preserves_next_method
 ```
+
+## CFScript query boundaries
+
+[Audit](cfml_space.py) · [File-level observations](cfml-space-v127.jsonl) ·
+[Decision](../docs/adr/158.md) · [Upstream change](https://github.com/colbymchenry/codegraph/commit/524e696864607f4dd7d467eae33ab7050bb9bbac)
+
+An exact file requires matching method ranges and the full multiset of
+call references by owner, spelling and line. The first 30 files combine
+six separators with bare, nested, member, static and dynamic calls. Seven
+identifier-prefix controls protect legitimate names. The remaining 20
+files reuse the earlier nested-query cases. No query or project code runs.
+
+| macOS ARM64 build | Separators /30 | Prefixes /7 | Prior cases /20 | Exact /57 | Missing / extra references |
+|---|---:|---:|---:|---:|---:|
+| Bloodgraph 126 | 20 | 7 | 20 | 47 | 0 / 10 |
+| Bloodgraph 127 | 30 | 7 | 20 | 57 | 0 / 0 |
+| CodeGraph release pin | 18 | 7 | 0 | 25 | 78 / 18 |
+| CodeGraph development pin | 19 | 7 | 4 | 30 | 40 / 23 |
+
+Format 127 removed one false reference in each of ten files. It
+preserved all previous correct rows. A separate native test checks
+UTF-16 columns with a non-BMP character before the query. Four upgrades
+(two file orders × LF/CRLF) each retained the expected 191 call
+references across the 37 new cases and matched clean rebuilds.
+These upgrades changed no resolved edge. The newer upstream change
+motivated the controls but was not run as a third reference.
+
+Use isolated binary pairs, both pinned builds and a new output directory:
+
+```sh
+python3 -B benchmarks/cfml_space.py --builds "$BUILDS" --node "$NODE24" \
+  --baseline-dir "$V126" --bin-dir "$V127" --evidence "$OUT/raw" > "$OUT/result.jsonl"
+python3 -B tests/test_contracts.py -k test_cfml_
+(cd benchmarks && python3 -B -m unittest test_cfml_space)
+```
+
+Check the output for missing or extra references as well as range
+mismatches. The unit test verifies the checked-in evidence, not an
+arbitrary new report. Local raw rows: `.build/cf127/pairs/ir/`.

@@ -1,6 +1,7 @@
 """Check the documented example without running Markdown as a shell script."""
 
 import json
+import os
 from pathlib import Path
 import subprocess as sp
 from tempfile import TemporaryDirectory
@@ -10,6 +11,16 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class Readme(unittest.TestCase):
+    def test_preview_version_matches_sdk_and_guide(self):
+        version = json.loads((ROOT / "sdk/node/package.json").read_text())["version"]
+        self.assertIn(f"**Source preview: `{version}`**", (ROOT / "README.md").read_text())
+        with TemporaryDirectory() as work:
+            output = sp.check_output(
+                [ROOT / "dist/bloodgraph", "--version"], cwd=work,
+                env={"PATH": "", "HOME": work}, text=True, timeout=10,
+            )
+        self.assertEqual(output.strip(), version)
+
     def test_workspace_examples_return_real_matches(self):
         guide = (ROOT / "README.md").read_text()
         block = (
@@ -21,6 +32,7 @@ class Readme(unittest.TestCase):
         commands = [
             "index",
             "status",
+            "status --changes --json",
             "files",
             "query render --json",
             "node render",
@@ -45,7 +57,9 @@ class Readme(unittest.TestCase):
                 )
                 for command in commands
             ]
-            index, status, files, query, node, callers, sync = results
+            index, status, scan, files, query, node, callers, sync = results
+            self.assertEqual(json.loads(scan)["pendingChanges"], dict(added=0, modified=0, removed=0))
+            self.assertFalse(json.loads(scan)["resolutionChanged"])
             self.assertEqual(json.loads(index)["files"], 1)
             self.assertEqual(json.loads(status)["incomplete"], 0)
             self.assertEqual([row["path"] for row in json.loads(files)], ["demo.ts"])
@@ -94,6 +108,31 @@ class Readme(unittest.TestCase):
             self.assertEqual(result["affectedTests"], ["src/utils.test.ts"])
             quiet = bg("affected", "--stdin", "--quiet", changes="src/utils.ts\n")
             self.assertEqual(quiet.splitlines(), result["affectedTests"])
+
+    def test_preview_follows_an_edit_across_fresh_processes(self):
+        with TemporaryDirectory() as work:
+            folder = Path(work)
+            home = folder / "home"
+            project = folder / "demo"
+            home.mkdir()
+            project.mkdir()
+
+            def run(*cmd):
+                return json.loads(sp.check_output(
+                    [ROOT / "dist/bloodgraph", *cmd, "--json"],
+                    cwd=project, text=True, timeout=15,
+                    env=dict(os.environ, HOME=str(home), PATH=""),
+                ))
+
+            source = project / "example.ts"
+            source.write_text("function leaf() {}\nfunction before() { leaf() }\n")
+            self.assertEqual(run("index")["calls"], 1)
+            self.assertEqual([x["name"] for x in run("callers", "leaf")], ["before"])
+            source.write_text("function leaf() {}\nfunction after() { leaf() }\n")
+            self.assertEqual(run("sync")["changed"], 1)
+            self.assertEqual([x["name"] for x in run("callers", "leaf")], ["after"])
+            self.assertEqual(run("status")["incomplete"], 0)
+            self.assertFalse((project / ".codegraph").exists())
 
     def test_first_index_and_path(self):
         guide = (ROOT / "README.md").read_text()

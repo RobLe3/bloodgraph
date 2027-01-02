@@ -44,6 +44,368 @@ def compiler_calls(base, files, caller, lines, mode="call-targets"):
 
 
 class CallTargets(unittest.TestCase):
+    def test_result_field_targets_and_nested_factory_spans(self):
+        files = {"field.ts": """class Catalog {
+    lookup() {}
+}
+class ResultPage {
+    constructor(readonly catalog: Catalog) {}
+}
+class Consumer {
+    fetch(): ResultPage { return new ResultPage(new Catalog()) }
+    process() {
+        const c = this.fetch().catalog;
+        c.lookup();
+        this.fetch().catalog.lookup();
+    }
+    destructured() {
+        const {catalog} = this.fetch();
+        catalog.lookup();
+    }
+}
+"""}
+        with TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            answers = compiler_calls(base, files, "field.ts", [10, 11, 12, 15, 16], "call-spans")
+            expected = [(line, *target) for _, line, target, _, _ in answers]
+            self.assertCountEqual(expected,
+                [(n, "field.ts", "lookup", 2) for n in (11, 12, 16)] +
+                [(n, "field.ts", "fetch", 8) for n in (10, 12, 15)])
+            root = base / "probe"
+            cli(root, "index")
+            with closing(sqlite3.connect(root / ".bloodgraph/index.sqlite")) as db:
+                rows = db.execute("""
+                    SELECT e.line,s.path,s.name,s.start
+                    FROM edges e JOIN symbols s ON s.id=e.dst
+                    WHERE e.kind IN ('calls','callback_calls')
+                """).fetchall()
+            self.assertCountEqual(rows, expected)
+
+    def test_lazy_module_receivers_against_checker(self):
+        files = {"cache.ts": """class Pool {
+    seal() {}
+    clone(): Pool { return new Pool(); }
+}
+let primary: Pool | undefined;
+let secondary: Pool | undefined;
+function select(primaryOnly: boolean) {
+    if (!primary) {
+        primary = new Pool();
+        primary.seal();
+    }
+    if (primaryOnly) return primary;
+    if (!secondary) {
+        secondary = primary.clone();
+        secondary.seal();
+    }
+    return secondary;
+}
+function hidden(primary: any) { primary.seal(); }
+function nested() {
+    const primary = other();
+    primary.seal();
+}
+"""}
+        with TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            answers = compiler_calls(base, files, "cache.ts", [10, 14, 15, 19, 22])
+            self.assertEqual(answers, [
+                ["cache.ts", line, ["cache.ts", method, decl] if method else None]
+                for line, method, decl in [(10, "seal", 2), (14, "clone", 3),
+                                           (15, "seal", 2), (19, None, None), (22, None, None)]
+            ])
+            root = base / "probe"
+            cli(root, "index")
+            with closing(sqlite3.connect(root / ".bloodgraph/index.sqlite")) as db:
+                rows = db.execute("""
+                    SELECT e.line,s.path,s.name,s.start
+                    FROM edges e JOIN symbols s ON s.id=e.dst
+                    WHERE e.kind IN ('calls','callback_calls') AND s.name IN ('seal','clone')
+                """).fetchall()
+            self.assertCountEqual(rows, [(n, *target) for _, n, target in answers if target])
+
+    def test_namespace_owns_parameter_type_at_its_declaration(self):
+        files = {"scope.ts": """class Ledger { post() {} }
+export namespace Work {
+    class Ledger { post() {} }
+    export function enter(book: Ledger) {
+        book.post();
+        const again = () => book.post();
+        return again;
+    }
+    function other<Ledger>(book: Ledger) { book.post() }
+    export interface Batch { post(): void }
+    export function submit(book: Batch) { book.post() }
+}
+namespace Unrelated {
+    function enter(book: Ledger) { book.post() }
+}
+"""}
+        with TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            answers = compiler_calls(base, files, "scope.ts", [5, 6, 9, 11, 14])
+            self.assertEqual(answers, [
+                ["scope.ts", line, ["scope.ts", "post", decl] if decl else None]
+                for line, decl in [(5, 3), (6, 3), (9, None), (11, 10), (14, 1)]
+            ])
+            root = base / "probe"
+            cli(root, "index")
+            with closing(sqlite3.connect(root / ".bloodgraph/index.sqlite")) as db:
+                rows = db.execute("""
+                    SELECT e.line,s.path,s.name,s.start
+                    FROM edges e JOIN symbols s ON s.id=e.dst
+                    WHERE e.kind='calls' AND e.path='scope.ts' AND s.name='post'
+                """).fetchall()
+            self.assertCountEqual(rows, [(n, *target) for _, n, target in answers if target])
+
+    def test_exception_binding_and_construction_have_separate_scopes(self):
+        files = {
+            "ticket.ts": "export class Ticket { retire() {} }",
+            "entry.ts": """import { Ticket } from './ticket'
+export function close(existing: Ticket) {
+  const local = new Ticket()
+  try { throw 1 } catch (reason) { local.retire() }
+  try { throw 2 } catch (existing) { existing.retire() }
+  try { throw 3 } catch (Ticket) { local.retire() }
+  try { throw 4 } catch (Ticket) { const other = new Ticket(); other.retire() }
+  try { throw 5 } catch ({message: local}) { local.retire() }
+}
+""",
+        }
+        with TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            answers = compiler_calls(base, files, "entry.ts", list(range(4, 9)))
+            self.assertEqual(answers, [
+                ["entry.ts", n, ["ticket.ts", "retire", 1] if n in (4, 6) else None]
+                for n in range(4, 9)
+            ])
+            root = base / "probe"
+            cli(root, "index")
+            with closing(sqlite3.connect(root / ".bloodgraph/index.sqlite")) as db:
+                rows = db.execute("""
+                    SELECT e.line,s.path,s.name,s.start
+                    FROM edges e JOIN symbols s ON s.id=e.dst
+                    WHERE e.kind='calls' AND e.path='entry.ts' AND s.name='retire'
+                """).fetchall()
+            self.assertCountEqual(rows, [(n, *target) for _, n, target in answers if target])
+
+    def test_local_factory_and_unrelated_inherited_call_share_a_line(self):
+        files = {
+            "base.ts": "export class Base { touch() {} }",
+            "entry.ts": """import {Base} from './base'
+class Service { write() {} }
+function create(): Service { return new Service() }
+export class Worker extends Base {
+  run() {
+    const queue = create(); this.touch()
+    queue.write()
+  }
+}
+""",
+        }
+        with TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            answers = compiler_calls(base, files, "entry.ts", [6, 7])
+            self.assertCountEqual(answers, [
+                ["entry.ts", 6, ["entry.ts", "create", 3]],
+                ["entry.ts", 6, ["base.ts", "touch", 1]],
+                ["entry.ts", 7, ["entry.ts", "write", 2]],
+            ])
+            work = base / "probe"
+            cli(work, "index")
+            rows = cli(work, "callees", "Worker::run")
+            self.assertCountEqual([[r["path"], r["name"], r["first"]] for r in rows],
+                                  [answer[2] for answer in answers])
+
+    def test_expression_spans_separate_repeated_endpoints_without_changing_scores(self):
+        source = """function tick() {}
+function run() { /* 🧭 */ tick(); tick(); }
+"""
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rows = compiler_calls(root, {"a.ts": source}, "a.ts", [2], "call-spans")
+            encoded = source.encode("utf-16-le")
+            self.assertEqual(len(rows), 2)
+            spans = []
+            for file, line, target, start, end in rows:
+                self.assertEqual((file, line, target), ("a.ts", 2, ["a.ts", "tick", 1]))
+                self.assertEqual(encoded[2 * start:2 * end].decode("utf-16-le"), "tick()")
+                spans.append((start, end))
+            self.assertLess(spans[0][1], spans[1][0])
+
+    def test_non_null_factory_receiver_matches_compiler_owner(self):
+        files = {
+            "factory.ts": """export class Worker { act() {} }
+export function make(): Worker | undefined { return new Worker() }
+""",
+            "entry.ts": """import {make} from './factory'
+class Worker { act() {} }
+function use() {
+  const result = make()!
+  result.act()
+}
+""",
+        }
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            answers = compiler_calls(root, files, "entry.ts", [5])
+            self.assertEqual(answers, [["entry.ts", 5, ["factory.ts", "act", 1]]])
+            work = root / "probe"
+            cli(work, "index")
+            hits = cli(work, "callees", "use")
+            self.assertEqual([[r["path"], r["name"], r["first"]] for r in hits
+                              if r["name"] == "act"], [answers[0][2]])
+
+    def test_parenthesized_receiver_targets_are_static_declarations(self):
+        files = {
+            "api.ts": "export class Sender { send() {} }",
+            "entry.ts": """import type * as api from './api'
+class Local { send() {} }
+class Dispatch {
+  value: unknown
+  sendAll(values: unknown[]) {
+    (this.value as api.Sender).send();
+    (values[0] as Local).send();
+  }
+}
+""",
+        }
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            answers = compiler_calls(root, files, "entry.ts", [6, 7])
+            self.assertCountEqual(answers, [
+                ["entry.ts", 6, ["api.ts", "send", 1]],
+                ["entry.ts", 7, ["entry.ts", "send", 2]],
+            ])
+            work = root / "probe"
+            cli(work, "index")
+            with closing(sqlite3.connect(work / ".bloodgraph/index.sqlite")) as db:
+                rows = db.execute(
+                    "SELECT e.path,e.line,s.path,s.name,s.start FROM edges e "
+                    "JOIN symbols s ON s.id=e.dst WHERE e.kind='calls'"
+                ).fetchall()
+                self.assertCountEqual(rows, [(f, n, *target) for f, n, target in answers])
+
+    def test_namespace_pattern_calls_match_compiler_declarations(self):
+        for suffix in ("ts", "js"):
+            name, lib = "entry." + suffix, "lib." + suffix
+            files = {
+                lib: "export function tick() {}",
+                name: """import * as api from './lib'
+function direct() {const {tick}=api; tick()}
+function alias() {const {tick: go}=api; go()}
+function capture() {const {tick: go}=api; return () => go()}
+""",
+            }
+            with TemporaryDirectory() as tmp:
+                base = Path(tmp)
+                rows = compiler_calls(base, files, name, [2, 3, 4])
+                self.assertCountEqual(rows, [[name, n, [lib, "tick", 1]] for n in (2, 3, 4)])
+                work = base / "probe"
+                cli(work, "index")
+                with closing(sqlite3.connect(work / ".bloodgraph/index.sqlite")) as db:
+                    actual = db.execute(
+                        "SELECT e.path,e.line,s.path,s.name,s.start FROM edges e "
+                        "JOIN symbols s ON s.id=e.dst WHERE e.kind='calls'"
+                    ).fetchall()
+                    self.assertCountEqual(actual, [(f, n, *target) for f, n, target in rows])
+
+    def test_block_loop_and_catch_symbols_are_not_module_calls(self):
+        for suffix in ("ts", "js"):
+            source = """function tick() {}
+function destruct(input) {const {tick} = input;tick()}
+function loop(items) {for (const tick of items) tick()
+  tick()}
+function caught() {try{} catch(tick){tick()}
+  tick()}
+function renamed(input) {const {tick: other} = input;tick()}
+function captured(input) {let [{run: tick}] = input;return () => tick()}
+"""
+            name = "probe." + suffix
+            with TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                observed = compiler_calls(
+                    root, {name: source}, name, list(range(2, 9)), "call-local-patterns"
+                )
+                local = [2, 3, 5, 8]
+                self.assertEqual(observed, [
+                    [name, line, [name, "tick", line] if line in local else None]
+                    for line in range(2, 9)
+                ])
+                work = root / "probe"
+                cli(work, "index")
+                with closing(sqlite3.connect(work / ".bloodgraph/index.sqlite")) as db:
+                    refs = db.execute(
+                        "SELECT line FROM refs WHERE name='tick' "
+                        "AND kind='local_pattern_call' ORDER BY line"
+                    ).fetchall()
+                    self.assertEqual(refs, [(line,) for line in local])
+                    self.assertEqual(db.execute(
+                        "SELECT line FROM edges WHERE kind='calls' ORDER BY line"
+                    ).fetchall(), [(4,), (6,), (7,)])
+
+    def test_parameter_patterns_exclude_keys_initializers_and_locals(self):
+        for suffix in ("ts", "js"):
+            source = """function tick() {}
+function plain({tick}) {tick()}
+function renamed({apply: tick}) {tick()}
+function captured({outer: [tick]}) {return () => tick()}
+function defaulted({tick = other}) {tick()}
+function key({tick: other}) {tick()}
+function initializer({other = tick}) {tick()}
+function local(input) {const {tick} = input;tick()}
+"""
+            name = "probe." + suffix
+            with TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                observed = compiler_calls(
+                    root, {name: source}, name, list(range(2, 9)), "call-parameter-patterns"
+                )
+                self.assertEqual(observed, [
+                    [name, line, [name, "tick", line] if line < 6 else None]
+                    for line in range(2, 9)
+                ])
+                work = root / "probe"
+                cli(work, "index")
+                with closing(sqlite3.connect(work / ".bloodgraph/index.sqlite")) as db:
+                    refs = db.execute(
+                        "SELECT line, kind FROM refs WHERE name='tick' "
+                        "AND kind IN ('parameter_call','default_parameter_call') ORDER BY line"
+                    ).fetchall()
+                    self.assertEqual(refs, [
+                        (2, "parameter_call"), (3, "parameter_call"), (4, "parameter_call"),
+                        (5, "default_parameter_call"),
+                    ])
+
+    def test_plain_parameter_reads_and_concrete_calls_are_distinct(self):
+        for suffix in ("ts", "js"):
+            arg = "tick: () => void" if suffix == "ts" else "tick"
+            source = f"""function tick() {{}}
+function direct({arg}) {{
+  tick()
+  return () => tick()
+}}
+const pass = tick => tick()
+function genuine() {{tick()}}
+"""
+            name = "probe." + suffix
+            with TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                bindings = compiler_calls(root, {name: source}, name, [3, 4, 6, 7],
+                                          "call-parameters")
+                self.assertEqual(bindings, [
+                    [name, 3, [name, "tick", 2]], [name, 4, [name, "tick", 2]],
+                    [name, 6, [name, "tick", 6]], [name, 7, None],
+                ])
+                work = root / "probe"
+                cli(work, "index")
+                with closing(sqlite3.connect(work / ".bloodgraph/index.sqlite")) as db:
+                    refs = db.execute("SELECT line FROM refs WHERE kind='parameter_call' "
+                                      "AND name='tick' ORDER BY line").fetchall()
+                    self.assertEqual(refs, [(3,), (4,), (6,)])
+                    self.assertEqual(db.execute("SELECT line FROM edges WHERE kind "
+                                                "IN ('calls','callback_calls')").fetchall(), [(7,)])
+
     def test_default_parameter_symbol_is_not_the_selected_runtime_target(self):
         files = {
             "sample.ts": """function check() {return 1}

@@ -1,0 +1,31 @@
+language,receiver,engine,input_sha256,target,actual,exact
+java,Alpha,bloodgraph,91dd3439da03bd8ba967794beed08c87051dbb935ff6032f4892848574748ce3,2,"[[""Types.java"", ""score"", 2]]",1
+java,Alpha,release,91dd3439da03bd8ba967794beed08c87051dbb935ff6032f4892848574748ce3,2,"[[""Types.java"", ""score"", 2]]",1
+java,Alpha,development,91dd3439da03bd8ba967794beed08c87051dbb935ff6032f4892848574748ce3,2,"[[""Types.java"", ""score"", 2]]",1
+java,Beta,bloodgraph,2f85a258c139aaef7863c8b9235c1664dbc261e620888206c46d9a943a8ff60d,5,"[[""Types.java"", ""score"", 5]]",1
+java,Beta,release,2f85a258c139aaef7863c8b9235c1664dbc261e620888206c46d9a943a8ff60d,5,"[[""Types.java"", ""score"", 5]]",1
+java,Beta,development,2f85a258c139aaef7863c8b9235c1664dbc261e620888206c46d9a943a8ff60d,5,"[[""Types.java"", ""score"", 5]]",1
+go,Alpha,bloodgraph,38fc1d023081aa7629f22306a887c0323b579b37f895468759ca68503a17afd3,3,"[[""types.go"", ""score"", 3]]",1
+go,Alpha,release,38fc1d023081aa7629f22306a887c0323b579b37f895468759ca68503a17afd3,3,"[[""types.go"", ""score"", 3]]",1
+go,Alpha,development,38fc1d023081aa7629f22306a887c0323b579b37f895468759ca68503a17afd3,3,"[[""types.go"", ""score"", 3]]",1
+go,Beta,bloodgraph,e3ac897a58e45670e3b24654936e829f65b8e76465fc1eb49c0f4cdeaebb80b2,5,"[[""types.go"", ""score"", 5]]",1
+go,Beta,release,e3ac897a58e45670e3b24654936e829f65b8e76465fc1eb49c0f4cdeaebb80b2,5,"[[""types.go"", ""score"", 5]]",1
+go,Beta,development,e3ac897a58e45670e3b24654936e829f65b8e76465fc1eb49c0f4cdeaebb80b2,5,"[[""types.go"", ""score"", 5]]",1
+rs,Alpha,bloodgraph,c305fc820219807cad39755b4a7914672a9bced2a3893af9277e5b8b31e10521,3,[],0
+rs,Alpha,release,c305fc820219807cad39755b4a7914672a9bced2a3893af9277e5b8b31e10521,3,"[[""types.rs"", ""score"", 3]]",1
+rs,Alpha,development,c305fc820219807cad39755b4a7914672a9bced2a3893af9277e5b8b31e10521,3,"[[""types.rs"", ""score"", 3]]",1
+rs,Beta,bloodgraph,7deca0a81a6b5c00c295c6486ff3c5978829df30597d9249007cd2786234fa0a,7,[],0
+rs,Beta,release,7deca0a81a6b5c00c295c6486ff3c5978829df30597d9249007cd2786234fa0a,7,"[[""types.rs"", ""score"", 7]]",1
+rs,Beta,development,7deca0a81a6b5c00c295c6486ff3c5978829df30597d9249007cd2786234fa0a,7,"[[""types.rs"", ""score"", 7]]",1
+swift,Alpha,bloodgraph,ae5bd7ec072c1eb0c0cc3b99e2cc738fbc221d7ca4f499aa3bc95e0f2b002ff5,2,[],0
+swift,Alpha,release,ae5bd7ec072c1eb0c0cc3b99e2cc738fbc221d7ca4f499aa3bc95e0f2b002ff5,2,"[[""Types.swift"", ""score"", 2]]",1
+swift,Alpha,development,ae5bd7ec072c1eb0c0cc3b99e2cc738fbc221d7ca4f499aa3bc95e0f2b002ff5,2,"[[""Types.swift"", ""score"", 2]]",1
+swift,Beta,bloodgraph,bfd1699667b25af339be696993c68c6d784d00a00654a67742b4112a936c0ae1,5,[],0
+swift,Beta,release,bfd1699667b25af339be696993c68c6d784d00a00654a67742b4112a936c0ae1,5,"[[""Types.swift"", ""score"", 5]]",1
+swift,Beta,development,bfd1699667b25af339be696993c68c6d784d00a00654a67742b4112a936c0ae1,5,"[[""Types.swift"", ""score"", 5]]",1
+dart,Alpha,bloodgraph,9e8ddb870fee63430fdf4d40e08e8f9f6a7091858703875d6ff0750ccb897ad9,2,"[[""types.dart"", ""score"", 2]]",1
+dart,Alpha,release,9e8ddb870fee63430fdf4d40e08e8f9f6a7091858703875d6ff0750ccb897ad9,2,"[[""types.dart"", ""score"", 2]]",1
+dart,Alpha,development,9e8ddb870fee63430fdf4d40e08e8f9f6a7091858703875d6ff0750ccb897ad9,2,"[[""types.dart"", ""score"", 2]]",1
+dart,Beta,bloodgraph,ece5fc8ed6d71b5f775bc9582179ff922a15db5d23696ca04e06d2e4d6865771,5,"[[""types.dart"", ""score"", 5]]",1
+dart,Beta,release,ece5fc8ed6d71b5f775bc9582179ff922a15db5d23696ca04e06d2e4d6865771,5,"[[""types.dart"", ""score"", 5]]",1
+dart,Beta,development,ece5fc8ed6d71b5f775bc9582179ff922a15db5d23696ca04e06d2e4d6865771,5,"[[""types.dart"", ""score"", 5]]",1

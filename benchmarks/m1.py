@@ -359,6 +359,8 @@ def main():
     parser.add_argument("--rounds", type=int, default=30)
     parser.add_argument("--trials", type=int, default=10)
     parser.add_argument("--release-dist", type=Path)
+    parser.add_argument("--candidate-root", type=Path, default=ROOT,
+                        help="Git checkout of the measured pair when using the portable kit")
     parser.add_argument("--bin-dir", type=Path, default=ROOT / "dist")
     args = parser.parse_args()
     if min(args.rounds, args.trials) < 1:
@@ -386,7 +388,7 @@ def main():
         rounds=args.rounds,
         trials=args.trials,
         commit=sp.check_output(
-            ["git", "-C", ROOT, "rev-parse", "HEAD"], text=True
+            ["git", "-C", args.candidate_root, "rev-parse", "HEAD"], text=True
         ).strip(),
     )
     for trial in range(args.trials):

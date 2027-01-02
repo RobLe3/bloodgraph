@@ -78,6 +78,9 @@ class Monitor(unittest.TestCase):
         rows = load("v51")
         self.assertTrue(load_progress(rows)[0].endswith("30/30"))
         self.assertTrue(load_progress(load("v50"))[0].endswith("27/30"))
+        latest = load_progress(load("v58"))
+        self.assertTrue(latest[0].endswith("28/30"))
+        self.assertIn("2×2: 5/7", latest[2])
         for bad in (
             rows[1:],
             [rows[1], *rows[1:]],
@@ -89,6 +92,7 @@ class Monitor(unittest.TestCase):
             [dict(rows[0], passed="False"), *rows[1:]],
             [dict(rows[0], overlap="False"), *rows[1:]],
             [dict(rows[0], indexes="0"), *rows[1:]],
+            [dict(rows[0], builds="3"), *rows[1:]],
             [dict(rows[0], rebuild=""), *rows[1:]],
             [dict(rows[0], alive="False"), *rows[1:]],
             [dict(rows[0], correct="False"), *rows[1:]],
@@ -96,6 +100,36 @@ class Monitor(unittest.TestCase):
             with self.assertRaises(ValueError):
                 load_progress(bad)
         self.assertTrue(any("Controlled load" in line for line in recorded_edits(root)))
+
+    def test_maximum_load_accounts_for_incomplete_overlap(self):
+        from progress import load_progress
+
+        with (root / "benchmarks/stress-v60-retained.csv").open(newline="") as stream:
+            rows = list(csv.DictReader(stream))
+        report = load_progress(rows, maximum=True)
+        self.assertTrue(report[0].endswith("25/30"))
+        self.assertTrue(report[3].endswith("29/30"))
+        self.assertTrue(report[4].endswith("24/30"))
+        missing = next(row for row in rows if row["overlap"] == "False")
+        missing["overlap"] = "True"
+        with self.assertRaises(ValueError):
+            load_progress(rows, maximum=True)
+        summary = recorded_edits(root)
+        self.assertIn("v146-replay", summary[0])
+        for version in (
+            "v70-values", "v70-values-repeat", "v70-values-staggered",
+            "v146-first", "v146-repeat", "v146-staggered",
+        ):
+            start = next(i for i, line in enumerate(summary) if f"({version}," in line)
+            self.assertTrue(summary[start + 1].endswith("30/30"))
+            if not version.endswith("-staggered"):
+                self.assertTrue(summary[start + 5].endswith("30/30"))
+        self.assertTrue(any("v68-assertions" in line for line in summary[1:]))
+        self.assertTrue(any(line.endswith("20/30") for line in summary[1:]))
+        self.assertTrue(any("v66-locals" in line for line in summary[1:]))
+        self.assertTrue(any("v63-parameters" in line for line in summary[1:]))
+        self.assertTrue(any("v61-leaf" in line for line in summary[1:]))
+        self.assertTrue(any("v61-instrumented" in line for line in summary))
 
     def test_edit_summary_fails_closed(self):
         with (root / "benchmarks/edits-9116dbb.csv").open(newline="") as stream:
@@ -117,6 +151,20 @@ class Monitor(unittest.TestCase):
         reports = recorded_edits(root)
         self.assertIn("M5 edit workloads", reports[1])
         self.assertTrue(any(line.startswith("Stress workloads") for line in reports))
+
+    def test_recorded_exact_counts_do_not_replace_the_identity_gate(self):
+        with (root / "benchmarks/preservation-v67.csv").open(newline="") as stream:
+            rows = list(csv.DictReader(stream))
+        current = preservation_progress(rows)
+        self.assertIn("45709/45890", current[1])
+        self.assertIn("181 non-exact", current[2])
+        ms = next(r for r in rows if r["project"] == "typescript" and r["control"] == "members")
+        ms.update(candidate="2930", gained="2", lost="1")
+        changed = preservation_progress(rows)
+        self.assertTrue(changed[0].endswith("7/8"))
+        self.assertIn("45710/45890", changed[1])
+        self.assertIn("180 non-exact", changed[2])
+        self.assertIn("gained 2, lost 1", changed[2])
 
     def test_site_loss_cannot_hide_behind_a_balanced_total(self):
         with (root / "benchmarks/preservation-v57.csv").open(newline="") as stream:

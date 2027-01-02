@@ -1,0 +1,9 @@
+{"archive": "5caa37e579a6c8cc9abc1690f03610f1d51b5edc0eb0136405bca9f15b0a3d42", "pins": {"release": "1dd70eb2f9987e2110f8962557f467f6107a94ae", "development": "84428f9836c126e8fff812c0e4bb592d0bc3f13f"}, "workers": {"baseline": "e71f73c4e76ea40671b069f78d56704b7f908861b1237d2fa067bc7c19a58b2b", "bloodgraph": "cda80bb000ef07eb7b5a628147b25c5d4598b657c5adf017cd3193e19c488126"}}
+{"engine": "baseline", "variant": "duplicate", "matched": 1, "missing": [["entry.R", "ask_shared", "tariff.R", "zone_rate"], ["entry.R", "ask_unique", "tariff.R", "extra_rate"]], "extra": []}
+{"engine": "bloodgraph", "variant": "duplicate", "matched": 3, "missing": [], "extra": []}
+{"engine": "release", "variant": "duplicate", "matched": 1, "missing": [["entry.R", "ask_shared", "tariff.R", "zone_rate"], ["entry.R", "ask_unique", "tariff.R", "extra_rate"]], "extra": []}
+{"engine": "development", "variant": "duplicate", "matched": 1, "missing": [["entry.R", "ask_shared", "tariff.R", "zone_rate"], ["entry.R", "ask_unique", "tariff.R", "extra_rate"]], "extra": []}
+{"engine": "baseline", "variant": "distinct", "matched": 1, "missing": [["entry.R", "ask_shared", "tariff.R", "zone_rate"], ["entry.R", "ask_unique", "tariff.R", "extra_rate"]], "extra": []}
+{"engine": "bloodgraph", "variant": "distinct", "matched": 3, "missing": [], "extra": []}
+{"engine": "release", "variant": "distinct", "matched": 1, "missing": [["entry.R", "ask_shared", "tariff.R", "zone_rate"], ["entry.R", "ask_unique", "tariff.R", "extra_rate"]], "extra": []}
+{"engine": "development", "variant": "distinct", "matched": 1, "missing": [["entry.R", "ask_shared", "tariff.R", "zone_rate"], ["entry.R", "ask_unique", "tariff.R", "extra_rate"]], "extra": []}
