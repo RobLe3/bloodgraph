@@ -2,6 +2,18 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Corrected indexing comparison — format 146, revision 8
+
+[Correction](benchmarks/VEINS.md#rejected-runs-and-build-guard): discard
+the revision 7 local scheduling gains. The copied kernel was stale.
+The reviewer’s Linux measurements and #27 worker are separate.
+After regeneration, a one-slot queue saved 7–11% median elapsed time on
+three repositories but lost all four dense comparisons. All 32 builds
+matched their reference graphs. No scheduling change shipped.
+[Build preflight](scripts/kernel.py) now checks the input stamp offline.
+[Stable promotion](GOAL.md#promote-the-verified-stable-version-to-main)
+is an explicit release step. Development checkpoints are not stable builds.
+
 ## Load, recovery and indexing evidence — format 146, revision 7
 
 Tested 077120c without changing the shipped engine, SDK or index format.

@@ -3,6 +3,7 @@
 from pathlib import Path
 import embedded_kernel
 import subprocess as sp
+import sys
 import os
 import hashlib
 import re
@@ -72,21 +73,6 @@ def js_scanners(kernel, manifest):
 
 pin = "84428f9836c126e8fff812c0e4bb592d0bc3f13f"
 root = Path(__file__).resolve().parents[1]
-src = Path(os.environ.get("CODEGRAPH_SRC", root.parent / "codegraph")).resolve()
-if not (src / ".git").exists():
-    src = root / ".build/reference"
-    if not src.exists():
-        sp.run(
-            [
-                "git",
-                "clone",
-                "--filter=blob:none",
-                "--no-checkout",
-                "https://github.com/colbymchenry/codegraph.git",
-                src,
-            ],
-            check=True,
-        )
 out = root / ".build" / "codegraph-kernel"
 marker = out / ".bloodgraph-pin"
 receivers = root / "native/kernel/receivers.rs"
@@ -127,6 +113,35 @@ stamp = hashlib.sha256(
     + (adapter.parent / "lua_tables.rs").read_bytes()
     + (adapter.parent / "jvm_objects.rs").read_bytes()
 ).hexdigest()
+# Inspect the input stamp before any checkout, download or regeneration.
+# This is not a binary identity check. Compare actual graphs separately.
+if sys.argv[1:] == ["--check"]:
+    if not marker.is_file():
+        raise SystemExit("missing kernel input stamp; run make worker")
+    if marker.read_text() != stamp:
+        raise SystemExit(f"stale kernel input stamp: expected {stamp} (run make worker)")
+    if not all((out / file).is_file() for file in ("Cargo.toml", "src/lib.rs")):
+        raise SystemExit("missing kernel sources; use a clean build directory")
+    print(stamp)
+    raise SystemExit(0)
+if sys.argv[1:]:
+    raise SystemExit("usage: python3 scripts/kernel.py [--check]")
+
+src = Path(os.environ.get("CODEGRAPH_SRC", root.parent / "codegraph")).resolve()
+if not (src / ".git").exists():
+    src = root / ".build/reference"
+    if not src.exists():
+        sp.run(
+            [
+                "git",
+                "clone",
+                "--filter=blob:none",
+                "--no-checkout",
+                "https://github.com/colbymchenry/codegraph.git",
+                src,
+            ],
+            check=True,
+        )
 if not marker.exists() or marker.read_text() != stamp:
     marker.unlink(missing_ok=True)
     proc = sp.Popen(

@@ -65,44 +65,71 @@ python3 -B benchmarks/review_146.py "$ARCHIVE" | diff -u benchmarks/veins-v146-r
   its result to a single ordered writer before taking another file. A
   slow file can therefore block preparation of unrelated later files.
 
-## Local scheduling experiment
+## Verified-worker comparison on macOS ARM64
 
-On macOS ARM64, isolated instrumented copies of 077120c indexed the
-362- and 550-file local public fixtures. These are **not** Linux reruns.
-[First pass](lanes-v146.csv): changing only the cap from three to seven
-cut median elapsed time by 15.5% and 21.6%. The writer spent most of the
-saved time waiting for the next ordered result in the baseline.
+**Correction to revision 7:** the first local parser probes used an
+outdated generated kernel. They do not measure format 146. The Linux
+review above used its own builds and is unaffected.
 
-[Second pass](queue-v146.csv): four observations per setting per input,
-balanced positions with both starting orders. A queue of one allows one
-additional completed file per parser. Each cell below shows median worker
-elapsed / CPU in ms, followed by peak process RSS in MiB.
+A separate [32-build comparison](queue-v146-paired.csv) paired the
+uninstrumented 077120c worker with an experimental worker built from
+the same sources after regenerating the kernel. The only scheduling
+change was `sync_channel(0)` to `sync_channel(1)` in `load`. Three
+parsers still delivered files to one writer in path order. Each parser
+could queue one completed result while preparing the next file.
 
-| Parsers / queue slots per parser | CodeGraph | Excalidraw |
-| --- | ---: | ---: |
-| 3 / 0 (baseline) | 2,054 / 2,697 · 135.1 | 899 / 1,329 · 59.5 |
-| 3 / 1 | 1,866 / 2,686 · 133.3 | 788 / 1,327 · 59.2 |
-| 7 / 0 | 1,674 / 2,683 · 134.9 | 701 / 1,364 · 60.1 |
-| 7 / 1 | 1,502 / 2,723 · 136.7 | 617 / 1,372 · 60.5 |
+| Input | Median baseline → queued ms | Faster pairs | Median CPU change | Peak RSS change |
+| --- | ---: | ---: | ---: | ---: |
+| CodeGraph | 2,092 → 1,943 | 4/4 | +0.58% | −1.11% |
+| Excalidraw | 871 → 787 | 4/4 | +0.58% | +1.32% |
+| Microsoft TypeScript | 2,631 → 2,334 | 4/4 | −0.19% | +1.06% |
+| 36 declaration-heavy files | 216 → 223 | 0/4 | +3.56% | +1.49% |
 
-The fastest variant cut median elapsed time by 26.9% and 31.4% but
-increased CPU and peak RSS. The three-parser queue is the smaller
-candidate to qualify first. **Neither change ships here.** Test large
-files, rollback, maximum-load contention and the uninstrumented binary
-before choosing a default. In the baseline SQLite samples, references
-and their path index alone used 14.25 MiB and 9.12 MiB respectively.
-Measure repeated paths and IDs before changing how references are stored.
+**Rejected as a default.** Better overlap helped three repositories,
+but all four dense pairs were slower. Do not equate this local worker
+test with the Linux comparison. It does not isolate the contribution
+of Veins' scheduling, parser reuse or storage. Next, measure per-file
+waits and retained bytes on a current kernel before changing allocation
+or scheduling. Keep the negative case.
 
-Method: use the same release worker build for all cells of each experiment.
-In a disposable copy vary the cap in `load` and the capacity passed to
-`sync_channel`; preserve path order. Time the worker's `index` command,
-not the launcher. Sum time inside ordered receives. Measure loader,
-secondary indexes and resolution separately. Other time includes startup
-and commit. Retain the first slow launch. Read peak RSS via macOS
-`/usr/bin/time -l` in the second pass. Compare sorted row multisets of
-all ordinary tables except FTS internals and SQLite metadata after each
-fresh build. An initial run changed workspace paths and correctly detected
-different owners. Reuse the same disposable root, clearing only its test
-index. All 48 measured builds matched their within-series controls, with
-zero incomplete files. Local traces, instrumentation and hashes are under
-`.build/veins146/`. No phase timing or RSS figure is a release gate pass.
+To reproduce, build the baseline and the one-line variant in separate
+clean exports with the pinned kernel. Run `make worker` then
+`python3 -B scripts/kernel.py --check` in each updated checkout.
+The input stamp is not a binary or graph check. Record binary hashes.
+Use the frozen 362-, 550- and 321-file source manifests. The dense
+control uses 36 files named `m0.ts` through `m35.ts`, each containing
+800 lines of the form `export function f{file}_{i}() {return {i};}`
+with zero-based decimal indices. No source code runs.
+
+Use one disposable path per input. Reset only the new test index before
+each run. Run the workers directly under macOS `/usr/bin/time -l` in
+ABBA BAAB order. Include process startup and keep the first observation.
+Measure wall time with a monotonic timer and child CPU via getrusage.
+Check integrity and compare reports and sorted row multisets across
+both workers on every build, excluding SQLite metadata and internal
+FTS tables. All matched within each input. No incomplete files.
+Four pairs are diagnostic, not release evidence.
+
+Local evidence: `.build/lanes146/check/`. Worker SHA-256:
+
+- baseline `5d84f032a55759d6902dc8510242171eedc0b6dbd02cb42fcd1642bb394a1a4f`
+- experiment `df962ee44bc3091f7d6d879405a477921517ed383cae3fe908e6790c2c52c24f`
+
+## Rejected runs and build guard
+
+The original [three vs seven parsers](lanes-v146.csv) and
+[queue experiment](queue-v146.csv) matched *within* each series but
+not against the verified executable. A cross-build comparison stopped
+at different `refs` and `edges`. The old kernel produced 24,909 vs 24,922
+CodeGraph calls and 8,521 vs 8,519 Excalidraw calls. Its generated source
+differed in 20 files, including both JS/TS extraction modules. Discard
+the apparent 26.9% and 31.4% improvements and the old storage profile.
+Raw observations remain under `.build/veins146/`. The initial probe
+also correctly rejected comparisons between different workspace owners.
+
+Direct Cargo builds bypass the Makefile's regeneration step. The new
+read-only preflight rejects missing or mismatched generator inputs and
+missing core files before any reference checkout or download. A disposable
+offline control rejected the old stamp, accepted regeneration and rejected
+an edited receiver adapter without rewriting the stamp. Compare output
+against an independently identified worker even when preflight passes.

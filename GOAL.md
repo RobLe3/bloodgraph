@@ -53,6 +53,23 @@ format, commit and branch. If blocked, record the last verified remote SHA
 and local gap. Do not update `main`, issues, tags, releases or client settings
 or run hosted CI under this instruction.
 
+## Promote the verified stable version to main
+
+At the stable milestone, update `main` to the latest reviewed stable
+version, not to whichever development checkpoint is newest. Until then,
+keep implementation changes on the checkpoint branches. The separately
+requested homepage updates are documentation only.
+
+Before release approval, compare the remote main tip with the candidate.
+Preserve homepage and other branch-only changes. If histories diverge,
+prepare the reconciliation locally **before** final qualification, remove
+the older-source notice and verify the resulting exact commit. Include
+the expected old and new main SHAs and workflow triggers in the approval
+request. Never force-push or trigger Actions without authorization.
+Stop and recheck if either tip moves. After promotion verify remote main,
+the reviewed tree, the default-branch README and an isolated fresh clone.
+The separate published-install checks still apply before closing #26.
+
 ## Production issue tracking
 
 While remote changes are restricted, keep [local issue drafts](docs/BLOCKERS.md) and evidence instead. Do not update GitHub, trigger hosted CI or publish without explicit owner approval.

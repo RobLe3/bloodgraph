@@ -2,6 +2,17 @@
 
 [Release tracker #26](https://github.com/RobLe3/bloodgraph/issues/26) remains open. The read-only review on 2027-01-01 found 14 open children and one closed (#39). Only [verified development checkpoint pushes](../GOAL.md#make-each-verified-format-available-for-benchmarking) are authorized. Do not change remote issues. The IDs below are local drafts, not GitHub numbers. Check for duplicates and use the [production gap template](../.github/ISSUE_TEMPLATE/production-gap.md) after authorization. Keep CodeGraph primary. Do not start a live pilot on the strength of these diagnostics.
 
+## KERNEL-PIN · build evidence · #35
+
+The first format 146 scheduling diagnostics on macOS ARM64 reused
+a generated kernel from a different revision. Running Cargo directly
+bypassed regeneration. Internal graph agreement masked a difference
+of 13 CodeGraph call rows versus 077120c. [Corrected evidence](../benchmarks/VEINS.md#verified-worker-comparison-on-macos-arm64)
+rejects those results and the unconditional queue change. Require a
+fresh build, input stamp and reference-worker graph comparison. The
+new preflight checks inputs, not arbitrary generated-file changes or
+the origin of an executable. Retain the old measurements as ineligible.
+
 ## Closure candidate: #27
 
 [Results and reproduction](../benchmarks/EDITS.md#format-146-recovery-and-load-replay)
