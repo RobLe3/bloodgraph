@@ -738,12 +738,12 @@ Fortran, F#, Tcl, Perl, Elixir or Bash. This set extends beyond the
 before assigning causes. Require at least 39/40 complete symbol sets and
 29/40 complete projects per layout, including the negative controls.
 
-**Format 133:** [40/40 full symbol sets and 34/40 complete
+**Format 134:** [40/40 full symbol sets and 35/40 complete
 projects](../benchmarks/QUICKCHECK.md) in both layouts. Both floors pass.
 No project in this panel lacks an expected definition.
-C#, Swift, Pascal, Visual Basic .NET, Solidity and R have all
-eight expected symbols but miss both external calls. Keep these six
-resolution problems separate from discovery. [Per-project results](../benchmarks/breadth-v133.csv).
+C#, Swift, Visual Basic .NET, Solidity and R have all
+eight expected symbols but miss both external calls. Keep these five
+resolution problems separate from discovery. [Per-project results](../benchmarks/breadth-v134.csv).
 
 ### PY-ALIAS-WRITE · #29 · assigned imports disappear
 
@@ -1178,8 +1178,13 @@ reproduction and raw facts: `.build/fsharp132/inspect3.sh` and
   a capture. Preprocessing and runtime dispatch remain open.
 - C# and VB.NET: check type or module ownership, static visibility,
   project boundaries and case rules with compiler evidence.
-- Pascal: verify the named unit is in scope and the procedure is
-  reachable through its interface.
+- Pascal: [format 134](../benchmarks/DEPTH.md#pascal-empty-argument-lists)
+  restores both sites. On macOS ARM64, d594184 dropped all four
+  orders-unit calls. The mode-only fix found 1/4 and still missed
+  three inherited calls with empty parentheses. The argument node
+  is absent, not unknown. Checking explicit call syntax recovers 4/4
+  unit and 6/6 inheritance sites. Preserve both compiler controls and
+  reject private targets. Includes and conditionals remain open.
 - Solidity: verify named imports, relative paths and library visibility.
 - R: prove which environment received the sourced functions without
   evaluating workspace code.

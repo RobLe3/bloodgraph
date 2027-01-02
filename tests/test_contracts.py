@@ -3557,6 +3557,33 @@ function ask {
             cli(self.root, "index")
             self.assertEqual(graph, canonical(self.root), stage)
 
+    def test_pascal_mode_objfpc_unit_visibility(self):
+        tree = Path(__file__).parent / "fixtures/pascal/mode"
+        rates = (tree / "rates.pas").read_text()
+        orders = (tree / "orders.pas").read_text()
+        self.put("other.pas", rates.replace("unit rates;", "unit other;"))
+        for stage, source in enumerate([
+            rates, rates.replace("function Fee(): Integer;", "", 1),
+            rates.replace("{$mode objfpc}", "{$mode objfpc}\n{$ifdef ACTIVE}\n{$endif}"),
+            rates.replace("{$mode objfpc}", "{$mode objfpcX}"),
+            rates.replace("{$mode objfpc}", "{$mode  ObjFPC }"), rates, rates,
+        ]):
+            self.put("rates.pas", source)
+            self.put("orders.pas", orders.replace("uses rates;", "uses other;") if stage == 5 else orders)
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            sym = {r[0]: (r[1], r[3]) for r in graph["symbols"]}
+            expected = []
+            if stage in (0, 1, 4, 6):
+                expected.append(("Total", "rates.pas", "Tax", 10))
+            if stage in (0, 4, 6):
+                expected.append(("Total", "rates.pas", "Fee", 10))
+                expected += [("Pair", "rates.pas", "Fee", 14)] * 2
+            self.assertCountEqual([(sym[a][1], *sym[b], line) for _, a, b, k, line, _ in
+                                   graph["edges"] if k == "calls"], expected, stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
     def test_erlang_remote_calls_follow_module_exports_and_exact_arity(self):
         tree = Path(__file__).parent / "fixtures/erlang"
         provider = (tree / "rates.erl").read_text()

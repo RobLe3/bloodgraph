@@ -405,3 +405,8 @@ Neither the compiler nor the .NET runtime ships with this adapter.
 export and call evidence on changed files. The resolver checks module
 uniqueness against the full manifest before publishing derived edges.
 Neither Erlang nor Node is required for this pass.
+
+[Pascal unit extraction](adr/165.md) now distinguishes an initial ObjFPC
+mode directive from an unknown conditional. The existing resolver
+still owns unit visibility. It receives zero arguments for explicit
+empty calls, not for arbitrary identifiers.

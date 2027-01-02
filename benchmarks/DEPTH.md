@@ -2427,3 +2427,50 @@ python3 -B tests/test_contracts.py -k test_erlang_
 [ADR 164](../docs/adr/164.md) describes the scope. The six depth
 exports did not change. Local evidence: `.build/erlang133/evidence.json`
 (pair `first`).
+
+## Pascal empty argument lists
+
+On macOS ARM64, [format 134](pascal-mode-calls-v134.jsonl) matched
+3/3 calls per layout. Format 133 and both CodeGraph pins matched
+1/3. None added a wrong target. Only Pascal changed across the
+[80 panel rows](breadth-v134.csv). The [replay](pascal_mode_calls.py)
+reconstructs the units from literal inputs and checks all six hashes
+without running the supplied helper.
+
+The [separate orders unit](../tests/fixtures/pascal/mode/orders.pas)
+exposed two independent problems. Format 133 missed all four
+[compiler branches](pascal-mode-trace.out). Allowing the initial
+ObjFPC mode directive recovered only the one-argument call.
+The Pascal grammar omits the argument list node inside empty
+parentheses. Counting that case as zero recovered all four calls,
+including both calls on line 14. In the [inheritance control](pascal-inherited-trace.out),
+the mode-only worker found 3/6 and the final worker 6/6.
+
+Seven unit states test visibility, a conditional, a misspelled mode,
+case, whitespace, removal of an import and restoration. The compiler
+accepted the whitespace variant and rejected the misspelled-mode
+fixture. The negative controls are abstention tests, not proofs that
+all directives invalidate all calls.
+
+Use the [Free Pascal 3.2.4 backend](#pascal-unit-visibility) and its matching
+ARM64 RTL. Set FPC to the absolute directory containing ppca64, OUT to
+an empty disposable directory and V133 and V134 to built pair directories.
+
+```sh
+cp tests/fixtures/pascal/mode/*.pas "$OUT/"
+sed 's/inherited Step;/inherited Step();/g;s/inherited Size;/inherited Size();/' \
+  tests/fixtures/pascal/dispatch/sample.lpr > "$OUT/sample.lpr"
+(cd "$OUT" && "$FPC/ppca64" -n -Fu"$FPC/units/aarch64-darwin/rtl" -B -al -s orders.pas && \
+  "$FPC/ppca64" -n -Fu"$FPC/units/aarch64-darwin/rtl" -Mdelphi -B -al -s sample.lpr)
+grep -Ei '([[:space:]]bl[[:space:]]|^_ORDERS)' "$OUT/orders.s" | diff benchmarks/pascal-mode-trace.out -
+grep -Ei '([[:space:]]bl[[:space:]].*TBASE|^_P.*TCHILD.*(STEP|SIZE))' "$OUT/sample.s" | diff benchmarks/pascal-inherited-trace.out -
+python3 -B benchmarks/pascal_mode_calls.py --archive "$ARCHIVE" --builds "$BUILDS" \
+  --node "$NODE24" --baseline-dir "$V133" --bin-dir "$V134" \
+  --evidence "$OUT/pascal" > "$OUT/pascal.jsonl"
+python3 -B tests/test_contracts.py -k test_pascal_mode_
+python3 -B tests/test_routes.py -k test_pascal
+```
+
+[ADR 165](../docs/adr/165.md) records the limits. Local evidence:
+`.build/pascal134/evidence.json` (pair `second`). The unsuccessful
+mode-only build retains its source, logs and hashes, not its executables.

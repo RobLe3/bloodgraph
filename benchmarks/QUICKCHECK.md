@@ -31,6 +31,12 @@ name collision. It is not a second set of independent projects.
 | 131 | 32/40 | 103/120 | 39/40 | 12/12 | pass |
 | 132 | 33/40 | 106/120 | 40/40 | 12/12 | pass |
 | 133 | 34/40 | 108/120 | 40/40 | 12/12 | pass |
+| 134 | 35/40 | 110/120 | 40/40 | 12/12 | pass |
+
+Format 134 restores [two Pascal calls](DEPTH.md#pascal-empty-argument-lists)
+in both layouts. No prior positive was lost and no wrong target appeared.
+[Five projects](breadth-v134.csv) still lack two calls each. The guard
+passes, not strict completion. Report: `.build/pascal134/quick/134.json`.
 
 Format 133 adds [two Erlang calls](DEPTH.md#erlang-module-calls)
 in both layouts with no losses or wrong targets. [Six projects](breadth-v133.csv)

@@ -2,6 +2,29 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Pascal empty calls — format 134
+
+[Both layouts](benchmarks/QUICKCHECK.md) now have 35/40 complete
+projects, 110/120 exact calls and 40/40 complete symbol sets. No
+prior target was lost. Five projects still lack two calls each:
+C#, Swift, Visual Basic .NET, Solidity and R.
+
+[Pascal](benchmarks/DEPTH.md#pascal-empty-argument-lists) moved from
+1/3 to 3/3 per layout. Both CodeGraph pins found 1/3. Accepting the
+initial mode directive alone recovered only one of four compiler
+branches. Handling empty parentheses recovered 4/4 unit calls and
+6/6 inherited calls. Seven unit states and four upgrades matched
+rebuilds. The worker grew by 9,744 bytes. It passed 212 contracts,
+51 routing tests, 492 SDK opens, 984 live reads and both 1,500-call
+Python controls. Strict depth still blocks release with 709/699
+unresolved and six unsupported per pin.
+
+Offline `make test` passed (212 contracts and 194 benchmark tests).
+The launchers matched, but the measured worker `773402452158` and
+suite worker `aee0602a358e` differed. Browser and Codex CLI integration
+were not exercised. This is not distribution qualification.
+Local evidence: `.build/pascal134/evidence.json`.
+
 ## Erlang cross-file calls — format 133
 
 [Both layouts](benchmarks/QUICKCHECK.md) now have 34/40 complete

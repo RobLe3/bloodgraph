@@ -47,16 +47,13 @@ impl<'t> Walker<'t> {
             todo.extend(node.named_children(&mut node.walk()));
             let (expr, arity, kind) = match node.kind() {
                 "statement" if node.named_child_count() == 1 => (node.named_child(0), 0, "bare"),
-                "exprCall" => {
-                    let Some(args) = node.child_by_field_name("args") else {
-                        continue;
-                    };
-                    (
-                        node.child_by_field_name("entity"),
-                        args.named_child_count(),
-                        "call",
-                    )
-                }
+                // exprCall always has parentheses. Only nonempty argument
+                // lists have an exprArgs child in tree-sitter-pascal.
+                "exprCall" => (
+                    node.child_by_field_name("entity"),
+                    node.child_by_field_name("args").map_or(0, |a| a.named_child_count()),
+                    "call",
+                ),
                 _ => continue,
             };
             let Some(expr) = expr else { continue };
@@ -116,14 +113,32 @@ impl<'t> Walker<'t> {
         if root.has_error() || self.written.is_some() {
             return;
         }
-        // A conditional or included declaration could override an import.
-        if self.src.contains("(*$")
-            || self.src.split("{$").skip(1).any(|s| {
-                !s.get(..8)
-                    .is_some_and(|k| k.eq_ignore_ascii_case("APPTYPE "))
-            })
-        {
+        // A conditional or include can change which declarations are visible.
+        // Accept a single ObjFPC mode selection immediately after the unit
+        // header, not a later mode switch, prefix match or extra option.
+        if self.src.contains("(*$") {
             return;
+        }
+        for (at, _) in self.src.match_indices("{$") {
+            let tail = &self.src[at + 2..];
+            if tail.get(..8).is_some_and(|k| k.eq_ignore_ascii_case("APPTYPE ")) {
+                continue;
+            }
+            if unit.kind() != "unit"
+                || self.src.get(module.end_byte()..at).map(str::trim) != Some(";")
+            {
+                return;
+            }
+            let Some((directive, _)) = tail.split_once('}') else {
+                return;
+            };
+            let mut words = directive.split_ascii_whitespace();
+            if !words.next().is_some_and(|w| w.eq_ignore_ascii_case("mode"))
+                || !words.next().is_some_and(|w| w.eq_ignore_ascii_case("objfpc"))
+                || words.next().is_some()
+            {
+                return;
+            }
         }
         let mut headers = std::collections::BTreeMap::new();
         let mut definitions = Vec::new();
@@ -281,7 +296,9 @@ impl<'t> Walker<'t> {
         if parent.kind() != "exprCall" || parent.child_by_field_name("entity") != Some(site) {
             return None;
         }
-        let args = parent.child_by_field_name("args")?;
+        let Some(args) = parent.child_by_field_name("args") else {
+            return Some(0);
+        };
         match args.named_child_count() {
             0 => Some(0),
             1 => {

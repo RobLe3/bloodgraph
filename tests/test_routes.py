@@ -1158,6 +1158,8 @@ struct Blue {
         self.put("other.pas", "unit Other; interface type TBase = class end; implementation end.")
         for i, (body, expected) in enumerate([
             (source, direct),
+            (source.replace("inherited Step;", "inherited Step();")
+                   .replace("inherited Size;", "inherited Size();"), direct),
             (source.replace("inherited Step(N)", "inherited sTEp(n)"), direct),
             (source.replace("inherited Step(N)", "inherited Step(Unknown)"), direct[:1]+direct[2:]),
             (source.replace("inherited Step(2)", "inherited Step(1,2)"), direct[:-1]),
@@ -1298,6 +1300,7 @@ struct Blue {
         verify("One, Two", "Tick;", [two], initial=True)
         verify("Two, One", "Tick; TWO.tick; oNE.Tick;", [one, two, one])
         verify("One", "Two.Tick;", [])
+        verify("One", "Tick(); One.Tick();", [one, one])
         verify("One", "Tick(1);", [])
         verify("One", "with obj do Tick;", [])
         verify("One", "", [], "procedure Work(Tick: TProc); begin Tick; end;")

@@ -1,0 +1,9 @@
+{"archive": "5caa37e579a6c8cc9abc1690f03610f1d51b5edc0eb0136405bca9f15b0a3d42", "pins": {"release": "1dd70eb2f9987e2110f8962557f467f6107a94ae", "development": "84428f9836c126e8fff812c0e4bb592d0bc3f13f"}, "workers": {"baseline": "42d7aaf31fbf9478f89b9adf2d65e73bb9c4d869afc3e56c2777d278885e9720", "bloodgraph": "773402452158e42e826b1437b96b73ad4f6447af46b39611747f1f0f20d0b31a"}}
+{"engine": "baseline", "variant": "duplicate", "matched": 1, "missing": [["panel.pas", "farcase", "paints.pas", "cobalt"], ["panel.pas", "twincase", "paints.pas", "violet"]], "extra": []}
+{"engine": "bloodgraph", "variant": "duplicate", "matched": 3, "missing": [], "extra": []}
+{"engine": "release", "variant": "duplicate", "matched": 1, "missing": [["panel.pas", "farcase", "paints.pas", "cobalt"], ["panel.pas", "twincase", "paints.pas", "violet"]], "extra": []}
+{"engine": "development", "variant": "duplicate", "matched": 1, "missing": [["panel.pas", "farcase", "paints.pas", "cobalt"], ["panel.pas", "twincase", "paints.pas", "violet"]], "extra": []}
+{"engine": "baseline", "variant": "distinct", "matched": 1, "missing": [["panel.pas", "farcase", "paints.pas", "cobalt"], ["panel.pas", "twincase", "paints.pas", "violet"]], "extra": []}
+{"engine": "bloodgraph", "variant": "distinct", "matched": 3, "missing": [], "extra": []}
+{"engine": "release", "variant": "distinct", "matched": 1, "missing": [["panel.pas", "farcase", "paints.pas", "cobalt"], ["panel.pas", "twincase", "paints.pas", "violet"]], "extra": []}
+{"engine": "development", "variant": "distinct", "matched": 1, "missing": [["panel.pas", "farcase", "paints.pas", "cobalt"], ["panel.pas", "twincase", "paints.pas", "violet"]], "extra": []}

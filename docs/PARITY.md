@@ -479,3 +479,7 @@ missing. Neither result settles the separate CodeGraph depth review.
 [Erlang in format 133](../benchmarks/DEPTH.md#erlang-module-calls)
 matches both pins on three direct calls per layout. This is a recovery
 from one, not a lead or a general OTP dispatch result.
+
+[ObjFPC units in format 134](../benchmarks/DEPTH.md#pascal-empty-argument-lists)
+matched three direct calls per layout against one for each CodeGraph
+pin. This comparison does not cover compiler search paths or includes.

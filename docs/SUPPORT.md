@@ -488,3 +488,9 @@ imports. Four 132→133 upgrades with both file creation orders and LF
 or CRLF matched fresh graphs. The new reader refused the old format;
 the old writer refused downgrade. Preprocessed modules and runtime
 dispatch are outside the [tested subset](../benchmarks/DEPTH.md#erlang-module-calls).
+
+**Format 134.** Recognizes explicit zero-argument Pascal unit and
+inherited calls and an initial ObjFPC mode declaration. Four 133→134
+upgrades matched rebuilds with both creation orders and LF or CRLF.
+Incompatible reads and downgrade writes were rejected. See the
+[compiler controls](../benchmarks/DEPTH.md#pascal-empty-argument-lists).
