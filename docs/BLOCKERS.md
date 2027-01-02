@@ -1594,3 +1594,23 @@ On format 146 the homepage renderer suggested the first format branch
 to reproduce a later revision. That branch keeps the original SDK.
 The renderer now gives the exact commit for a fresh clone. The homepage
 test checks that the checkout command and evidence links agree.
+
+### SDK-ROTATE · broad pages evict each other (#35)
+
+Revision 2 (e52c61a, macOS ARM64) performed a third SQLite join on
+A/B/A even when both sets fit. [Rotate the two rankings](../benchmarks/SDK.md#format-146-shared-page-budget).
+Revision 3 passes the SQL-count, caller mutation, committed-change and
+combined row/string eviction tests in `tests/sdk_ranking.cjs`. Paired
+intervals favor 8 and 20 results. Two 64-result pages still miss.
+Do not raise the budget without measuring retained and peak memory.
+
+### SDK-ID · direct reads remain slower than both pins (#35)
+
+Use [the ID and validation probes](../benchmarks/SDK.md#direct-comparison-with-both-pins).
+On macOS ARM64 the format 146 revision 3 reader loses all 12 ID cells.
+The 16.747 µs empty-batch probe shows that even without loading a node,
+validation costs dominate a peer cache hit. Next investigate reducing
+adapter crossings and repeated metadata allocation. Keep all ancestor,
+identity, sidecar, owner, format and generation checks and rerun lifecycle
+and concurrent-reader controls. Require all percentiles and CPU to meet
+the existing targets, not just faster name search.

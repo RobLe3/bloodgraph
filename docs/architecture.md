@@ -466,6 +466,7 @@ package match. Neither path invokes the JVM.
 boundary. A field read establishes the receiver type, not a call edge.
 Only the method invocation contributes a call.
 
-The [ranked page](adr/178.md) belongs to one optional SDK reader,
-not the workspace or Blood ranking engine. Generation changes discard
-it. It cannot supply an answer before the ordinary snapshot checks.
+The [ranked page budget](adr/179.md) belongs to one optional SDK reader,
+not the workspace or Blood ranking engine. Rankings share the limit.
+Generation changes discard the pages. No page supplies an answer
+before the ordinary snapshot checks.

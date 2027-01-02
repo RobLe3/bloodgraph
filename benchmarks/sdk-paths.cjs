@@ -11,10 +11,11 @@ const os = require("node:os");
 const path = require("node:path");
 
 const idsOnly = process.argv[2] === "--ids";
-const roots = process.argv.slice(idsOnly ? 3 : 2).map(p => fs.realpathSync(p));
+const searchOnly = process.argv[2] === "--search";
+const roots = process.argv.slice(idsOnly || searchOnly ? 3 : 2).map(p => fs.realpathSync(p));
 assert.ok([1, 2, 3].includes(roots.length), "usage: node sdk-paths.cjs BASE [CANDIDATE | RELEASE DEV]");
 const peers = roots.length === 3;
-if (idsOnly) assert.ok(peers && !process.env.BG_PATH_SPARSE, "usage: --ids BG RELEASE DEV");
+if (idsOnly || searchOnly) assert.ok(peers && !process.env.BG_PATH_SPARSE, "usage: --ids|--search BG RELEASE DEV");
 const pins = [null, "1dd70eb2f9987e2110f8962557f467f6107a94ae", "84428f9836c126e8fff812c0e4bb592d0bc3f13f"];
 const suffix = process.platform === "win32" ? ".exe" : "";
 const hash = data => createHash("sha256").update(data).digest("hex");
@@ -124,9 +125,9 @@ try {
     return ids;
   });
   const sparse = process.env.BG_PATH_SPARSE === "1";
-  const count = idsOnly ? functions.size * 2 : sparse ? 128 : 20, rounds = sparse ? 24 : 12;
+  const count = idsOnly || searchOnly ? functions.size * 2 : sparse ? 128 : 20, rounds = sparse ? 24 : 12;
   emit({ builds, node: process.version, os: process.platform, arch: process.arch,
-    input: hash(source), width, count, rounds, profile, sparse, idsOnly });
+    input: hash(source), width, count, rounds, profile, sparse, idsOnly, searchOnly });
   function measure(label, invoke, expected) {
     for (let round = -2; round < rounds; round++) {
       const order = peers ? [[0,1,2],[2,1,0],[1,2,0],[0,2,1],[2,0,1],[1,0,2]][(round+6)%6]
@@ -146,7 +147,33 @@ try {
       }
     }
   }
-  if (idsOnly) {
+  if (searchOnly) {
+    const all = [...functions.keys()];
+    for (const [label, queries] of [
+      ["exact", ["entry"]], ["alternate", ["entry", "finish"]],
+      ["absent", ["missing"]], ["prefix", ["left"]], ["rotate", ["left", "right"]],
+    ]) {
+      const expected = readers.map((reader, slot) => {
+        const pages = queries.map(q => reader.searchNodes(q, { limit: width }));
+        const sites = pages.map((page, i) => {
+          const targets = all.filter(n => n.startsWith(queries[i]));
+          assert.deepEqual(page.map(h => h.node.name), targets);
+          return page.map(({ node, score }, rank) => {
+            assert.equal(node.id, names[slot].get(targets[rank]));
+            assert.ok(Number.isFinite(score));
+            if (slot === 0) assert.equal(score, targets.length - rank);
+            return [node.name, node.kind, node.filePath, node.startLine];
+          });
+        });
+        emit({ workload: label, slot, queries, sites });
+        return pages;
+      });
+      // Validate every complete page against the engine's own warm page;
+      // ranking scores have incompatible scales across implementations.
+      measure(label, (slot, j) => readers[slot].searchNodes(queries[j % queries.length], { limit: width }),
+        (slot, j) => expected[slot][j % queries.length]);
+    }
+  } else if (idsOnly) {
     // Warm ID lookups on the same fully checked graph, not traversal times.
     const all = [...functions.keys()];
     for (const label of ["hot", "sweep", "batch"]) {

@@ -76,6 +76,45 @@ function checkBroad(graph, expected, fits = true) {
   }
 }
 
+// Count page fetches independently of CPU scheduling. Both prefixes
+// select existing largeGroup symbols but have different ranked IDs.
+function checkRotation(graph, fits = true) {
+  const keys = ["largeGroup1", "largeGroup2", "largeGroup"];
+  const pages = keys.map(query => graph.searchNodes(query, { limit: 64 }));
+  assert.deepEqual(pages.map(page => page.length), [11, 11, 64]);
+  const proto = StatementSync.prototype;
+  const all = proto.all;
+  let reads = 0;
+  proto.all = function (...args) {
+    if (/JOIN files f/.test(this.sourceSQL)) reads++;
+    return all.apply(this, args);
+  };
+  function request(i, count) {
+    const actual = graph.searchNodes(keys[i], { limit: 64 });
+    assert.deepEqual(actual, pages[i]);
+    assert.equal(reads, count, "alternating ranked page hydration");
+    actual[0].node.name = "caller mutation";
+  }
+  try {
+    request(0, 1);
+    request(0, 1);
+    request(1, 2);
+    request(1, 2);
+    if (!fits) {
+      // The rows fit independently, but the strings exceed the shared cap.
+      request(0, 3);
+      request(1, 4);
+      return;
+    }
+    request(0, 2);
+    request(1, 2);
+    request(2, 3); // a 64-row page must evict both smaller pages
+    request(2, 3);
+    request(0, 4);
+    request(1, 5);
+  } finally { proto.all = all; }
+}
+
 try {
   fs.mkdirSync(cwd);
   fs.writeFileSync(path.join(cwd, "main.ts"), [
@@ -107,6 +146,18 @@ try {
       if (expected.length > 1) assert.equal(searches - before, q === "largeGroup" ? 2 : 1,
         "rank once per reader and generation");
     }
+    const rotating = Graph.openSync(cwd);
+    try { checkRotation(rotating); } finally { rotating.close(); }
+    const budget = new DatabaseSync(path.join(cwd, ".bloodgraph/index.sqlite"));
+    try {
+      const pair = budget.prepare("SELECT id,sig FROM symbols WHERE name IN ('largeGroup1','largeGroup2')").all();
+      assert.equal(pair.length, 2);
+      const change = budget.prepare("UPDATE symbols SET sig=? WHERE id=?");
+      for (const { id } of pair) change.run("x".repeat(34000), id);
+      checkRotation(graph, false);
+      for (const { sig, id } of pair) change.run(sig, id);
+      checkRotation(graph);
+    } finally { budget.close(); }
     const page = graph.searchNodes("largeGroup");
     const id = page[0].node.id;
     page[0].node.signature = "mutated";

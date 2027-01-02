@@ -484,3 +484,72 @@ Local evidence: `.build/pages146/`. The first shell wrapper stopped
 after latency on an unset empty array. The batch-only rerun used no
 mode argument. The separate rotation control was replayed with
 `--rotate`. No timing was substituted.
+
+## Format 146 shared page budget
+
+Revision 3 vs e52c61a, macOS ARM64, Node 24.20.0. Same binary pair and
+[page commands](#format-146-ranked-pages). [Two alternating rankings](sdk-rotate-v146-r3.csv)
+now share a 64-row budget. Median of 14 batch means in µs:
+
+| Results per query | Old first | New first |
+|---|---:|---:|
+| 8 | 29.03 → 17.06 | 28.98 → 17.23 |
+| 20 | 44.30 → 17.53 | 43.89 → 17.23 |
+| 64 | 101.75 → 102.44 | 101.19 → 100.74 |
+
+Paired intervals exclude equality at 8 and 20 in both orders. Two full
+64-row pages still evict each other. [Repeated queries](sdk-pages-v146-r3.csv)
+show no clear change: all 20 batch intervals include equality. Keep
+[per-request tails](sdk-page-latency-v146-r3.csv) separate. File p99
+rose 129.625 → 151.125 µs with the old reader first but fell 170.459 →
+149.250 µs in reverse. This operation does not use ranked pages.
+[Warm heap](sdk-page-heap-v146-r3.jsonl) fell from 6.11 to 5.95 MB
+across 32 readers vs revision 2. That is still higher than the earlier
+uncached sample. These are not peak or system-wide memory results.
+
+### Direct comparison with both pins
+
+One reader per engine. Same 55 functions and 651 calls as the [ID
+test](#format-71-id-reads). Two warm-up rounds, six engine orders
+twice, 110 requests per round. Search checks the ordered source sites
+including kind, path and line. Every timed result must match that
+engine's corresponding warm page including scores. The score scales
+and response contracts differ. Compare the lookup workload, not
+calibration, payload size, cold startup or general relevance.
+
+| Warm search p50, µs | BG revision 2 | BG revision 3 | CG release¹ | CG development¹ |
+|---|---:|---:|---:|---:|
+| Exact name | 26.917 | 27.083 | 60.000 | 59.750 |
+| Two alternating names | 25.500 | 25.750 | 59.459 | 58.542 |
+| Missing | 19.917 | 20.208 | 43.875 | 43.542 |
+| One 24-result prefix | 17.000 | 17.042 | 139.959 | 139.584 |
+| Two alternating 24-result prefixes | 44.541 | 17.000 | 138.250 | 137.417 |
+
+¹ Pin results from the [revision 3 run](sdk-search-v146-r3.csv).
+The [revision 2 run](sdk-search-v146-r2.csv) used the same inputs but
+was separate, not a paired estimate. Revision 3 meets 15/20 search
+targets. Five wins fall short: CPU for exact and missing, p99 for
+missing and p95/p99 for alternating names. [Direct ID reads](sdk-ids-v146-r3.csv)
+lose all 12 latency and CPU comparisons. Hot ID p50 was 20.041 vs
+0.125 µs on either pin. A 55-ID batch took 22.833 vs 6.000 and
+6.041 µs. Do not equate name search with lookup by a cached ID.
+
+[Independent cost probes](sdk-identity-v146-r3.jsonl) use 16 alternating
+rounds of 256 calls after four warm-ups. With eight ancestors, median
+batch means were 18.627 µs for a hot ID, 16.747 for an empty validated
+batch, 2.351 for a standalone prepared lookup, 7.173 for ancestor
+checks and 6.566 for the remaining filesystem probes. With 13 ancestors
+the hot ID rose to 24.173 and the ancestor probe to 12.452 µs.
+Do not add these overlapping boundaries or remove consistency checks.
+
+Use both pinned builds, a disposable home and no concurrent timed runs:
+
+```sh
+for mode in search ids; do
+  "$NODE24" --no-warnings benchmarks/sdk-paths.cjs "--$mode" "$BG" "$CG_RELEASE" "$CG_DEV" > "$OUT/$mode.jsonl"
+  python3 -B benchmarks/sdk_paths.py "$OUT/$mode.jsonl"
+done
+"$NODE24" --no-warnings benchmarks/sdk-identity.cjs "$BG" > "$OUT/identity.jsonl"
+```
+
+Local evidence: `.build/rotation146/`. These are development diagnostics.

@@ -9,6 +9,8 @@ from pathlib import Path
 from competitive import ENGINES, PINS, classify
 
 CASES = {"one": 2, "chain": 4, "fan": 4, "cycle": 0, "near": 2}
+SEARCH = {"exact": ["entry"], "alternate": ["entry", "finish"], "absent": ["missing"],
+          "prefix": ["left"], "rotate": ["left", "right"]}
 ORDERS = [(0, 1, 2), (2, 1, 0), (1, 2, 0), (0, 2, 1), (2, 0, 1), (1, 0, 2)]
 
 
@@ -17,7 +19,10 @@ def score(events):
     if end != {"verified": True} or header["profile"] or header.get("sparse"):
         raise ValueError("need a verified complete timing run")
     ids = header.get("idsOnly", False)
-    count = 110 if ids else 20
+    search = header.get("searchOnly", False)
+    if ids and search:
+        raise ValueError("conflicting workloads")
+    count = 110 if ids or search else 20
     if (header["count"], header["rounds"], header["width"]) != (count, 12, 24):
         raise ValueError("unexpected workload")
     if (
@@ -30,17 +35,26 @@ def score(events):
     rows = iter(body)
     result = []
     cases = {"hot": 1, "sweep": 55, "batch": 55} if ids else CASES
+    if search:
+        cases = {label: len(queries) for label, queries in SEARCH.items()}
     for case, length in cases.items():
         routes = []
         for slot in range(3):
             r = next(rows, {})
             if r.get("workload") != case or r["slot"] != slot:
                 raise ValueError("missing route")
-            routes.append(r["sites" if ids else "route"])
-        if ids:
+            if search and r.get("queries") != SEARCH[case]:
+                raise ValueError("unexpected search queries")
+            routes.append(r["sites" if ids or search else "route"])
+        if ids or search:
             names = ["entry", *(f"{layer}{i}" for layer in ("left", "right") for i in range(24)),
                      "finish", "isolated", "a", "b", "c", "d"]
-            if routes[0] != [[n, "function", "routes.ts", i + 1] for i, n in enumerate(names[:length])]:
+            if search:
+                expected = [[[n, "function", "routes.ts", i + 1] for i, n in enumerate(names)
+                             if n.startswith(query)] for query in SEARCH[case]]
+                if routes[0] != expected:
+                    raise ValueError("wrong ranked search page")
+            elif routes[0] != [[n, "function", "routes.ts", i + 1] for i, n in enumerate(names[:length])]:
                 raise ValueError("ID sweep omitted or substituted a site")
         if any(route != routes[0] for route in routes) or (
             len(routes[0]) != length if length else routes[0] is not None

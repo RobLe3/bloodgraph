@@ -178,3 +178,4 @@
 - [176 Resolve Java local types at the variable declaration](176.md)
 - [177 Resolve Java calls through same-type static fields](177.md)
 - [178 Keep one bounded page from repeated Blood rankings](178.md)
+- [179 Share the ranked page budget across queries](179.md)

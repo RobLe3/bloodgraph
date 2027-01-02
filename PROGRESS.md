@@ -2,6 +2,18 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## SDK rotating searches — format 146, revision 3
+
+[Two alternating 20-result pages](benchmarks/SDK.md#format-146-shared-page-budget)
+took 17–18 µs per request vs 44 µs in paired batches. Two pages of 64
+still do not fit. Retained JS heap fell by about 158 KB across 32
+readers vs revision 2. All 492 opens and 984 live reads passed.
+
+Direct diagnostics against both pins: 15/20 green and five yellow
+search metrics, but all 12 ID metrics red. Profiled identity checks
+separately. Next reduce direct read overhead without relaxing ownership
+or stale-read guards. No index change. Evidence: `.build/rotation146/`.
+
 ## SDK ranked pages — format 146, revision 2
 
 The breadth threshold is met: 40/40 complete symbol sets and 39/40

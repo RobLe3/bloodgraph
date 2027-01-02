@@ -113,7 +113,7 @@ class Bloodgraph {
   #validatedVersion;
   #batch;
   #batchHint;
-  #rankPage;
+  #rankPages = new Map();
 
   static openSync(projectRoot, opts = {}) {
     options(opts, ["readOnly"]);
@@ -153,7 +153,8 @@ class Bloodgraph {
   }
 
   close() {
-    this.#rankPage = this.#batch = this.#batchHint = undefined;
+    this.#rankPages.clear();
+    this.#batch = this.#batchHint = undefined;
     this.#ranked.clear();
     this.#statements.clear();
     this.#db?.close();
@@ -206,7 +207,8 @@ class Bloodgraph {
       }
       const version = this.#stmt("PRAGMA data_version", true).get()[0];
       if (this.#validatedVersion !== version) {
-        this.#rankPage = this.#batch = this.#batchHint = undefined;
+        this.#rankPages.clear();
+        this.#batch = this.#batchHint = undefined;
         // Check the reader's projections in the pinned snapshot before
         // exposing a new reader or reusing one after an external commit.
         // LIMIT 0 checks the table shape without loading any graph rows.
@@ -319,8 +321,8 @@ class Bloodgraph {
     // Only reuse a prefix of this exact Blood ranking, never a page
     // selected by spelling alone. The read transaction checks the
     // generation before we get here. Node objects remain caller-owned.
-    const page = this.#rankPage;
-    const reuse = selected.length >= 8 && page?.hits === hits && page.rows.length >= selected.length;
+    const page = selected.length >= 8 ? this.#rankPages.get(hits) : undefined;
+    const reuse = page && page.rows.length >= selected.length;
     let rows;
     if (reuse) {
       rows = page.rows;
@@ -336,15 +338,42 @@ class Bloodgraph {
       return { node: item, score: hits.length - rank };
     });
     if (rows && repeated && !reuse) {
-      // Retain one validated page per reader, at most 64 rows. Do not
-      // retain unusually large signatures or pages from first-time queries.
-      let size = 0;
-      for (const row of rows) {
-        for (const value of row) if (typeof value === "string") size += value.length;
-      }
-      if (size <= 65536) this.#rankPage = { hits, rows };
+      this.#savePage(hits, rows);
     }
     return result;
+  }
+
+  #savePage(hits, rows) {
+    // All rankings share one budget. Reuse the already validated strings
+    // from the ranking instead of retaining SQLite's second copies.
+    let size = 0;
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      row[0] = hits[i].id;
+      row[4] = hits[i].path;
+      for (const value of row) if (typeof value === "string") size += value.length;
+    }
+    if (size > 65536) return;
+    const pages = this.#rankPages;
+    if (rows.length === 64) {
+      pages.clear();
+    } else {
+      pages.delete(hits);
+      // At least eight rows per entry. Recount at most eight entries
+      // on admission, never on a read hit. Evict oldest pages first.
+      let count = rows.length, units = size;
+      for (const page of pages.values()) {
+        count += page.rows.length;
+        units += page.size;
+      }
+      for (const [key, page] of pages) {
+        if (count <= 64 && units <= 65536) break;
+        pages.delete(key);
+        count -= page.rows.length;
+        units -= page.size;
+      }
+    }
+    pages.set(hits, { rows, size });
   }
 
   #generationRanks(version) {
@@ -387,7 +416,7 @@ class Bloodgraph {
       const ranks = this.#generationRanks(version);
       if (ranks.size >= 64) {
         const oldest = ranks.keys().next().value;
-        if (this.#rankPage?.hits === ranks.get(oldest)) this.#rankPage = undefined;
+        this.#rankPages.delete(ranks.get(oldest));
         ranks.delete(oldest);
       }
       ranks.set(query, hits);

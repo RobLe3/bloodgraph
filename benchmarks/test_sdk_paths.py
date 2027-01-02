@@ -69,6 +69,36 @@ class SDKPaths(unittest.TestCase):
         with self.assertRaises(ValueError):
             score(events)
 
+    def test_search_rejects_reordered_sources_and_substituted_queries(self):
+        events = [dict(self.events[0], searchOnly=True, count=110)]
+        names = ["entry", *(f"{layer}{i}" for layer in ("left", "right") for i in range(24)),
+                 "finish", "isolated", "a", "b", "c", "d"]
+        for label, queries in [
+            ("exact", ["entry"]), ("alternate", ["entry", "finish"]), ("absent", ["missing"]),
+            ("prefix", ["left"]), ("rotate", ["left", "right"]),
+        ]:
+            for slot in range(3):
+                pages = [[[n, "function", "routes.ts", i + 1] for i, n in enumerate(names)
+                          if n.startswith(query)] for query in queries]
+                events.append(dict(workload=label, slot=slot, queries=queries, sites=pages))
+            for row in self.events[4:40]:
+                events.append(dict(row, label=label, times_ns=[1000] * 110))
+        events.append(self.events[-1])
+        self.assertEqual(len(score(events)), 20)
+        for key in ["queries", "sites"]:
+            changed = deepcopy(events)
+            rotated = changed[-38]
+            self.assertEqual(rotated["workload"], "rotate")
+            if key == "queries":
+                rotated[key] = ["left", "left"]
+            else:
+                rotated[key][1].reverse()
+            with self.assertRaises(ValueError):
+                score(changed)
+        events[0]["idsOnly"] = True
+        with self.assertRaises(ValueError):
+            score(events)
+
     def test_refuse_drift(self):
         for index, field, value in [
             (0, "input", "changed"),
