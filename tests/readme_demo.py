@@ -1,6 +1,7 @@
 """Check the documented example without running Markdown as a shell script."""
 
 import json
+import os
 from pathlib import Path
 import subprocess as sp
 from tempfile import TemporaryDirectory
@@ -97,6 +98,31 @@ class Readme(unittest.TestCase):
             self.assertEqual(result["affectedTests"], ["src/utils.test.ts"])
             quiet = bg("affected", "--stdin", "--quiet", changes="src/utils.ts\n")
             self.assertEqual(quiet.splitlines(), result["affectedTests"])
+
+    def test_preview_follows_an_edit_across_fresh_processes(self):
+        with TemporaryDirectory() as work:
+            folder = Path(work)
+            home = folder / "home"
+            project = folder / "demo"
+            home.mkdir()
+            project.mkdir()
+
+            def run(*cmd):
+                return json.loads(sp.check_output(
+                    [ROOT / "dist/bloodgraph", *cmd, "--json"],
+                    cwd=project, text=True, timeout=15,
+                    env=dict(os.environ, HOME=str(home), PATH=""),
+                ))
+
+            source = project / "example.ts"
+            source.write_text("function leaf() {}\nfunction before() { leaf() }\n")
+            self.assertEqual(run("index")["calls"], 1)
+            self.assertEqual([x["name"] for x in run("callers", "leaf")], ["before"])
+            source.write_text("function leaf() {}\nfunction after() { leaf() }\n")
+            self.assertEqual(run("sync")["changed"], 1)
+            self.assertEqual([x["name"] for x in run("callers", "leaf")], ["after"])
+            self.assertEqual(run("status")["incomplete"], 0)
+            self.assertFalse((project / ".codegraph").exists())
 
     def test_first_index_and_path(self):
         guide = (ROOT / "README.md").read_text()

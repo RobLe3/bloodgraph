@@ -32,16 +32,16 @@ substitute that directory for the ZIP in the commands. Keep outputs outside
 it. Each run requires a **new** output directory.
 
 Use a clean Bloodgraph checkout with a matching `dist/bloodgraph` and
-`dist/bloodgraph-worker`. For example, to reproduce the format 147 checkpoint
+`dist/bloodgraph-worker`. For example, to reproduce the format 148 checkpoint
 with the toolchain in its README (Blood 0.0.28, Rust/Cargo, Clang, Make,
 Node and npm):
 
 ```sh
 BG="$OUT/bloodgraph"
-git clone --depth 1 --branch checkpoints/format-147 https://github.com/RobLe3/bloodgraph.git "$BG"
-(cd "$BG" && make test)
+git clone --depth 1 --branch checkpoints/format-148 https://github.com/RobLe3/bloodgraph.git "$BG"
+(cd "$BG" && make preview)
 git -C "$BG" rev-parse HEAD | tee "$OUT/candidate.txt"
-FORMAT=147
+FORMAT=148
 ```
 
 To test another build, set `BG` to its absolute checkout path and `FORMAT`

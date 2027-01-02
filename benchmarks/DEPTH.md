@@ -3141,3 +3141,18 @@ python3 -B benchmarks/mixed_jvm.py --node "$NODE24" --tools "$JVM_TOOLS"
 
 Local logs: `.build/cross147/`. This is a development diagnosis, not a
 release evaluation, a general precision estimate or a throughput test.
+
+## JVM interop control
+
+[Format 148 results](mixed-jvm-v148.jsonl) supersede the **JVM** portion
+of the [format 147 diagnosis](#mixed-language-site-review). The same
+compiler oracle accepted four edges in both layouts. The two CodeGraph
+pins retained 4/4 and two invalid implementation edges in the damaged
+layout. Bloodgraph went from 0/4 to 4/4 in both with no extras.
+
+Rerun the previously failing `mixed_jvm.py` command above without
+`--diagnose`. [The regression](../tests/test_contracts.py) changes package,
+visibility, parameter and constructor types, duplicates an owner, adds an
+overload, replaces the annotation, removes a provider and restores it.
+All 11 syncs matched rebuilds. [ADR 184](../docs/adr/184.md) limits the
+bridge to explicit evidence. This does not update the full depth matrix.

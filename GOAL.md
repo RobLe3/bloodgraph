@@ -2,11 +2,30 @@
 
 Build, test and optimize Bloodgraph until it is a reliable local replacement for CodeGraph. Work through all six milestones. **Do not stop at a runnable port, a successful benchmark or a release candidate.** Track evidence in [release issue #26](https://github.com/RobLe3/bloodgraph/issues/26). This goal defines the work; it does not start a background process.
 
-## Language quality before optimization
+## Next milestone: a fast, cloneable preview
 
-The first open milestone is language coverage and semantic quality. Check all 35 [CodeGraph families](benchmarks/DEPTH.md) against both pins, and Blood against its compiler and source. Verify real callers, callees, negative controls, cross-file and mixed-language resolution, frameworks, malformed input and incremental rebuilds. Preserve known correct identities. Account for every graph difference and resolve required unsupported cases. A shared error, a parse success or an empty worklist cannot establish parity.
+Prioritize measured everyday performance now. Reuse earlier language
+work; do not repeat deep audits by language. Run focused regressions
+when a change affects a resolver, plus the normal build and smoke checks.
+Compare identical inputs, graph rows, diagnostics and responses before
+crediting any speed, CPU or memory improvement. Keep slow cases visible.
 
-Keep correctness, freshness and resource regression checks active. Defer the broad CPU, latency, memory and storage optimization campaign until language quality passes. Then compare equivalent graphs and answers against the strongest eligible reference. All existing superiority and release requirements still apply.
+Then prepare one clearly versioned **0.1.x prerelease** for `main`.
+A fresh default-branch clone must build from documented prerequisites,
+index a disposable example, return the correct caller, follow an edit
+and reopen without CodeGraph installed. Verify the SDK and MCP examples
+separately. Document measured gains, limitations, supported environments
+and rollback. Review the exact candidate and branch reconciliation with
+the owner before promotion. This is a source preview, not v1.0, a tag,
+an installer or authorization to switch clients.
+
+## Language quality for v1
+
+For v1.0, retain the [language review](benchmarks/DEPTH.md) and compiler
+evidence. Preserve confirmed relationships by identity. Missing and
+unsupported behavior remains on the release backlog, not a prerequisite
+to starting performance work. A benchmark win cannot excuse lost
+relationships, incorrect results or stale reads.
 
 ## How to continue
 
@@ -18,9 +37,8 @@ During active work, post inline progress bars every 15 minutes. Separate verifie
 
 ## Engineering priorities after the format 108 review
 
-Compiler and runtime evidence outrank competitor output. First close
-semantic and language gaps, then check compatibility and reliability,
-then optimize resource use on equivalent graphs. On the [reviewer's
+Compiler and runtime evidence outrank competitor output. Preserve correctness,
+compatibility and reliability while optimizing equivalent graphs. On the [reviewer's
 40 projects](benchmarks/DEPTH.md#linux-review-of-format-108), require
 at least 39/40 with all expected symbols and 29/40 complete projects
 (CBM breadth). Preserve the [OCaml compiler controls](benchmarks/DEPTH.md#ocaml-compilation-units), including both layouts and the noncall. Retain the [Tcl command and variable distinction](benchmarks/DEPTH.md#tcl-script-visibility) through provider edits. Preserve [Bash source visibility](benchmarks/DEPTH.md#bash-script-visibility). Protect [Lua and Luau table calls](benchmarks/DEPTH.md#lua-and-luau-tables) in both layouts, including value reads and conflict recovery. Protect [Kotlin and Scala object calls](benchmarks/DEPTH.md#kotlin-and-scala-objects) and preserve [6/6 declared destinations](benchmarks/DEPTH.md#declared-jvm-receivers) per language alone and together with no extras. Preserve [Perl package calls](benchmarks/DEPTH.md#perl-package-calls), including duplicate calls and lexical shadowing. Retain [Clojure package and lexical visibility](benchmarks/DEPTH.md#clojure-namespace-calls). Preserve [Zig module visibility](benchmarks/DEPTH.md#zig-module-calls), including private changes and forwarding. Preserve [CFScript query boundaries](benchmarks/FRAMEWORKS.md#cfscript-query-boundaries) through sync and rebuild. Protect [Fortran module procedures](benchmarks/DEPTH.md#fortran-module-calls), including private visibility and nested shadowing. Protect [Elixir calls](benchmarks/DEPTH.md#elixir-module-calls), including pipelines, arity and capture negatives. Protect [Julia name resolution](benchmarks/DEPTH.md#julia-module-calls) before method selection. Protect [Haskell name resolution](benchmarks/DEPTH.md#haskell-module-calls) and partial-application controls. Protect [F# module aliases and pipelines](benchmarks/DEPTH.md#fsharp-module-calls). Protect [Erlang arity and module identity](benchmarks/DEPTH.md#erlang-module-calls). Protect [ObjFPC unit visibility and empty calls](benchmarks/DEPTH.md#pascal-empty-argument-lists). Protect [C# and VB.NET static targets](benchmarks/DEPTH.md#c-and-vb-module-calls), escaped receiver shadows and embedded Razor methods. Protect [Solidity import aliases and named results](benchmarks/DEPTH.md#solidity-named-imports), including partial-tree recovery. Preserve [R source environments](benchmarks/DEPTH.md#r-source-environments), script order, shadowing and repair. Keep [Swift static and instance calls](benchmarks/DEPTH.md#swift-static-receivers) distinct, including calls with the same spelling and line. Protect [tuple invocations](benchmarks/DEPTH.md#swift-tuple-invocations) and the calls inside them. Protect [C++ linkage aliases](benchmarks/DEPTH.md#cpp-linkage-aliases) without changing function edges. Protect [file variables and Objective-C++ ownership](benchmarks/DEPTH.md#cpp-file-variables). Preserve the [qualified C++ sites](benchmarks/DEPTH.md#cpp-qualified-calls), including caller identity after the Objective-C++ merge. Preserve the [Java sibling and record controls](benchmarks/DEPTH.md#java-record-calls) with no extra calls. Protect [parameterized receivers](benchmarks/DEPTH.md#java-parameterized-receivers) across arity changes. Preserve [Java local and nested destinations](benchmarks/DEPTH.md#java-local-and-nested-types) by identity. Keep [static field calls](benchmarks/DEPTH.md#java-static-field-receivers) separate from interface declarations. Run the [Quickcheck guard](benchmarks/QUICKCHECK.md) on built candidates and both layouts before retaining a checkpoint. Exceed CBM on semantic quality. Compare speed, CPU
@@ -56,9 +74,12 @@ or run hosted CI under this instruction.
 ## Promote the verified stable version to main
 
 At the stable milestone, update `main` to the latest reviewed stable
-version, not to whichever development checkpoint is newest. Until then,
-keep implementation changes on the checkpoint branches. The separately
-requested homepage updates are documentation only.
+version, not to whichever development checkpoint is newest. Until the owner
+approves a specific interim or stable candidate, keep implementation
+changes on checkpoint branches. Homepage updates are documentation only.
+For an approved preview, identify the prerelease consistently in source,
+CLI, SDK and README. Do not run the stable gate against a prerelease as
+if it were a stable version.
 
 For v1.0.0, run `python3 -B scripts/release_version.py --stable 1.0.0`
 with Python 3.11+ on the exact candidate and again on the resulting

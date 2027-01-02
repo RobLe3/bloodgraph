@@ -23,6 +23,19 @@ bindings, and match fresh graphs after changes, removal and restoration.
 Keep the separate 211-file collision guard. Build source sets and other
 JVM interop forms still need evidence.
 
+**Format 148:** [Both JVM controls](../benchmarks/DEPTH.md#jvm-interop-control)
+now pass 4/4, with zero extras. The package and same-directory checks
+are deliberately narrow. Typed imports across source sets, general
+overloads and interop beyond this shape remain unqualified.
+
+## INDEX-WINDOW · performance follow-up · #41
+
+The [local cold-index comparison](../benchmarks/VEINS.md#bounded-parser-window)
+showed higher peak RSS in 7/8 Excalidraw pairs. Extra queued buffers
+are bounded, but this test does not isolate allocator effects. Preserve
+the controls and measure a smaller window before claiming a memory win.
+Do not treat faster indexing as evidence for edit latency or SDK queries.
+
 ## CPP-CTOR · missing constructor calls · #29
 
 The Linux format 146 review reported missing constructors. On macOS

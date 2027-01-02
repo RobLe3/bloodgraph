@@ -1825,6 +1825,9 @@ fn derive(db: &Connection, paths: &[String], staged: bool) -> Res<()> {
     }
     if present("kotlin")? || present("scala")? {
         dispatch::jvm::link(db)?;
+        if present("kotlin")? && (present("scala")? || present("java")?) {
+            dispatch::jvm::bridge(db)?;
+        }
     }
     if present("lua")? || present("luau")? {
         lua::link(db)?;

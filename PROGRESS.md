@@ -2,6 +2,30 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Faster cold indexing and a short preview build — format 148
+
+[48 matched builds](benchmarks/VEINS.md#bounded-parser-window) retained
+the same rows and reports. Median elapsed time fell 16.9% on CodeGraph,
+21.1% on Excalidraw and 9.1% on Microsoft TypeScript. Excalidraw median
+peak RSS rose 1.26%. Small CPU changes are not a general efficiency win.
+[Mixed JVM](benchmarks/DEPTH.md#jvm-interop-control) improved from 0/4
+to 4/4 in both layouts with zero extras. All 223 contract, six bulk,
+four freshness, nine contention and two interrupted-write checks passed.
+Offline `make preview` passed four disposable CLI checks with cached
+compiler and grammar inputs. The worker hash differed from the timed
+build in a different path; this is not a reproducibility result. Both
+LF and CRLF 147 → 148 upgrades matched clean rebuilds, refused downgrade
+and retained the graph after rejected operations. All 21 native tests
+passed. The initial focused JVM test copy omitted the existing fixtures;
+the complete copy passed all seven tests.
+
+The [next milestone](GOAL.md#next-milestone-a-fast-cloneable-preview)
+is an interim version that people can clone and build from `main`.
+`make preview` provides a short build and smoke path. Do not repeat deep
+language campaigns. The format 147 inventory and earlier stress matrix
+remain historical evidence; neither was rerun for this change.
+No public release, default-branch code promotion or migration.
+
 ## Mixed-language review — format 147, revision 2
 
 No binary change. The [review](benchmarks/DEPTH.md#mixed-language-site-review)
@@ -1126,7 +1150,7 @@ Verified 152 contracts, 17 native tests, six typed-dispatch tests, 18/18 Ruby ap
 
 ## Language quality first — format 87, local only
 
-[Priority](GOAL.md#language-quality-before-optimization): verify the 35 CodeGraph families and Blood before broad performance work. The [matched depth audit](benchmarks/DEPTH.md#rust-and-ruby-review) on formats 86 and 87 found 31 differing families. Reviewing eight endpoints left 932 unresolved against release and 922 against development. Two confirmed Ruby defects per pin remain. Strict review fails.
+[Priority](GOAL.md#language-quality-for-v1): verify the 35 CodeGraph families and Blood before broad performance work. The [matched depth audit](benchmarks/DEPTH.md#rust-and-ruby-review) on formats 86 and 87 found 31 differing families. Reviewing eight endpoints left 932 unresolved against release and 922 against development. Two confirmed Ruby defects per pin remain. Strict review fails.
 
 [Rust record variants](docs/adr/118.md): format 86 missed valid construction. The first attempt also linked a disabled function. The revised build matched the compiler-backed constructor control and passed scope, multiplicity, sync and rebuild checks. No change in the pinned depth inventory. Offline `make test` passed (150 contract and 112 harness tests). Four Rust compiler tests, 86→87 sync, both Python controls, 492 SDK opens and 984 live reads passed. Evidence: `.build/depth86/` and `.build/switch87/safe/`. Next: [scoped Ruby classes](docs/BLOCKERS.md#rb-scoped--29--missing-scoped-class-relationships) and typed Rust method chains.
 

@@ -90,3 +90,21 @@ class MixedSites(unittest.TestCase):
         self.assertEqual(score(sites)["extra"], [EXPECTED[0]])
         sites[0].update(line=20, occurrences=1)
         self.assertEqual(score(sites)["missing"], [EXPECTED[0]])
+
+    def test_jvm_bridge_preserves_only_the_verified_targets(self):
+        from mixed_jvm import EXPECTED
+
+        baseline, candidate = [
+            [json.loads(line) for line in (ROOT / f"mixed-jvm-v{v}.jsonl").read_text().splitlines()]
+            for v in (147, 148)
+        ]
+        self.assertEqual(candidate[0], baseline[0])
+        self.assertEqual(len(candidate), len(baseline))
+        for old, new in zip(baseline[1:], candidate[1:]):
+            if old["engine"] != "bloodgraph":
+                self.assertEqual(new, old)
+                continue
+            self.assertEqual(new["engine"], old["engine"])
+            self.assertEqual(new["layout"], old["layout"])
+            self.assertEqual(list(map(tuple, new["found"])), EXPECTED)
+            self.assertEqual((new["extra"], new["missing"]), ([], []))

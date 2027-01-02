@@ -68,6 +68,21 @@ pub struct Parsed {
 }
 
 impl Parsed {
+    // Count allocated buffers, not just used bytes. A preparation error
+    // also forces handoff before the lane continues.
+    pub fn retained(&self) -> usize {
+        let input = self.data.as_ref().map_or_else(String::capacity, String::capacity);
+        let output = match &self.kernel {
+            None => 0,
+            Some(Err(_)) => return usize::MAX,
+            Some(Ok((b, diagnostics))) => {
+                b.arena.capacity() + b.nodes.capacity() + b.edges.capacity()
+                    + b.refs.capacity() + b.meta.capacity() + diagnostics.capacity()
+            }
+        };
+        input + output + self.hash.capacity()
+    }
+
     pub fn read(path: &str) -> Result<Self, String> {
         // A failed OS read is not evidence that declarations disappeared.
         // Abort the transaction, including any earlier successful files.
@@ -503,6 +518,8 @@ fn decode(
             "c_prototype"
         } else if r[4] == 194 && language(path) == Some("pascal") {
             "pascal_checked"
+        } else if r[4] == 195 && matches!(language(path), Some("kotlin" | "scala" | "java")) {
+            "jvm_bridge"
         } else if r[4] == 195 && path.rsplit('/').next() == Some("Package.swift") {
             "swift_independent_target"
         } else if r[4] == 196 && path.ends_with(".swift") {

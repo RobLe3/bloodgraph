@@ -39,7 +39,7 @@ use std::{
     path::{Component, Path},
 };
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
-const INDEX_VERSION: i32 = 147;
+const INDEX_VERSION: i32 = 148;
 const FIRST_OWNED_INDEX: i32 = 59;
 const SCHEMA: &str = concat!(
     include_str!("schema.sql"),
@@ -212,8 +212,9 @@ fn discover() -> Res<(Vec<String>, HashSet<String>, workspace::Entries)> {
     let entries = workspace::derive(&paths, &metadata)?;
     Ok((paths, frameworks, entries))
 }
-// Keep the writer single-threaded and deterministic. Each parser may hold
-// only one pending file. Dropping all receivers releases senders on rollback.
+// Single ordered writer. A lane can get ahead by at most eight small
+// results (1 MiB of payload). For larger results wait until the writer
+// takes ownership before parsing more. Drop both channels on rollback.
 fn load(
     paths: &[String],
     full: bool,
@@ -236,21 +237,28 @@ fn load(
     std::thread::scope(|scope| {
         let mut receivers = Vec::new();
         for offset in 0..count {
-            let (send, recv) = std::sync::mpsc::sync_channel(0);
+            let (send, recv) = std::sync::mpsc::sync_channel(8);
+            let (resume, wait) = std::sync::mpsc::sync_channel(0);
             std::thread::Builder::new()
                 .stack_size(8 * 1024 * 1024)
                 .spawn_scoped(scope, move || {
                     for p in paths.iter().skip(offset).step_by(count) {
                         let parsed = extract::Parsed::read(p).map(|file| file.prepare(p));
-                        if send.send(parsed).is_err() {
+                        let large = parsed.as_ref().map_or(true, |r| r.retained() > 128 * 1024);
+                        if send.send((parsed, large)).is_err() || (large && wait.recv().is_err()) {
                             break;
                         }
                     }
                 })?;
-            receivers.push(recv);
+            receivers.push((recv, resume));
         }
         for (i, p) in paths.iter().enumerate() {
-            visit(p, receivers[i % count].recv()??)?;
+            let (recv, resume) = &receivers[i % count];
+            let (parsed, large) = recv.recv()?;
+            if large {
+                resume.send(())?;
+            }
+            visit(p, parsed?)?;
         }
         Ok(())
     })

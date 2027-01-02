@@ -25,7 +25,7 @@ Add `--candidate` to the drift command to compare the trusted local build’s he
 | Discovery, storage and recovery | SQLite, FTS, incremental transactions, scoped roots and rollback tests | Compare complete manifests, generated and ignored files, aliases, extension overrides, vendor policy, corruption and index replacement. Explain every coverage difference. |
 | Languages | [Fixture report](../benchmarks/PILOT.md) for TS, TSX, JS, JSX, Rust and Ruby. Blood adds compiler checks. | Qualify every upstream language row, extension and embedded mode independently. Include partial upstream behavior and malformed inputs. Blood cannot compensate for a missing upstream language. |
 | Resolution and graph | Calls, direct implementations, three-hop impact and a shortest path | Compare positive and negative edges, scoping, imports, inheritance, overloads, dispatch, callbacks, references, cycles and affected tests. Audit paths and impact depth, not just node counts. |
-| Frameworks and cross-language flows | [JS/TS 4/4; JVM 0/4](../benchmarks/DEPTH.md#mixed-language-site-review). Not qualified | Exercise route discovery, router navigation, templates, mobile bridges, Tauri and synthesis passes from the pinned source. Include updates and removals. |
+| Frameworks and cross-language flows | [JS/TS 4/4](../benchmarks/DEPTH.md#mixed-language-site-review); [JVM 4/4](../benchmarks/DEPTH.md#jvm-interop-control). Not qualified | Exercise route discovery, router navigation, templates, mobile bridges, Tauri and synthesis passes from the pinned source. Include updates and removals. |
 | Context and retrieval | [Location benchmark](../benchmarks/M1.md), bounded source and omissions | Match task context, exploration, overloads, line ranges, file reads, ordering, navigation trails, ambiguity and truncation. Verify byte fidelity and useful answer size. |
 | Freshness and concurrency | Explicit sync, source hash checks, one/eight client lookup replay | Test automatic watching, pending-change notices, connect-time catch-up, lock contention, root changes, daemon recovery and stale-read denial. Explicit sync alone fails automatic freshness. |
 | CLI and configuration | Prototype subset, not argument-compatible | Replay every registered command, help, JSON formats, flags, filters, errors, exits, project settings and lifecycle operations in disposable roots. Include hidden commands and interactive paths. |
@@ -231,8 +231,8 @@ adds six TypeScript edges, including four outer calls on lines with a
 nested factory call. The [kit](../benchmarks/AGENT-REVIEW.md#result-field-recovery-on-format-86)
 still has 19 shared competitor pairs missing. No new parity gate passed.
 
-The [language-quality milestone](../GOAL.md#language-quality-before-optimization)
-precedes broad optimization. [Format 87](../benchmarks/DEPTH.md#rust-and-ruby-review)
+The [language-quality milestone](../GOAL.md#language-quality-for-v1)
+remains open for v1.0. [Performance and a source preview](../GOAL.md#next-milestone-a-fast-cloneable-preview) come next. [Format 87](../benchmarks/DEPTH.md#rust-and-ruby-review)
 improves a Rust compiler control, not the 35-family parity count. Even
 an exact graph match needs independent semantic verification.
 

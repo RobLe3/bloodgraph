@@ -113,6 +113,7 @@ stamp = hashlib.sha256(
     + (adapter.parent / "objc_messages.rs").read_bytes()
     + (adapter.parent / "lua_tables.rs").read_bytes()
     + (adapter.parent / "jvm_objects.rs").read_bytes()
+    + (adapter.parent / "jvm_bridge.rs").read_bytes()
 ).hexdigest()
 # Inspect the input stamp before any checkout, download or regeneration.
 # This is not a binary identity check. Compare actual graphs separately.
@@ -174,6 +175,21 @@ if not marker.exists() or marker.read_text() != stamp:
         if source.count(before) != 1:
             raise SystemExit("unexpected Java record walker: " + before)
         source = source.replace(before, after if before.startswith("            if") else before + "\n" + after)
+    create = '        let Some(row) = self.create_node("interface", &name, node, extra) else { return };'
+    if source.count(create) != 1:
+        raise SystemExit("unexpected Java interface hook")
+    source = source.replace(create, create + """
+        if node.kind() == "annotation_type_declaration"
+            && node.parent().is_some_and(|p| p.kind() == "program" && !p.has_error())
+            && node.child_by_field_name("body").is_some_and(|b|
+                b.named_children(&mut b.walk()).all(|m| m.is_extra() ||
+                    (m.kind() == "annotation_type_element_declaration"
+                        && m.child_by_field_name("value").is_some())))
+            && node.named_children(&mut node.walk()).all(|c|
+                c.kind() != "modifiers" || self.text(c).trim() == "public")
+        {
+            self.push_ref_at(row, "annotation", 195, node);
+        }""")
     java.write_text(source + "\n" + (adapter.parent / "java_records.rs").read_text())
     for lang, visit in (("kotlin", "w.visit_node(root);"), ("scala", "w.visit(tree.root_node());")):
         walker = out / f"src/{lang}.rs"
@@ -189,7 +205,22 @@ if not marker.exists() or marker.read_text() != stamp:
         if source.count(visit) != 1:
             raise SystemExit(f"unexpected {lang} entry point")
         source = source.replace(visit, "w.bg_jvm_scan(tree.root_node());\n    " + visit)
-        walker.write_text(source + "\n" + (adapter.parent / "jvm_objects.rs").read_text())
+        if lang == "kotlin":
+            decor = '        self.push_ref_at(decorated_row, &name, edge_kind_index("decorates").unwrap(), n);'
+            if source.count(decor) != 1:
+                raise SystemExit("unexpected Kotlin annotation hook")
+            source = source.replace(decor, decor + """
+        if self.bg_bridge_scope() && self.text(n).strip_prefix('@') == Some(name.as_str())
+            && bg_jvm_ident(&name)
+            && n.parent().and_then(|m| m.parent()).is_some_and(|d| d.kind()=="class_declaration"
+                && d.parent().is_some_and(|p| p.kind()=="source_file"
+                    && !self.bg_jvm.shadows.contains_key(&(p.id(), name.as_str()))))
+        {
+            let fact = format!("use {}.{name}", self.bg_jvm.package);
+            self.bg_jvm_fact(decorated_row, 195, n, &fact);
+        }""")
+        walker.write_text(source + "\n" + (adapter.parent / "jvm_objects.rs").read_text()
+                          + "\n" + (adapter.parent / "jvm_bridge.rs").read_text())
     lua = out / "src/lua.rs"
     source = lua.read_text()
     visit = "    w.visit(tree.root_node());"

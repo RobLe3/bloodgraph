@@ -48,7 +48,7 @@ Use a fresh directory, a disposable workspace and the [build prerequisites]({REP
 git clone --branch checkpoints/latest --single-branch https://github.com/RobLe3/bloodgraph.git bloodgraph-latest
 cd bloodgraph-latest
 git rev-parse HEAD
-make test
+make preview
 ```
 
 Record the full commit for comparisons. To reproduce this exact format {fmt} revision, run `git switch --detach {rev}` in the fresh clone before building. The first checkpoint of a format can have an older SDK. See the [CLI examples]({REPO}/blob/{rev}/README.md#query-a-workspace), [MCP setup]({REPO}/blob/{rev}/README.md#use-alongside-codegraph) and [Node SDK]({REPO}/blob/{rev}/sdk/node/README.md).

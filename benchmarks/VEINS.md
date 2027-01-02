@@ -133,3 +133,43 @@ missing core files before any reference checkout or download. A disposable
 offline control rejected the old stamp, accepted regeneration and rejected
 an edited receiver adapter without rewriting the stamp. Compare output
 against an independently identified worker even when preflight passes.
+
+## Bounded parser window
+
+Format 148, macOS ARM64. The profile timed each parse, writer wait and
+store separately. On Microsoft TypeScript the writer waited 1,461 ms
+for results, including one wait of 566 ms. The median result held 28 KiB
+of buffers and the largest held 6,810 KiB. On the dense input each held
+about 262 KiB. This suggested queuing small results but requiring a
+handoff before a lane with a large result can continue.
+
+[48 uninstrumented builds](window-v148.csv), comparing the same format
+148 implementation with and without [bounded lookahead](../docs/adr/185.md).
+These are worker timings, **not comparisons with CodeGraph or Veins**.
+All matched SQLite graph rows, occurrence counts and worker reports
+within each series. No input reported incomplete files.
+
+| Input | Median elapsed ms, old → new | Faster pairs | Median CPU change | Median peak RSS change |
+| --- | ---: | ---: | ---: | ---: |
+| CodeGraph | 2,054 → 1,707 | 7/8 | −1.25% | −0.22% |
+| Excalidraw | 901 → 711 | 8/8 | −1.79% | +1.26% |
+| Microsoft TypeScript | 2,629 → 2,390 | 4/4 | −0.42% | −0.07% |
+| Dense declarations | 221 → 217 | 3/4 | −1.02% | −0.54% |
+
+The first CodeGraph pair took 15.9% longer and used 27.5% more CPU
+with buffering. It stays in the results. Reversing the starting order
+gave four elapsed wins and no CPU losses. Excalidraw peak RSS rose in
+seven of eight pairs. The repeat reduced the median increase from 1.58%
+to 0.36%, not to zero. Do not infer a general CPU or memory gain.
+
+Use the [same inputs and timing boundary](#verified-worker-comparison-on-macos-arm64).
+Build the baseline by restoring only the `load` function from 83f8c4c
+and removing the unused `Parsed::retained` helper. Keep both workers at
+format 148. Run ABBA BAAB, then BAAB ABBA for CodeGraph and Excalidraw.
+A = unbuffered, B = eight slots with the 128 KiB handoff. Workers:
+
+- A: `0cd623c317c7b5d7c12f794e738c6b631c96a127d6e9bc524f9282c8afe1b0cb`
+- B: `79f67f0e0c161461711cad3a18a77c83316a710e7752e272b652583542b91108`
+
+Raw observations and hashes: `.build/jvm148/{probe,pair,repeat}/`.
+This is a development comparison, not release reproducibility evidence.

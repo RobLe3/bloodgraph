@@ -183,3 +183,5 @@
 - [181 Batch converging SDK frontiers](181.md)
 - [182 Render only the requested context format](182.md)
 - [183 Match local C++ constructor bodies](183.md)
+- [184 Require explicit JVM interop evidence](184.md)
+- [185 Bound parser lookahead by result size](185.md)

@@ -487,3 +487,7 @@ and moves the rows into JSON. Both outputs use the same clipping rule.
 [ADR 183](adr/183.md) keeps C++ constructor matching inside extraction,
 where syntax nodes and source positions are available. The resolver
 receives only selected relationships. No compiler runs during indexing.
+
+The [JVM bridge](adr/184.md) joins typed syntax evidence inside the
+existing graph transaction. The [bounded parser window](adr/185.md)
+changes full-build scheduling only; it retains a single ordered writer.

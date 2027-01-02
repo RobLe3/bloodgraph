@@ -17,9 +17,21 @@
 
 Follow a call from a symbol to its definition, see which tests it might affect, or give your agent a local [task context](#task-context). The latest changes resolve [Java record accessors](benchmarks/DEPTH.md#java-record-calls), [parameterized receivers](benchmarks/DEPTH.md#java-parameterized-receivers) and [qualified C++ and Objective-C++ calls](benchmarks/DEPTH.md#cpp-qualified-calls) in specific compiler-checked cases. They identify declarations, not the method that ran at runtime.
 
+**Faster indexing:** On macOS ARM64, the latest worker cut median indexing time by **17% on CodeGraph, 21% on Excalidraw and 9% on TypeScript** compared with the same code without parser buffering. All 48 builds matched their paired graphs. Peak memory rose 1.3% on Excalidraw. [Measurements and limitations](benchmarks/VEINS.md#bounded-parser-window).
+
+### What works now and what comes later
+
+Use the source preview to explore a disposable repository, follow callers, inspect changes and try local MCP queries. Run `make preview` to build both binaries and check indexing, traversal and an edit in temporary projects. This does not install Bloodgraph, register a client or migrate an index.
+
+**Next:** verify the same setup from a fresh default-branch clone and publish one consistent 0.1.x prerelease version across the CLI, worker and SDK. [Preview milestone](GOAL.md#next-milestone-a-fast-cloneable-preview).
+
+**Before v1.0:** improve slow SDK ID lookups and indexing memory, resolve known graph differences, finish CLI and editor compatibility, and verify recovery, migration and clean installs on all supported platforms. Until then, keep CodeGraph available. [Open issues and local findings](docs/BLOCKERS.md) · [Support matrix](docs/SUPPORT.md) · [Daily-use limits](docs/DAILY.md).
+
+### Recent changes
+
 **C++ constructors:** For local calls such as `Scale(4)` and `Scale(4.5)`, the index can now point to the matching constructor body rather than the class. Format 147 recovered [19/19 review sites and 11/11 separate Clang controls](benchmarks/DEPTH.md#cpp-constructor-bodies), up from zero. These checks cover simple same-file cases, not general C++ overload resolution.
 
-**Mixed-language limits:** A [compiler-checked comparison](benchmarks/DEPTH.md#mixed-language-site-review) found all four JS/TS imports without linking four unbound names. Bloodgraph missed all four JVM relationships, including a real Scala call to a Kotlin method. Verify mixed JVM dependencies independently.
+**Mixed languages:** The [JVM control](benchmarks/DEPTH.md#jvm-interop-control) now finds 4/4 relationships, including a Scala call through a Kotlin singleton and a Java annotation on a Kotlin class. This covers simple declarations in one package and directory, not arbitrary build configurations. The earlier [JS/TS check](benchmarks/DEPTH.md#mixed-language-site-review) found 4/4 imports without linking four unbound names.
 
 **Version status:** Bloodgraph is on the 0.1.x development line. The CLI reports `0.1.0`; the worker and SDK declare `0.1.0-alpha.1`. The index format tracks compatibility, not release maturity. [Stable promotion](GOAL.md#promote-the-verified-stable-version-to-main) requires one verified product version.
 
@@ -48,7 +60,7 @@ Follow a call from a symbol to its definition, see which tests it might affect, 
 Tested on macOS ARM64 with [Blood 0.0.28](https://github.com/anomalyco/blood/tree/v0.0.28), Rust/Cargo 1.101, Clang, Python 3.12 and Node 20 with npm. Install Git, tar and Make. From this checkout:
 
 ```sh
-make test
+make preview
 bg="$PWD/dist/bloodgraph"
 (
   demo=$(mktemp -d) && cd "$demo" || exit 1
@@ -59,7 +71,7 @@ bg="$PWD/dist/bloodgraph"
 )
 ```
 
-The example creates a temporary project and leaves your working index alone. Expect one indexed file, one call, no incomplete files and a path from `preview` on line 2 to `render` on line 1.
+`make preview` runs the short README checks. Contributors can use `make test` for the full suite. The example creates a temporary project and leaves your working index alone. Expect one indexed file, one call, no incomplete files and a path from `preview` on line 2 to `render` on line 1.
 
 The first build fetches pinned inputs into `.build/`, using `../codegraph` or `CODEGRAPH_SRC` if available. The Blood grammar generator uses npx at build time. Keep both `dist/` binaries together. Neither needs Node at runtime. See NOTICE for the kernel, OCaml, Tcl and Bash grammar licenses. No binaries are distributed. A successful test run exits zero and leaves `dist/bloodgraph` and `dist/bloodgraph-worker`. These are development builds. The [local reproducibility check](scripts/repro.py) builds two clean exports of a committed revision, not the working tree. To test a rebuilt pair against earlier and same-format binaries, follow the [migration and graph replay](docs/SUPPORT.md#verify-migration-on-the-rebuilt-pair).
 
@@ -97,7 +109,7 @@ For nested TypeScript calls like `this.app.scene.select()`, the [receiver check]
 
 Close [SDK readers](sdk/node/README.md) before moving a workspace or replacing its index. Reopen them on the intended project afterward.
 
-This checkout writes a Bloodgraph index (format 147). To try it without migrating, index a separate copy of the source. Otherwise, keep the old binary pair and a consistent SQLite backup of the companion index before running `sync`. An upgrade rebuilds facts in a transaction. Format 59 and later must have the original workspace owner record. If it is missing, restore a consistent backup in the original root or index a fresh copy. Do not edit the owner record. Older binaries cannot read the upgraded index. Roll back by restoring the matching pair and backup, not by opening a CodeGraph database. See the [migration rehearsal](docs/SUPPORT.md#local-relocation-rehearsal).
+This checkout writes a Bloodgraph index (format 148). To try it without migrating, index a separate copy of the source. Otherwise, keep the old binary pair and a consistent SQLite backup of the companion index before running `sync`. An upgrade rebuilds facts in a transaction. Format 59 and later must have the original workspace owner record. If it is missing, restore a consistent backup in the original root or index a fresh copy. Do not edit the owner record. Older binaries cannot read the upgraded index. Roll back by restoring the matching pair and backup, not by opening a CodeGraph database. See the [migration rehearsal](docs/SUPPORT.md#local-relocation-rehearsal).
 
 **Workspace mismatch:** do not reuse a copied index in a different project. Restore it to the original root or start with a clean source copy and build a new index there. Close old readers before migration. [Ownership and compatibility](docs/adr/079.md) are local checks, not authentication.
 

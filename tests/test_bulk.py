@@ -123,6 +123,29 @@ class Bulk(unittest.TestCase):
         self.assertEqual(self.snapshot(), graph)
         self.assertEqual(self.cli("query", "chosen0")[0]["name"], "chosen0")
 
+    def test_large_handoff_and_queued_files_survive_rollback(self):
+        before = self.snapshot()
+        # Multiple lanes encounter results larger than the queue budget.
+        # A writer failure must also release senders waiting for ownership.
+        for n in (4, 5, 6, 19, 27, 45):
+            path = self.root / f"item{n:02}.ts"
+            path.write_text(path.read_text() + "/*" + "x" * (144 * 1024) + "*/")
+        with closing(sqlite3.connect(self.index)) as db:
+            db.execute(
+                "CREATE TRIGGER refuse BEFORE INSERT ON symbols WHEN NEW.name='chosen3' "
+                "BEGIN SELECT RAISE(ABORT,'reject queued bulk'); END"
+            )
+        self.assertIn("reject queued bulk", self.cli("index", fail=True))
+        self.assertEqual(self.snapshot(), before)
+        with closing(sqlite3.connect(self.index)) as db:
+            db.execute("DROP TRIGGER refuse")
+        self.cli("index")
+        after = self.snapshot()
+        self.assertNotEqual(before, after)
+        self.cli("index")
+        self.assertEqual(after, self.snapshot())
+        self.assertEqual([x["name"] for x in self.cli("callers", "chosen48")], ["pick"])
+
     def test_flow_pragma_routes_on_parallel_rebuild_and_single_file_sync(self):
         for suffix in ("js", "jsx"):
             (self.root / ("model." + suffix)).write_text(

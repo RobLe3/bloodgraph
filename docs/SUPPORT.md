@@ -579,3 +579,8 @@ place. The product is still on the 0.1.x development line. Inspect its
 metadata with `python3 -B scripts/release_version.py` (Python 3.11+).
 The [stable version check](../GOAL.md#promote-the-verified-stable-version-to-main)
 is a release requirement, not a development build prerequisite.
+
+**Format 148.** Use `make preview` for a source build and a short
+disposable CLI check. Keep the prior binary pair and its index separate.
+Use a fresh index for [JVM interop](../benchmarks/DEPTH.md#jvm-interop-control).
+This source preview is not a stable version or an automatic upgrade.

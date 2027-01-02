@@ -1,4 +1,4 @@
-.PHONY: all worker test
+.PHONY: all worker preview test
 all: worker
 	blood pkg fetch --frozen
 	blood check --frozen
@@ -13,6 +13,9 @@ worker:
 	trap 'rm -f "$$tmp"' EXIT; \
 	cp -p native/target/release/bloodgraph-worker "$$tmp"; \
 	mv -f "$$tmp" dist/bloodgraph-worker
+preview: all
+	python3 -B tests/readme_demo.py
+	@echo "Source preview ready: dist/bloodgraph (keep dist/bloodgraph-worker alongside it)"
 test: all
 	cd native && CFLAGS=-fsigned-char cargo test --release --locked
 	rustc --edition 2021 --test tests/fixtures/rust/src/lib.rs -o .build/rs-contract

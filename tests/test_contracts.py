@@ -4737,6 +4737,67 @@ object Read {{
                              ("reader/Read."+ext, "quote", "remote/Prices."+ext, "rate", 3)])
         self.assertCountEqual(observed, expected)
 
+    def test_jvm_bridge_requires_the_singleton_and_exact_package_owners(self):
+        kotlin = """package billing
+@Reviewed
+class Invoice(val amount: Int)
+object Book {
+    fun post(entry: Invoice) {}
+}
+"""
+        java = 'package billing; @interface Reviewed { String by() default ""; }'
+        scala = """package billing
+class Batch {
+    def send(): Unit = Book.INSTANCE.post(new Invoice(2))
+    def invalid(): Unit = Book.post(new Invoice(2))
+    def shadow(Book: Other): Unit = Book.INSTANCE.post(new Invoice(2))
+}
+"""
+        self.put("Batch.scala", scala)
+        self.put("Reviewed.java", java)
+        self.put("Book.kt", kotlin)
+        good = [("send", "references", "Book"), ("send", "calls", "post"),
+                ("send", "instantiates", "Invoice")]
+        annotation = [("Invoice", "decorates", "Reviewed")]
+
+        def verify(operation, expected):
+            cli(self.root, operation)
+            data = canonical(self.root)
+            symbols = {row[0]: (row[1], row[3]) for row in data["symbols"]}
+            observed = [(symbols[src][1], kind, symbols[dst][1])
+                        for _, src, dst, kind, _, _ in data["edges"]
+                        if Path(symbols[src][0]).suffix != Path(symbols[dst][0]).suffix]
+            self.assertCountEqual(observed, expected)
+            if operation == "sync":
+                cli(self.root, "index")
+                self.assertEqual(data, canonical(self.root))
+
+        verify("index", good + annotation)
+        for state, source in (
+            ("other-package", kotlin.replace("billing", "accounts")),
+            ("private", kotlin.replace("fun post", "private fun post")),
+            ("wrong-type", kotlin.replace("entry: Invoice", "entry: String")),
+            ("wrong-constructor", kotlin.replace("amount: Int", "amount: String")),
+            ("overloaded", kotlin.replace("fun post", "fun post() {}\n    fun post")),
+        ):
+            with self.subTest(state=state):
+                self.put("Book.kt", source)
+                verify("sync", [] if state == "other-package" else annotation)
+        self.put("Book.kt", kotlin)
+        self.put("Again.kt", "package billing\nobject Book {}\n")
+        verify("sync", annotation)
+        (self.root / "Again.kt").unlink()
+        verify("sync", good + annotation)
+        self.put("Reviewed.java", 'package billing; interface Reviewed {}')
+        verify("sync", good)
+        self.put("Reviewed.java", java.replace(' default ""', ''))
+        verify("sync", good)
+        self.put("Reviewed.java", java)
+        (self.root / "Book.kt").unlink()
+        verify("sync", [])
+        self.put("Book.kt", kotlin)
+        verify("sync", good + annotation)
+
     def test_jvm_objects_retract_ambiguous_missing_or_hidden_targets(self):
         for suffix, fn in (("kt", "fun"), ("scala", "def")):
             self.put("Caller."+suffix, f"""package report

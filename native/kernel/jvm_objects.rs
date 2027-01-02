@@ -179,6 +179,7 @@ impl<'t> Walker<'t> {
         let prefix = if instance { "type:" } else { "" };
         let owner = format!("{prefix}{}.{name}", self.bg_jvm.package);
         self.bg_jvm_fact(0, 177, node, &owner);
+        self.bg_bridge_provider(node, name);
         if node.has_error() || !self.bg_jvm_public(node) {
             return;
         }
@@ -343,6 +344,7 @@ impl<'t> Walker<'t> {
         if !matches!(func.kind(), "navigation_expression" | "field_expression") {
             return;
         }
+        self.bg_bridge_call(node, func);
         let Some((recv, key)) = self.text(func).split_once('.') else {
             return;
         };
