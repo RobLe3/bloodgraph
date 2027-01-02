@@ -2,6 +2,24 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Kotlin and Scala instance calls — format 123
+
+The [compiler-backed scope checks](benchmarks/DEPTH.md#declared-jvm-receivers)
+improved from 3/6 to 6/6 per language with no extra calls. All
+previous targets survived. Combined inputs test collisions, not
+interop. Six upgrades matched rebuilds. The measured worker passed
+six JVM contracts, 51 routing tests, 492 SDK opens and 984 live reads.
+The [breadth panel](benchmarks/QUICKCHECK.md) remains at 25/40
+complete projects, 32/40 full symbol sets and 82/120 exact calls per
+layout. Strict depth review still has 709/699 unresolved relationships
+and six unsupported per pin. Local evidence: `.build/instances123/evidence.json`.
+
+A separate offline `make test` passed, including 188 contracts and
+164 benchmark tests. Both builds used launcher `363974a10ded`, but the
+suite worker (`27bf78df7fdd`) differed from the measured worker
+(`b87bd9a45761`). This does not verify reproducible distribution
+builds. Browser and Codex CLI integration were not exercised.
+
 ## Kotlin and Scala package objects — format 122
 
 [Quickcheck](benchmarks/QUICKCHECK.md) rose from 23 to 25 complete

@@ -20,6 +20,12 @@ name collision. It is not a second set of independent projects.
 | 120 | 21/40 | 74/120 | 32/40 | 12/12 | pass |
 | 121 | 23/40 | 78/120 | 32/40 | 12/12 | pass |
 | 122 | 25/40 | 82/120 | 32/40 | 12/12 | pass |
+| 123 | 25/40 | 82/120 | 32/40 | 12/12 | pass |
+
+Format 123 preserved every measured 122 identity. The change to
+[declared JVM receivers](DEPTH.md#declared-jvm-receivers) improves
+separate compiler controls, not this panel. Evidence:
+`.build/instances123/quick/123.json`.
 
 Format 122 gained two [Kotlin and Scala](DEPTH.md#kotlin-and-scala-objects)
 projects and four calls per layout. No prior answers were lost. Both
@@ -65,9 +71,9 @@ matching launcher/worker pair. Choose a new JSON filename. Use the
 duplicate layout for triage and both layouts before retaining a build.
 
 ```sh
-python3 -I -B "$QUICKCHECK" --bg "$V122/bloodgraph" --format 122 \
-  --jobs 1 --guard --both --out "$OUT/122.json"
-python3 -B benchmarks/quickcheck.py "$OUT/121.json" "$OUT/122.json"
+python3 -I -B "$QUICKCHECK" --bg "$V123/bloodgraph" --format 123 \
+  --jobs 1 --guard --both --out "$OUT/123.json"
+python3 -B benchmarks/quickcheck.py "$OUT/122.json" "$OUT/123.json"
 ```
 
 Generate the earlier file with its own pair and format number. The

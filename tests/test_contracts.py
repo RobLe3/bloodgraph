@@ -3628,11 +3628,107 @@ proc data {} {return {[amber]; data}}
         graph = canonical(self.root)
         sym = {s[0]: (s[1], s[3], s[5]) for s in graph["symbols"]}
         observed = [(sym[x][0], sym[x][1], *sym[y]) for _, x, y, kind, _, _ in graph["edges"]
-                    if kind == "calls" and sym[y][1] == "rate" and sym[y][2] in (3, 4)]
+                    if kind == "calls" and sym[y][1] == "rate"]
         self.assertCountEqual(observed, [
             (src+"."+ext, caller, "Prices."+ext, "rate", line)
             for ext in ("kt", "scala") for src, caller, line in (
-                ("Use", "live", 3), ("Use", "counted", 4), ("Alias", "quote", 3))])
+                ("Use", "live", 3), ("Use", "counted", 4), ("Alias", "quote", 3),
+                ("Use", "shadow", 7), ("Use", "masked", 7), ("Use", "bill", 7))])
+
+    def test_jvm_objects_instance_provider_changes_and_aliases(self):
+        for suffix, fn, rename in [("kt", "fun", "io.Reader as Input"),
+                                   ("scala", "def", "io.{Reader => Input}")]:
+            self.put("Use."+suffix, f"""package report
+import {rename}
+object Runner {{
+    {fn} run(x: Input): Int = x.read()
+}}
+""")
+        for stage in ("initial", "moved", "absent", "competing", "private", "restore"):
+            for suffix, fn in (("kt", "fun"), ("scala", "def")):
+                (self.root / ("Copy."+suffix)).unlink(missing_ok=True)
+                name = "Reader."+suffix
+                if stage == "absent":
+                    (self.root / name).unlink()
+                    continue
+                pkg = "other" if stage == "moved" else "io"
+                private = "private " if stage == "private" else ""
+                body = f"package {pkg}\nclass Reader {{\n    {private}{fn} read(): Int = 0\n}}\n"
+                self.put(name, body)
+                if stage == "competing":
+                    self.put("Copy."+suffix, body.replace("read(", "write("))
+            cli(self.root, "index" if stage == "initial" else "sync")
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+            edges = [(*sym[x], *sym[y]) for _, x, y, kind, _, _ in graph["edges"] if kind == "calls"]
+            self.assertCountEqual(edges, [("Use."+s, "run", "Reader."+s, "read")
+                for s in ("kt", "scala")] if stage in ("initial", "restore") else [], stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_jvm_objects_immutable_receiver_retargets_after_field_change(self):
+        for stage in ("initial", "new", "missing", "ambiguous", "restore"):
+            target = "New" if stage == "new" else "Old"
+            for ext, fn in (("kt", "fun"), ("scala", "def")):
+                for kind in ("Old", "New"):
+                    self.put(kind+"."+ext, f"package api\nclass {kind} {{\n    {fn} run(): Int = 1\n}}\n")
+                if ext == "kt":
+                    member = f"class Config(val client: {target})"
+                    use = "fun Config.start(): Int = client.run()"
+                else:
+                    member = f"trait Config {{ val client = new {target}() }}"
+                    use = "object Runner extends Config { def start(): Int = client.run() }"
+                self.put("Use."+ext, "package api\n"+use+"\n")
+                self.put("Config."+ext, "package api\n"+(member.replace("client", "other")
+                         if stage == "missing" else member)+"\n")
+                self.put("Also."+ext, "package api\n"+(member if stage == "ambiguous" else "")+"\n")
+            cli(self.root, "index" if stage == "initial" else "sync")
+            graph = canonical(self.root)
+            sym = {s[0]: (s[1], s[3]) for s in graph["symbols"]}
+            edges = [(*sym[x], *sym[y]) for _, x, y, kind, _, _ in graph["edges"]
+                     if kind == "calls" and sym[y][1] == "run"]
+            self.assertCountEqual(edges, [("Use."+s, "start", target+"."+s, "run")
+                for s in ("kt", "scala")] if stage not in ("missing", "ambiguous") else [], stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_jvm_objects_ambiguous_types_and_mutable_values_do_not_bind(self):
+        for ext, fn in (("kt", "fun"), ("scala", "def")):
+            self.put("Reader."+ext, f"""package app
+class Reader {{
+    {fn} read(): Int = 0
+}}
+class Other {{
+    {fn} read(): Int = 1
+}}
+""")
+        self.put("Use.kt", """package app
+fun choice(a: Reader, b: Other, flag: Boolean): Int {
+    val r = if (flag) a else b
+    return r.read()
+}
+fun change(x: Reader): Int { var r = x; r = Reader(); return r.read() }
+fun <Reader> unknown(x: Reader): Int = x.read()
+class Box(var r: Reader)
+fun Box.loose(): Int = r.read()
+""")
+        self.put("Use.scala", """package app
+trait Box { var r = new Reader() }
+object Use extends Box {
+    def choice(a: Reader, b: Other, flag: Boolean): Int = {
+        val x = if (flag) a else b
+        x.read()
+    }
+    def change(a: Reader): Int = { var b = a; b = new Reader(); b.read() }
+    def unknown[Reader](a: Reader): Int = a.read()
+    def loose(): Int = r.read()
+}
+""")
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        sym = {s[0]: s[3] for s in graph["symbols"]}
+        self.assertFalse([(sym[x], sym[y]) for _, x, y, kind, _, _ in graph["edges"]
+                          if kind == "calls" and sym[y] == "read"])
 
     def test_jvm_objects_keep_language_package_and_receiver_identity(self):
         for suffix, fn in (("kt", "fun"), ("scala", "def")):

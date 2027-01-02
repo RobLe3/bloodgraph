@@ -1012,3 +1012,10 @@ overrides. Require 6/6 in each language separately and together, no
 extras, no cross-project links and clean rebuilds after receiver edits.
 Current 122: 3/6 per language with no extras. Open. Evidence:
 `.build/jvm122/{verified,mixed}/`.
+
+**Format 123:** [6/6 in each language and layout](../benchmarks/DEPTH.md#declared-jvm-receivers)
+with no extras. Each source and prior disassembly hash was verified.
+Field edits, provider moves and owner conflicts matched rebuilds.
+This resolves the six reproduced omissions, not general JVM dispatch.
+Type arguments, mutable values and runtime overrides remain outside
+the proof. No remote issue was closed.

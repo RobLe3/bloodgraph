@@ -424,3 +424,9 @@ added two calls each and matched clean builds. The old writer refused
 the upgraded index without graph changes. Use the matching SDK. Restore
 the 121 pair and consistent backup together or rebuild separately.
 The indexing runtime does not need Java, Kotlin or Scala installed.
+
+**Format 123.** Adds JVM type and field facts. Six 122→123 upgrades
+preserved prior edges and workspace identity, matched clean builds and
+rejected the older writer without graph changes. Use the same-format
+SDK. For rollback, restore the 122 pair and consistent backup together
+or rebuild separately from source.

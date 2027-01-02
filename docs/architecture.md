@@ -351,3 +351,8 @@ function-name map.
 but not the same package graph. Native extraction associates calls with
 source scopes. Publication requires one visible owner and a unique
 fixed-arity method. An instance shadow is not a singleton target.
+
+[Declared JVM receivers](adr/154.md) use distinct type and object keys.
+The constructor property or inherited value is rechecked when graph
+facts are published. Clients receive a declared destination, not a
+prediction of runtime overrides.

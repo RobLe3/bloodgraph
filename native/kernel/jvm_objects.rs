@@ -5,7 +5,7 @@
 struct JvmObjects<'t> {
     package: &'t str,
     imports: std::collections::HashMap<&'t str, String>,
-    shadows: std::collections::HashSet<(usize, &'t str)>,
+    shadows: std::collections::HashMap<(usize, &'t str), Option<Node<'t>>>,
     blocked: bool,
 }
 
@@ -64,6 +64,106 @@ impl<'t> Walker<'t> {
         bg_jvm_child(n, &["modifiers"]).is_none_or(|m| self.text(m).trim() == "public")
     }
 
+    // Keep classes in a separate namespace from companion objects.
+    fn bg_jvm_type(&self, ty: &str) -> Option<String> {
+        if self.bg_jvm.blocked || !bg_jvm_ident(ty) {
+            return None;
+        }
+        let qualified = self
+            .bg_jvm
+            .imports
+            .get(ty)
+            .cloned()
+            .unwrap_or_else(|| format!("{}.{ty}", self.bg_jvm.package));
+        Some(format!("type:{qualified}"))
+    }
+
+    fn bg_parameter_type(&self, func: Node<'t>, param: Node<'t>) -> Option<String> {
+        if param.kind() != "parameter"
+            || param.parent()?.parent()?.id() != func.id()
+            || self.text(param).contains("vararg")
+        {
+            return None;
+        }
+        let ty = bg_jvm_child(param, &["user_type", "type_identifier"])?;
+        self.bg_jvm_type(self.text(ty))
+    }
+
+    fn bg_receiver_type(&self, func: Node<'t>, decl: Node<'t>, site: Node<'t>) -> Option<String> {
+        if decl.kind() == "parameter" {
+            return self.bg_parameter_type(func, decl);
+        }
+        // Only a preceding immutable copy directly in this function.
+        let (statement, rhs) = match decl.kind() {
+            "variable_declaration" => {
+                let p = decl.parent()?;
+                if p.kind() != "property_declaration"
+                    || p.named_child_count() != 3
+                    || decl.named_child_count() != 1
+                    || self.text(p.named_child(0)?) != "val"
+                    || p.parent()?.kind() != "statements"
+                    || p.parent()?.parent()?.parent()?.id() != func.id()
+                {
+                    return None;
+                }
+                (p, p.named_child(2)?)
+            }
+            "val_definition"
+                if decl.parent()?.kind() == "block"
+                    && decl.parent()?.parent()?.id() == func.id()
+                    && decl.named_child_count() == 2 =>
+            {
+                (decl, decl.child_by_field_name("value")?)
+            }
+            _ => return None,
+        };
+        if !matches!(rhs.kind(), "identifier" | "simple_identifier")
+            || statement.end_byte() > site.start_byte()
+        {
+            return None;
+        }
+        let source = self
+            .bg_jvm
+            .shadows
+            .get(&(func.id(), self.text(rhs)))?
+            .as_ref()?;
+        self.bg_parameter_type(func, *source)
+    }
+
+    fn bg_field(&mut self, owner: &str, node: Node<'t>) {
+        if !self.bg_jvm_public(node) {
+            return;
+        }
+        let (Some(key), Some(ty)) = (match node.kind() {
+            "class_parameter" if node.named_child(0).is_some_and(|k| self.text(k) == "val") => (
+                bg_jvm_child(node, &["simple_identifier"]),
+                bg_jvm_child(node, &["user_type"]),
+            ),
+            "val_definition" if node.named_child_count() == 2 => {
+                let Some(expr) = node.child_by_field_name("value") else {
+                    return;
+                };
+                if expr.kind() != "instance_expression" {
+                    return;
+                }
+                (
+                    node.child_by_field_name("pattern"),
+                    bg_jvm_child(expr, &["type_identifier"]),
+                )
+            }
+            _ => return,
+        }) else {
+            return;
+        };
+        let key = self.text(key);
+        if !bg_jvm_ident(key) {
+            return;
+        }
+        if let Some(target) = self.bg_jvm_type(self.text(ty)) {
+            self.bg_jvm_fact(0, 175, node, &format!("{owner}#{key} {target}"));
+        }
+    }
+
     fn bg_jvm_owner(&mut self, node: Node<'t>) {
         let Some(name) = bg_jvm_child(node, &["type_identifier", "identifier"]) else {
             return;
@@ -72,10 +172,23 @@ impl<'t> Walker<'t> {
         if !bg_jvm_ident(name) {
             return;
         }
-        let owner = format!("{}.{name}", self.bg_jvm.package);
+        let instance = matches!(
+            node.kind(),
+            "class_declaration" | "class_definition" | "trait_definition"
+        );
+        let prefix = if instance { "type:" } else { "" };
+        let owner = format!("{prefix}{}.{name}", self.bg_jvm.package);
         self.bg_jvm_fact(0, 177, node, &owner);
         if node.has_error() || !self.bg_jvm_public(node) {
             return;
+        }
+        if instance && bg_jvm_child(node, &["type_parameters"]).is_some() {
+            return;
+        }
+        if let Some(ctor) = bg_jvm_child(node, &["primary_constructor"]) {
+            for param in ctor.named_children(&mut ctor.walk()) {
+                self.bg_field(&owner, param)
+            }
         }
         let Some(body) = bg_jvm_child(node, &["class_body", "template_body"]) else {
             return;
@@ -84,6 +197,9 @@ impl<'t> Walker<'t> {
         let mut uncertain = std::collections::HashSet::new();
         let mut candidates = Vec::new();
         for method in body.named_children(&mut body.walk()) {
+            if instance && method.kind() == "val_definition" {
+                self.bg_field(&owner, method);
+            }
             if !matches!(
                 method.kind(),
                 "function_declaration" | "function_definition"
@@ -123,7 +239,7 @@ impl<'t> Walker<'t> {
             if !uncertain.contains(key) {
                 // Kotlin includes the entire package as one namespace.
                 // Scala stores object members without a package prefix.
-                let q = if node.kind() == "object_declaration" {
+                let q = if matches!(node.kind(), "object_declaration" | "class_declaration") {
                     format!("{}::{name}::{key}", self.bg_jvm.package)
                 } else {
                     format!("{name}::{key}")
@@ -153,6 +269,7 @@ impl<'t> Walker<'t> {
         }
         self.bg_jvm.package = package;
         self.bg_jvm.blocked = root.has_error();
+        let mut owners = Vec::new();
         let mut todo = vec![(root, root.id())];
         while let Some((node, scope)) = todo.pop() {
             let mut inside = scope;
@@ -163,10 +280,11 @@ impl<'t> Walker<'t> {
                     }
                     continue;
                 }
-                "object_declaration" | "object_definition"
+                "object_declaration" | "object_definition" | "class_declaration"
+                | "class_definition" | "trait_definition"
                     if node.parent().is_some_and(|p| p.id() == root.id()) =>
                 {
-                    self.bg_jvm_owner(node);
+                    owners.push(node);
                     inside = node.id();
                 }
                 "function_definition"
@@ -187,7 +305,11 @@ impl<'t> Walker<'t> {
                         node,
                         &["simple_identifier", "identifier", "type_identifier"],
                     ) {
-                        self.bg_jvm.shadows.insert((scope, self.text(id)));
+                        self.bg_jvm
+                            .shadows
+                            .entry((scope, self.text(id)))
+                            .and_modify(|v| *v = None)
+                            .or_insert(Some(node));
                     }
                     if matches!(
                         node.kind(),
@@ -204,6 +326,10 @@ impl<'t> Walker<'t> {
                 _ => (),
             }
             todo.extend(node.named_children(&mut node.walk()).map(|n| (n, inside)));
+        }
+        // Imports may occur before the owners but are visited in reverse.
+        for owner in owners {
+            self.bg_jvm_owner(owner);
         }
     }
 
@@ -232,23 +358,48 @@ impl<'t> Walker<'t> {
         if !matches!(args.kind(), "value_arguments" | "arguments") {
             return;
         }
-        // No implicit receiver or inherited environment is assumed.
         let mut cursor = node;
         let mut method = false;
+        let mut explicit = None;
+        let mut field = None;
         while let Some(parent) = cursor.parent() {
-            if self.bg_jvm.shadows.contains(&(parent.id(), recv)) {
-                return;
-            }
+            let shadow = self.bg_jvm.shadows.get(&(parent.id(), recv));
             match parent.kind() {
                 "function_definition" | "function_declaration" if !method => {
-                    if bg_jvm_child(parent, &["receiver_type"]).is_some() {
+                    if bg_jvm_child(parent, &["type_parameters"]).is_some() {
                         return;
+                    }
+                    if let Some(binding) = shadow {
+                        explicit =
+                            binding.and_then(|decl| self.bg_receiver_type(parent, decl, node));
+                        if explicit.is_none() {
+                            return;
+                        }
+                    } else if let Some(ty) = bg_jvm_child(parent, &["receiver_type"]) {
+                        field = self.bg_jvm_type(self.text(ty));
+                        if field.is_none() {
+                            return;
+                        }
                     }
                     method = true;
                 }
+                _ if shadow.is_some() && explicit.is_none() => return,
                 "object_declaration" | "object_definition" => {
-                    if bg_jvm_child(parent, &["delegation_specifier", "extends_clause"]).is_some() {
-                        return;
+                    if explicit.is_none() {
+                        if bg_jvm_child(parent, &["delegation_specifier"]).is_some() {
+                            return;
+                        }
+                        if let Some(base) = bg_jvm_child(parent, &["extends_clause"]) {
+                            if field.is_some() || base.named_child_count() != 1 {
+                                return;
+                            }
+                            field = base
+                                .named_child(0)
+                                .and_then(|n| self.bg_jvm_type(self.text(n)));
+                            if field.is_none() {
+                                return;
+                            }
+                        }
                     }
                 }
                 "class_body"
@@ -279,17 +430,30 @@ impl<'t> Walker<'t> {
         if !method {
             return;
         }
-        let owner = self
-            .bg_jvm
-            .imports
-            .get(recv)
-            .cloned()
-            .unwrap_or_else(|| format!("{}.{recv}", self.bg_jvm.package));
+        let (kind, owner) = if let Some(ty) = explicit {
+            (179, ty)
+        } else if let Some(ty) = field {
+            (176, format!("{ty}#{recv}"))
+        } else {
+            (
+                179,
+                self.bg_jvm
+                    .imports
+                    .get(recv)
+                    .cloned()
+                    .unwrap_or_else(|| format!("{}.{recv}", self.bg_jvm.package)),
+            )
+        };
         // Named extra nodes include comments, not actual arguments.
         let arity = args
             .named_children(&mut args.walk())
             .filter(|n| !n.is_extra())
             .count();
-        self.bg_jvm_fact(self.top_row(), 179, node, &format!("{owner} {key} {arity}"));
+        self.bg_jvm_fact(
+            self.top_row(),
+            kind,
+            node,
+            &format!("{owner} {key} {arity}"),
+        );
     }
 }

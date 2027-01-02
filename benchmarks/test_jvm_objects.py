@@ -82,3 +82,19 @@ class JvmObjects(unittest.TestCase):
                 self.assertEqual((row["exact_calls"], row["noncall"]), ("1", "clear"))
                 row.update(exact_calls="3", all_checks="1", unique="exact", duplicate_name="exact")
         self.assertEqual(read(122), want)
+
+    def test_scoped_instances(self):
+        old, *prior = rows("jvm-scope-v122.jsonl")
+        meta, *actual = rows("jvm-scope-v123.jsonl")
+        self.assertEqual(meta["pins"], old["pins"])
+        self.assertEqual(meta["sources"], old["sources"])
+        self.assertEqual(meta["workers"]["baseline"], old["workers"]["bloodgraph"])
+        self.assertNotEqual(meta["workers"]["bloodgraph"], meta["workers"]["baseline"])
+        want = []
+        for row in prior:
+            if row["engine"] in PINS:
+                want.append(row)
+            elif row["engine"] == "bloodgraph":
+                want.append(dict(row, engine="baseline"))
+                want.append(dict(row, matched=6, missing=[], extra=[]))
+        self.assertCountEqual(actual, want)

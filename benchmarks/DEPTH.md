@@ -2013,3 +2013,41 @@ method headers. [The graph comparison](jvm_scope.py) checks caller,
 destination, declaration line and multiplicity. For the contracts,
 put the 122 pair in the test checkout's `dist/`. Raw local evidence:
 `.build/jvm122/{verified,mixed,check}/`.
+
+## Declared JVM receivers
+
+The [format-123 scope comparison](jvm-scope-v123.jsonl) uses the same
+source hashes and verified Kotlin and Scala disassembly as the
+[format-122 controls](#kotlin-and-scala-objects). No expectation was
+regenerated from Bloodgraph output. Both pins were rerun. Cells show
+matched targets out of six and extra calls.
+
+| Layout | 122 | 123 | Release pin | Development pin |
+|---|---:|---:|---:|---:|
+| Kotlin alone | 3, 0 | 6, 0 | 3, 3 | 3, 3 |
+| Scala alone | 3, 0 | 6, 0 | 2, 3 | 2, 3 |
+| Kotlin in combined tree | 3, 0 | 6, 0 | 3, 3 | 3, 3 |
+| Scala in combined tree | 3, 0 | 6, 0 | 1, 4 | 1, 4 |
+
+In each language `shadow`, `masked` and `bill` now select the declared
+instance method on line 7, not the object overload on line 3 or 4.
+The combined tree repeats the same cases to detect collisions. It does
+not double the sample or verify JVM interop. Six upgrades across these
+three trees and two creation orders preserved all earlier edges and
+matched clean rebuilds. The 80 breadth rows did not change. Six
+language-depth exports still matched 122; strict review remains open.
+
+To reproduce, use the [JVM compiler check](#reproduce-the-jvm-checks)
+on unchanged fixtures. Then run offline in disposable storage:
+
+```sh
+python3 -B benchmarks/jvm_scope.py --baseline-dir "$V122" --bin-dir "$V123" \
+  --node "$NODE24" --builds "$BUILDS" > "$OUT/scope123.jsonl"
+python3 -B tests/test_contracts.py -k test_jvm_objects
+```
+
+Use the format-123 pair in the contract checkout. The tests switch
+class providers, remove and restore fields, introduce a competing
+owner, and check mutable and ambiguous receivers. Some negative
+inputs deliberately lack a valid binding; they are not positive
+compiler evidence. Raw local evidence: `.build/instances123/`.

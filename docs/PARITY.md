@@ -419,3 +419,8 @@ comparison. The latest release checked was 1.6.7. Upstream
 [52c3867](https://github.com/colbymchenry/codegraph/commit/52c3867c25f946e4a569f7cb5ed9ca15e669a0b1)
 changes Swift comment handling. Reviewed the source, changelog and
 tests, not that revision's runtime. Neither pin changed.
+
+[Format 123](../benchmarks/DEPTH.md#declared-jvm-receivers) recovered
+the three previously missing instance calls in each scope fixture.
+These tests verify a declared method, not runtime overrides, language
+bridges or an entire build system.
