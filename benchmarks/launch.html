@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Bloodgraph · Launch benchmark explorer</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--red:#ff385b;--muted:#c5b9bd;--line:#462930}
+body{margin:0;background:#120c0d;color:#fff4f6;font:17px/1.5 system-ui,sans-serif}
+main{width:min(920px,92%);margin:clamp(20px,5vw,70px) auto}
+header,nav,.tools,.label{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid var(--line);padding-bottom:18px}
+strong{font:900 1.65rem Impact,'Arial Narrow',sans-serif;letter-spacing:-.04em;color:var(--red)}
+small{letter-spacing:.1em;font-size:.75rem;font-weight:bold;text-transform:uppercase;color:var(--muted)}
+h1{font-size:clamp(30px,5vw,52px);line-height:1.1;letter-spacing:-.045em;margin:36px 0 12px}
+p{color:var(--muted);max-width:76ch;margin:0 0 24px}
+button,select{background:#211518;border:1px solid #73565d;border-radius:6px;padding:10px 15px;color:inherit;font:inherit;cursor:pointer}
+button:hover,select:hover{border-color:var(--red)}
+button:focus-visible,select:focus-visible{outline:3px solid #fff;outline-offset:3px}
+button[aria-pressed=true]{background:#e81038;color:white;border-color:#e81038}
+nav{justify-content:flex-start;border-bottom:1px solid var(--line);padding-bottom:25px}
+.tools{margin:20px 0;color:var(--muted);font-size:.92rem}
+select{margin-left:7px}
+.row{margin:25px 0}
+.label{font-weight:600;gap:5px;font-variant-numeric:tabular-nums}
+svg{display:block;width:100%;height:13px;margin-top:10px;overflow:visible}
+.bar{transform-origin:left;fill:#cabbbf}
+.row:first-child .bar{fill:#f2133c}
+#insight{border-left:3px solid var(--red);font-size:1.18rem;line-height:1.45;margin:35px 0 25px;padding:2px 0 2px 18px;font-variant-numeric:tabular-nums}
+details{border-block:1px solid var(--line);padding:16px 0;font-size:.94rem}
+summary{cursor:pointer}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+td,th{padding:10px 3px;text-align:right;border-bottom:1px solid var(--line)}
+tr>:first-child{text-align:left}
+footer{margin-top:24px;color:var(--muted);font-size:.9rem}
+a{color:#ff849a}
+@media (max-width:540px){nav{gap:5px}button,select{padding:10px 9px;font-size:.87rem}details{font-size:.8rem}body{font-size:16px}.tools{gap:8px}select{margin-left:0}}
+@media (prefers-reduced-motion:no-preference){.play .bar{animation:grow .65s ease-out both}@keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}}
+@media (prefers-reduced-motion:reduce){#replay{display:none}}
+</style>
+<main>
+<header><strong>BLOODGRAPH</strong><small>Linux · Launch measurements</small></header>
+<h1>Compare the launch results</h1>
+<p>1,233 JavaScript and TypeScript files. Choose a metric, then a reference. Shorter bars are better. Each scale starts at zero.</p>
+<nav aria-label="Metric">
+<button data-key="0" aria-pressed="true">Index time</button>
+<button data-key="1" aria-pressed="false">Memory</button>
+<button data-key="2" aria-pressed="false">MCP search</button>
+</nav>
+<div class="tools">
+<label>Compare with <select id="ref"><option value="1">CBM</option><option value="2">CodeGraph</option></select></label>
+<button id="replay">Replay bars</button>
+</div>
+<section aria-label="Measurements" id="chart"></section>
+<div id="insight" aria-live="polite"></div>
+<details open>
+<summary>All measurements</summary>
+<table>
+<thead><tr><th>Tool</th><th>Index<br>seconds</th><th>Memory<br>MiB</th><th>MCP median<br>ms</th></tr></thead>
+<tbody>
+<tr><th>Bloodgraph</th><td>11.02</td><td>150</td><td>0.378</td></tr>
+<tr><th>CBM</th><td>26.43</td><td>338</td><td>1.929</td></tr>
+<tr><th>CodeGraph</th><td>198.77</td><td>1791</td><td>1.837</td></tr>
+</tbody>
+</table>
+</details>
+<footer>CBM means Codebase Memory. These <a href="https://lnkd.in/p/e9Q3pbCq" rel="noreferrer">historical figures</a> do not describe the current build. They do not establish equal graph coverage, general speed superiority or SDK latency. This page only displays recorded data. It does not run an indexer or contact any service.</footer>
+</main>
+<script>
+const data = Array.from(document.querySelectorAll('tbody tr'), row => ({
+  name:row.cells[0].textContent,
+  values:Array.from(row.cells).slice(1).map(cell => Number(cell.textContent))
+}));
+const metrics = ['index time','memory use','median MCP search latency'];
+const units = ['s','MiB','ms'];
+const buttons = document.querySelectorAll('button[data-key]');
+const chart = document.querySelector('#chart');
+const ref = document.querySelector('#ref');
+let key = 0;
+function draw(animate) {
+  buttons.forEach(button => button.setAttribute('aria-pressed', Number(button.dataset.key) === key));
+  const high = Math.max(...data.map(row => row.values[key]));
+  chart.replaceChildren();
+  for (const row of data) {
+    const box = document.createElement('div');
+    box.className = animate ? 'row play' : 'row';
+    const label = document.createElement('div');
+    label.className = 'label';
+    const exact = document.createElement('span');
+    exact.textContent = row.values[key].toLocaleString('en-US') + ' ' + units[key];
+    label.append(row.name, exact);
+    const bar = document.createElementNS('http://www.w3.org/2000/svg','svg');
+    bar.setAttribute('aria-hidden','true');
+    for (const [width,style] of [[100,'track'],[100*row.values[key]/high,'bar']]) {
+      const rect = document.createElementNS(bar.namespaceURI,'rect');
+      rect.setAttribute('width',width+'%');
+      rect.setAttribute('height','100%');
+      rect.setAttribute('fill','#38252a');
+      rect.setAttribute('class',style);
+      bar.append(rect);
+    }
+    box.append(label,bar);
+    chart.append(box);
+  }
+  const peer = data[Number(ref.value)];
+  const base = peer.values[key], observed = data[0].values[key];
+  const reduction = (100 * (1 - observed/base)).toFixed(1);
+  document.querySelector('#insight').textContent =
+    'Bloodgraph’s ' + metrics[key] + ' was ' + reduction + '% lower than ' +
+    peer.name + '’s on this sample (' + observed + ' vs ' + base + ' ' + units[key] + ').';
+}
+buttons.forEach(button => button.onclick = () => {key = Number(button.dataset.key); draw(true)});
+ref.onchange = () => draw(false);
+document.querySelector('#replay').onclick = () => draw(true);
+draw(true);
+</script>
+</html>

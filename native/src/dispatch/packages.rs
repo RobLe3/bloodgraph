@@ -1,6 +1,7 @@
 //! Package-private is not exported. Record file-local syntax proofs, then
 //! join within a language, directory and declared package on every relink.
 mod imports;
+mod locals;
 use super::{java_args, params, Connection, HashMap, Node, Res};
 use imports::{Import, Imports};
 use std::collections::HashSet;
@@ -373,16 +374,7 @@ pub(super) fn capture(db: &Connection, path: &str, lang: &str, src: &str, root: 
             if item.kind() == "record_declaration" {
                 if let Some(params) = item.child_by_field_name("parameters") {
                     for param in params.named_children(&mut params.walk()) {
-                        let declarator = match param.kind() {
-                            "formal_parameter" => Some(param),
-                            "spread_parameter" => param
-                                .named_children(&mut param.walk())
-                                .find(|n| n.kind() == "variable_declarator"),
-                            _ => None,
-                        };
-                        let Some(component) =
-                            declarator.and_then(|n| n.child_by_field_name("name"))
-                        else {
+                        let Some(component) = component_name(param) else {
                             continue;
                         };
                         let member = text(component);
@@ -467,6 +459,25 @@ pub(super) fn capture(db: &Connection, path: &str, lang: &str, src: &str, root: 
     Ok(())
 }
 
+fn component_name(param: Node) -> Option<Node> {
+    let decl = match param.kind() {
+        "formal_parameter" => param,
+        "spread_parameter" => param
+            .named_children(&mut param.walk())
+            .find(|n| n.kind() == "variable_declarator")?,
+        _ => return None,
+    };
+    decl.child_by_field_name("name")
+}
+
+fn instance_key(package: &str, ty: &str, arity: usize, member: &str, sig: &str) -> String {
+    if arity == 0 {
+        format!("{package} {ty}.#{member}({sig})")
+    } else {
+        format!("{arity}/{package} {ty}.#{member}({sig})")
+    }
+}
+
 fn signature(args: Node, src: &str, formal: bool) -> Option<String> {
     if args.named_child_count() == 0 {
         return Some(String::new());
@@ -491,6 +502,7 @@ fn sites(
     let mut calls = Vec::new();
     let mut imported = Vec::new();
     let mut instances = Vec::new();
+    let mut locals = locals::Locals::default();
     let mut receivers = HashMap::new();
     let params = item.child_by_field_name("parameters");
     if let Some(list) = params {
@@ -514,6 +526,9 @@ fn sites(
     }
     let mut todo = vec![item];
     while let Some(n) = todo.pop() {
+        if fields.is_some() {
+            locals.observe(n, src);
+        }
         match n.kind() {
             "func_literal" | "lambda_expression" | "class_body" => continue,
             "call_expression" if fields.is_none() => {
@@ -602,15 +617,16 @@ fn sites(
                     let owner = text(obj);
                     if let Some((ty, arity)) = receivers.get(owner) {
                         if n.child_by_field_name("type_arguments").is_none() {
-                            let mut key = String::new();
-                            if *arity != 0 {
-                                key = format!("{arity}/");
-                            }
-                            use std::fmt::Write;
-                            write!(key, "{package} {ty}.#{}({sig})", text(name)).unwrap();
-                            instances.push((owner, key, n));
+                            instances.push((
+                                owner,
+                                instance_key(package, ty, *arity, text(name), &sig),
+                                n,
+                            ));
                         }
                     } else {
+                        if n.child_by_field_name("type_arguments").is_none() {
+                            locals.call(owner, text(name), sig.clone(), n);
+                        }
                         calls.push((owner, format!("{package} {owner}.{}({sig})", text(name)), n));
                     }
                 }
@@ -659,6 +675,11 @@ fn sites(
             _ => (),
         }
         todo.extend(n.named_children(&mut n.walk()));
+    }
+    if let Some(fields) = fields {
+        locals.publish(
+            db, path, src, package, id, imports, fields, item, &blocked, &receivers,
+        )?;
     }
     for (name, key, call) in imported {
         if !blocked.contains(name) && !fields.is_some_and(|f| f.contains(name)) {

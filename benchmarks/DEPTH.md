@@ -12,7 +12,7 @@ python3 benchmarks/dispatch_sites.py --node "$NODE24" --diagnose
 
 All inputs live in disposable copies. No downloaded project is run. Read the CSV values: successful execution means the audit ran, not that parity passed.
 
-[Latest matrix (v144)](#java-parameterized-receivers) · [Depth review (v110)](#pascal-explicit-calls) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
+[Latest matrix (v145)](#java-local-and-nested-types) · [Depth review (v110)](#pascal-explicit-calls) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
 
 ## Three different questions
 
@@ -2934,3 +2934,46 @@ It was the only change in the relationship inventory per reference.
 Twelve Java calls remain reference-only per pin. Strict review is still
 blocked: 702 release and 692 development differences need evidence,
 plus six unsupported relationships per pin. Diagnostics were unchanged.
+
+## Java local and nested types
+
+Format 145, macOS ARM64. Three [independent compilations](fixtures/java145)
+use namesakes in the same source file. Each virtual invocation is
+checked against the class name, descriptor and instruction offset from
+`javap -c -l`. A local record and a package record can expose the same
+method. The declaration line, not just its name, must match. Two calls
+on the same line count twice. [Full measurements](java-locals-v145.jsonl).
+
+| Fixture | 144 | 145 | CG release | CG development |
+|---|---:|---:|---:|---:|
+| Locals | 0/5 | 5/5 | 1/5 | 1/5 |
+| Nested | 0/6 | 6/6 | 5/6 | 5/6 |
+| Choice | 0/1 | 1/1 | 0/1 | 0/1 |
+| Extra or wrong calls on these fixtures | 0 | 0 | 6 | 6 |
+| Earlier Java controls retained | 15/15 | 15/15 | 13/15 | 13/15 |
+
+The earlier controls still show one extra overload per reference. The
+first candidate selected the top-level Item for host.new Item(). The
+second chose it for a local record in a switch case. Both were rejected.
+The initial scoring script also mixed line tables across classes.
+It now resets offsets per method and class and rejects missing or extra
+invocations. The two-file Entry reduction confirmed that both a parameter
+and a local variable named Service call Other.load, not Service.load.
+
+Use the [Java prerequisites](#java-record-calls), a fresh output directory
+and matched checkout pairs:
+
+```sh
+python3 -B benchmarks/java_locals.py --node "$NODE24" --builds "$BUILDS" \
+  --baseline-dir "$BG144/dist" --bin-dir "$BG145/dist" \
+  --evidence "$OUT/bytecode" > "$OUT/java.jsonl"
+```
+
+Four upgrades on Locals (one or two files, LF or CRLF) matched clean
+rebuilds. In the [depth audit](depth-v145.csv), Client.use in
+TortureRecord.java now reaches Inner.first, Local.twice and Config.host.
+The last follows a declared Config variable, not an inferred builder.
+Nine Java calls are still reference-only per pin. Strict review remains
+blocked by 699/689 unresolved relationships and six unsupported per pin.
+Diagnostics, basic links, dispatch and uses were unchanged. This is
+declaration evidence, not proof of general classpath or runtime behavior.

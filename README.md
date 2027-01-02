@@ -1,4 +1,7 @@
-# ![Bloodgraph — Local code intelligence for AI coding agents](docs/assets/bloodgraph.svg)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/bloodgraph-still.svg">
+  <img src="docs/assets/bloodgraph.svg" alt="Bloodgraph — Local code intelligence for AI coding agents" width="100%">
+</picture>
 
 **What calls this function? Which tests could a change affect? How does one symbol reach another?** Bloodgraph builds a local SQLite index of your source tree. You can query it from a terminal or let a coding agent explore it over MCP. Neither the CLI nor the MCP server needs Node at runtime.
 
@@ -13,6 +16,8 @@
 ![Call paths, impact analysis and local MCP. Recent changes cover Java records and parameterized receivers, qualified C++ calls and Objective-C++ pointer calls.](docs/assets/features.svg)
 
 Follow a call from a symbol to its definition, see which tests it might affect, or give your agent a local [task context](#task-context). The latest changes resolve [Java record accessors](benchmarks/DEPTH.md#java-record-calls), [parameterized receivers](benchmarks/DEPTH.md#java-parameterized-receivers) and [qualified C++ and Objective-C++ calls](benchmarks/DEPTH.md#cpp-qualified-calls) in specific compiler-checked cases. They identify declarations, not the method that ran at runtime.
+
+**Java update:** [12/12 calls](benchmarks/DEPTH.md#java-local-and-nested-types) now resolve to the right declaration across three new fixtures, up from 0/12. They cover local records, nested types and switch blocks with same-named alternatives. Both pinned CodeGraph builds found 6/12 correct destinations. This is a focused check, not a general Java score.
 
 ## Support matrix
 
@@ -72,7 +77,7 @@ For nested TypeScript calls like `this.app.scene.select()`, the [receiver check]
 
 Close [SDK readers](sdk/node/README.md) before moving a workspace or replacing its index. Reopen them on the intended project afterward.
 
-This checkout writes a Bloodgraph index (format 144). To try it without migrating, index a separate copy of the source. Otherwise, keep the old binary pair and a consistent SQLite backup of the companion index before running `sync`. An upgrade rebuilds facts in a transaction. Format 59 and later must have the original workspace owner record. If it is missing, restore a consistent backup in the original root or index a fresh copy. Do not edit the owner record. Older binaries cannot read the upgraded index. Roll back by restoring the matching pair and backup, not by opening a CodeGraph database. See the [migration rehearsal](docs/SUPPORT.md#local-relocation-rehearsal).
+This checkout writes a Bloodgraph index (format 145). To try it without migrating, index a separate copy of the source. Otherwise, keep the old binary pair and a consistent SQLite backup of the companion index before running `sync`. An upgrade rebuilds facts in a transaction. Format 59 and later must have the original workspace owner record. If it is missing, restore a consistent backup in the original root or index a fresh copy. Do not edit the owner record. Older binaries cannot read the upgraded index. Roll back by restoring the matching pair and backup, not by opening a CodeGraph database. See the [migration rehearsal](docs/SUPPORT.md#local-relocation-rehearsal).
 
 **Workspace mismatch:** do not reuse a copied index in a different project. Restore it to the original root or start with a clean source copy and build a new index there. Close old readers before migration. [Ownership and compatibility](docs/adr/079.md) are local checks, not authentication.
 
@@ -112,7 +117,34 @@ Leave existing sessions on CodeGraph. Bloodgraph neither reads their private his
 
 The [launch post](https://lnkd.in/p/e9Q3pbCq) reported these early Linux results on **1,233 JavaScript and TypeScript files**. Each column has its own scale, starting at zero. Lower is better.
 
-![Historical Linux comparison of indexing time, memory and median MCP search latency. Exact measurements follow.](docs/assets/launch.svg)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/launch-still.svg">
+  <img src="docs/assets/launch.svg" alt="Historical Linux comparison of indexing time, memory and median MCP search latency. Exact measurements follow." width="100%">
+</picture>
+
+**Explore the chart:** expand a comparison below, or [download the benchmark kit](benchmarks/Bloodgraph-Benchmark.zip), [verify the checksum](benchmarks/portable/README.md#verify-the-download-and-choose-a-candidate), extract it and open `launch.html`. The offline chart lets you switch metrics, change the reference and replay the bars. To skip motion, use the [static chart](docs/assets/launch-still.svg).
+
+<details>
+<summary>Compare with CodeGraph</summary>
+
+| Metric | Bloodgraph | CodeGraph | Reduction |
+|---|---:|---:|---:|
+| Index time | 11.02 s | 198.77 s | 94.5% |
+| Memory | 150 MiB | 1,791 MiB | 91.6% |
+| Median MCP search | 0.378 ms | 1.837 ms | 79.4% |
+
+</details>
+
+<details>
+<summary>Compare with Codebase Memory</summary>
+
+| Metric | Bloodgraph | CBM | Reduction |
+|---|---:|---:|---:|
+| Index time | 11.02 s | 26.43 s | 58.3% |
+| Memory | 150 MiB | 338 MiB | 55.6% |
+| Median MCP search | 0.378 ms | 1.929 ms | 80.4% |
+
+</details>
 
 <details>
 <summary>Launch measurements in plain text</summary>

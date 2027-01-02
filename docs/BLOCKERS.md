@@ -1506,3 +1506,47 @@ The method site now carries the declared owner's type argument count.
 Provider changes, conflicting arities, imports, arrays, shadowing and
 four format upgrades passed. Resolved for simple nominal receivers.
 Bounds, method type substitution and runtime overrides remain unverified.
+
+### JAVA-LOCAL-TYPE · #29 · invisible block-local record methods
+
+Format 144 on macOS ARM64 indexed all methods in [Locals.java](../benchmarks/fixtures/java145/Locals.java)
+but missed five calls, including a repeated call. Local declarations
+did not participate in the package join. Format 145 resolves all five
+at the declaration's scope. Four format upgrades matched clean builds.
+The earlier package-scope test omitted a valid Other.load confirmed
+with javap. It now requires both parameter and local calls to Other,
+never the unrelated static namesake. No runtime target is implied.
+
+### JAVA-ENCLOSING-TYPE · #29 · qualified construction selected a namesake
+
+The first macOS ARM64 145 candidate treated host.new Item() as new Item()
+in [Nested.java](../benchmarks/fixtures/java145/Nested.java). The index
+pointed to the package type, unlike the compiler's Outer$Item. Require
+the typed outer parameter and no unqualified fallback. The corrected
+worker passed 6/6 without extras, including field and shadow controls.
+Qualified construction from an arbitrary expression remains unsupported.
+
+### JAVA-SWITCH-OWNER · #29 · colon group skipped in lexical lookup
+
+The second 145 candidate on macOS ARM64 selected line 2 rather than
+line 7 in [Choice.java](../benchmarks/fixtures/java145/Choice.java).
+A colon label is not a new block. Using the enclosing switch for scope
+restored the compiler target. Braced and unbraced calls, removal and
+restoration passed with rebuild equivalence. Evidence for the three
+cases: [bytecode and comparisons](../benchmarks/DEPTH.md#java-local-and-nested-types).
+
+### README-MOTION · launch animation stopped after one pass
+
+On the format 144 README, the animation ran for 4.6 seconds. Late
+frames in WebKit 26.4 and Firefox 150.0.2 matched, and the chart was
+static. Format 145 uses looping SVG highlights with still alternatives.
+Frame checks after five seconds showed motion in both engines and no
+change with reduced motion. The explorer passed all six comparisons at
+two widths per engine. Actual Safari settings and GitHub image caching
+may differ. Local evidence: `.build/local145/web/`.
+
+Two hidden macOS WKWebView probes returned identical snapshots.
+With the test view visible, the graph and chart each had four distinct
+frames at 1.0, 2.4, 6.1 and 7.3 seconds. A preview also caught a lost
+graph stroke style. Both the moving and still versions now carry explicit
+stroke and fill attributes, checked by the asset tests.

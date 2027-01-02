@@ -558,3 +558,8 @@ binary pair and corresponding companion index together for rollback.
 require re-extraction of the owner and site facts. Four isolated
 143 → 144 upgrades matched clean rebuilds, with both newline conventions
 and one or two source files. This is not platform qualification.
+
+**Format 145.** Reindex for [Java local and nested types](../benchmarks/DEPTH.md#java-local-and-nested-types).
+Four isolated 144 → 145 upgrades preserved old edges and matched clean
+rebuilds. Nested receiver support is limited to selected same-file types.
+This does not qualify an installation or live session migration.

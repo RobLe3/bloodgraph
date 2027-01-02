@@ -456,3 +456,8 @@ rechecks unique providers on relink. Go retains its same-file resolver.
 [Java generic receiver arity](adr/175.md) is a constraint on an
 otherwise unique package owner. It is not part of the owner's identity.
 The package resolver checks it again when only the provider changes.
+
+[Java local type resolution](adr/176.md) owns block-local method edges
+within the file. The package resolver owns relinkable sites for variables
+whose types can change in other files. Do not retry a local miss as a
+package match. Neither path invokes the JVM.

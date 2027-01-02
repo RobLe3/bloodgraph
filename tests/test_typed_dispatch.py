@@ -828,6 +828,75 @@ class Tax {
                 cli(self.root, "index")
                 self.assertEqual(data, canonical(self.root))
 
+    def test_java_local_types_and_shadowed_package_records(self):
+        src = """package shop;
+record Item(int n) { int twice(){return n*4;} }
+class Client {
+  int render(int value) {
+    record Item(int n) { int twice(){return n*2;} }
+    Item item = new Item(value);
+    return item.twice() + item.n() + item.twice();
+  }
+  int other(int value) {
+    record Item(int n) { int twice(){return n*3;} }
+    var item = new Item(value);
+    return item.twice();
+  }
+  int sibling(int value) {
+    Item item = new Item(value);
+    return item.twice();
+  }
+}
+"""
+        local = [("shop::Client::render", 7, "shop::Client::render::Item::" + name, 5)
+                 for name in ("twice", "n", "twice")]
+        other = ("shop::Client::other", 12, "shop::Client::other::Item::twice", 10)
+        sibling = ("shop::Client::sibling", 16, "shop::Item::twice", 2)
+        for text, expected in [
+            (src, local + [other, sibling]),
+            (src.replace("twice(){return n*2;", "twice(int x){return x*2;"), [local[1], other, sibling]),
+            (src.replace("var item = new Item(value)", "var item = unknown(value)"), local + [sibling]),
+            (src.replace("var item = new Item(value)", "var item = new other.Item(value)"), local + [sibling]),
+            (src.replace("Item item =", "Item[] item ="), [other]),
+            (src.replace("record Item(int n) { int twice(){return n*4;} }", ""), local + [other]),
+            (src, local + [other, sibling]),
+        ]:
+            with self.subTest(text=text):
+                self.assertCountEqual(self.index("java", text, "sync"), expected)
+                graph = canonical(self.root)
+                cli(self.root, "index")
+                self.assertEqual(graph, canonical(self.root))
+
+    def test_java_local_receiver_scopes(self):
+        peer = self.root / "Item.java"
+        peer.write_text("package shop; record Item(int n) { int twice(){ return n*4; } }")
+        src = """package shop;
+class Client {
+ int choose(int v) {
+  Item before = new Item(v);
+  int result = 0;
+  {
+    record Item(int n) { public int n(){return 1;} int twice(){return n*3;} }
+    Item a = new Item(v), b = new Item(4);
+    result += a.twice() + b.n() + before.twice();
+  }
+  { Item a = new Item(v); result += a.twice(); }
+  return result;
+ }
+}
+"""
+        name = "shop::Client::choose"
+        local = [(name, 9, name + "::Item::" + method, 7) for method in ("twice", "n")]
+        expected = local + [(name, site, "shop::Item::twice", 1) for site in (9, 11)]
+        self.assertCountEqual(self.index("java", src), expected)
+        for code, want in [("package shop; class Item {}", local),
+                           ("package shop; class Item { int twice(){return 1;} }", expected)]:
+            peer.write_text(code)
+            self.assertCountEqual(self.index("java", src, "sync"), want)
+            graph = canonical(self.root)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root))
+
     def test_java_parameterized_receiver_ownership(self):
         pair = "record Pair<A,B>(A first,B second) { A left(){return first;} }"
         client = """package shop;
@@ -873,6 +942,69 @@ class Client {
         peer.unlink()
         expected()
 
+    def test_java_local_nested_types_and_decoys(self):
+        src = """package shop;
+class Outer {
+  class Item { int load(){return 4;} }
+  record Detail(int n) { int twice(){return n*2;} }
+}
+class Item { int load(){return 7;} }
+class Nested {
+  private Outer.Detail detail;
+  int read() { return detail.twice() + detail.n(); }
+  int nested(Outer host) { var item = host.new Item(); return item.load(); }
+  int direct(Outer.Item item) { return item.load(); }
+  int local(Outer host) { Outer.Item item = host.new Item(); return item.load(); }
+  int shadow(Outer host) { Item detail = new Item(); return detail.load(); }
+}
+"""
+        inner = [("shop::Nested::"+caller, line, "shop::Outer::Item::load", 3)
+                 for line, caller in enumerate(("nested", "direct", "local"), 10)]
+        field = [("shop::Nested::read", 9, "shop::Outer::Detail::"+name, 4)
+                 for name in ("twice", "n")]
+        top = [("shop::Nested::shadow", 13, "shop::Item::load", 6)]
+        for text, expected in [
+            (src, inner+field+top),
+            (src.replace("var item = host.new", "var item = unknown.new"), inner[1:]+field+top),
+            (src.replace("Outer.Detail detail", "Outer.Detail[] detail"), inner+top),
+            (src.replace("int read()", "int read(Object detail)"), inner+top),
+            (src.replace("class Outer", "class Different"), top),
+            (src.replace("class Item { int load(){return 4;", "class Item { int other(){return 4;"), field+top),
+            (src, inner+field+top),
+        ]:
+            with self.subTest(text=text):
+                self.assertCountEqual(self.index("java", text, "sync"), expected)
+                graph = canonical(self.root)
+                cli(self.root, "index")
+                self.assertEqual(graph, canonical(self.root))
+
+    def test_java_local_switch_group_does_not_bind_package_namesake(self):
+        src = """package shop;
+record Item(int n) { int load(){return n*4;} }
+class Choice {
+ int pick(int code) {
+  switch(code){
+   case 1:
+    record Item(int n) { int load(){return n*2;} }
+    { Item item = new Item(code); return item.load(); }
+   default: return 0;
+  }
+ }
+}
+"""
+        local = [("shop::Choice::pick", 8, "shop::Choice::pick::Item::load", 7)]
+        package = [("shop::Choice::pick", 8, "shop::Item::load", 2)]
+        for code, expected in [
+            (src, local),
+            (src.replace("{ Item item", "Item item").replace("item.load(); }", "item.load();"), local),
+            (src.replace("record Item(int n) { int load(){return n*2;} }", ""), package),
+            (src, local),
+        ]:
+            self.assertCountEqual(self.index("java", code, "sync"), expected)
+            graph = canonical(self.root)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root))
+
     def test_java_package_scope(self):
         (self.root / "Entry.java").write_text("""package demo;
 class Entry {
@@ -897,9 +1029,10 @@ class Service {
         (self.root / "nested").mkdir()
         (self.root / "nested/Service.java").write_text(source)
         cli(self.root, "index")
-        # javap emits invokevirtual Other.load for the parameter named Service.
+        # javap emits invokevirtual Other.load for both bindings named Service.
         # Changing the static class must not affect that independent call.
-        instance = [("demo::Entry::mask", "Other.java", "demo::Other::load", 1)]
+        instance = [("demo::Entry::" + name, "Other.java", "demo::Other::load", 1)
+                    for name in ("mask", "local")]
         expected = instance + [("demo::Entry::run", "Service.java", "demo::Service::load", n) for n in (3, 4, 3)]
         self.package_graph(expected)
         duplicate = self.root / "Duplicate.java"

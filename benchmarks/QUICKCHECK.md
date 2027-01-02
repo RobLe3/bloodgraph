@@ -46,6 +46,11 @@ name collision. It is not a second set of independent projects.
 | 142 | 39/40 | 118/120 | 40/40 | 12/12 | pass |
 | 143 | 39/40 | 118/120 | 40/40 | 12/12 | pass |
 | 144 | 39/40 | 118/120 | 40/40 | 12/12 | pass |
+| 145 | 39/40 | 118/120 | 40/40 | 12/12 | pass |
+
+Format 145 matched all 80 per-layout rows from 144 and 22/22 syncs.
+The [12 new Java calls](DEPTH.md#java-local-and-nested-types) are not
+part of Quickcheck. Local report: `.build/local145/guard/145.json`.
 
 Format 144 matches all 80 [per-layout rows](breadth-v137.csv) and
 passed 22/22 sync checks. The [README matrix](../docs/assets/support.svg)

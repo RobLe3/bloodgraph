@@ -58,3 +58,43 @@ class JavaRecordCalls(unittest.TestCase):
     def test_incomplete_bytecode_is_not_a_pass(self):
         with self.assertRaises(ValueError):
             oracle("  int charge(shop.Rate);\n  1: invokevirtual #2 // Method shop/Rate.percent:()I\n  line 3: 0", TAX)
+
+    def test_local_and_nested_owners(self):
+        root = Path(__file__).parent
+        old, *before = map(json.loads, (root / "java-parameters-v144.jsonl").read_text().splitlines())
+        new, *after = map(json.loads, (root / "java-locals-v145.jsonl").read_text().splitlines())
+        self.assertEqual(new["pins"], PINS)
+        self.assertEqual(new["workers"]["baseline"], old["workers"]["bloodgraph"])
+        for previous, current in zip(before, after[:-3], strict=True):
+            for field in ("case", "sha256", "expected"):
+                self.assertEqual(current[field], previous[field])
+            for engine in ("baseline", "bloodgraph"):
+                self.assertEqual(current["calls"][engine], previous["expected"])
+            for pin in PINS:
+                self.assertEqual(current["calls"][pin], previous["calls"][pin])
+        for row, (name, count, hits) in zip(after[-3:], [("Locals", 5, 1), ("Nested", 6, 5), ("Choice", 1, 0)], strict=True):
+            self.assertEqual(row["sha256"], digest(root / f"fixtures/java145/{name}.java"))
+            self.assertEqual(row["calls"]["baseline"], [])
+            self.assertEqual(len(row["expected"]), count)
+            self.assertEqual(row["calls"]["bloodgraph"], row["expected"])
+            for pin in PINS:
+                observed = Counter(map(tuple, row["calls"][pin]))
+                expected = Counter(map(tuple, row["expected"]))
+                self.assertEqual((observed & expected).total(), hits)
+                self.assertEqual((observed - expected).total(), count - hits)
+        self.assertEqual(after[-3]["expected"].count(["render", 7, "twice", 5, "method"]), 2)
+
+    def test_bytecode_offsets_and_class_boundaries(self):
+        listing = """  int query(shop.Item);
+      11: invokevirtual #2 // Method shop/Item.get:()I
+        line 7: 0
+        line 8: 10
+}
+class shop.Next {
+  shop.Next();
+        line 14: 0
+}"""
+        self.assertEqual(oracle(listing, {"shop/Item.get:()I": ("query", 8, 3)}),
+                         [("query", 8, "get", 3, "method")])
+        with self.assertRaises(ValueError):
+            oracle(listing, {"shop/Item.get:()I": ("query", 7, 3)})

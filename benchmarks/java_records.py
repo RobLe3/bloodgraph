@@ -1,5 +1,4 @@
 """Check Java sibling classes and record components against javac and both pins."""
-from collections import Counter
 import json
 from pathlib import Path
 import re
@@ -13,7 +12,7 @@ from review_calls import arguments
 
 
 FIXTURES = Path(__file__).parent / "fixtures/java143"
-# On these fixtures each caller has a single executable line. Match the
+# Use the line table to match each invocation offset. Check the
 # bytecode descriptor first; a field with the same spelling is never a call.
 TAX = {
     "shop/Rate.percent:()I": ("charge", 3, 2),
@@ -31,16 +30,28 @@ OVERLOAD = {
 
 def oracle(bytecode, mapping):
     sites = []
+    targets = {}
+    for descriptor, spec in mapping.items():
+        for caller, line, target in ([spec] if isinstance(spec, tuple) else spec):
+            key = (descriptor, caller, line)
+            if key in targets and targets[key][0] != target:
+                raise ValueError(f"ambiguous oracle: {key}")
+            targets.setdefault(key, []).append(target)
     for block in re.split(r"^  [\w.$]+ (?=\w+\()", bytecode, flags=re.M)[1:]:
+        block = block.partition("\n}")[0]  # the next class restarts bytecode offsets
         caller = block.partition("(")[0]
-        for descriptor in re.findall(r"invokevirtual .*?// Method (\S+)", block):
-            owner, line, target = mapping[descriptor]
-            if caller != owner or f"line {line}: 0" not in block:
-                raise ValueError(f"unmatched source site: {descriptor}")
-            sites.append((descriptor, (owner, line, descriptor.split(":")[0].split(".")[-1], target, "method")))
-    if Counter(d for d, _ in sites) != Counter(mapping.keys()):
-        raise ValueError("unexpected Java invocation set")
-    return sorted(site for _, site in sites)
+        lines = [(int(pc), int(line)) for line, pc in re.findall(r"line (\d+): (\d+)", block)]
+        for pc, descriptor in re.findall(r"(\d+): invokevirtual .*?// Method (\S+)", block):
+            _, line = max((entry for entry in lines if entry[0] <= int(pc)), default=(-1, None))
+            expected = targets.get((descriptor, caller, line))
+            if not expected:
+                raise ValueError(f"unmatched source site: {descriptor} {caller}:{line}")
+            name = descriptor.split(":")[0].split(".")[-1]
+            sites.append((caller, line, name, expected.pop(), "method"))
+    if any(targets.values()):
+        raise ValueError("incomplete Java invocation set")
+    return sorted(sites)
+
 
 
 def cases():

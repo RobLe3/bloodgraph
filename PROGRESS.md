@@ -2,6 +2,30 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Local and nested Java types — format 145
+
+[Three bytecode fixtures](benchmarks/DEPTH.md#java-local-and-nested-types)
+improved from 0/12 to 12/12. Each pin selected six correct and six
+incorrect destinations. Two rejected candidates misbound a qualified
+construction and a switch-local record. The final candidate retained
+15/15 earlier Java calls. Four upgrades matched rebuilds. Strict review
+is open at 699/689 unresolved relationships and six unsupported per pin.
+
+Worker `a67516ad9236` passed 34 typed, 51 routing and 222 contract
+tests, 35 basic and 18 dispatch cases, both 1,500-call Python controls,
+492 SDK opens and 984 live reads. Quickcheck stayed at 118/120 per
+layout with 22/22 syncs. No new performance or freshness qualification.
+
+The [README](README.md#benchmarks) now has looping SVGs, reduced-motion
+alternatives, expandable comparisons and an offline explorer in the
+[benchmark kit](benchmarks/Bloodgraph-Benchmark.zip). WebKit 26.4 and
+Firefox 150.0.2 passed desktop and mobile controls. This does not certify
+a specific Safari installation. The visible system WebKit view also
+showed motion in both regions after six seconds. Launch data is unchanged.
+Offline `make test` passed (229 benchmark tests, suite worker
+`d26e30f8b94f`). After the SVG stroke fix the asset tests and browser
+checks ran again. Evidence: `.build/local145/evidence.json`.
+
 ## Parameterized Java receivers — format 144
 
 [Three bytecode sites](benchmarks/DEPTH.md#java-parameterized-receivers)

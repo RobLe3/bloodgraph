@@ -47,6 +47,14 @@ FORMAT=141
 To test another build, set `BG` to its absolute checkout path and `FORMAT`
 to its index version. Never mix the worker, CLI and SDK from different builds.
 
+## Explore the historical results
+
+After verifying the ZIP, extract it and open `launch.html` in a browser.
+Select index time, memory or median MCP latency and switch the comparison
+between CodeGraph and Codebase Memory. The chart works offline. It reads
+the nine published launch measurements, not your output directory. It
+does not run benchmarks. Reduced-motion mode skips the bar transitions.
+
 ## Check correctness first
 
 ```sh
