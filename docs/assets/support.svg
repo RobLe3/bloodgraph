@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="680" viewBox="0 0 1040 680" role="img" aria-labelledby="title description">
+  <title id="title">Language checks and release platform status</title>
+  <desc id="description">Quickcheck measures three calls per language in each of two layouts. Platform status refers to distribution qualification.</desc>
+  <rect width="1040" height="680" fill="#120c0d"/>
+  <g font-family="Arial, Helvetica, sans-serif" font-size="18" fill="#efe9ea">
+    <g fill="#ff4965" font-size="19" font-weight="bold" letter-spacing="2">
+      <text x="30" y="42">LANGUAGE CHECKS</text>
+      <text x="30" y="495">RELEASE PLATFORMS</text>
+    </g>
+    <text x="1010" y="42" text-anchor="end" fill="#c6bdc0">Exact calls per project · both layouts</text>
+    <path d="M30 65H1010M30 451H1010M30 518H1010M30 568H1010M30 618H1010" stroke="#483136"/>
+    <text x="30" y="98">Astro</text>
+    <text x="242" y="98" text-anchor="end" fill="#c6bdc0" font-weight="bold">3/3</text>
+    <text x="30" y="134">Bash</text>
+    <text x="242" y="134" text-anchor="end" fill="#c6bdc0" font-weight="bold">3/3</text>
+    <text x="30" y="170">Blood</text>
+    <text x="242" y="170" text-anchor="end" fill="#c6bdc0" font-weight="bold">3/3</text>
+    <text x="30" y="206">C</text>
+    <text x="242" y="206" text-anchor="end" fill="#c6bdc0" font-weight="bold">3/3</text>
+    <text x="30" y="242">C#</text>
+    <text x="242" y="242" text-anchor="end" fill="#c6bdc0" font-weight="bold">3/3</text>
+    <text x="30" y="278">C++</text>
+    <text x="242" y="278" text-anchor="end" fill="#c6bdc0" font-weight="bold">3/3</text>
+    <text x="30" y="314">Clojure</text>
+    <text x="242" y="314" text-anchor="end" fill="#c6bdc0" font-weight="bold">3/3</text>
+    <text x="30" y="350">Dart</text>
+    <text x="242" y="350" text-anchor="end" fill="#c6bdc0" font-weight="bold">3/3</text>
+    <text x="30" y="386">Elixir</text>
+    <text x="242" y="386" text-anchor="end" fill="#c6bdc0" font-weight="bold">3/3</text>
+    <text x="30" y="422">Erlang</text>
+    <text x="242" y="422" text-anchor="end" fill="#c6bdc0" font-weight="bold">3/3</text>
+    <text x="281" y="98">F#</text>
+    <text x="493" y="98" text-anchor="end" fill="#c6bdc0" font-weight="bold">3/3</text>
+    <text x="281" y="134">Fortran</text>
+    <text x="493" y="134" text-anchor="end" fill="#c6bdc0" font-weight="bold">3/3</text>
+    <text x="281" y="170">Go</text>
+    <text x="493" y="170" text-anchor="end" fill="#c6bdc0" font-weight="bold">3/3</text>
+    <text x="281" y="206">Haskell</text>
+    <text x="493" y="206" text-anchor="end" fill="#c6bdc0" font-weight="bold">3/3</text>
+    <text x="281" y="242">JSX</text>
+    <text x="493" y="242" text-anchor="end" fill="#c6bdc0" font-weight="bold">3/3</text>
+    <text x="281" y="278">Java</text>
+    <text x="493" y="278" text-anchor="end" fill="#c6bdc0" font-weight="bold">3/3</text>
+    <text x="281" y="314">JavaScript</text>
+    <text x="493" y="314" text-anchor="end" fill="#c6bdc0" font-weight="bold">3/3</text>
+    <text x="281" y="350">Julia</text>
+    <text x="493" y="350" text-anchor="end" fill="#c6bdc0" font-weight="bold">3/3</text>
+    <text x="281" y="386">Kotlin</text>
+    <text x="493" y="386" text-anchor="end" fill="#c6bdc0" font-weight="bold">3/3</text>
+    <text x="281" y="422">Lua</text>
+    <text x="493" y="422" text-anchor="end" fill="#c6bdc0" font-weight="bold">3/3</text>
+    <text x="532" y="98">Luau</text>
+    <text x="744" y="98" text-anchor="end" fill="#c6bdc0" font-weight="bold">3/3</text>
+    <text x="532" y="134">OCaml</text>
+    <text x="744" y="134" text-anchor="end" fill="#c6bdc0" font-weight="bold">3/3</text>
+    <text x="532" y="170">Objective-C</text>
+    <text x="744" y="170" text-anchor="end" fill="#c6bdc0" font-weight="bold">3/3</text>
+    <text x="532" y="206">PHP</text>
+    <text x="744" y="206" text-anchor="end" fill="#c6bdc0" font-weight="bold">3/3</text>
+    <text x="532" y="242">Pascal</text>
+    <text x="744" y="242" text-anchor="end" fill="#c6bdc0" font-weight="bold">3/3</text>
+    <text x="532" y="278">Perl</text>
+    <text x="744" y="278" text-anchor="end" fill="#c6bdc0" font-weight="bold">3/3</text>
+    <text x="532" y="314">Python</text>
+    <text x="744" y="314" text-anchor="end" fill="#c6bdc0" font-weight="bold">3/3</text>
+    <text x="532" y="350">R</text>
+    <text x="744" y="350" text-anchor="end" fill="#c6bdc0" font-weight="bold">3/3</text>
+    <text x="532" y="386">Ruby</text>
+    <text x="744" y="386" text-anchor="end" fill="#c6bdc0" font-weight="bold">3/3</text>
+    <text x="532" y="422">Rust</text>
+    <text x="744" y="422" text-anchor="end" fill="#c6bdc0" font-weight="bold">3/3</text>
+    <text x="783" y="98">Scala</text>
+    <text x="995" y="98" text-anchor="end" fill="#c6bdc0" font-weight="bold">3/3</text>
+    <text x="783" y="134">Solidity</text>
+    <text x="995" y="134" text-anchor="end" fill="#c6bdc0" font-weight="bold">3/3</text>
+    <text x="783" y="170">Svelte</text>
+    <text x="995" y="170" text-anchor="end" fill="#c6bdc0" font-weight="bold">3/3</text>
+    <text x="783" y="206">Swift</text>
+    <text x="995" y="206" text-anchor="end" fill="#ff5773" font-weight="bold">1/3</text>
+    <text x="783" y="242">TSX</text>
+    <text x="995" y="242" text-anchor="end" fill="#c6bdc0" font-weight="bold">3/3</text>
+    <text x="783" y="278">Tcl</text>
+    <text x="995" y="278" text-anchor="end" fill="#c6bdc0" font-weight="bold">3/3</text>
+    <text x="783" y="314">TypeScript</text>
+    <text x="995" y="314" text-anchor="end" fill="#c6bdc0" font-weight="bold">3/3</text>
+    <text x="783" y="350">Visual Basic .NET</text>
+    <text x="995" y="350" text-anchor="end" fill="#c6bdc0" font-weight="bold">3/3</text>
+    <text x="783" y="386">Vue</text>
+    <text x="995" y="386" text-anchor="end" fill="#c6bdc0" font-weight="bold">3/3</text>
+    <text x="783" y="422">Zig</text>
+    <text x="995" y="422" text-anchor="end" fill="#c6bdc0" font-weight="bold">3/3</text>
+    <text x="30" y="550" fill="#ff5773" font-weight="bold">Platform</text>
+    <text x="30" y="600" fill="#ff5773" font-weight="bold">ARM64</text>
+    <text x="30" y="650" fill="#ff5773" font-weight="bold">x64</text>
+    <text x="320" y="550">macOS</text>
+    <text x="320" y="600">Local tests only</text>
+    <text x="320" y="650">Not qualified</text>
+    <text x="572" y="550">Linux</text>
+    <text x="572" y="600">Not qualified</text>
+    <text x="572" y="650">Not qualified</text>
+    <text x="824" y="550">Windows</text>
+    <text x="824" y="600">Not qualified</text>
+    <text x="824" y="650">Not qualified</text>
+  </g>
+</svg>

@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="340" viewBox="0 0 1040 340" role="img" aria-labelledby="title description">
+  <title id="title">Bloodgraph development highlights</title>
+  <desc id="description">Inspect call paths, trace impact and send context over MCP. Recent work resolves Java parameterized receivers, C++ qualifiers and Objective-C++ pointer calls.</desc>
+  <rect width="1040" height="340" fill="#120c0d"/>
+  <g stroke="#45292e" fill="none">
+    <path d="M37 69H1003M37 194H1003M361 89V301M688 89V301"/>
+  </g>
+  <g stroke="#ef173e" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M40 107L53 95L66 107M53 95V120M40 107V120M66 107V120"/>
+    <path d="M390 106H405L418 94M405 106L418 119"/>
+    <circle cx="731" cy="106" r="13"/><circle cx="731" cy="106" r="5"/>
+    <path d="M49 222L38 234L49 246M58 222L69 234L58 246M395 223V246M395 235H414V223M719 234H742M730 222V246M718 246L742 222"/>
+    <path d="M39 35H70M54 26V43" stroke-width="4"/>
+  </g>
+  <g fill="#ef173e">
+    <circle cx="53" cy="95" r="4"/><circle cx="40" cy="120" r="4"/><circle cx="66" cy="120" r="4"/><circle cx="53" cy="120" r="4"/>
+    <circle cx="390" cy="106" r="4"/><circle cx="418" cy="94" r="4"/><circle cx="418" cy="119" r="4"/>
+    <circle cx="395" cy="223" r="4"/><circle cx="395" cy="246" r="4"/><circle cx="414" cy="223" r="4"/>
+  </g>
+  <g font-family="Arial, Helvetica, sans-serif">
+    <text x="89" y="42" font-size="19" font-weight="bold" letter-spacing="2" fill="#ff4965">DEVELOPMENT HIGHLIGHTS</text>
+    <g fill="#fcf5f6" font-size="23" font-weight="bold">
+      <text x="84" y="114">Call paths</text><text x="437" y="114">Impact analysis</text><text x="763" y="114">Agent context</text>
+      <text x="84" y="242">Java</text><text x="437" y="242">C++</text><text x="763" y="242">Objective-C++</text>
+    </g>
+    <g fill="#d2c9cb" font-size="19">
+      <text x="38" y="148">Follow callers, callees and<tspan x="38" dy="24">paths between symbols.</tspan></text>
+      <text x="390" y="148">Find upstream callers and<tspan x="390" dy="24">potentially affected tests.</tspan></text>
+      <text x="717" y="148">Query a local index over MCP<tspan x="717" dy="24">without a Node runtime.</tspan></text>
+      <text x="38" y="276">Resolve record accessors<tspan x="38" dy="24">and generic receivers.</tspan></text>
+      <text x="390" y="276">Follow qualified calls to<tspan x="390" dy="24">their declarations.</tspan></text>
+      <text x="717" y="276">Trace pointer calls back to<tspan x="717" dy="24">the method that made them.</tspan></text>
+    </g>
+  </g>
+</svg>

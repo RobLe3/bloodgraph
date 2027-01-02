@@ -1,4 +1,63 @@
-# bloodgraph
+# ![Bloodgraph — Local code intelligence for AI coding agents](docs/assets/bloodgraph.svg)
+
+**What calls this function? Which tests could a change affect? How does one symbol reach another?** Bloodgraph builds a local SQLite index of your source tree. You can query it from a terminal or let a coding agent explore it over MCP. Neither the CLI nor the MCP server needs Node at runtime.
+
+[Latest build](https://github.com/RobLe3/bloodgraph/tree/checkpoints/latest) · [Features](#development-highlights) · [Support matrix](#support-matrix) · [Benchmarks](#benchmarks) · [Language guide](https://github.com/RobLe3/bloodgraph/blob/d96470d5860f81945f3b4f1b3d87512302ac4665/README.md#language-coverage) · [Progress](https://github.com/RobLe3/bloodgraph/blob/d96470d5860f81945f3b4f1b3d87512302ac4665/PROGRESS.md)
+
+> **Experimental. Keep CodeGraph installed.** The source on `main` is an older snapshot. The features and test results below describe [development format 144](https://github.com/RobLe3/bloodgraph/tree/d96470d5860f81945f3b4f1b3d87512302ac4665). An empty caller list does not prove that a symbol is unused.
+
+## Try the latest build
+
+Use a fresh directory, a disposable workspace and the [build prerequisites](https://github.com/RobLe3/bloodgraph/blob/d96470d5860f81945f3b4f1b3d87512302ac4665/README.md#build-and-test). Keep the launcher and worker from the same build. Neither should open a CodeGraph index.
+
+```sh
+git clone --branch checkpoints/latest --single-branch https://github.com/RobLe3/bloodgraph.git bloodgraph-latest
+cd bloodgraph-latest
+git rev-parse HEAD
+make test
+```
+
+Record the full commit for comparisons. For a repeatable format 144 run, substitute `checkpoints/format-144` for `checkpoints/latest`. See the [CLI examples](https://github.com/RobLe3/bloodgraph/blob/d96470d5860f81945f3b4f1b3d87512302ac4665/README.md#query-a-workspace), [MCP setup](https://github.com/RobLe3/bloodgraph/blob/d96470d5860f81945f3b4f1b3d87512302ac4665/README.md#use-alongside-codegraph) and [Node SDK](https://github.com/RobLe3/bloodgraph/blob/d96470d5860f81945f3b4f1b3d87512302ac4665/sdk/node/README.md).
+
+## Development highlights
+
+![Call paths, impact analysis and local MCP. Recent changes cover Java records and parameterized receivers, qualified C++ calls and Objective-C++ pointer calls.](docs/assets/features.svg)
+
+Follow a call from a symbol to its definition, see which tests it might affect, or give your agent a local [task context](https://github.com/RobLe3/bloodgraph/blob/d96470d5860f81945f3b4f1b3d87512302ac4665/README.md#task-context). The latest changes resolve [Java record accessors](https://github.com/RobLe3/bloodgraph/blob/d96470d5860f81945f3b4f1b3d87512302ac4665/benchmarks/DEPTH.md#java-record-calls), [parameterized receivers](https://github.com/RobLe3/bloodgraph/blob/d96470d5860f81945f3b4f1b3d87512302ac4665/benchmarks/DEPTH.md#java-parameterized-receivers) and [qualified C++ and Objective-C++ calls](https://github.com/RobLe3/bloodgraph/blob/d96470d5860f81945f3b4f1b3d87512302ac4665/benchmarks/DEPTH.md#cpp-qualified-calls) in specific compiler-checked cases. They identify declarations, not the method that ran at runtime.
+
+## Support matrix
+
+![Quickcheck: 39 of 40 projects passed. Swift returned one of three calls. macOS ARM64 has local tests. No distribution is qualified.](docs/assets/support.svg)
+
+[Quickcheck](https://github.com/RobLe3/bloodgraph/blob/d96470d5860f81945f3b4f1b3d87512302ac4665/benchmarks/QUICKCHECK.md) found all expected symbols in **40/40** projects and **118/120** exact calls in each layout. Swift missed two calls. Each cell covers three small examples, not an entire language. See the [per-language rows](https://github.com/RobLe3/bloodgraph/blob/d96470d5860f81945f3b4f1b3d87512302ac4665/benchmarks/breadth-v137.csv) and [platform requirements](https://github.com/RobLe3/bloodgraph/blob/d96470d5860f81945f3b4f1b3d87512302ac4665/docs/SUPPORT.md). No platform has passed release qualification.
+
+## Benchmarks
+
+The [launch post](https://lnkd.in/p/e9Q3pbCq) reported these early Linux results on **1,233 JavaScript and TypeScript files**. Each column has its own scale, starting at zero. Lower is better.
+
+![Historical Linux comparison of indexing time, memory and median MCP search latency. Exact measurements follow.](docs/assets/launch.svg)
+
+<details>
+<summary>Launch measurements in plain text</summary>
+
+| Tool | Index time | Memory | Median MCP search |
+|---|---:|---:|---:|
+| Bloodgraph | 11.02 s | 150 MiB | 0.378 ms |
+| Codebase Memory (CBM) | 26.43 s | 338 MiB | 1.929 ms |
+| CodeGraph | 198.77 s | 1,791 MiB | 1.837 ms |
+
+</details>
+
+These are historical figures, not a result for the current build. Indexing fewer relationships can make a tool look faster. The [independent review](https://github.com/RobLe3/bloodgraph/blob/d96470d5860f81945f3b4f1b3d87512302ac4665/docs/REVIEW-2027-01-01.md) found differences in call counts. Compare graph coverage before comparing speed. An MCP search also measures a different operation from an SDK lookup.
+
+**External reviewers:** download the [benchmark ZIP](https://raw.githubusercontent.com/RobLe3/bloodgraph/d96470d5860f81945f3b4f1b3d87512302ac4665/benchmarks/Bloodgraph-Benchmark.zip) and [SHA-256 file](https://raw.githubusercontent.com/RobLe3/bloodgraph/d96470d5860f81945f3b4f1b3d87512302ac4665/benchmarks/Bloodgraph-Benchmark.zip.sha256) from the same commit. The [run guide](https://github.com/RobLe3/bloodgraph/blob/d96470d5860f81945f3b4f1b3d87512302ac4665/benchmarks/portable/README.md) starts with an offline correctness check and explains how to measure both pinned CodeGraph builds. The ZIP contains the test tools, not the product binaries.
+
+For comparison, [warm SDK lookups](https://github.com/RobLe3/bloodgraph/blob/d96470d5860f81945f3b4f1b3d87512302ac4665/benchmarks/SDK.md#format-85-macos-path-checks) still trailed CodeGraph in the recorded macOS test. [Open blockers](https://github.com/RobLe3/bloodgraph/blob/d96470d5860f81945f3b4f1b3d87512302ac4665/docs/BLOCKERS.md) include graph completeness and release qualification.
+
+## Working with the older source on main
+
+<details>
+<summary>Build instructions, query examples and compatibility notes for the format 57 source in this branch</summary>
 
 Local code navigation for **TypeScript, TSX, JavaScript, JSX, Rust, Blood and experimental Ruby**. Blood runs the CLI, MCP server, result ranking, context formatting and shortest-path search. A Rust worker handles parsing, SQLite and initial call resolution. It uses [CodeGraph's native kernel](https://github.com/colbymchenry/codegraph/tree/84428f9836c126e8fff812c0e4bb592d0bc3f13f/codegraph-kernel) with [two newer CFML readers](benchmarks/FRAMEWORKS.md#nested-cfml-sql-expressions-v55), a [Ruby quoted-append repair](benchmarks/DEPTH.md#ruby-quoted-appends) and [Blood's Tree-sitter grammar](https://github.com/anomalyco/blood/tree/v0.0.28/editors/tree-sitter).
 
@@ -150,3 +209,5 @@ In JS and TS, `function[callback]` means the edge comes from a call inside an an
 ### Optional Node embedding
 
 The [Node reader](sdk/node/README.md) opens a Bloodgraph index for exact lookup, ranked search, verified source and graph traversal. It does not replace the full CodeGraph SDK. See the [proposed support matrix](docs/SUPPORT.md) before considering migration.
+
+</details>
