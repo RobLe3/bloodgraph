@@ -435,3 +435,7 @@ SwiftPM or the compiler to guess package membership.
 [Swift tuple invocations](adr/170.md) keep a private positional fact
 rather than a named call. The walker still visits the projection's
 receiver and the call arguments. There is no runtime dependency on Swift.
+
+[Single C++ linkage declarations](adr/171.md) use a bounded syntax
+retry. The adapter verifies declaration spans before the original
+walker reads them. Neither the graph writer nor clients repair names.

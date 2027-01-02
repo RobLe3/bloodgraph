@@ -1270,6 +1270,31 @@ negative cases for macros, strings, comments and lookalike names.
 Verify incremental edits against rebuilds. Local evidence for both
 findings: `.build/dotnet135/compat.log` and `compat/`.
 
+**Format 140:** The [three original aliases and seven extended aliases](../benchmarks/DEPTH.md#cpp-linkage-aliases)
+now match Clang. A tree-based retry avoids changing macros and examples
+inside strings. The original cases pass, not general C++ coverage.
+
+### CPP-DECLARATIONS · #31 · declarations absent from symbol search
+
+On macOS ARM64, index the [extended fixture](../tests/fixtures/linkage-aliases/aliases.cpp).
+Clang 21 identifies a prototype on line 7 and a pointer variable on line
+11. Neither 139, 140 nor the two pins emit either as a symbol. Name-only
+search can miss both. The declaration path, not alias recovery, needs
+investigation. Check whether each omission is intentional. Test pointers
+with and without raw strings, plus prototypes alone and paired with
+definitions. Require accurate source locations and no duplicate runtime
+targets across sync and rebuild before claiming coverage. Evidence:
+[paired rows](../benchmarks/cpp-linkage-v140.jsonl). No fix claimed.
+
+A second Clang control confirmed a broader problem. In 139 and 140,
+none of eight file-scope variables appeared, including a scalar, a bare
+pointer, initialized pointers, a function pointer and a multi-declarator.
+The C++ variable path visits only direct identifier children, unlike C.
+Follow declarator fields without traversing initializer expressions.
+Never bind calls to a variable solely because it has the same name.
+Keep prototypes separate from definitions. Local control:
+`.build/aliases140/decl/forms.cpp`, compiler dump and `decl.log`.
+
 ### SOL-PARTIAL · #29 · malformed provider still trusted
 
 On macOS ARM64, the first 136 worker reported zero incomplete files

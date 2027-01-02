@@ -87,6 +87,34 @@ impl Beta {
         alt.unlink()
         self.package_graph([])
 
+    def test_cpp_linkage_aliases_are_types_not_variables(self):
+        source = (Path(__file__).parent / "fixtures/linkage-aliases/aliases.cpp").read_text()
+        expected = [(1, "Ticket"), (2, "Counter"), (3, "Normal"), (5, "InBlock"),
+                    (6, "Wrapped"), (8, "Count"), (10, "Other")]
+        for edit, aliases in [
+            (source, expected),
+            (source.replace("Count;", "Total;"), [(8, "Total") if i == 8 else (i, n)
+                                                 for i, n in expected]),
+            (source.replace("typedef unsigned Count;", "unsigned Count;"),
+             [(i, n) for i, n in expected if i != 8]),
+            (source, expected),
+        ]:
+            self.index("cpp", edit, "sync")
+            data = canonical(self.root)
+            cli(self.root, "index")
+            self.assertEqual(data, canonical(self.root))
+            symbols = [(r[5], r[3], r[2]) for r in data["symbols"]]
+            self.assertCountEqual([(i, n) for i, n, k in symbols if k == "type_alias"], aliases)
+            for i, n in aliases:
+                self.assertNotIn((i, n, "variable"), symbols)
+            self.assertIn((14, "usingIdentifier", "variable"), symbols)
+            self.assertIn((15, "typedefName", "variable"), symbols)
+            self.assertIn((4, "offset", "function"), symbols)
+            names = {r[0]: r[3] for r in data["symbols"]}
+            self.assertIn(("forward", 17, "serve"), [
+                (names[a], line, names[b]) for _, a, b, k, line, _ in data["edges"] if k == "calls"
+            ])
+
     def test_swift_tuple_invocations_are_not_named_calls(self):
         # Swift's type checker sees a tuple_element_expr, not a member
         # declaration. The receiver and argument still contain real calls.

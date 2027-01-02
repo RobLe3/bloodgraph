@@ -8,8 +8,7 @@ from tempfile import TemporaryDirectory
 from competitive import PINS
 from edit_guards import digest
 from language_cells import indexed
-from review_calls import arguments
-from swift_static import calls
+from review_calls import arguments, calls
 
 
 SOURCE = Path(__file__).parent / "fixtures/upstream135/slots.swift"

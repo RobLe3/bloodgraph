@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 from competitive import PINS
 from edit_guards import ARCHIVE, digest
 from language_cells import indexed
-from review_calls import arguments, static_fixtures
+from review_calls import arguments, calls, static_fixtures
 from swift_targets import MANIFEST
 
 
@@ -70,17 +70,6 @@ def oracle(case, tree, files, caller, cache, evidence):
     if (expected.total(), len(reads)) != {"roles": (13, 1), "dual": (4, 0)}.get(case, (3, 0)):
         raise ValueError(f"incomplete compiler control: {expected}, {reads}")
     return expected, reads
-
-
-def calls(db, native, files, caller):
-    if {p for p, in db.execute("SELECT path FROM files")} != set(files):
-        raise ValueError("incomplete input coverage")
-    nodes = {i: (p, n, s) for i, p, n, s in db.execute(
-        "SELECT id,path,name,start FROM symbols" if native else
-        "SELECT id,file_path,name,start_line FROM nodes")}
-    rows = db.execute("SELECT src,dst,line FROM edges WHERE kind='calls'" if native else
-                      "SELECT source,target,line FROM edges WHERE kind='calls'")
-    return Counter((nodes[x][1], line, *nodes[y]) for x, y, line in rows if nodes[x][0] == caller)
 
 
 def run(args):

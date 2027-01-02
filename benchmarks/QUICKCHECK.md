@@ -37,6 +37,11 @@ name collision. It is not a second set of independent projects.
 | 137 | 39/40 | 118/120 | 40/40 | 12/12 | pass |
 | 138 | 39/40 | 118/120 | 40/40 | 12/12 | pass |
 | 139 | 39/40 | 118/120 | 40/40 | 12/12 | pass |
+| 140 | 39/40 | 118/120 | 40/40 | 12/12 | pass |
+
+Format 140 matches 139 on both [layouts](breadth-v137.csv). The
+[C++ alias gains](DEPTH.md#cpp-linkage-aliases) are separate.
+Report: `.build/aliases140/guard/140.json`.
 
 Format 139 preserves both [source-only layouts](breadth-v137.csv).
 [Tuple positions](DEPTH.md#swift-tuple-invocations) are a separate

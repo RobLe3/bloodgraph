@@ -214,6 +214,17 @@ if not marker.exists() or marker.read_text() != stamp:
         if source.count(before) != 1:
             raise SystemExit("C/C++ linkage anchor changed")
         source = source.replace(before, before + "\n" + after)
+    parse = "    let tree = crate::tree::parse(&mut parser, source, language)?;"
+    if source.count(parse) != 1:
+        raise SystemExit("C++ alias parse anchor changed")
+    source = source.replace(parse, parse + """
+    let tree = if variant == Variant::Cpp && source.contains("extern")
+        && (source.contains("using") || source.contains("typedef"))
+    {
+        bg_cpp_aliases(&mut parser, &tree, source).unwrap_or(tree)
+    } else {
+        tree
+    };""")
     visit = "    w.visit_node(tree.root_node());"
     if source.count(visit) != 1:
         raise SystemExit("C/C++ walk anchor changed")

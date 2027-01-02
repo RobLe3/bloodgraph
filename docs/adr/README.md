@@ -170,3 +170,4 @@
 - [168 Link R calls through explicit source environments](168.md)
 - [169 Separate static and instance calls in Swift package targets](169.md)
 - [170 Keep Swift tuple invocations out of named lookup](170.md)
+- [171 Recover C++ aliases from single linkage declarations](171.md)

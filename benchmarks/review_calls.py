@@ -59,6 +59,17 @@ def static_fixtures(archive, language):
         yield variant, files
 
 
+def calls(db, native, files, caller):
+    if {p for p, in db.execute("SELECT path FROM files")} != set(files):
+        raise ValueError("incomplete input coverage")
+    nodes = {i: (p, n, s) for i, p, n, s in db.execute(
+        "SELECT id,path,name,start FROM symbols" if native else
+        "SELECT id,file_path,name,start_line FROM nodes")}
+    rows = db.execute("SELECT src,dst,line FROM edges WHERE kind='calls'" if native else
+                      "SELECT source,target,line FROM edges WHERE kind='calls'")
+    return Counter((nodes[x][1], line, *nodes[y]) for x, y, line in rows if nodes[x][0] == caller)
+
+
 def compare(args, fixtures, verify, entry, expected_calls, versions, *, undiscovered=()):
     readers = {"baseline": args.baseline_dir, "bloodgraph": args.bin_dir}
     commands = {k: [p.resolve() / "bloodgraph"] for k, p in readers.items()}

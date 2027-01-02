@@ -362,3 +362,59 @@ impl<'t> Walker<'t> {
             .collect()
     }
 }
+
+// The C++ grammar parses an unbraced linkage body as a declaration,
+// even for a typedef. Only retry actual linkage nodes. Keep line and
+// byte positions so the walker can still slice the original source.
+fn bg_cpp_aliases(
+    parser: &mut Parser,
+    tree: &crate::tree::Tree,
+    source: &str,
+) -> Option<crate::tree::Tree> {
+    let root = tree.root_node();
+    let mut aliases = Vec::new();
+    let mut copy = None;
+    for item in root.named_children(&mut root.walk()) {
+        if item.kind() != "linkage_specification" {
+            continue;
+        }
+        let value = item.child_by_field_name("value")?;
+        let body = item.child_by_field_name("body")?;
+        if body.kind() != "declaration"
+            || !matches!(&source[value.byte_range()], "\"C\"" | "\"C++\"")
+        {
+            continue;
+        }
+        let word = source[body.byte_range()]
+            .split(|c: char| c.is_ascii_whitespace() || c == '/')
+            .next()?;
+        let kind = match word {
+            "using" => "alias_declaration",
+            "typedef" => "type_definition",
+            _ => continue,
+        };
+        let offset = item.start_byte();
+        if !source[offset..].starts_with("extern") {
+            return None;
+        }
+        let buf = copy.get_or_insert_with(|| source.as_bytes().to_vec());
+        buf[offset..offset + 6].fill(b' ');
+        buf[value.byte_range()].fill(b' ');
+        aliases.push((body.byte_range(), kind));
+    }
+    let text = String::from_utf8(copy?).ok()?;
+    let retry = crate::tree::parse(parser, &text, "cpp").ok()?;
+    let top = retry.root_node();
+    if top.has_error() {
+        return None;
+    }
+    let mut pending = aliases.into_iter().peekable();
+    for item in top.named_children(&mut top.walk()) {
+        if let Some((span, kind)) = pending.peek() {
+            if item.byte_range() == *span && item.kind() == *kind {
+                pending.next();
+            }
+        }
+    }
+    pending.next().is_none().then_some(retry)
+}

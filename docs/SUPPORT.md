@@ -531,3 +531,8 @@ not resolve the stored function. On isolated 138 copies, sync upgraded
 both line endings and eight SwiftPM cases. Old readers refused the
 new format. Keep the old binary pair and matching index together for
 rollback, or rebuild in a separate workspace.
+
+**Format 140.** Selected top-level [C++ linkage aliases](../benchmarks/DEPTH.md#cpp-linkage-aliases)
+require re-extraction. On disposable .cpp and .hpp copies, sync upgraded
+139 to 140 and the old writer refused the new index. Restore a matching
+binary pair and saved index or rebuild separately to roll back.

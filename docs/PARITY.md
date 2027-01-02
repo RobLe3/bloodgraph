@@ -521,3 +521,8 @@ preserve the four direct calls found by both pins while removing two
 spurious named references. This addresses the local Swift finding
 above, not the C++ gap. The newer upstream Swift change was inspected
 separately, not scored as a third reference.
+
+[Format 140](../benchmarks/DEPTH.md#cpp-linkage-aliases) recognizes all
+seven Clang-checked C++ aliases versus three on each pin. This addresses
+the selected unbraced case, not general C++ coverage or an advantage
+over newer upstream builds. No comparison pin changed.

@@ -2707,3 +2707,35 @@ python3 -B tests/test_typed_dispatch.py -k test_swift_tuple
 ```
 
 Local measurement: `.build/tuple139/evidence.json` (pair `first`).
+
+## Cpp linkage aliases
+
+On macOS ARM64, Clang 21 identifies seven aliases in the
+[extended fixture](../tests/fixtures/linkage-aliases/aliases.cpp).
+The [four-engine comparison](cpp-linkage-v140.jsonl) checks name,
+kind and line. Both CodeGraph pins and format 139 recognized 3/7.
+They missed Ticket and Other and treated Counter and Count as variables.
+Format 140 recognizes 7/7 without false aliases. All four keep
+`forward → serve` and the two variables with keyword-like names.
+Nobody indexed the prototype `process` or the pointer `text` as a
+symbol. This is not a full declaration coverage test.
+
+On the [original fixture](fixtures/upstream135/aliases.cpp), 139 found
+1/3 aliases, 140 found 3/3 and both found 3/3 with braces. Editing,
+renaming and restoring a declaration matched clean rebuilds. Four
+upgrades covered .cpp and .hpp with LF and CRLF. The first comparison
+incorrectly required identical containment edges even for the new and
+reclassified symbols. The corrected check requires exactly one file
+edge for each declaration, the exact four alias corrections and no
+change to any non-containment edge. No binary change was involved.
+
+Use absolute paths to both native pairs and pinned CodeGraph builds.
+Clang type-checks only the fixed fixture. Use a fresh output directory.
+
+```sh
+python3 -B benchmarks/cpp_linkage.py --node "$NODE24" --builds "$BUILDS" \
+  --baseline-dir "$V139" --bin-dir "$V140" --evidence "$OUT/ir" > "$OUT/aliases.jsonl"
+python3 -B tests/test_typed_dispatch.py -k test_cpp_linkage_aliases
+```
+
+Local evidence: `.build/aliases140/evidence.json` (pair `first`).

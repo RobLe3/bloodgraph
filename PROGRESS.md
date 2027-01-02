@@ -2,6 +2,32 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Unbraced C++ linkage aliases — format 140
+
+[Clang controls](benchmarks/DEPTH.md#cpp-linkage-aliases) improved from
+1/3 to 3/3 original aliases and 3/7 to 7/7 in the extended fixture.
+Both CodeGraph pins found three of seven. The two false variable
+classifications disappeared. All four upgrades preserved the call
+and matched fresh builds. The first comparison wrongly expected
+containment edges not to change when adding and correcting symbols.
+The rerun checked each file edge against the exact declaration set.
+
+The [new declaration control](docs/BLOCKERS.md#cpp-declarations--31--declarations-absent-from-symbol-search)
+found none of eight file-scope variables in 139 or 140. Follow the
+declarator rather than the initializer. Protect prototype and call
+identities separately. [Quickcheck](benchmarks/QUICKCHECK.md) still
+has 39/40 complete projects and 118/120 calls per layout. Depth
+tables match 139. Strict review remains blocked at 709/699 unresolved
+differences plus six unsupported per pin.
+
+The measured pair passed 222 contracts, 51 routing and 22 typed dispatch
+tests, 492 SDK opens, 984 live reads and both 1,500-call Python controls.
+Offline `make test` passed including 214 benchmark tests. Launcher
+`363974a10ded` matched but measured worker `586ad6e1bd0d` and suite
+worker `18ce8b54480c` differ. Browser and Codex CLI were not exercised.
+Local development evidence: `.build/aliases140/evidence.json`. This is
+not distribution qualification.
+
 ## Swift tuple invocations — format 139
 
 [Swift tuple calls](benchmarks/DEPTH.md#swift-tuple-invocations) no
