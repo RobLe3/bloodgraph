@@ -439,3 +439,7 @@ receiver and the call arguments. There is no runtime dependency on Swift.
 [Single C++ linkage declarations](adr/171.md) use a bounded syntax
 retry. The adapter verifies declaration spans before the original
 walker reads them. Neither the graph writer nor clients repair names.
+
+[C++ file variables](adr/172.md) retain the identifier's own position.
+The syntax adapter marks stored values separately from callable
+definitions so the lexical resolver does not guess an indirect target.

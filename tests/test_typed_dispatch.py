@@ -87,6 +87,46 @@ impl Beta {
         alt.unlink()
         self.package_graph([])
 
+    def test_objcpp_file_variable_does_not_own_following_methods(self):
+        forms = (Path(__file__).parent / "fixtures/cpp-variables/owner.mm").read_text()
+        for source in (forms, forms.replace("items", "quantities"), forms):
+            calls = self.index("mm", source, "sync")
+            self.assertEqual(calls, [("Cart::reset", 20, "billing::Price", 2)])
+            data = canonical(self.root)
+            self.assertIn(("regular", "function"), [(r[4], r[2]) for r in data["symbols"]])
+            cli(self.root, "index")
+            self.assertEqual(data, canonical(self.root))
+
+    def test_cpp_file_variables_are_not_function_prototypes_or_call_targets(self):
+        forms = (Path(__file__).parent / "fixtures/cpp-variables/forms.cpp").read_text()
+        expected = [(3, "integer"), (4, "bare"), (5, "assigned"), (6, "text"),
+                    (7, "raw"), (8, "multi"), (8, "other"), (9, "handler")]
+        extra = """int *get_data();
+int (*factory())(int);
+int local(int handler(int)) { int inner = 3; return handler(inner); }
+int invoke() { return handler(4); }
+int values[3];
+int &ref = integer;
+"""
+        for source, variables in [
+            (forms, expected),
+            (forms + extra, expected + [(16, "values"), (17, "ref")]),
+            (forms.replace("int *bare;", "int *bare();"), [r for r in expected if r[0] != 4]),
+            (forms, expected),
+        ]:
+            self.index("cpp", source, "sync")
+            data = canonical(self.root)
+            cli(self.root, "index")
+            self.assertEqual(data, canonical(self.root))
+            self.assertCountEqual(
+                [(r[5], r[3]) for r in data["symbols"] if r[2] == "variable"], variables,
+            )
+            names = {r[0]: (r[3], r[2], r[5]) for r in data["symbols"]}
+            self.assertCountEqual(
+                [(names[a][0], line, *names[b]) for _, a, b, k, line, _ in data["edges"]
+                 if k == "calls"], [("run", 11, "compute", "function", 10)],
+            )
+
     def test_cpp_linkage_aliases_are_types_not_variables(self):
         source = (Path(__file__).parent / "fixtures/linkage-aliases/aliases.cpp").read_text()
         expected = [(1, "Ticket"), (2, "Counter"), (3, "Normal"), (5, "InBlock"),

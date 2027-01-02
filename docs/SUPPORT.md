@@ -536,3 +536,8 @@ rollback, or rebuild in a separate workspace.
 require re-extraction. On disposable .cpp and .hpp copies, sync upgraded
 139 to 140 and the old writer refused the new index. Restore a matching
 binary pair and saved index or rebuild separately to roll back.
+
+**Format 141.** [C++ variable extraction](../benchmarks/DEPTH.md#cpp-file-variables)
+adds file-level declarations. The worker must re-extract from source.
+Isolated .cpp and .hpp upgrades from 140 matched rebuilds. For rollback
+use the previous binary pair and saved index or rebuild separately.

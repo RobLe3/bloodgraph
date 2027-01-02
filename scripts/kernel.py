@@ -202,6 +202,7 @@ if not marker.exists() or marker.read_text() != stamp:
     ccpp = out / "src/ccpp/mod.rs"
     source = ccpp.read_text()
     for before, after in (
+        ("            self.extract_variable(node);", "            self.bg_cpp_variables(node);"),
         ("pub struct Walker<'t> {", "    bg_facts: LinkFacts<'t>,"),
         ("    let mut w = Walker {", "        bg_facts: HashMap::new(),"),
         ('        let Some(row) = self.create_node("function", &name, node, extra) else { return };',

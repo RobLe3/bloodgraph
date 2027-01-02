@@ -2,6 +2,37 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## File-scope C++ variables and Objective-C++ ownership — format 141
+
+[Clang controls](benchmarks/DEPTH.md#cpp-file-variables) improved from
+0/8 to 8/8 variables. Both pins found none. The alias fixture retains
+all seven aliases and adds the pointer. Four upgrades from 140 matched
+rebuilds without losing rows. A separate Objective-C++ regression moves
+the constructor call from a vector to its actual method.
+
+[Exact graph agreement](benchmarks/DEPTH.md#why-agreement-fell) fell
+from 4/35 to 3/35 because the candidate found a CUDA array both pins
+omit. We reviewed all 26 additions per pin, three retired discrepancies
+and two existing misses. Strict review remains blocked by 704/694
+unresolved differences, two confirmed Bloodgraph defects and six
+unsupported per pin. [Quickcheck](benchmarks/QUICKCHECK.md) remains
+39/40 projects and 118/120 calls per layout. The two Swift calls still
+lack module evidence.
+
+Next, fix [qualified and pointer calls](docs/BLOCKERS.md#objcpp-calls--29--missing-qualified-and-pointer-calls).
+The reduced C++ and Objective-C++ controls have all seven call references
+but zero matching edges. Both pins resolve six. Preserve corrected
+ownership, exclude conflicting declarations and compare edits to rebuilds.
+
+The measured pair passed 222 contracts, 51 routing and 23 typed dispatch
+tests plus the added ownership test, 492 SDK opens, 984 live reads and
+both 1,500-call Python controls. Offline `make test` passed including
+24 typed dispatch and 217 benchmark tests. Launcher `363974a10ded`
+matched but measured worker `6aaa0fe3a429` and suite worker
+`af5af8154118` differ. Browser and Codex CLI were not exercised.
+Local development evidence: `.build/variables141/evidence.json`.
+This is not distribution qualification.
+
 ## Unbraced C++ linkage aliases — format 140
 
 [Clang controls](benchmarks/DEPTH.md#cpp-linkage-aliases) improved from

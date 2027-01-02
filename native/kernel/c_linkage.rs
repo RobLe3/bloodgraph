@@ -418,3 +418,58 @@ fn bg_cpp_aliases(
     }
     pending.next().is_none().then_some(retry)
 }
+
+// Direct file declarations only. Use declarator fields, never descend
+// through the initializer, argument list, template arguments or array size.
+fn bg_cpp_variable(mut part: Node<'_>) -> Option<Node<'_>> {
+    if part.kind() == "init_declarator" {
+        part = part.child_by_field_name("declarator")?;
+    }
+    if part.kind() == "function_declarator" {
+        // (*p)(int) is a pointer variable. f(int), *f(int) and
+        // (*f())(int) are functions, not variables.
+        let group = part.child_by_field_name("declarator")?;
+        if group.kind() != "parenthesized_declarator" || group.named_child_count() != 1 {
+            return None;
+        }
+        part = group.named_child(0)?;
+        if part.kind() != "pointer_declarator" {
+            return None;
+        }
+    }
+    loop {
+        part = match part.kind() {
+            "identifier" => return Some(part),
+            "pointer_declarator" | "array_declarator" => part.child_by_field_name("declarator")?,
+            "reference_declarator" if part.named_child_count() == 1 => part.named_child(0)?,
+            _ => return None,
+        };
+    }
+}
+
+impl<'t> Walker<'t> {
+    fn bg_cpp_variables(&mut self, node: Node<'t>) {
+        if self.variant != Variant::Cpp
+            || node.has_error()
+            || !node.parent().is_some_and(|p| p.kind() == "translation_unit")
+        {
+            return;
+        }
+        for child in node.named_children(&mut node.walk()) {
+            if child.kind() == "identifier" {
+                continue; // already handled by the regular walker
+            }
+            let Some(id) = bg_cpp_variable(child) else { continue };
+            let name = self.text(id);
+            let extra = Extra {
+                docstring: preceding_docstring(node, self.src),
+                is_exported: Some(false),
+                ..Extra::default()
+            };
+            if let Some(row) = self.create_node("variable", name, id, extra) {
+                // A stored value does not identify a runtime callee.
+                self.push_ref_at(row, name, 205, id);
+            }
+        }
+    }
+}

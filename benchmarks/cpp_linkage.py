@@ -30,7 +30,7 @@ def aliases(ast, source):
     return sorted(found)
 
 
-def run(args):
+def run(args, fixture=SOURCE, declarations=aliases, category="aliases"):
     readers = {"baseline": args.baseline_dir.resolve(), "bloodgraph": args.bin_dir.resolve()}
     commands = {key: [path / "bloodgraph"] for key, path in readers.items()}
     for key, rev in PINS.items():
@@ -43,21 +43,21 @@ def run(args):
         root = Path(work).resolve()
         tree = root / "src"
         tree.mkdir()
-        source = SOURCE.read_bytes()
-        (tree / SOURCE.name).write_bytes(source)
-        cmd = ["clang++", "-std=c++17", "-fsyntax-only", "-Xclang", "-ast-dump=json", SOURCE.name]
+        source = fixture.read_bytes()
+        (tree / fixture.name).write_bytes(source)
+        cmd = ["clang++", "-std=c++17", "-fsyntax-only", "-Xclang", "-ast-dump=json", fixture.name]
         result = sp.run(cmd, cwd=tree, capture_output=True, timeout=60, text=True)
-        (args.evidence / "aliases.json").write_text(result.stdout)
+        (args.evidence / fixture.with_suffix(".json").name).write_text(result.stdout)
         (args.evidence / "diagnostics").write_text(result.stderr)
         result.check_returncode()
-        oracle = aliases(json.loads(result.stdout), source)
-        print(json.dumps(dict(source=digest(SOURCE), aliases=oracle, pins=PINS,
+        oracle = declarations(json.loads(result.stdout), source)
+        print(json.dumps(dict(source=digest(fixture), pins=PINS, **{category: oracle},
                               workers={k: digest(v / "bloodgraph-worker") for k, v in readers.items()},
                               clang=sp.check_output(["clang++", "--version"], text=True).splitlines()[0])))
         for key, cmd in commands.items():
             label = "bloodgraph" if key in readers else key
             with indexed(label, cmd, tree, root / key) as (db, native):
-                edges = calls(db, native, [SOURCE.name], SOURCE.name)
+                edges = calls(db, native, [fixture.name], fixture.name)
                 rows = sorted(db.execute("SELECT start,name,kind FROM symbols WHERE kind!='file'" if native
                                          else "SELECT start_line,name,kind FROM nodes WHERE kind!='file'"))
                 print(json.dumps(dict(engine=key, declarations=rows, calls=sorted(edges.elements()))))

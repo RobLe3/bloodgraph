@@ -1295,6 +1295,40 @@ Never bind calls to a variable solely because it has the same name.
 Keep prototypes separate from definitions. Local control:
 `.build/aliases140/decl/forms.cpp`, compiler dump and `decl.log`.
 
+**Format 141:** The [eight file variables](../benchmarks/DEPTH.md#cpp-file-variables)
+and the pointer on line 11 of the alias fixture now appear. Prototypes
+still lack independent searchable declarations. Do not equate that
+gap with failure to find the definition when both are present.
+
+### OBJCPP-CALLS · #29 · missing qualified and pointer calls
+
+On ARM64 macOS in 140 and 141, index the development pin's
+[Objective-C++ fixture](https://github.com/colbymchenry/codegraph/blob/84428f9836c126e8fff812c0e4bb592d0bc3f13f/__tests__/fixtures/kernel-parity/objcpp-shapes.mm).
+Check outgoing calls from lines 61 and 155 to `shapes::detail::twice`
+on 26. Both pins find them, Bloodgraph does not. At 143, the receiver
+is the Engine pointer declared on 134. Neither pin attributes the call
+to the correct method. Format 141 fixes construction ownership at 138
+but still lacks the call to `increment` on 34. Impact results can omit
+these three callers. A split-language ownership repair alone is not
+enough. Check qualified reference extraction and receiver binding
+separately. Require all three exact destinations, no calls from
+`numbers`, and sync/rebuild agreement through provider renames.
+[Site review](../benchmarks/DEPTH.md#why-agreement-fell). Evidence:
+`.build/variables141/owners/` and `peer.log`. Open.
+
+**Format 141 reduction:** Index [calc.cpp](../benchmarks/fixtures/qualified141/calc.cpp)
+and [calc.mm](../benchmarks/fixtures/qualified141/calc.mm) in separate
+empty projects. Apple Clang 21 resolves the two qualified calls on
+10–11 to line 3 and the pointer call on 12 to line 7 in both.
+In the .mm file, line 21 also targets line 7. Format 141 stores the
+correct reference names and owners yet produces **0/3 and 0/4** edges.
+Both pins resolve 3/3 and 3/4 respectively. This is a binding gap,
+not a failure to find the call syntax. Require all seven across the
+two builds, no cross-file string matches and no guessed overloads.
+Preserve the distinction between declared pointer type and dynamic
+dispatch. Local Clang dumps, reference rows and pin results:
+`.build/variables141/qualified/`, `qualified.log`, `qualified_peers.log`.
+
 ### SOL-PARTIAL · #29 · malformed provider still trusted
 
 On macOS ARM64, the first 136 worker reported zero incomplete files

@@ -1,6 +1,6 @@
 # Language depth: all 35 CodeGraph rows
 
-**Not at parity.** All three engines found all 211 paths. Graphs differ in 31 of 35 languages, and a simple successful call is a poor predictor of dispatch accuracy. This is a development audit, not a held-out evaluation or performance comparison.
+**Not at parity.** All three engines found all 211 paths. Graphs differ in 32 of 35 languages, and a simple successful call is a poor predictor of dispatch accuracy. This is a development audit, not a held-out evaluation or performance comparison.
 
 Run after [building both references](LOOKUPS.md) and `make test`:
 
@@ -12,7 +12,7 @@ python3 benchmarks/dispatch_sites.py --node "$NODE24" --diagnose
 
 All inputs live in disposable copies. No downloaded project is run. Read the CSV values: successful execution means the audit ran, not that parity passed.
 
-[Latest matrix (v137)](#r-source-environments) · [Depth review (v110)](#pascal-explicit-calls) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
+[Latest matrix (v141)](#why-agreement-fell) · [Depth review (v110)](#pascal-explicit-calls) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
 
 ## Three different questions
 
@@ -2739,3 +2739,69 @@ python3 -B tests/test_typed_dispatch.py -k test_cpp_linkage_aliases
 ```
 
 Local evidence: `.build/aliases140/evidence.json` (pair `first`).
+
+## Cpp file variables
+
+On macOS ARM64, Apple Clang 21 reports eight direct file variables in
+[forms.cpp](../tests/fixtures/cpp-variables/forms.cpp), including two on
+one line. The [matched run](cpp-variables-v141.jsonl) found 0/8 on
+format 140 and each CodeGraph pin, 8/8 on 141. All four resolved
+`run → compute` at line 11 to the definition on line 10. Neither
+prototype became a duplicate target. A prototype with no definition
+still lacks a searchable declaration.
+
+The [alias replay](cpp-linkage-v141.jsonl) added only the missing
+pointer `text`. All seven aliases and the call on line 17 survived.
+Changing a pointer into a prototype removed the variable. Tests also
+covered an array, a reference, a local, a pointer-returning function,
+a parameter hiding a file variable and a function-pointer call. No
+edge to a variable was credited as runtime dispatch.
+
+Four upgrades from 140 (.cpp and .hpp, LF and CRLF) added exactly nine
+variables across both fixtures, their nine containment edges and nine
+value markers. No old rows disappeared. Sync matched rebuild. Use
+absolute paths to the binary pairs and pinned builds. Clang parses
+only the fixed controls, without running the projects.
+
+```sh
+for check in cpp_variables cpp_linkage; do
+  python3 -B "benchmarks/$check.py" --node "$NODE24" --builds "$BUILDS" \
+    --baseline-dir "$V140" --bin-dir "$V141" --evidence "$OUT/$check" > "$OUT/$check.jsonl"
+done
+python3 -B tests/test_typed_dispatch.py -k test_cpp_file_variables
+```
+
+Local evidence: `.build/variables141/evidence.json` (pair `first`).
+
+### Why agreement fell
+
+The [141 matrix](depth-v141.csv) differs in **32/35** languages, up
+from 31. The new family is CUDA: the candidate alone records the
+file-scope `kScale` array on line 3 of `preparse-cpp.cu`. The two
+new C++ relations are containment of `kRaw` and `build_number`.
+
+The other change is Objective-C++. The splitter uses C++ declarations
+to decide which items to leave to the Objective-C grammar. Without
+the variables, 140 and both pins interpreted a vector on line 66 of
+`objcpp-shapes.mm` as a function ending at line 155. It swallowed
+unrelated top-level declarations. The pins assigned both construction
+on line 138 and the message on 143 to that vector. Format 141 recovers
+the three Bridge methods. Construction now belongs to `initWithValue:`.
+It still misses `increment` in `record:forKey:` and two direct calls to
+`shapes::detail::twice`. See [the open issue](../docs/BLOCKERS.md#objcpp-calls--29--missing-qualified-and-pointer-calls).
+
+A separate [Clang-checked reduction](../tests/fixtures/cpp-variables/owner.mm)
+reproduces the wrong owner on 140. Format 141 assigns the constructor
+call to `Cart::reset` and keeps the following function at file scope
+before and after renaming the variable. Full fixtures are source
+evidence at the development pin, not standalone compiler projects.
+
+Per pin the comparison added 26 differences and retired three. The
+[ledger](depth-reviews.csv) reviews all 26 additions and two existing
+misses. It counts 25 pin defects, a class-call versus instantiation
+distinction and two Bloodgraph defects in these 28. The missing
+`increment` edge has no correctly attributed counterpart in either
+graph and is tracked separately. Strict review **fails**: 704/694
+unresolved against release/development, two Bloodgraph defects and
+six unsupported per pin. The raw comparison before adjudication
+reported 732/722 unresolved. No performance credit is assigned.

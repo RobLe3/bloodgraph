@@ -526,3 +526,8 @@ separately, not scored as a third reference.
 seven Clang-checked C++ aliases versus three on each pin. This addresses
 the selected unbraced case, not general C++ coverage or an advantage
 over newer upstream builds. No comparison pin changed.
+
+[Format 141](../benchmarks/DEPTH.md#cpp-file-variables) found the
+eight Clang-confirmed file variables missed by both pins. All four
+engines resolved the direct call to the definition. This is a
+declaration coverage improvement, not a call-recall increase.
