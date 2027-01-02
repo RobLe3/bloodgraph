@@ -2,6 +2,27 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Erlang cross-file calls — format 133
+
+[Both layouts](benchmarks/QUICKCHECK.md) now have 34/40 complete
+projects, 108/120 exact calls and 40/40 complete symbol sets. No
+prior target was lost. Six languages still miss two calls each:
+C#, Swift, Pascal, Visual Basic .NET, Solidity and R.
+
+[Erlang](benchmarks/DEPTH.md#erlang-module-calls) moved from 1/3 to
+3/3 per layout, matching both CodeGraph pins. The separate BEAM
+control moved from 1/5 to 5/5. Seven edit states and four upgrades
+matched rebuilds. The worker grew by 18,128 bytes. It passed 211
+contracts, 51 routing tests, 492 SDK opens, 984 live reads and both
+1,500-call Python controls. Strict depth still blocks release with
+709/699 unresolved and six unsupported per pin.
+
+Offline `make test` passed (211 contracts and 191 benchmark tests).
+The launchers matched, but the measured worker `42d7aaf31fbf` and
+suite worker `5c55b0c3a6d6` differed. Browser and Codex CLI integration
+were not exercised. This is not distribution qualification.
+Local evidence: `.build/erlang133/evidence.json`.
+
 ## Experimental F# — format 132
 
 [Both layouts](benchmarks/QUICKCHECK.md) now have 40/40 full symbol

@@ -1784,6 +1784,9 @@ fn derive(db: &Connection, paths: &[String], staged: bool) -> Res<()> {
     if present("bash")? {
         extract::scripts::link(db, extract::scripts::Dialect::Bash)?;
     }
+    if present("erlang")? {
+        extract::erlang::link(db)?;
+    }
     if present("fsharp")? {
         extract::fsharp::link(db)?;
     }

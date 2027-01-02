@@ -2390,3 +2390,40 @@ python3 -B tests/test_contracts.py -k test_fsharp_
 
 This does not prove compile order or general project resolution.
 Local evidence: `.build/fsharp132/evidence.json` (pair `second`).
+
+## Erlang module calls
+
+On macOS ARM64, [format 133 and both CodeGraph pins](erlang-calls-v133.jsonl)
+matched 3/3 direct calls with no extras in each layout. Format 132
+matched only the local call. Only Erlang changed in the [panel](breadth-v133.csv).
+
+A separate [cart](../tests/fixtures/erlang/cart.erl) and
+[rates](../tests/fixtures/erlang/rates.erl) control produced five
+[direct BEAM calls](erlang-trace.out) with OTP 29.2.1. Format 132 found
+one. Format 133 found all five. Neither the captured function nor the
+variable receiver justified a direct call. Seven index states matched
+rebuilds, including export removal, module rename, deletion, duplicate
+provider and recovery. A conflicting-import fixture checks abstention,
+not a valid program. The first disassembly script tried to read tuple
+fields on the atom return; the corrected filter below excludes atoms.
+
+With OTP 29.2.1 on PATH, use an empty disposable output directory.
+Compile only the checked-in fixtures, not the supplied archive.
+
+```sh
+mkdir "$OUT/src"
+cp tests/fixtures/erlang/*.erl "$OUT/src/"
+(cd "$OUT/src" && erlc -Werror *.erl && erl -noshell -eval '
+{beam_file,cart,_,_,_,Fs}=beam_disasm:file("cart.beam"),
+[io:format("~p/~p ~p~n",[F,A,I]) || {function,F,A,_,Is} <- Fs, F =/= module_info, I <- Is, is_tuple(I), lists:prefix("call",atom_to_list(element(1,I)))],
+halt().' > trace.out)
+diff benchmarks/erlang-trace.out "$OUT/src/trace.out"
+python3 -B benchmarks/erlang_calls.py --archive "$ARCHIVE" --builds "$BUILDS" \
+  --node "$NODE24" --baseline-dir "$V132" --bin-dir "$V133" \
+  --evidence "$OUT/erlang" > "$OUT/erlang.jsonl"
+python3 -B tests/test_contracts.py -k test_erlang_
+```
+
+[ADR 164](../docs/adr/164.md) describes the scope. The six depth
+exports did not change. Local evidence: `.build/erlang133/evidence.json`
+(pair `first`).

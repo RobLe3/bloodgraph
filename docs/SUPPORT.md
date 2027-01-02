@@ -482,3 +482,9 @@ Pre-upgrade reads and downgrade writes were refused.
 upgrades (LF and CRLF, both creation orders) added eight direct calls,
 preserved Python facts and matched rebuilds. Pre-upgrade reads and
 downgrade writes were refused. File creation order is not F# compile order.
+
+**Format 133.** Adds literal cross-file Erlang calls and explicit
+imports. Four 132→133 upgrades with both file creation orders and LF
+or CRLF matched fresh graphs. The new reader refused the old format;
+the old writer refused downgrade. Preprocessed modules and runtime
+dispatch are outside the [tested subset](../benchmarks/DEPTH.md#erlang-module-calls).

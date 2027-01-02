@@ -163,3 +163,4 @@
 - [161 Resolve Julia module names before filtering methods](161.md)
 - [162 Resolve Haskell names before counting supplied arguments](162.md)
 - [163 Resolve F# named modules in declaration order](163.md)
+- [164 Resolve literal Erlang calls by module, function and arity](164.md)

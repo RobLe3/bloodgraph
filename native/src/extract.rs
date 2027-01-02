@@ -1,4 +1,5 @@
 mod bash;
+pub(crate) mod erlang;
 pub(crate) mod elixir;
 pub(crate) mod fortran;
 pub(crate) mod fsharp;
@@ -194,7 +195,9 @@ impl Parsed {
             )?
             .execute([path])?;
         }
-        if lang == "arkts" {
+        if diagnostic.is_empty() && lang == "erlang" && path.ends_with(".erl") {
+            erlang::capture(db, path, &src)?;
+        } else if lang == "arkts" {
             routes::components(db, path, &src)?;
         } else if lang == "dart" {
             routes::dart_scope(db, path)?;

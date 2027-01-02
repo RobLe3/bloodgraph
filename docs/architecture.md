@@ -400,3 +400,8 @@ only for independent fixture checks.
 module aliases in source order. The worker stores direct local calls
 with the file and resolves external targets in the graph transaction.
 Neither the compiler nor the .NET runtime ships with this adapter.
+
+[Literal Erlang calls](adr/164.md) use the existing grammar to capture
+export and call evidence on changed files. The resolver checks module
+uniqueness against the full manifest before publishing derived edges.
+Neither Erlang nor Node is required for this pass.

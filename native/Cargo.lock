@@ -52,6 +52,7 @@ dependencies = [
  "tree-sitter-bash",
  "tree-sitter-clojure-orchard",
  "tree-sitter-elixir",
+ "tree-sitter-erlang",
  "tree-sitter-fortran",
  "tree-sitter-fsharp",
  "tree-sitter-haskell",

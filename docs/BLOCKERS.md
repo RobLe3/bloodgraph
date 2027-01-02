@@ -738,12 +738,12 @@ Fortran, F#, Tcl, Perl, Elixir or Bash. This set extends beyond the
 before assigning causes. Require at least 39/40 complete symbol sets and
 29/40 complete projects per layout, including the negative controls.
 
-**Format 132:** [40/40 full symbol sets and 33/40 complete
+**Format 133:** [40/40 full symbol sets and 34/40 complete
 projects](../benchmarks/QUICKCHECK.md) in both layouts. Both floors pass.
 No project in this panel lacks an expected definition.
-C#, Swift, Pascal, Erlang, Visual Basic .NET, Solidity and R have all
-eight expected symbols but miss both external calls. Keep these seven
-resolution problems separate from discovery. [Per-project results](../benchmarks/breadth-v132.csv).
+C#, Swift, Pascal, Visual Basic .NET, Solidity and R have all
+eight expected symbols but miss both external calls. Keep these six
+resolution problems separate from discovery. [Per-project results](../benchmarks/breadth-v133.csv).
 
 ### PY-ALIAS-WRITE · #29 · assigned imports disappear
 
@@ -1172,8 +1172,10 @@ Inspect ownership and visibility before making any change. Local
 reproduction and raw facts: `.build/fsharp132/inspect3.sh` and
 `inspect3/results.json`.
 
-- Erlang: match module, exported function and arity. Preserve captures
-  as references rather than invocations.
+- Erlang: [format 133](../benchmarks/DEPTH.md#erlang-module-calls)
+  restores both sites by checking explicit exports and arity. The
+  separate compiler fixture matches 5/5 direct calls without promoting
+  a capture. Preprocessing and runtime dispatch remain open.
 - C# and VB.NET: check type or module ownership, static visibility,
   project boundaries and case rules with compiler evidence.
 - Pascal: verify the named unit is in scope and the procedure is

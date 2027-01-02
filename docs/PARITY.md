@@ -475,3 +475,7 @@ all three direct calls per layout without extras. Both CodeGraph pins
 indexed zero files in that project. The [40-project panel](../benchmarks/QUICKCHECK.md)
 now has every expected definition. Fourteen external calls remain
 missing. Neither result settles the separate CodeGraph depth review.
+
+[Erlang in format 133](../benchmarks/DEPTH.md#erlang-module-calls)
+matches both pins on three direct calls per layout. This is a recovery
+from one, not a lead or a general OTP dispatch result.

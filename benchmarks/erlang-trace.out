@@ -1,0 +1,5 @@
+price/1 {call_ext,1,{extfunc,rates,tax,1}}
+price/1 {call,0,{cart,fee,0}}
+price/1 {call_ext_last,2,{extfunc,rates,fee,2},1}
+twice/1 {call_ext,1,{extfunc,rates,fee,1}}
+twice/1 {call_ext,1,{extfunc,rates,fee,1}}

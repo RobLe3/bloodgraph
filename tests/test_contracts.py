@@ -3557,6 +3557,49 @@ function ask {
             cli(self.root, "index")
             self.assertEqual(graph, canonical(self.root), stage)
 
+    def test_erlang_remote_calls_follow_module_exports_and_exact_arity(self):
+        tree = Path(__file__).parent / "fixtures/erlang"
+        provider = (tree / "rates.erl").read_text()
+        self.put("cart.erl", (tree / "cart.erl").read_text())
+        self.put("other.erl", provider.replace("rates", "other"))
+        for stage, source in enumerate([
+            provider, provider.replace("fee/1, ", ""), provider.replace("rates", "renamed"),
+            None, provider, provider, provider,
+        ]):
+            if source is None:
+                (self.root / "rates.erl").unlink()
+            else:
+                self.put("rates.erl", source)
+            if stage == 5:
+                self.put("alt/rates.erl", "-module(rates).\n-export([x/0]).\nx() -> 9.\n")
+            if stage == 6:
+                (self.root / "alt/rates.erl").unlink()
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            self.assertFalse(any(f[3] for f in graph["files"]))
+            sym = {r[0]: (r[1], r[4]) for r in graph["symbols"]}
+            expected = [("cart::price/1", "cart.erl", "cart::fee/0", 5)]
+            if stage in (0, 1, 4, 6):
+                expected += [("cart::price/1", "rates.erl", "rates::fee/2", 5),
+                             ("cart::price/1", "rates.erl", "rates::tax/1", 5)]
+            if stage in (0, 4, 6):
+                expected += [("cart::twice/1", "rates.erl", "rates::fee/1", 6)] * 2
+            self.assertCountEqual([(sym[a][1], *sym[b], line) for _, a, b, k, line, _ in
+                                   graph["edges"] if k == "calls"], expected, stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_erlang_reject_private_ambiguous_and_noncall_targets(self):
+        self.put("a.erl", "-module(a).\n-export([f/1]).\nf(N) -> N.\ng() -> ok.\n")
+        self.put("b.erl", "-module(b).\n-export([f/1]).\nf(N) -> N.\n")
+        self.put("c.erl", """-module(c).
+-import(a, [f/1]).
+-import(b, [f/1]).
+run() -> {f(2), a:f(), a:g(), fun a:f/1, unknown:f(1)}.
+""")
+        cli(self.root, "index")
+        self.assertFalse([e for e in canonical(self.root)["edges"] if e[3] == "calls"])
+
     def test_fsharp_ordered_bindings_pipes_and_visibility(self):
         tree = Path(__file__).parent / "fixtures/fsharp"
         provider = (tree / "Fees.fs").read_text()

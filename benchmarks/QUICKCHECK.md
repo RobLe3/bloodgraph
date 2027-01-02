@@ -30,6 +30,12 @@ name collision. It is not a second set of independent projects.
 | 130 | 31/40 | 100/120 | 38/40 | 12/12 | pass |
 | 131 | 32/40 | 103/120 | 39/40 | 12/12 | pass |
 | 132 | 33/40 | 106/120 | 40/40 | 12/12 | pass |
+| 133 | 34/40 | 108/120 | 40/40 | 12/12 | pass |
+
+Format 133 adds [two Erlang calls](DEPTH.md#erlang-module-calls)
+in both layouts with no losses or wrong targets. [Six projects](breadth-v133.csv)
+still lack both external calls. The guard passes; strict completion does not.
+Report: `.build/erlang133/quick/133.json`.
 
 Format 132 added [F#](DEPTH.md#fsharp-module-calls). All 320 expected
 definitions are present in each layout, without a prior answer lost.
