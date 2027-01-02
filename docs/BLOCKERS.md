@@ -738,12 +738,11 @@ Fortran, F#, Tcl, Perl, Elixir or Bash. This set extends beyond the
 before assigning causes. Require at least 39/40 complete symbol sets and
 29/40 complete projects per layout, including the negative controls.
 
-**Format 136:** [40/40 full symbol sets and 38/40 complete
+**Format 137:** [40/40 full symbol sets and 39/40 complete
 projects](../benchmarks/QUICKCHECK.md) in both layouts. Both floors pass.
 No project in this panel lacks an expected definition.
-Swift and R have all
-eight expected symbols but miss both external calls. Keep these two
-resolution problems separate from discovery. [Per-project results](../benchmarks/breadth-v136.csv).
+Swift has all eight expected symbols but misses both external calls.
+This is not a discovery problem. [Per-project results](../benchmarks/breadth-v137.csv).
 
 ### PY-ALIAS-WRITE · #29 · assigned imports disappear
 
@@ -1190,8 +1189,7 @@ reproduction and raw facts: `.build/fsharp132/inspect3.sh` and
   restores both sites via named imports, relative paths and library
   visibility. See SOL-PARTIAL and SOL-RESULT below for two failures
   that passed the panel.
-- R: prove which environment received the sourced functions without
-  evaluating workspace code.
+- R: [format 137](../benchmarks/DEPTH.md#r-source-environments) recovers both calls through an explicit environment. General dynamic loads and parameter receivers remain open.
 - Swift: require same-module evidence and keep the no-manifest case
   separate. Do not join unrelated same-named types.
 
@@ -1288,3 +1286,42 @@ in the body without changing input arity. Require all seven
 [compiler identities](../benchmarks/solidity-oracle.json) including
 both interface declarations at their call sites. Branch-dependent
 receiver flow and runtime implementations are outside this check.
+
+### R-ORDER · #29 · later assignment steals an earlier script call
+
+On macOS ARM64, 35a5689 and the first 137 worker bound both calls in
+`abs(-2); abs <- function(x) x; abs(-3)` to the new function. Only
+the second can use it. The generic local join lacked script ordering.
+The decoder now keeps the earlier reference out of that join. Require
+one correct edge for both line layouts and after removing the early
+call. The [contract](../tests/test_contracts.py) also checks rebuilds.
+General delayed evaluation and conditional assignments remain open.
+
+### R-PARTIAL · #29 · damaged provider silently loses incoming calls
+
+On the same host, append `bad <- function(` to the [provider](../tests/fixtures/r/lib/billing.R).
+The second 137 worker correctly withdrew three calls but showed zero
+incomplete files because the parser recovered symbols. Warn on partial
+R trees. Require one damaged file, both unaffected calls, all five
+calls after repair and rebuild-equivalent graphs. A parser warning
+cannot diagnose every runtime error. See the [replay](../benchmarks/DEPTH.md#r-source-environments).
+
+### SWIFT-STATIC · #29 · static call missing even with a known target
+
+Format 137 on macOS ARM64, Swift 6.4.4. In the [two-target manifest](../benchmarks/swift_targets.py)
+put `struct Basket { static func sum() -> Int { 12 } }` and
+`struct Discount { func sum() -> Int { 1 } }` in Core/Prices.swift.
+Give Other its own Basket. In Core/Client.swift compare
+`func run() -> Int { Basket.sum() }`, an unapplied `Basket.sum`
+and `func local(_ Basket: Discount) -> Int { Basket.sum() }`.
+The typed AST selects Core's static method, a value read and
+Discount's instance method respectively. Bloodgraph retained only
+the last call. Both invocations have the same raw reference text;
+the SwiftPM join accepts parameter facts, not static ones.
+
+Require both exact calls, no call for the read, no leakage from Other,
+and clean equivalence on edits, manifest removal and restoration.
+Add a separate static role and check type shadowing. Do not credit
+this as fixing the source-only review case without module evidence.
+Local reproduction with explicit returns: `.build/r137/swift.sh`,
+`swift.log` and `swift/ast`.

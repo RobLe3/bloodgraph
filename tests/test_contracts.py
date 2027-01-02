@@ -3557,6 +3557,81 @@ function ask {
             cli(self.root, "index")
             self.assertEqual(graph, canonical(self.root), stage)
 
+    def test_r_script_calls_cannot_bind_to_later_assignments(self):
+        for i, body in enumerate([
+            "abs(-2); abs <- function(x) x; abs(-3)",
+            "abs(-2)\nabs <- function(x) x\nabs(-3)",
+            "abs <- function(x) x; abs(-3)",
+        ]):
+            self.put("script.R", body + "\n")
+            cli(self.root, "sync" if i else "index")
+            graph = canonical(self.root)
+            sym = {r[0]: r[4] for r in graph["symbols"]}
+            self.assertEqual([(sym[a], sym[b], line) for _, a, b, k, line, _ in
+                              graph["edges"] if k == "calls"],
+                             [("script.R", "abs", 3 if i == 1 else 1)], i)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), i)
+
+    def test_r_environment_paths_and_members_follow_sync(self):
+        tree = Path(__file__).parent / "fixtures/r"
+        entry = (tree / "entry.R").read_text()
+        provider = (tree / "lib/billing.R").read_text()
+        self.put("backup.R", (tree / "backup.R").read_text())
+        self.put("billing.R", provider)
+        for i, contents in enumerate([provider, provider.replace("tax <-", "other <-"),
+                                      None, provider, provider + "total <- 4\n", provider,
+                                      provider + "bad <- function(\n", provider]):
+            if contents is None:
+                (self.root / "lib/billing.R").unlink()
+            else:
+                self.put("lib/billing.R", contents)
+            self.put("entry.R", entry.replace("lib/billing.R", "backup.R") if i == 3 else entry)
+            state = cli(self.root, "sync" if i else "index")
+            self.assertEqual(state["incomplete"], int(i == 6), i)
+            graph = canonical(self.root)
+            self.assertEqual([r[0] for r in graph["files"] if r[3]],
+                             ["lib/billing.R"] if i == 6 else [])
+            sym = {r[0]: (r[1], r[4], r[5]) for r in graph["symbols"]}
+            expected = [("fallback", 7, "backup.R", "tax", 1),
+                        ("shadow", 10, "backup.R", "total", 2)]
+            path = "backup.R" if i == 3 else "lib/billing.R"
+            if i not in (2, 4, 6):
+                expected += [("duplicate", 6, path, "total", 2)] * 2
+                if i != 1:
+                    expected.append(("charge", 5, path, "tax", 1))
+            self.assertCountEqual([(sym[a][1], line, *sym[b]) for _, a, b, k, line, _ in
+                                   graph["edges"] if k == "calls"], expected, i)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), i)
+
+    def test_r_source_requires_a_stable_explicit_environment(self):
+        self.put("tools.R", "cost <- function() 3\n")
+        self.put("nested/tools.R", "cost <- function() 5\n")
+        prefix = "fees <- new.env()\n"
+        load = "sys.source('tools.R', envir = fees)\n"
+        for i, setup in enumerate([
+            prefix + load, load + prefix, prefix + load + load, prefix + load + prefix,
+            prefix + load + "fees$cost <- function() 42\n",
+            prefix + load + "rm(cost, envir=fees)\n",
+            prefix + load.replace("'tools.R'", "path"),
+            prefix + load.replace("tools.R", "../tools.R"),
+            prefix + load.replace("sys.source", "other::sys.source"),
+            prefix + load.replace("envir", "wrong"),
+            prefix + load + "sys.source <- function(...) NULL\n",
+            prefix + load.replace(", envir = fees", ""),
+            prefix + load.replace("envir = ", ""),
+        ]):
+            self.put("nested/use.R", setup + "apply_cost <- function() fees$cost()\n")
+            cli(self.root, "sync" if i else "index")
+            graph = canonical(self.root)
+            sym = {r[0]: (r[1], r[4]) for r in graph["symbols"]}
+            self.assertEqual([(sym[a][1], *sym[b]) for _, a, b, k, _, _ in
+                              graph["edges"] if k == "calls"],
+                             [("apply_cost", "tools.R", "cost")] if i in (0, 10, 12) else [], i)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), i)
+
     def test_solidity_partial_trees_and_shadowed_state_do_not_bind(self):
         provider = "library Rates { function fee() internal pure returns (uint) { return 7; } }"
         caller = """import {Rates} from "./Rates.sol";

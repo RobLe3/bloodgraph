@@ -167,3 +167,4 @@
 - [165 Distinguish Pascal mode selection from conditional declarations](165.md)
 - [166 Resolve standalone .NET calls without changing Razor extraction](166.md)
 - [167 Resolve Solidity calls by source unit and receiver role](167.md)
+- [168 Link R calls through explicit source environments](168.md)

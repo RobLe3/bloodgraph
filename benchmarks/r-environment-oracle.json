@@ -1,0 +1,15 @@
+{
+  "version": "R version 4.4.2 (2024-10-31)",
+  "files": {
+    "entry.R": "dcef946f0844b605b863996e06663ac30ea5b7c636227016e685e4e282d85db5",
+    "backup.R": "6882aff3a5ea662eddbbe338e3862ec7f3c6eccdff9c400e427bc5a88e6adc9a",
+    "lib/billing.R": "3ed8bb4c981859e1a1cf473795b4f069a0b72a7bba26bfd9f6862a04eb89f983"
+  },
+  "result": {
+    "charge(2)": 9,
+    "duplicate()": 22,
+    "fallback()": 102,
+    "hidden(other)": 300,
+    "shadow()": 300
+  }
+}

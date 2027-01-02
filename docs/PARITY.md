@@ -504,3 +504,8 @@ matches both pins at 3/3 in each review layout. This is not language
 parity. The broader depth comparison still has 13 reference-only
 call pairs and one Bloodgraph-only pair per pin. The new warnings
 identify partial trees without changing those counts.
+
+[Explicit R environments in format 137](../benchmarks/DEPTH.md#r-source-environments)
+resolve 3/3 direct review calls per layout versus 1/3 for each
+CodeGraph pin. This does not resolve the broader R graph differences
+or prove which environment a caller will supply at runtime.

@@ -12,7 +12,7 @@ python3 benchmarks/dispatch_sites.py --node "$NODE24" --diagnose
 
 All inputs live in disposable copies. No downloaded project is run. Read the CSV values: successful execution means the audit ran, not that parity passed.
 
-[Latest matrix (v136)](#solidity-named-imports) · [Depth review (v110)](#pascal-explicit-calls) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
+[Latest matrix (v137)](#r-source-environments) · [Depth review (v110)](#pascal-explicit-calls) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
 
 ## Three different questions
 
@@ -2573,3 +2573,58 @@ python3 -B tests/test_contracts.py -k test_solidity_
 ```
 
 Local evidence: `.build/solidity136/evidence.json` (pair `third`).
+
+## R source environments
+
+[Directed panel results](r-calls-v137.jsonl) on macOS ARM64, per
+layout: 136 and each pinned CodeGraph build found 1/3; 137 found
+3/3 with no extra targets. The two recovered calls went to
+`tariff.R` in both layouts, even when another file defined the same
+name. [All 80 rows](breadth-v137.csv) retain the earlier positives
+and noncalls. This is a result for explicit environments, not a
+general R comparison.
+
+A separate [runtime control](r-environment-oracle.json) uses R 4.4.2
+in WebR 0.4.4. It checks where functions were defined, observes five
+return values, and checks quoted code, an exact member read and a
+missing partial name. Two identical calls on one line produce 22;
+the two possible tax functions return 9 and 102 on the same input.
+A local alias selects the backup provider. The static graph has five
+known call occurrences across four functions. It does **not** link
+`hidden(bill)`: calling it with `other` demonstrates one possible
+destination, not the only one. The runtime control does not measure
+graph multiplicity. The [contracts](../tests/test_contracts.py) do.
+
+Format 136 failed all three contracts. The first worker recovered
+the panel calls but missed the local alias and still bound earlier
+script calls to later assignments. The second withdrew three edges
+after a provider broke without reporting incomplete input. The third
+passes the 24 script, source and provider states, each compared with
+a rebuild. General dynamic scope remains open. See [ADR 168](../docs/adr/168.md).
+
+Use a disposable absolute `OUT` directory, the format 108 evidence
+ZIP as `ARCHIVE`, both pinned builds and the two Bloodgraph binary
+directories. The graph replay never evaluates archive code. The optional
+runtime step uses only the three digest-checked synthetic sources
+in a virtual filesystem. Run the latter offline after download; no
+package installation or project startup scripts are needed.
+
+```sh
+python3 -B benchmarks/r_environment_calls.py --archive "$ARCHIVE" --builds "$BUILDS" \
+  --node "$NODE24" --baseline-dir "$V136" --bin-dir "$V137" \
+  --evidence "$OUT/r" > "$OUT/r.jsonl"
+python3 -B tests/test_contracts.py -k test_r_
+curl -fsSL https://registry.npmjs.org/webr/-/webr-0.4.4.tgz -o "$OUT/webr.tgz"
+echo "dd6a89863cdcb138b6125a8443a995e9e895401dc210ab0124c069dd5a4cfb75  $OUT/webr.tgz" | shasum -a 256 -c - &&
+  tar -xzf "$OUT/webr.tgz" -C "$OUT" package/dist &&
+  "$NODE24" benchmarks/r_environment_oracle.cjs "$OUT/package/dist" > "$OUT/oracle.json" &&
+  cmp "$OUT/oracle.json" benchmarks/r-environment-oracle.json
+```
+
+Local evidence: `.build/r137/evidence.json` (pair `third`).
+
+Only one warning per pin changes in the [depth matrix](depth-v137.csv).
+The pinned `broken-shapes.R` contains stray closing brackets after
+calls. Bloodgraph now [warns](diagnostics-v137.csv) but retains all 25
+shared nodes and 25 outgoing relationships. The strict gate still has
+709/699 unresolved differences and six unsupported per pin.

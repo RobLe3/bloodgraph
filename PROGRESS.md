@@ -2,6 +2,32 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## R source environments — format 137
+
+Both [review layouts](benchmarks/QUICKCHECK.md) have 39/40 complete
+projects, 118/120 exact calls, 40/40 full symbol sets and zero wrong
+targets. Only Swift still misses two external calls. A separate
+[SwiftPM probe](docs/BLOCKERS.md#swift-static--29--static-call-missing-even-with-a-known-target)
+found one of two calls even with a known target. Address static calls
+without losing parameter shadowing or converting reads into calls.
+
+[Explicit R environments](benchmarks/DEPTH.md#r-source-environments)
+matched 3/3 in both layouts versus 1/3 on 136 and each CodeGraph pin.
+The first worker missed a local alias and bound an earlier call to
+a later function. The second missed a damaged provider warning. The
+third passed 24 rebuild comparisons and four upgrades. One more
+malformed file warns. The depth gate remains open with 709/699
+unresolved differences and six unsupported per pin.
+
+The measured pair passed 222 contracts, 51 routing tests, 492 SDK
+opens, 984 live reads and both 1,500-call Python controls. Offline
+`make test` passed including 205 benchmark tests. The launcher
+matched, but the measured worker `cda80bb000ef` and suite worker
+`0be8af733b59` differ. Browser and Codex CLI were not exercised.
+This is development evidence, not release qualification. The two
+rejected binary pairs were removed after digest checks. Local
+manifest: `.build/r137/evidence.json`.
+
 ## Solidity import aliases and typed receivers — format 136
 
 [Both layouts](benchmarks/QUICKCHECK.md) have 38/40 complete projects,

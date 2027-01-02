@@ -22,6 +22,7 @@ mod node;
 mod objc;
 mod php;
 mod python;
+mod r_env;
 mod resolve;
 mod routes;
 mod ruby;
@@ -38,7 +39,7 @@ use std::{
     path::{Component, Path},
 };
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
-const INDEX_VERSION: i32 = 136;
+const INDEX_VERSION: i32 = 137;
 const FIRST_OWNED_INDEX: i32 = 59;
 const SCHEMA: &str = concat!(
     include_str!("schema.sql"),

@@ -421,3 +421,8 @@ index time.
 and call sites in the worker. Resolution consults the current manifest
 and skips partial trees. A typed receiver can identify an interface
 declaration, not an implementation. The compiler is a test oracle only.
+
+[R source environments](adr/168.md) use the existing syntax tree and
+manifest. The worker joins direct member calls to verified function
+providers in the current transaction. A script call cannot bind to a
+later assignment. WebR belongs to developer verification only.

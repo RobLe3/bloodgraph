@@ -509,3 +509,10 @@ Four 135→136 upgrades (LF/CRLF and both file orders) preserved the old
 rows and matched clean rebuilds. The new reader rejected the old index
 before sync and the old worker refused downgrade writes. Keep the
 matching pair and backup for rollback.
+
+**Format 137.** [R source environments](../benchmarks/DEPTH.md#r-source-environments)
+assume a workspace-root launch. No R installation is needed for indexing.
+Four 136→137 upgrades retained prior rows and matched rebuilds (LF/CRLF,
+both creation orders). The new reader refused the old format before
+sync and the old worker refused downgrade writes. Roll back with the
+original binary pair and consistent index backup.

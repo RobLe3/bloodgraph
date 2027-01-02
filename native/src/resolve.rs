@@ -1787,6 +1787,9 @@ fn derive(db: &Connection, paths: &[String], staged: bool) -> Res<()> {
     if present("csharp")? || present("vbnet")? {
         dotnet::link(db)?;
     }
+    if present("r")? {
+        r_env::link(db)?;
+    }
     if present("solidity")? {
         solidity::link(db)?;
     }

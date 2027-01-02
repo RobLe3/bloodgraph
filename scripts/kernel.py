@@ -99,6 +99,7 @@ stamp = hashlib.sha256(
     + python_imports.read_bytes()
     + vb_return.read_bytes()
     + (adapter.parent / "dotnet.rs").read_bytes()
+    + (adapter.parent / "r_env.rs").read_bytes()
     + (adapter.parent / "solidity.rs").read_bytes()
     + Path(embedded_kernel.__file__).read_bytes()
     + adapter.read_bytes()
@@ -585,6 +586,23 @@ if not marker.exists() or marker.read_text() != stamp:
                 raise SystemExit(f"unexpected {lang} method walker")
             source = source.replace(before, after)
         walker.write_text(source + "\n" + (adapter.parent / "dotnet.rs").read_text())
+    def partial_warning(source, language):
+        # Keep recovered symbols but do not claim a complete syntax tree.
+        warning = "w.arena.put(&crate::tree::no_symbols_warning(file_path))"
+        if source.count(warning) != 1:
+            raise SystemExit(f"unexpected {language} diagnostic")
+        return source.replace(warning, warning + """
+    } else if tree.root_node().has_error() {
+        w.arena.put(r#"[{"message":"%s syntax tree contains errors; partial results","severity":"warning","code":"parse_error"}]"#)""" % language)
+
+    rlang = out / "src/rlang.rs"
+    source = rlang.read_text()
+    visit = "    w.visit(tree.root_node());"
+    if source.count(visit) != 1:
+        raise SystemExit("unexpected R walker")
+    source = source.replace(visit, visit + "\n    let _ = w.bg_r_unit(tree.root_node());")
+    source = partial_warning(source, "R")
+    rlang.write_text(source + "\n" + (adapter.parent / "r_env.rs").read_text())
     sol = out / "src/solidity.rs"
     source = sol.read_text()
     for before, after in (
@@ -594,13 +612,7 @@ if not marker.exists() or marker.read_text() != stamp:
         if source.count(before) != 1:
             raise SystemExit("unexpected Solidity walker")
         source = source.replace(before, before + "\n" + after)
-    # Report recovered symbols without trusting the tree for member resolution.
-    warning = "w.arena.put(&crate::tree::no_symbols_warning(file_path))"
-    if source.count(warning) != 1:
-        raise SystemExit("unexpected Solidity diagnostic")
-    source = source.replace(warning, warning + """
-    } else if tree.root_node().has_error() {
-        w.arena.put(r#"[{"message":"Solidity syntax tree contains errors; partial results","severity":"warning","code":"parse_error"}]"#)""")
+    source = partial_warning(source, "Solidity")
     sol.write_text(source + "\n" + (adapter.parent / "solidity.rs").read_text())
     lib = out / "src/lib.rs"
     s = lib.read_text()

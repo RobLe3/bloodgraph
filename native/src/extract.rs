@@ -312,6 +312,8 @@ fn decode(
     };
     let mut ids = Vec::new();
     let python = language(path) == Some("python");
+    let r_script = language(path) == Some("r");
+    let mut r_definitions = std::collections::HashMap::new();
     let mut py_targets = std::collections::HashMap::new();
     let mut seen = HashSet::new();
     for row in out.nodes.chunks_exact(96) {
@@ -367,6 +369,11 @@ fn decode(
                     .and_modify(|v| *v = None)
                     .or_insert(Some(id));
             }
+        }
+        if r_script && NODE_KINDS[row[0] as usize] == "function" && s(20)? == s(28)? {
+            r_definitions
+                .entry(s(20)?)
+                .or_insert((word(row, 8)?, word(row, 16)? as usize));
         }
         ids.push(id);
     }
@@ -426,7 +433,9 @@ fn decode(
         {
             return Err("invalid reference flags".into());
         }
-        let kind = if (170..=172).contains(&r[4]) && language(path) == Some("solidity") {
+        let kind = if (168..=169).contains(&r[4]) && language(path) == Some("r") {
+            ["r_provider", "r_env_call"][(r[4] - 168) as usize]
+        } else if (170..=172).contains(&r[4]) && language(path) == Some("solidity") {
             ["sol_import", "sol_member", "sol_call"][(r[4] - 170) as usize]
         } else if (173..=174).contains(&r[4]) && matches!(language(path), Some("csharp" | "vbnet")) {
             ["net_member", "net_call"][(r[4] - 173) as usize]
@@ -593,6 +602,18 @@ fn decode(
         let name = text(r, 16, arena)?;
         let line = word(r, 8)?;
         let column = word(r, 12)? as usize;
+        // Direct script evaluation is ordered. Function bodies, in
+        // contrast, can refer to definitions assigned after their owner.
+        if r_script
+            && kind == "calls"
+            && word(r, 0)? == 0
+            && r_definitions
+                .get(name)
+                .is_some_and(|&end| (line, column) < end)
+        {
+            refs.execute(params![path, owner, name, "r_before_assignment", line])?;
+            continue;
+        }
         if kind == "pascal_unit" && language(path) == Some("pascal") {
             if let Some(row) = name.strip_prefix("direct ") {
                 // A proven same-file statement uses the current kernel's

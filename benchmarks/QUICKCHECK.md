@@ -34,6 +34,12 @@ name collision. It is not a second set of independent projects.
 | 134 | 35/40 | 110/120 | 40/40 | 12/12 | pass |
 | 135 | 37/40 | 114/120 | 40/40 | 12/12 | pass |
 | 136 | 38/40 | 116/120 | 40/40 | 12/12 | pass |
+| 137 | 39/40 | 118/120 | 40/40 | 12/12 | pass |
+
+Format 137 recovers [both R calls](DEPTH.md#r-source-environments)
+without losing a prior positive or adding a wrong target. Only
+[Swift](breadth-v137.csv) lacks both external calls. Neither layout
+is complete. Report: `.build/r137/guard3/137.json`.
 
 Format 136 recovers [two Solidity calls](DEPTH.md#solidity-named-imports)
 without a loss or wrong target in either layout. [Swift and R](breadth-v136.csv)
