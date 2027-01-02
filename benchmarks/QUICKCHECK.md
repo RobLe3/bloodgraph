@@ -32,6 +32,14 @@ name collision. It is not a second set of independent projects.
 | 132 | 33/40 | 106/120 | 40/40 | 12/12 | pass |
 | 133 | 34/40 | 108/120 | 40/40 | 12/12 | pass |
 | 134 | 35/40 | 110/120 | 40/40 | 12/12 | pass |
+| 135 | 37/40 | 114/120 | 40/40 | 12/12 | pass |
+
+Format 135 restores [four .NET calls](DEPTH.md#c-and-vb-module-calls)
+per layout without a loss or wrong target. [Swift, Solidity and R](breadth-v135.csv)
+still lack two calls each. A rejected worker also passed this guard
+despite four wrong targets outside the panel and a Razor regression.
+The guard does not replace negative controls or depth comparisons.
+Report: `.build/dotnet135/guard2/135.json`.
 
 Format 134 restores [two Pascal calls](DEPTH.md#pascal-empty-argument-lists)
 in both layouts. No prior positive was lost and no wrong target appeared.

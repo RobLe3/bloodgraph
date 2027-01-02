@@ -1,0 +1,18 @@
+{"archive": "5caa37e579a6c8cc9abc1690f03610f1d51b5edc0eb0136405bca9f15b0a3d42", "pins": {"release": "1dd70eb2f9987e2110f8962557f467f6107a94ae", "development": "84428f9836c126e8fff812c0e4bb592d0bc3f13f"}, "workers": {"baseline": "773402452158e42e826b1437b96b73ad4f6447af46b39611747f1f0f20d0b31a", "bloodgraph": "bfa3fe9a144a15a66b5dc7401ba036263bac91dbe4b656f1f2128418d8ac7809"}, "language": "cs"}
+{"engine": "baseline", "variant": "duplicate", "matched": 1, "missing": [["Counter.cs", "mintFresh", "Quarry.cs", "freshStone"], ["Counter.cs", "mintNamed", "Quarry.cs", "commonStone"]], "extra": []}
+{"engine": "bloodgraph", "variant": "duplicate", "matched": 3, "missing": [], "extra": []}
+{"engine": "release", "variant": "duplicate", "matched": 3, "missing": [], "extra": []}
+{"engine": "development", "variant": "duplicate", "matched": 3, "missing": [], "extra": []}
+{"engine": "baseline", "variant": "distinct", "matched": 1, "missing": [["Counter.cs", "mintFresh", "Quarry.cs", "freshStone"], ["Counter.cs", "mintNamed", "Quarry.cs", "commonStone"]], "extra": []}
+{"engine": "bloodgraph", "variant": "distinct", "matched": 3, "missing": [], "extra": []}
+{"engine": "release", "variant": "distinct", "matched": 3, "missing": [], "extra": []}
+{"engine": "development", "variant": "distinct", "matched": 3, "missing": [], "extra": []}
+{"archive": "5caa37e579a6c8cc9abc1690f03610f1d51b5edc0eb0136405bca9f15b0a3d42", "pins": {"release": "1dd70eb2f9987e2110f8962557f467f6107a94ae", "development": "84428f9836c126e8fff812c0e4bb592d0bc3f13f"}, "workers": {"baseline": "773402452158e42e826b1437b96b73ad4f6447af46b39611747f1f0f20d0b31a", "bloodgraph": "bfa3fe9a144a15a66b5dc7401ba036263bac91dbe4b656f1f2128418d8ac7809"}, "language": "vb"}
+{"engine": "baseline", "variant": "duplicate", "matched": 1, "missing": [["Panel.vb", "farcase", "Paints.vb", "cobalt"], ["Panel.vb", "twincase", "Paints.vb", "violet"]], "extra": []}
+{"engine": "bloodgraph", "variant": "duplicate", "matched": 3, "missing": [], "extra": []}
+{"engine": "release", "variant": "duplicate", "matched": 3, "missing": [], "extra": []}
+{"engine": "development", "variant": "duplicate", "matched": 3, "missing": [], "extra": []}
+{"engine": "baseline", "variant": "distinct", "matched": 1, "missing": [["Panel.vb", "farcase", "Paints.vb", "cobalt"], ["Panel.vb", "twincase", "Paints.vb", "violet"]], "extra": []}
+{"engine": "bloodgraph", "variant": "distinct", "matched": 3, "missing": [], "extra": []}
+{"engine": "release", "variant": "distinct", "matched": 3, "missing": [], "extra": []}
+{"engine": "development", "variant": "distinct", "matched": 3, "missing": [], "extra": []}

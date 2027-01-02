@@ -2474,3 +2474,57 @@ python3 -B tests/test_routes.py -k test_pascal
 [ADR 165](../docs/adr/165.md) records the limits. Local evidence:
 `.build/pascal134/evidence.json` (pair `second`). The unsuccessful
 mode-only build retains its source, logs and hashes, not its executables.
+
+## C# and VB module calls
+
+On macOS ARM64, format 134 and [format 135](dotnet-calls-v135.jsonl)
+indexed the same three files per project. For C# and VB.NET separately,
+134 found 1/3 and 135 found 3/3 in each layout, with no extras. Both
+CodeGraph pins found 3/3. Only these two languages changed across
+[80 panel rows](breadth-v135.csv).
+
+### Separate compiler controls
+
+Roslyn from .NET SDK 8.0.416 compiled two small libraries per language.
+The [IL trace](dotnet-il.out) records call and callvirt targets, not
+execution. A virtual call's declaration is not its runtime destination.
+
+| Source + matching Rates file | Static calls recovered | Other compiler targets still missing |
+|---|---:|---|
+| Cart.cs | 4/4 | IPrice.Fee × 1 |
+| Cart.vb | 4/4 | IPrice.Fee × 1 |
+| Hidden.cs | 0 expected, 0 added | IPrice.Fee × 3, Provider.Fee × 1 |
+| Hidden.vb | 0 expected, 0 added | IPrice.Fee × 2 |
+
+Format 134 missed all eight static calls. Format 135 matched all eight,
+not all sixteen call instructions. Both repeated calls in each Twice
+method survived. Capturing a method value did not count as a call.
+Seven mixed-language edit states and four upgrades matched fresh graphs.
+
+The first worker passed the panel but promoted four escaped local
+receivers to static calls. It also lost six Razor containment edges
+and added two diagnostics. The apparent improvement to 703/693
+unresolved differences was a regression. The corrected worker
+retains all six exports byte for byte against 134, including the
+709/699 unresolved counts. [Decision and limits](../docs/adr/166.md).
+
+### Reproduction
+
+Use an absolute DOTNET_ROOT with SDK 8.0.416 and one .NET 8 reference
+pack. The [script](dotnet_il.sh) builds and loads only these checked-in
+fixtures in disposable storage. Do not substitute project assemblies.
+Use a fresh OUT directory and the pinned reference builds.
+
+```sh
+bash benchmarks/dotnet_il.sh > "$OUT/dotnet-il.out"
+diff benchmarks/dotnet-il.out "$OUT/dotnet-il.out"
+python3 -B benchmarks/dotnet_calls.py --archive "$ARCHIVE" --builds "$BUILDS" \
+  --node "$NODE24" --baseline-dir "$V134" --bin-dir "$V135" \
+  --evidence "$OUT/net" > "$OUT/net.jsonl"
+python3 -B tests/test_contracts.py -k test_dotnet_
+```
+
+Local evidence: `.build/dotnet135/evidence.json` (pair `second`).
+The first Quickcheck wrapper stopped before execution because a
+version substitution changed a digit in the expected archive hash.
+The corrected runs used the original pinned checksum.

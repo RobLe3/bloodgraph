@@ -483,3 +483,18 @@ from one, not a lead or a general OTP dispatch result.
 [ObjFPC units in format 134](../benchmarks/DEPTH.md#pascal-empty-argument-lists)
 matched three direct calls per layout against one for each CodeGraph
 pin. This comparison does not cover compiler search paths or includes.
+
+[C# and VB.NET in format 135](../benchmarks/DEPTH.md#c-and-vb-module-calls)
+match both pins at 3/3 panel calls per language and layout. The
+additional compiler fixtures still miss seven interface targets and
+one concrete instance target across the two languages.
+
+The separate upstream check from 3999e757dc to
+[49c638510b](https://github.com/colbymchenry/codegraph/commit/49c638510b1a8e42d0546fe7290b0af828f174c2)
+found two new changes: Swift tuple positions and unbraced C++ aliases.
+The latest release was still v1.6.7. The README lists C# and VB.NET;
+neither new change touches their standalone walkers. We reviewed the
+diff and tests and ran independent compiler examples on Bloodgraph
+134 and 135, not the new upstream executable. Both issues remain
+[open locally](BLOCKERS.md#swift-tuple--29--numeric-tuple-positions-look-like-named-callers).
+The benchmark pins have not changed.

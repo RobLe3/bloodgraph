@@ -98,6 +98,7 @@ stamp = hashlib.sha256(
     + receivers.read_bytes()
     + python_imports.read_bytes()
     + vb_return.read_bytes()
+    + (adapter.parent / "dotnet.rs").read_bytes()
     + Path(embedded_kernel.__file__).read_bytes()
     + adapter.read_bytes()
     + (adapter.parent / "ruby_append.rs").read_bytes()
@@ -569,6 +570,20 @@ if not marker.exists() or marker.read_text() != stamp:
         + "\n"
         + vb_return.read_text()
     )
+    for lang in ("csharp", "vbnet"):
+        walker = out / f"src/{lang}.rs"
+        source = walker.read_text()
+        is_vb = "true" if lang == "vbnet" else "false"
+        for before, after in (
+            ("pub struct Walker<'t> {", "pub struct Walker<'t> {\n    bg_net: bool,"),
+            ("    let mut w = Walker {", "    let mut w = Walker {\n        bg_net: false,"),
+            ("    w.visit_node(root);", "    w.bg_net = w.bg_net_file(root, file_path);\n    w.visit_node(root);"),
+            (scope_start, f"self.bg_net_method(node, row, {is_vb});\n        " + scope_start),
+        ):
+            if source.count(before) != 1:
+                raise SystemExit(f"unexpected {lang} method walker")
+            source = source.replace(before, after)
+        walker.write_text(source + "\n" + (adapter.parent / "dotnet.rs").read_text())
     lib = out / "src/lib.rs"
     s = lib.read_text()
 

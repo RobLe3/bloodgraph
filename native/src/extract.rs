@@ -426,7 +426,9 @@ fn decode(
         {
             return Err("invalid reference flags".into());
         }
-        let kind = if (175..=179).contains(&r[4])
+        let kind = if (173..=174).contains(&r[4]) && matches!(language(path), Some("csharp" | "vbnet")) {
+            ["net_member", "net_call"][(r[4] - 173) as usize]
+        } else if (175..=179).contains(&r[4])
             && matches!(language(path), Some("kotlin" | "scala"))
         {
             ["jvm_field", "jvm_field_call", "jvm_owner", "jvm_member", "jvm_call"][(r[4] - 175) as usize]

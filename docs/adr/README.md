@@ -165,3 +165,4 @@
 - [163 Resolve F# named modules in declaration order](163.md)
 - [164 Resolve literal Erlang calls by module, function and arity](164.md)
 - [165 Distinguish Pascal mode selection from conditional declarations](165.md)
+- [166 Resolve standalone .NET calls without changing Razor extraction](166.md)

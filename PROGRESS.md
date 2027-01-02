@@ -2,6 +2,30 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## C# and VB.NET calls — format 135
+
+[Both layouts](benchmarks/QUICKCHECK.md) now have 37/40 complete
+projects, 114/120 exact calls and 40/40 complete symbol sets. Swift,
+Solidity and R still miss two calls each. Both .NET panels matched
+both CodeGraph pins at 3/3. No prior panel answer was lost.
+
+[Compiler evidence](benchmarks/DEPTH.md#c-and-vb-module-calls) confirms
+8/8 static calls, but eight instance targets are missing. The first
+worker also misbound four escaped receivers and lost six Razor edges.
+The corrected worker restored the previous depth exports, with 709/699
+unresolved and six unsupported per pin. Seven edit states and four
+upgrades matched clean rebuilds. The worker grew by 91,488 bytes.
+It passed 216 contracts, 51 routing tests, 492 SDK opens, 984 live
+reads and both 1,500-call Python controls.
+
+Offline `make test` passed (216 contracts and 197 benchmark tests).
+The launchers matched, but the measured worker `bfa3fe9a144a` and
+suite worker `427e853ef142` differed. Browser and Codex CLI integration
+were not exercised. This is not distribution qualification.
+Local evidence: `.build/dotnet135/evidence.json`. A separate [upstream
+check](docs/PARITY.md) reproduced Swift tuple and C++ linkage problems
+on both formats. Neither is a new regression in 135.
+
 ## Pascal empty calls — format 134
 
 [Both layouts](benchmarks/QUICKCHECK.md) now have 35/40 complete

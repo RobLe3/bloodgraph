@@ -3557,6 +3557,101 @@ function ask {
             cli(self.root, "index")
             self.assertEqual(graph, canonical(self.root), stage)
 
+    def test_dotnet_escaped_bindings_still_shadow_type_names(self):
+        tree = Path(__file__).parent / "fixtures/dotnet"
+        for name in ("Rates.cs", "Hidden.cs", "Rates.vb", "Hidden.vb"):
+            self.put(name, (tree / name).read_text())
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        self.assertFalse(any(f[3] for f in graph["files"]))
+        self.assertFalse([e for e in graph["edges"] if e[3] == "calls"])
+
+    def test_dotnet_razor_embedded_methods_keep_component_ownership(self):
+        self.put("Cart.razor", "@code { public int Get() { return Rates.Fee(); } }\n")
+        self.put("Order.cshtml", "@functions { public int Get() { return Rates.Fee(); } }\n")
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        self.assertFalse(any(f[3] for f in graph["files"]))
+        self.assertCountEqual([r[4] for r in graph["symbols"] if r[2] == "method"],
+                              ["Cart::Get", "Order::Get"])
+        self.assertFalse([r for r in graph["refs"] if r[3].startswith("net_")])
+
+    def test_dotnet_static_members_share_namespace_not_language_or_directory(self):
+        tree = Path(__file__).parent / "fixtures/dotnet"
+        for ext in ("cs", "vb"):
+            for name in ("Cart", "Rates"):
+                self.put(f"{name}.{ext}", (tree / f"{name}.{ext}").read_text())
+            self.put(f"sub/Rates.{ext}", (tree / f"Rates.{ext}").read_text())
+        for stage in range(7):
+            for ext in ("cs", "vb"):
+                provider = (tree / f"Rates.{ext}").read_text()
+                if stage == 1:
+                    provider = provider.replace("public static int Fee", "private static int Fee")
+                    provider = provider.replace("Public Function Fee", "Private Function Fee")
+                elif stage == 2:
+                    provider = provider.replace("Billing", "Different")
+                elif stage == 3:
+                    provider = provider.replace("Fee()", "fee()")
+                elif stage == 4:
+                    self.put(f"Conflict.{ext}", provider.replace("Tax", "Other"))
+                elif stage == 5:
+                    (self.root / f"Conflict.{ext}").unlink()
+                    provider = provider.replace("Fee()", "Fee(int x)" if ext == "cs" else
+                                                "Fee(ByVal x As Integer)")
+                self.put(f"Rates.{ext}", provider)
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            self.assertFalse(any(f[3] for f in graph["files"]))
+            sym = {r[0]: (r[1], r[4]) for r in graph["symbols"]}
+            expected = []
+            for ext, total, twice in [("cs", 3, 4), ("vb", 4, 7)]:
+                if stage in (2, 4):
+                    continue
+                def call(owner, name, line):
+                    return (f"Cart.{ext}", "Billing::Cart::" + owner,
+                            f"Rates.{ext}", "Billing::Rates::" + name, line)
+                expected.append(call("Total", "Tax", total))
+                if stage in (0, 6) or (stage == 3 and ext == "vb"):
+                    name = "fee" if stage == 3 else "Fee"
+                    expected.append(call("Total", name, total))
+                    expected += [call("Twice", name, twice)] * 2
+            self.assertCountEqual([(*sym[a], *sym[b], line) for _, a, b, k, line, _ in
+                                   graph["edges"] if k == "calls"], expected, stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_dotnet_receiver_shadowing_alias_and_instance_block_static_binding(self):
+        self.put("Store.cs", """public class Store {
+    public static int Read() => 3;
+    public int Open() => 2;
+}""")
+        self.put("Api.cs", """public class Api {
+    public static int Good() => Store.Read();
+    public static int Wrong() => Store.Open();
+    public static int Local() { var Store = new Other(); return Store.Read(); }
+    public static int WrongCase() => store.Read();
+}""")
+        self.put("Alias.cs", "using Store = Other; public class Alias { public int Get() => Store.Read(); }")
+        self.put("Field.cs", "public class Field { Other Store; public int Get() => Store.Read(); }")
+        self.put("Main.vb", """Public Module Main
+    Public Function Read() As Integer
+        Dim Store As Other
+        Return Store.Read()
+    End Function
+End Module
+""")
+        self.put("Store.vb", """Public Module Store
+    Public Function Read() As Integer
+        Return 7
+    End Function
+End Module
+""")
+        cli(self.root, "index")
+        graph = canonical(self.root)
+        sym = {r[0]: (r[1], r[4]) for r in graph["symbols"]}
+        self.assertEqual([(sym[a], sym[b]) for _, a, b, k, _, _ in graph["edges"] if k == "calls"],
+                         [(("Api.cs", "Api::Good"), ("Store.cs", "Store::Read"))])
+
     def test_pascal_mode_objfpc_unit_visibility(self):
         tree = Path(__file__).parent / "fixtures/pascal/mode"
         rates = (tree / "rates.pas").read_text()

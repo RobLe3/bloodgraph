@@ -738,12 +738,12 @@ Fortran, F#, Tcl, Perl, Elixir or Bash. This set extends beyond the
 before assigning causes. Require at least 39/40 complete symbol sets and
 29/40 complete projects per layout, including the negative controls.
 
-**Format 134:** [40/40 full symbol sets and 35/40 complete
+**Format 135:** [40/40 full symbol sets and 37/40 complete
 projects](../benchmarks/QUICKCHECK.md) in both layouts. Both floors pass.
 No project in this panel lacks an expected definition.
-C#, Swift, Visual Basic .NET, Solidity and R have all
-eight expected symbols but miss both external calls. Keep these five
-resolution problems separate from discovery. [Per-project results](../benchmarks/breadth-v134.csv).
+Swift, Solidity and R have all
+eight expected symbols but miss both external calls. Keep these three
+resolution problems separate from discovery. [Per-project results](../benchmarks/breadth-v135.csv).
 
 ### PY-ALIAS-WRITE · #29 · assigned imports disappear
 
@@ -1176,8 +1176,9 @@ reproduction and raw facts: `.build/fsharp132/inspect3.sh` and
   restores both sites by checking explicit exports and arity. The
   separate compiler fixture matches 5/5 direct calls without promoting
   a capture. Preprocessing and runtime dispatch remain open.
-- C# and VB.NET: check type or module ownership, static visibility,
-  project boundaries and case rules with compiler evidence.
+- C# and VB.NET: [format 135](../benchmarks/DEPTH.md#c-and-vb-module-calls)
+  restores both static sites per language. See NET-RECEIVER below
+  for missing instance targets and unresolved compilation boundaries.
 - Pascal: [format 134](../benchmarks/DEPTH.md#pascal-empty-argument-lists)
   restores both sites. On macOS ARM64, d594184 dropped all four
   orders-unit calls. The mode-only fix found 1/4 and still missed
@@ -1208,3 +1209,57 @@ For this audit only, normal SQLite connections read disposable test
 indexes. Retain the failed probes and require successful cold read-only
 access before relying on this Python configuration for live diagnostics.
 Local controls: `.build/fsharp132/{readonly,rocheck,single}.sh`.
+
+### NET-RECEIVER · #29 · unresolved .NET instance targets
+
+On macOS ARM64, index [Cart and Rates](../tests/fixtures/dotnet) for
+one language, then replace Cart with Hidden. Compare the direct and
+virtual calls with the [Roslyn trace](../benchmarks/DEPTH.md#c-and-vb-module-calls).
+Format 134 missed all eight static targets. The first 135 worker
+recovered them but treated four escaped identifiers as static
+receivers. The corrected 135 worker preserves the eight static
+calls and removes those four false positives. It still omits seven
+interface destinations and one concrete instance destination. The
+resolver currently records shadowing but not the binding's type.
+
+Keep open: preserve all static and capture controls, bind the seven
+contracts separately from concrete implementations, and recover the
+one Provider call without inventing dispatch. Require matching clean
+and incremental results across parameter and local type changes.
+Separate project membership, overloads and conditional compilation
+remain unverified. Empty caller sets are not evidence of disuse.
+
+### NET-RAZOR · #31 · embedded reader regression in rejected worker
+
+On macOS ARM64, the first 135 worker failed both embedded cases in
+`test_dotnet_razor_embedded_methods_keep_component_ownership` with
+`bad ref`. Private standalone C# tags leaked into the Razor decoder,
+dropping six relationships in the depth comparison. The corrected
+worker emits these tags only for standalone source files. Both
+component methods and all six depth exports match format 134.
+Retain this regression check on future walker changes. This does
+not establish full Razor parity.
+
+### SWIFT-TUPLE · #29 · numeric tuple positions look like named callers
+
+On ARM64 macOS in formats 134 and 135, index [slots.swift](../benchmarks/fixtures/upstream135/slots.swift)
+and inspect the call references on lines 5 and 6. Swift 6.4.4 identifies
+tuple element expressions 0 and 1. Bloodgraph also records `.0` and
+`(operations().1)` as named calls. These did not become resolved edges,
+but pollute unresolved-call evidence. Suppress numeric tuple positions
+at extraction, including parenthesized positions, without dropping the
+two operations calls, two input calls or ordinary chained methods. Require
+sync and rebuild agreement. Compare upstream c86583da0a separately.
+
+### CPP-LINKAGE-ALIAS · #31 · lost or misclassified C++ aliases
+
+On the same versions and host, index [aliases.cpp](../benchmarks/fixtures/upstream135/aliases.cpp).
+Apple Clang 21 recognizes Ticket and Counter as aliases. Bloodgraph
+loses Ticket and calls Counter a variable. Normal remains a type alias.
+The unbraced language-linkage form is the distinguishing input.
+Both files above index without diagnostics. Check the preparse path
+against upstream 49c638510b. Require three aliases at their original
+positions, no false variable, unchanged function extraction, and
+negative cases for macros, strings, comments and lookalike names.
+Verify incremental edits against rebuilds. Local evidence for both
+findings: `.build/dotnet135/compat.log` and `compat/`.

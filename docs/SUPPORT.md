@@ -494,3 +494,10 @@ inherited calls and an initial ObjFPC mode declaration. Four 133→134
 upgrades matched rebuilds with both creation orders and LF or CRLF.
 Incompatible reads and downgrade writes were rejected. See the
 [compiler controls](../benchmarks/DEPTH.md#pascal-empty-argument-lists).
+
+**Format 135.** Experimental C# static and VB.NET module calls use
+sibling files, one language and a matching namespace. This is not
+MSBuild project evaluation. Four 134→135 upgrades matched rebuilds
+with both file creation orders and LF or CRLF. Old-format reads by
+135 and downgrade writes by 134 were refused. See the [independent
+compiler controls](../benchmarks/DEPTH.md#c-and-vb-module-calls).

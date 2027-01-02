@@ -410,3 +410,9 @@ Neither Erlang nor Node is required for this pass.
 mode directive from an unknown conditional. The existing resolver
 still owns unit visibility. It receives zero arguments for explicit
 empty calls, not for arbitrary identifiers.
+
+[Standalone .NET resolution](adr/166.md) shares an extraction adapter
+between C# and VB.NET. The writer groups sibling declarations by
+language and declared namespace before resolving qualified calls.
+Embedded C# stays with the Razor reader. No assembly is loaded at
+index time.
