@@ -3557,6 +3557,68 @@ function ask {
             cli(self.root, "index")
             self.assertEqual(graph, canonical(self.root), stage)
 
+    def test_fsharp_ordered_bindings_pipes_and_visibility(self):
+        tree = Path(__file__).parent / "fixtures/fsharp"
+        provider = (tree / "Fees.fs").read_text()
+        self.put("Cart.fs", (tree / "Cart.fs").read_text())
+        self.put("R.fs", "module R\nlet fee x = x - 20\n")
+        self.put("Other.fs", "module Other\nlet fee x = x + 5\n")
+        for stage, source in enumerate([
+            provider, provider.replace("let fee", "let private fee"),
+            provider.replace("Billing.Fees", "Renamed"), provider + "let invalid = (\n",
+            None, provider, provider,
+        ]):
+            if source is None:
+                (self.root / "Fees.fs").unlink()
+            else:
+                self.put("Fees.fs", source)
+            cart = (tree / "Cart.fs").read_text()
+            self.put("Cart.fs", cart.replace("R = Billing.Fees", "R = Other") if stage == 5 else cart)
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            self.assertEqual([f[0] for f in graph["files"] if f[3]], ["Fees.fs"] if stage == 3 else [])
+            sym = {r[0]: (r[1], r[3]) for r in graph["symbols"]}
+            expected = [("local", "Cart.fs", "baseRate", 5), ("total", "Cart.fs", "baseRate", 6)]
+            expected += [("twice", "Cart.fs", "baseRate", 7)] * 2
+            if stage not in (3, 4):
+                expected.append(("fee", "Fees.fs", "offset", 3))
+            if stage in (0, 1, 5, 6):
+                expected += [("total", "Fees.fs", "tax", 6), ("total", "Fees.fs", "combine", 6)]
+            if stage in (0, 5, 6):
+                expected.append(("baseRate", "Other.fs" if stage == 5 else "Fees.fs", "fee", 4))
+            self.assertCountEqual([(sym[a][1], *sym[b], line) for _, a, b, k, line, _ in
+                                   graph["edges"] if k == "calls"], expected, stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_fsharp_duplicate_modules_partial_application_and_value_reads(self):
+        fees = "module Prices\nlet price a b = a + b\nlet private hidden () = 8\n"
+        self.put("Prices.fs", fees)
+        self.put("Orders.fs", """module Orders
+open Prices
+let run x = price 1 x
+let wrong () = Prices.hidden ()
+let partial x = price x
+let value = Prices.price
+let callback f = List.map (fun price -> price 1 4) f
+let forward x = x |> price 3
+let price a b = a - b
+let local x = price x 1
+""")
+        for stage, duplicate in enumerate([False, True, False]):
+            self.put("alt/Prices.fs", fees if duplicate else fees.replace("Prices", "Other"))
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            self.assertFalse(any(f[3] for f in graph["files"]))
+            sym = {r[0]: (r[1], r[3]) for r in graph["symbols"]}
+            expected = [("local", "Orders.fs", "price")]
+            if not duplicate:
+                expected += [("run", "Prices.fs", "price"), ("forward", "Prices.fs", "price")]
+            self.assertCountEqual([(sym[a][1], *sym[b]) for _, a, b, k, _, _ in
+                                   graph["edges"] if k == "calls"], expected, stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
     def test_haskell_qualified_exports_and_shadowing(self):
         tree = Path(__file__).parent / "fixtures/haskell"
         source = (tree / "Billing/Rates.hs").read_text()

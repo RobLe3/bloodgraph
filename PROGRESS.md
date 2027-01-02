@@ -2,6 +2,33 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Experimental F# — format 132
+
+[Both layouts](benchmarks/QUICKCHECK.md) now have 40/40 full symbol
+sets, 33/40 complete projects and 106/120 exact calls. No previous
+positive was lost. Seven languages each miss two external calls:
+C#, Swift, Pascal, Erlang, Visual Basic .NET, Solidity and R.
+Prioritize these cross-file failures over further discovery work.
+Both breadth floors pass, but strict depth review still blocks release
+with 709/699 unresolved and six unsupported per pin.
+
+[F#](benchmarks/DEPTH.md#fsharp-module-calls) matched eight direct
+sites after correcting short aliases. Ten edit states and four upgrades
+matched rebuilds. The worker grew by 12,157,040 bytes. It passed 209
+contracts, 51 routing tests, 492 SDK opens, 984 live reads and both
+1,500-call Python controls.
+
+Offline `make test` passed (209 contracts and 188 benchmark tests).
+The launchers matched, but the measured worker `1d9c7ee4fead` and
+suite worker `22ae3d83f70e` differed. Browser and Codex CLI integration
+were not exercised. This is not distribution qualification.
+Local evidence: `.build/fsharp132/evidence.json`.
+
+A separate inspection of the seven incomplete projects found
+qualified references for all 14 missing calls. Next: verify Erlang
+module and arity binding, then C# and VB module visibility. See
+[the local findings](docs/BLOCKERS.md#breadth-link--29--qualified-references-without-edges).
+
 ## Experimental Haskell — format 131
 
 [Both layouts](benchmarks/QUICKCHECK.md) met the two breadth floors:

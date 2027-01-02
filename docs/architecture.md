@@ -395,3 +395,8 @@ Blood clients require no Julia runtime or package environment.
 binding from application shape. The worker stores source facts
 and resolves imports inside the graph transaction. GHC is used
 only for independent fixture checks.
+
+[F# resolution](adr/163.md) keeps earlier local declarations and
+module aliases in source order. The worker stores direct local calls
+with the file and resolves external targets in the graph transaction.
+Neither the compiler nor the .NET runtime ships with this adapter.

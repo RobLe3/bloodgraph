@@ -477,3 +477,8 @@ downgrade writes were refused.
 130→131 upgrades (two file orders and LF/CRLF) retained prior Python
 facts, added eight direct applications and matched clean rebuilds.
 Pre-upgrade reads and downgrade writes were refused.
+
+**Format 132.** Adds named F# file modules. Four isolated 131→132
+upgrades (LF and CRLF, both creation orders) added eight direct calls,
+preserved Python facts and matched rebuilds. Pre-upgrade reads and
+downgrade writes were refused. File creation order is not F# compile order.

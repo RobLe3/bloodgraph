@@ -1,6 +1,7 @@
 mod bash;
 pub(crate) mod elixir;
 pub(crate) mod fortran;
+pub(crate) mod fsharp;
 pub(crate) mod haskell;
 pub(crate) mod julia;
 pub(crate) mod zig;
@@ -95,7 +96,7 @@ impl Parsed {
 
     pub fn prepare(mut self, path: &str) -> Self {
         if let Ok(src) = &self.data {
-            if !matches!(self.lang, "blood" | "ocaml" | "tcl" | "perl" | "clojure" | "zig" | "fortran" | "elixir" | "julia" | "haskell" | "bash") {
+            if !matches!(self.lang, "blood" | "ocaml" | "tcl" | "perl" | "clojure" | "zig" | "fortran" | "elixir" | "julia" | "haskell" | "fsharp" | "bash") {
                 self.kernel = Some(extract(path, src, self.lang));
             }
         }
@@ -107,6 +108,9 @@ impl Parsed {
         let lang = self.lang;
         if lang == "bash" {
             return bash::store(db, path, &src);
+        }
+        if lang == "fsharp" {
+            return fsharp::store(db, path, &src);
         }
         if lang == "haskell" {
             return haskell::store(db, path, &src);

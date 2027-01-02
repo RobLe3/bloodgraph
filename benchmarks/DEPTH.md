@@ -2351,3 +2351,42 @@ python3 -B tests/test_contracts.py -k test_haskell_
 This is static binding evidence. No claim is made for runtime demand,
 operators, guards, do notation, package resolution or re-exports.
 Local evidence: `.build/haskell131/evidence.json` (pair `first`).
+
+## Fsharp module calls
+
+On macOS ARM64, [format 132](fsharp-calls-v132.jsonl) recovered
+3/3 expected calls per archived layout without extras. Neither
+131 nor either CodeGraph pin indexed these files. Only F# changed
+in the [80-row panel](breadth-v132.csv).
+
+The [trusted Cart fixture](../tests/fixtures/fsharp/Cart.fs) and
+[provider](../tests/fixtures/fsharp/Fees.fs) matched eight direct
+calls. The [.NET instruction trace](fsharp-trace.out) counts direct
+calls from the two module types only. It preserves two pipeline
+calls and excludes partial application, callback invocation and
+local closures. The first worker missed a short module abbreviation.
+Ten states now match rebuilds, including alias redirection with a
+decoy module, private declarations, duplicates and damaged input.
+
+Use the [macOS ARM64 .NET 8.0.416 SDK](https://builds.dotnet.microsoft.com/dotnet/Sdk/8.0.416/dotnet-sdk-8.0.416-osx-arm64.tar.gz)
+(SHA-512 `0ec6b51625e8c3238174e1b2e8759ce1d64c06688aee9680662ffe2cdd2b0898e8c81d25c9d134a8995fb53ab2c3431270087fb079cf327ba8045091fbf19614`).
+Use a new empty directory, isolated home and no network. Compile
+only these trusted files in the stated order, never reviewer projects.
+Use the archive and reference builds from the Haskell comparison.
+
+```sh
+cp -R tests/fixtures/fsharp "$OUT/src"
+cp benchmarks/fsharp_inspect.fsx "$OUT/src/inspect.fsx"
+fs="$DOTNET_ROOT/sdk/8.0.416/FSharp"
+(cd "$OUT/src" && "$DOTNET_ROOT/dotnet" "$fs/fsc.dll" --target:library --targetprofile:netcore \
+  --optimize- --out:Billing.dll Fees.fs Cart.fs && \
+  "$DOTNET_ROOT/dotnet" "$fs/fsi.dll" --exec inspect.fsx > trace.out)
+diff benchmarks/fsharp-trace.out "$OUT/src/trace.out"
+python3 -B benchmarks/fsharp_calls.py --archive "$ARCHIVE" --builds "$BUILDS" \
+  --node "$NODE24" --baseline-dir "$V131" --bin-dir "$V132" \
+  --evidence "$OUT/fsharp" > "$OUT/fsharp.jsonl"
+python3 -B tests/test_contracts.py -k test_fsharp_
+```
+
+This does not prove compile order or general project resolution.
+Local evidence: `.build/fsharp132/evidence.json` (pair `second`).

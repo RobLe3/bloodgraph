@@ -469,3 +469,9 @@ a speed comparison or a change to the 35-language ledger.
 linked 3/3 expected calls per layout without extras. Both CodeGraph
 pins indexed zero Haskell files. The [breadth floors](../benchmarks/QUICKCHECK.md)
 now pass, separately from CodeGraph language depth and speed.
+
+[F# in format 132](../benchmarks/DEPTH.md#fsharp-module-calls) matched
+all three direct calls per layout without extras. Both CodeGraph pins
+indexed zero files in that project. The [40-project panel](../benchmarks/QUICKCHECK.md)
+now has every expected definition. Fourteen external calls remain
+missing. Neither result settles the separate CodeGraph depth review.

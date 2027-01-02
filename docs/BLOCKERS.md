@@ -738,12 +738,12 @@ Fortran, F#, Tcl, Perl, Elixir or Bash. This set extends beyond the
 before assigning causes. Require at least 39/40 complete symbol sets and
 29/40 complete projects per layout, including the negative controls.
 
-**Format 131:** [39/40 full symbol sets and 32/40 complete
+**Format 132:** [40/40 full symbol sets and 33/40 complete
 projects](../benchmarks/QUICKCHECK.md) in both layouts. Both floors pass.
-F# is the only remaining zero-definition case.
+No project in this panel lacks an expected definition.
 C#, Swift, Pascal, Erlang, Visual Basic .NET, Solidity and R have all
 eight expected symbols but miss both external calls. Keep these seven
-resolution problems separate from discovery. [Per-project results](../benchmarks/breadth-v131.csv).
+resolution problems separate from discovery. [Per-project results](../benchmarks/breadth-v132.csv).
 
 ### PY-ALIAS-WRITE · #29 · assigned imports disappear
 
@@ -1147,3 +1147,57 @@ the partial application or the four local shadows, and no guessed
 provider on conflict. [The fixture](../benchmarks/DEPTH.md#haskell-module-calls)
 passes, including nine edit states compared with clean rebuilds.
 Package identity, re-exports, operators and complex bindings remain open.
+
+### FS-ALIAS · #29 · missing F# modules and short abbreviations
+
+On macOS ARM64, 26ac2ad ignored both [F# files](../tests/fixtures/fsharp/Cart.fs).
+The first 132 worker resolved eight direct calls but lost the target
+after changing `module R = Billing.Fees` to `module R = Other`.
+The parser classified the short form as a module definition. An
+unrelated R could then receive the call. Accept the single-name
+abbreviation shape separately. Require an exact retarget despite
+the R decoy and no private, partial, dynamic or duplicate-provider
+targets. [Ten states](../benchmarks/DEPTH.md#fsharp-module-calls)
+matched clean rebuilds. Project membership, compile order and nested
+modules remain unverified outside the controlled fixtures.
+
+### BREADTH-LINK · #29 · qualified references without edges
+
+On macOS ARM64 with the measured format 132 pair, index the seven
+incomplete projects in the [duplicate layout](../benchmarks/breadth-v132.csv).
+Each has three indexed files, no diagnostics and one local call edge.
+The two external sites are present as qualified call references in
+each database. None became edges. Discovery alone cannot fix this.
+Inspect ownership and visibility before making any change. Local
+reproduction and raw facts: `.build/fsharp132/inspect3.sh` and
+`inspect3/results.json`.
+
+- Erlang: match module, exported function and arity. Preserve captures
+  as references rather than invocations.
+- C# and VB.NET: check type or module ownership, static visibility,
+  project boundaries and case rules with compiler evidence.
+- Pascal: verify the named unit is in scope and the procedure is
+  reachable through its interface.
+- Solidity: verify named imports, relative paths and library visibility.
+- R: prove which environment received the sourced functions without
+  evaluating workspace code.
+- Swift: require same-module evidence and keep the no-manifest case
+  separate. Do not join unrelated same-named types.
+
+Require both external calls with correct owners, no false targets,
+preserved local and noncall controls and rebuild-equivalent edits
+per supported case. Keep ambiguous project boundaries unresolved.
+
+### PY-WAL-READ · diagnostic tooling · cold SQLite reads
+
+On macOS ARM64 with Python SQLite 3.54.0, an initial URI mode=ro
+inspection of a closed WAL database without sidecars returned
+SQLITE_CANTOPEN. Two unrelated plain SQLite controls reproduced
+the failure after copying their checkpointed database alone. Native
+status and Node 24 read-only SQLite access succeeded on fresh indexes.
+This is not evidence that SDK-OPEN regressed. Never infer missing
+relationships from an open failure or bypass live consistency checks.
+For this audit only, normal SQLite connections read disposable test
+indexes. Retain the failed probes and require successful cold read-only
+access before relying on this Python configuration for live diagnostics.
+Local controls: `.build/fsharp132/{readonly,rocheck,single}.sh`.
