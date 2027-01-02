@@ -1,15 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 438" width="1240" height="438" role="img" aria-labelledby="title description">
   <title id="title">Bloodgraph</title>
   <desc id="description">Local code intelligence for AI coding agents. A call graph forms a drop of blood. Light follows a path through the graph.</desc>
-  <style>
-    .links { fill:none; stroke:#ed1036; stroke-width:3; stroke-linejoin:round }
-    .hollow { fill:#120c0d; stroke:#ed1036; stroke-width:3 }
-    .trace { visibility:hidden }
-    @media (prefers-reduced-motion: no-preference) {
-      .trace { visibility:visible; stroke-dasharray:70 680; stroke-dashoffset:70; animation:trace 4.6s ease-in-out 1 }
-      @keyframes trace { 0%,8% {stroke-dashoffset:70} 95%,100% {stroke-dashoffset:-650} }
-    }
-  </style>
+  <style>@media (prefers-reduced-motion: reduce) { .motion { display: none } }</style>
   <rect width="1240" height="438" fill="#120c0d"/>
   <!-- Drawn letterforms keep the wordmark independent of installed fonts. -->
   <g transform="translate(52 120) scale(1.37 1.4)" fill="#ed1036" fill-rule="evenodd">
@@ -26,19 +18,30 @@
   </g>
   <text x="52" y="311" font-family="Arial, Helvetica, sans-serif" font-size="35" textLength="720" lengthAdjust="spacingAndGlyphs" fill="#c6c5ca">Local code intelligence for AI coding agents</text>
   <g transform="translate(1010 34)" fill="#ed1036">
-    <g class="links">
+    <g class="links" fill="none" stroke="#ed1036" stroke-width="3" stroke-linejoin="round">
       <path d="M0 0L-64 104L-81 137M-64 104L-57 141L-45 171M-57 141L-94 171L-117 214M-94 171L-77 213L-74 251M-77 213L-117 251L-114 289M-117 251L-93 304L-72 333"/>
       <path d="M0 0L37 56L60 95L86 137M60 95L56 137L47 160M56 137L95 171L119 214M95 171L68 195M95 171V224L77 271M95 224L117 255L103 301L71 332L72 296L33 272"/>
       <path d="M0 0V228L-32 245L-67 278M-32 245V276L-56 309L-48 344L0 352L44 345L36 320L33 272L0 228M-32 276L-10 320L0 352L36 320M33 272L12 304"/>
       <path d="M-28 116L0 78L23 115M0 150L-28 186L-46 215M-28 186L-22 215M0 150L41 203L32 239M41 203L63 242"/>
     </g>
-    <path class="trace" fill="none" stroke="#ffe0de" stroke-width="4" stroke-linecap="round" d="M0 0L37 56L60 95L56 137L95 171V224L117 255L103 301L71 332L72 296L33 272L36 320L0 352"/>
     <circle r="8"/><circle cy="78" r="9"/><circle cy="150" r="12"/><circle cy="228" r="9"/><circle cy="352" r="12"/>
     <circle cx="-94" cy="171" r="8"/><circle cx="-117" cy="251" r="9"/><circle cx="95" cy="171" r="9"/>
-    <g class="hollow">
+    <g class="hollow" fill="#120c0d" stroke="#ed1036" stroke-width="3">
       <circle cx="-64" cy="104" r="7"/><circle cx="-77" cy="213" r="7"/><circle cx="-93" cy="304" r="7"/>
       <circle cx="60" cy="95" r="7"/><circle cx="95" cy="224" r="7"/><circle cx="103" cy="301" r="7"/><circle cx="33" cy="272" r="7"/>
     </g>
     <path stroke="#ed1036" stroke-linecap="round" stroke-width="11" d="M-81 137h0M-57 141h0M-45 171h0M-117 214h0M-74 251h0M-114 289h0M-72 333h0M37 56h0M86 137h0M56 137h0M47 160h0M119 214h0M68 195h0M77 271h0M117 255h0M71 332h0M72 296h0M-32 245h0M-67 278h0M-32 276h0M-56 309h0M-48 344h0M44 345h0M36 320h0M-10 320h0M12 304h0M-28 116h0M23 115h0M-28 186h0M-46 215h0M-22 215h0M41 203h0M32 239h0M63 242h0"/>
+    <g class="motion" fill="none" stroke-linecap="round">
+      <path d="M0 0L37 56L60 95L56 137L95 171V224L117 255L103 301L71 332L72 296L33 272L36 320L0 352" stroke="#ffd4dc" stroke-width="4" stroke-dasharray="52 548" stroke-dashoffset="52">
+        <animate attributeName="stroke-dashoffset" from="52" to="-548" dur="4s" repeatCount="indefinite"/>
+      </path>
+      <path d="M0 0V228L-32 245V276L-10 320L0 352" stroke="#ff879f" stroke-width="5" stroke-dasharray="38 402" stroke-dashoffset="38">
+        <animate attributeName="stroke-dashoffset" from="38" to="-402" dur="3s" repeatCount="indefinite"/>
+      </path>
+      <circle cy="150" r="13" stroke="#ff647f" stroke-width="3" opacity="0">
+        <animate attributeName="r" values="13;29;13" dur="3s" repeatCount="indefinite"/>
+        <animate attributeName="opacity" values="0;0.95;0;0" keyTimes="0;0.2;0.5;1" dur="3s" repeatCount="indefinite"/>
+      </circle>
+    </g>
   </g>
 </svg>

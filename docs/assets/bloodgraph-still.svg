@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 438" width="1240" height="438" role="img" aria-labelledby="title description">
+  <title id="title">Bloodgraph</title>
+  <desc id="description">Local code intelligence for AI coding agents. A call graph forms a drop of blood.</desc>
+  <rect width="1240" height="438" fill="#120c0d"/>
+  <!-- Drawn letterforms keep the wordmark independent of installed fonts. -->
+  <g transform="translate(52 120) scale(1.37 1.4)" fill="#ed1036" fill-rule="evenodd">
+    <path d="M0 0H30Q49 0 49 17V34Q49 44 39 47Q50 49 50 61V82Q50 100 31 100H0ZM21 16V39H24Q28 39 28 34V21Q28 16 24 16ZM21 55V84H24Q29 84 29 79V60Q29 55 24 55Z"/>
+    <path d="M54 0H76V80H94V100H54Z"/>
+    <path id="o" d="M97 20Q97 -1 119 -1H125Q147 -1 147 20V80Q147 101 125 101H119Q97 101 97 80ZM118 21V79Q118 84 122 84T126 79V21Q126 16 122 16T118 21Z"/>
+    <use href="#o" x="54"/>
+    <path d="M205 0H234Q255 0 255 20V80Q255 100 234 100H205ZM226 17V83H229Q234 83 234 77V23Q234 17 229 17Z"/>
+    <path d="M310 37H289V22Q289 16 285 16T281 22V78Q281 84 285 84T289 78V60H284V44H310V100H297L295 93Q290 101 279 101Q259 101 259 80V20Q259 -1 282 -1H287Q310 -1 310 20Z"/>
+    <path d="M314 0H344Q364 0 364 18V34Q364 46 354 49Q364 51 364 63V100H343V64Q343 58 338 58H335V100H314ZM335 17V41H338Q343 41 343 36V22Q343 17 338 17Z"/>
+    <path d="M367 100L378 0H411L422 100H400L399 81H390L389 100ZM391 63H398L395 19H394Z"/>
+    <path d="M425 0H455Q475 0 475 18V47Q475 65 455 65H446V100H425ZM446 17V48H449Q454 48 454 43V22Q454 17 449 17Z"/>
+    <path d="M479 0H500V37H509V0H530V100H509V58H500V100H479Z"/>
+  </g>
+  <text x="52" y="311" font-family="Arial, Helvetica, sans-serif" font-size="35" textLength="720" lengthAdjust="spacingAndGlyphs" fill="#c6c5ca">Local code intelligence for AI coding agents</text>
+  <g transform="translate(1010 34)" fill="#ed1036">
+    <g class="links" fill="none" stroke="#ed1036" stroke-width="3" stroke-linejoin="round">
+      <path d="M0 0L-64 104L-81 137M-64 104L-57 141L-45 171M-57 141L-94 171L-117 214M-94 171L-77 213L-74 251M-77 213L-117 251L-114 289M-117 251L-93 304L-72 333"/>
+      <path d="M0 0L37 56L60 95L86 137M60 95L56 137L47 160M56 137L95 171L119 214M95 171L68 195M95 171V224L77 271M95 224L117 255L103 301L71 332L72 296L33 272"/>
+      <path d="M0 0V228L-32 245L-67 278M-32 245V276L-56 309L-48 344L0 352L44 345L36 320L33 272L0 228M-32 276L-10 320L0 352L36 320M33 272L12 304"/>
+      <path d="M-28 116L0 78L23 115M0 150L-28 186L-46 215M-28 186L-22 215M0 150L41 203L32 239M41 203L63 242"/>
+    </g>
+    <circle r="8"/><circle cy="78" r="9"/><circle cy="150" r="12"/><circle cy="228" r="9"/><circle cy="352" r="12"/>
+    <circle cx="-94" cy="171" r="8"/><circle cx="-117" cy="251" r="9"/><circle cx="95" cy="171" r="9"/>
+    <g class="hollow" fill="#120c0d" stroke="#ed1036" stroke-width="3">
+      <circle cx="-64" cy="104" r="7"/><circle cx="-77" cy="213" r="7"/><circle cx="-93" cy="304" r="7"/>
+      <circle cx="60" cy="95" r="7"/><circle cx="95" cy="224" r="7"/><circle cx="103" cy="301" r="7"/><circle cx="33" cy="272" r="7"/>
+    </g>
+    <path stroke="#ed1036" stroke-linecap="round" stroke-width="11" d="M-81 137h0M-57 141h0M-45 171h0M-117 214h0M-74 251h0M-114 289h0M-72 333h0M37 56h0M86 137h0M56 137h0M47 160h0M119 214h0M68 195h0M77 271h0M117 255h0M71 332h0M72 296h0M-32 245h0M-67 278h0M-32 276h0M-56 309h0M-48 344h0M44 345h0M36 320h0M-10 320h0M12 304h0M-28 116h0M23 115h0M-28 186h0M-46 215h0M-22 215h0M41 203h0M32 239h0M63 242h0"/>
+  </g>
+</svg>

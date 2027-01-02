@@ -1,6 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1040" height="334" viewBox="0 0 1040 334" role="img" aria-labelledby="title description">
   <title id="title">Launch measurements on Linux: 1,233 JavaScript and TypeScript files</title>
   <desc id="description">Historical results, lower is better. Each metric has a separate linear scale from zero. The table below provides all nine values.</desc>
+  <style>@media (prefers-reduced-motion: reduce) { .motion { display: none } }</style>
   <rect width="1040" height="334" fill="#120c0d"/>
   <g font-family="Arial, Helvetica, sans-serif" fill="#f3edef">
     <g font-weight="bold" font-size="21">
@@ -32,5 +33,14 @@
     <path stroke="#342427" d="M290 153h200M540 153h200M790 153h200M290 225h200M540 225h200M790 225h200M290 297h200M540 297h200M790 297h200"/>
     <path stroke="#ed1036" d="M290 153h11.09M540 153h16.75M790 153h39.19"/>
     <path stroke="#bcaeb2" d="M290 225h26.59M540 225h37.74M790 225h200M290 297h200M540 297h200M790 297h190.46"/>
+  </g>
+  <!-- Only the highlight moves. Bar lengths always represent the original data. -->
+  <g class="motion" fill="none" stroke-width="8">
+    <path stroke="#ff99ab" d="M290 153h11.09M540 153h16.75M790 153h39.19" opacity="0">
+      <animate attributeName="opacity" values="0;0.95;0;0" keyTimes="0;0.17;0.4;1" dur="4s" repeatCount="indefinite"/>
+    </path>
+    <path stroke="#ffe8ec" d="M290 225h26.59M540 225h37.74M790 225h200M290 297h200M540 297h200M790 297h190.46" stroke-dasharray="32 217" stroke-dashoffset="32">
+      <animate attributeName="stroke-dashoffset" from="32" to="-217" dur="4s" repeatCount="indefinite"/>
+    </path>
   </g>
 </svg>

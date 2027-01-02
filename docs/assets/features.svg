@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1040" height="340" viewBox="0 0 1040 340" role="img" aria-labelledby="title description">
   <title id="title">Bloodgraph development highlights</title>
-  <desc id="description">Inspect call paths, trace impact and send context over MCP. Recent work resolves Java parameterized receivers, C++ qualifiers and Objective-C++ pointer calls.</desc>
+  <desc id="description">Inspect call paths, trace impact and send context over MCP. Recent work resolves Java local and nested types, C++ qualifiers and Objective-C++ pointer calls.</desc>
   <rect width="1040" height="340" fill="#120c0d"/>
   <g stroke="#45292e" fill="none">
     <path d="M37 69H1003M37 194H1003M361 89V301M688 89V301"/>
@@ -27,7 +27,7 @@
       <text x="38" y="148">Follow callers, callees and<tspan x="38" dy="24">paths between symbols.</tspan></text>
       <text x="390" y="148">Find upstream callers and<tspan x="390" dy="24">potentially affected tests.</tspan></text>
       <text x="717" y="148">Query a local index over MCP<tspan x="717" dy="24">without a Node runtime.</tspan></text>
-      <text x="38" y="276">Resolve record accessors<tspan x="38" dy="24">and generic receivers.</tspan></text>
+      <text x="38" y="276">Trace local records and<tspan x="38" dy="24">nested Java types.</tspan></text>
       <text x="390" y="276">Follow qualified calls to<tspan x="390" dy="24">their declarations.</tspan></text>
       <text x="717" y="276">Trace pointer calls back to<tspan x="717" dy="24">the method that made them.</tspan></text>
     </g>
