@@ -2,6 +2,22 @@
 
 [Release tracker #26](https://github.com/RobLe3/bloodgraph/issues/26) remains open. The read-only review on 2027-01-01 found 14 open children and one closed (#39). Only [verified development checkpoint pushes](../GOAL.md#make-each-verified-format-available-for-benchmarking) are authorized. Do not change remote issues. The IDs below are local drafts, not GitHub numbers. Check for duplicates and use the [production gap template](../.github/ISSUE_TEMPLATE/production-gap.md) after authorization. Keep CodeGraph primary. Do not start a live pilot on the strength of these diagnostics.
 
+## CPP-CTOR · missing constructor calls · #29
+
+The Linux format 146 review reported missing constructors. On macOS
+ARM64, run the [constructor checks](../benchmarks/DEPTH.md#cpp-constructor-bodies)
+with 146 revision 8 and 147. The former found 0/11 body targets on the
+local fixture. A class reference or a declaration cannot tell a caller
+which overload it depends on. Syntax alone also confused a macro and a
+free function with constructors in the first attempted fix.
+
+Format 147 requires a unique visible matching body and rejects those
+collisions. All 11 local and 19 review targets matched Clang, with no
+constructor edges in the abstention fixture. Keep this control and
+require exact site counts, no extra targets and rebuild equivalence for
+future extensions. Cross-file definitions, conversions and complex
+templates remain open. Empty results cannot establish non-use.
+
 ## KERNEL-PIN · build evidence · #35
 
 The first format 146 scheduling diagnostics on macOS ARM64 reused

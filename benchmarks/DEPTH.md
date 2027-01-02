@@ -12,7 +12,7 @@ python3 benchmarks/dispatch_sites.py --node "$NODE24" --diagnose
 
 All inputs live in disposable copies. No downloaded project is run. Read the CSV values: successful execution means the audit ran, not that parity passed.
 
-[Latest matrix (v146)](#java-static-field-receivers) · [Depth review (v110)](#pascal-explicit-calls) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
+[Latest matrix (v147)](#cpp-constructor-bodies) · [Depth review (v110)](#pascal-explicit-calls) · [Diagnostics and review (v56)](#rust-site-review-v56) · [Dispatch (v39)](#typed-dispatch-v39) · [Graph and diagnostics (v41)](#local-relationships-v41)
 
 ## Three different questions
 
@@ -3036,3 +3036,44 @@ changes both ways against clean rebuilds, including Python coverage.
 Run `python3 -B benchmarks/diagnostic_recovery.py --node "$NODE24" --oracle "$BUILDS/development" --release-dist "$BUILDS/release/dist" --bin-dir dist`
 with the pinned release CLI on PATH. Local failed and accepted runs:
 `.build/diagnostics146/`.
+
+## CPP constructor bodies
+
+Format 147, macOS ARM64. Each match requires the caller, call line,
+qualified constructor body and definition line, counting repetitions.
+Clang C++17 supplied the selected signatures. Format 146 revision 8
+found none of the expected constructor targets.
+
+| Control | 146 r8 | 147 |
+|---|---:|---:|
+| Review: single Fare | 0/3 | 3/3 |
+| Review: int/double overloads | 0/6 | 6/6 |
+| Review: corrected Widget and Box | 0/10 | 10/10 |
+| Independent local fixture | 0/11 | 11/11 |
+
+[Review site records](cpp-review-v147.jsonl) include the local positive
+control once; [local results](cpp-local-v147.jsonl) also include the
+abstention fixture. The first attempt mistook a macro and a free
+function for constructors. The corrected build emitted no constructor
+edges on [shadows.cpp](fixtures/cpp147/shadows.cpp). This fixture also
+includes real but unsupported constructions with defaults or unknown
+arguments. Abstention is intentional, not evidence that no call exists.
+
+Run with Clang and a built binary pair, or use the [portable ZIP](portable/README.md):
+
+```sh
+python3 -B benchmarks/cpp_constructors.py --bin-dir dist
+```
+
+LF and CRLF upgrades from 146 matched fresh indexes. Changing an int
+argument to double redirected the call to the other body. That edit,
+removal and restoration matched six clean rebuilds across both layouts.
+Existing qualified C++ and Objective-C++ controls retained 3/3 and 4/4.
+[ADR 183](../docs/adr/183.md) describes the scope.
+
+The [211-file matrix](depth-v147.csv) gained one shared call per pin
+in `torture-macros-ctors.cpp` (line 37 to 33), with no new unmatched
+endpoints. That source differs from the corrected Clang fixture. Strict
+review still fails: 695/685 unresolved against release/development,
+six unsupported per pin, 32/35 families differing and 25 files with
+Bloodgraph diagnostics. No timing comparison.

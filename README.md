@@ -17,6 +17,10 @@
 
 Follow a call from a symbol to its definition, see which tests it might affect, or give your agent a local [task context](#task-context). The latest changes resolve [Java record accessors](benchmarks/DEPTH.md#java-record-calls), [parameterized receivers](benchmarks/DEPTH.md#java-parameterized-receivers) and [qualified C++ and Objective-C++ calls](benchmarks/DEPTH.md#cpp-qualified-calls) in specific compiler-checked cases. They identify declarations, not the method that ran at runtime.
 
+**C++ constructors:** For local calls such as `Scale(4)` and `Scale(4.5)`, the index can now point to the matching constructor body rather than the class. Format 147 recovered [19/19 review sites and 11/11 separate Clang controls](benchmarks/DEPTH.md#cpp-constructor-bodies), up from zero. These checks cover simple same-file cases, not general C++ overload resolution.
+
+**Version status:** Bloodgraph is on the 0.1.x development line. The CLI reports `0.1.0`; the worker and SDK declare `0.1.0-alpha.1`. The index format tracks compatibility, not release maturity. [Stable promotion](GOAL.md#promote-the-verified-stable-version-to-main) requires one verified product version.
+
 **Java update:** Calls such as `Unit.ONE.size()` now resolve when the static field has the same declared type as its owner in the same file. [Java bytecode confirmed 3/3 calls](benchmarks/DEPTH.md#java-static-field-receivers), up from 0/3. Both CodeGraph builds found all three but also counted an abstract declaration as a call. Bloodgraph retained [all 27 earlier Java calls](benchmarks/DEPTH.md#java-local-and-nested-types). These are small fixtures, not a general Java score.
 
 **SDK speed (portable, format 146 revision 3):** Alternating two 24-result searches took **17 µs** at the median, versus **137–138 µs** for CodeGraph. Looking up one cached ID was much slower: **20 µs** versus **0.125 µs**. These [warm SDK tests](benchmarks/SDK.md#direct-comparison-with-both-pins) used one reader and 55 TypeScript functions on macOS ARM64. They exclude startup. The [shared page budget](benchmarks/SDK.md#format-146-shared-page-budget) improved smaller alternating searches without raising the 64-row limit.
@@ -91,7 +95,7 @@ For nested TypeScript calls like `this.app.scene.select()`, the [receiver check]
 
 Close [SDK readers](sdk/node/README.md) before moving a workspace or replacing its index. Reopen them on the intended project afterward.
 
-This checkout writes a Bloodgraph index (format 146). To try it without migrating, index a separate copy of the source. Otherwise, keep the old binary pair and a consistent SQLite backup of the companion index before running `sync`. An upgrade rebuilds facts in a transaction. Format 59 and later must have the original workspace owner record. If it is missing, restore a consistent backup in the original root or index a fresh copy. Do not edit the owner record. Older binaries cannot read the upgraded index. Roll back by restoring the matching pair and backup, not by opening a CodeGraph database. See the [migration rehearsal](docs/SUPPORT.md#local-relocation-rehearsal).
+This checkout writes a Bloodgraph index (format 147). To try it without migrating, index a separate copy of the source. Otherwise, keep the old binary pair and a consistent SQLite backup of the companion index before running `sync`. An upgrade rebuilds facts in a transaction. Format 59 and later must have the original workspace owner record. If it is missing, restore a consistent backup in the original root or index a fresh copy. Do not edit the owner record. Older binaries cannot read the upgraded index. Roll back by restoring the matching pair and backup, not by opening a CodeGraph database. See the [migration rehearsal](docs/SUPPORT.md#local-relocation-rehearsal).
 
 **Workspace mismatch:** do not reuse a copied index in a different project. Restore it to the original root or start with a clean source copy and build a new index there. Close old readers before migration. [Ownership and compatibility](docs/adr/079.md) are local checks, not authentication.
 
@@ -173,7 +177,7 @@ The [launch post](https://lnkd.in/p/e9Q3pbCq) reported these early Linux results
 
 These are historical figures, not a result for the current build. Indexing fewer relationships can make a tool look faster. The [independent review](docs/REVIEW-2027-01-01.md) found differences in call counts. Compare graph coverage before comparing speed. An MCP search also measures a different operation from an SDK lookup.
 
-**External reviewers:** download the [benchmark ZIP](benchmarks/Bloodgraph-Benchmark.zip) and [SHA-256 file](benchmarks/Bloodgraph-Benchmark.zip.sha256) from the same commit. The [run guide](benchmarks/portable/README.md) starts with an offline correctness check and explains how to measure both pinned CodeGraph builds. The ZIP contains the test tools, not the product binaries.
+**External reviewers:** download the [benchmark ZIP](benchmarks/Bloodgraph-Benchmark.zip) and [SHA-256 file](benchmarks/Bloodgraph-Benchmark.zip.sha256) from the same commit. The [run guide](benchmarks/portable/README.md) starts with an offline correctness check and explains how to measure both pinned CodeGraph builds. Use its `constructors` command with Clang for the independent C++ check. The ZIP contains the test tools, not the product binaries.
 
 The [macOS SDK checks](benchmarks/SDK.md#format-85-macos-path-checks) improved local lookup medians, but both CodeGraph pins still win warm ID reads. The [SDK path comparison](benchmarks/SDK.md#format-70-sdk-paths) found faster wide traversals but slower short paths than both CodeGraph pins. It does not measure CLI or MCP traversal.
 
@@ -308,7 +312,7 @@ M1–M4 passed on earlier builds. The [replacement checks](docs/PARITY.md) and [
 
 Run `python3 scripts/progress.py` for a live GitHub issue summary and recorded development scores. The latest exact-answer count and the check for lost identities are separate. Add `--watch` to print inline terminal bars every 15 minutes until Ctrl+C. The [paired edit report](benchmarks/EDITS.md#linked-edit-order-check-on-v57) compares two Bloodgraph builds, not CodeGraph. The monitor lists outstanding P0 and P1 sub-issues of [#26](https://github.com/RobLe3/bloodgraph/issues/26). Only issues closed as completed count. The six milestone checkboxes and the original M1 backlog remain separate. Site preservation counts groups with no lost exact identifiers or new competing targets, independently of total scores. Development scores, method targets, graph comparisons and edit workloads come from recorded evidence.
 
-The [current replay](benchmarks/EDITS.md#format-146-recovery-and-load-replay) met every edit deadline. All nine standard p95s rose against an earlier unpaired sample. That comparison cannot establish the cause.
+The [format 146 replay](benchmarks/EDITS.md#format-146-recovery-and-load-replay) met every edit deadline. All nine standard p95s rose against an earlier unpaired sample. That comparison cannot establish the cause.
 
 The [warm SDK diagnostic](benchmarks/SDK.md#warm-sdk-diagnostic-on-15466d2) beat both pinned medians on four synthetic workloads. None reached the 2× target. This does not establish a general advantage for real projects.
 

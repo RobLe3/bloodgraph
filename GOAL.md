@@ -60,6 +60,14 @@ version, not to whichever development checkpoint is newest. Until then,
 keep implementation changes on the checkpoint branches. The separately
 requested homepage updates are documentation only.
 
+For v1.0.0, run `python3 -B scripts/release_version.py --stable 1.0.0`
+with Python 3.11+ on the exact candidate and again on the resulting
+`main` checkout. Require agreement across the Blood package, CLI source,
+worker manifest, lockfile and Node SDK. Verify `dist/bloodgraph --version`
+prints exactly `1.0.0` on each built and installed artifact. Use the actual
+approved X.Y.Z for any earlier stable milestone. Neither an index format
+increment nor matching metadata alone authorizes promotion.
+
 Before release approval, compare the remote main tip with the candidate.
 Preserve homepage and other branch-only changes. If histories diverge,
 prepare the reconciliation locally **before** final qualification, remove

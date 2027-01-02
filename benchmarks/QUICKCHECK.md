@@ -48,6 +48,11 @@ name collision. It is not a second set of independent projects.
 | 144 | 39/40 | 118/120 | 40/40 | 12/12 | pass |
 | 145 | 39/40 | 118/120 | 40/40 | 12/12 | pass |
 | 146 | 39/40 | 118/120 | 40/40 | 12/12 | pass |
+| 147 | 39/40 | 118/120 | 40/40 | 12/12 | pass |
+
+Format 147 retained both layouts with zero wrong targets and 22/22
+syncs. See `.build/ctor147/guard/compared.json`. The [C++ constructor
+checks](DEPTH.md#cpp-constructor-bodies) do not count toward this score.
 
 Format 146 preserved both 145 layouts and all 22 sync checks. The
 [static field check](DEPTH.md#java-static-field-receivers) is separate.

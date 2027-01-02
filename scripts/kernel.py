@@ -106,6 +106,7 @@ stamp = hashlib.sha256(
     + (adapter.parent / "swift_stored.rs").read_bytes()
     + (adapter.parent / "c_linkage.rs").read_bytes()
     + (adapter.parent / "cpp_calls.rs").read_bytes()
+    + (adapter.parent / "cpp_constructors.rs").read_bytes()
     + (adapter.parent / "cpp_sites.rs").read_bytes()
     + (adapter.parent / "java_records.rs").read_bytes()
     + (adapter.parent / "php_functions.rs").read_bytes()
@@ -249,11 +250,11 @@ if not marker.exists() or marker.read_text() != stamp:
         ("        let caller_row = self.top_row();\n        let func = node\n            .child_by_field_name(\"function\")\n            .or_else(|| node.named_child(0));",
          "        if let Some(key) = self.bg_cpp_call(node) { self.push_ref_at(caller_row, &key, 163, node); }"),
         ('        let Some(row) = self.create_node("method", &name, node, extra) else { return };',
-         "        self.bg_cpp_definition(node, row);"),
+         "        self.bg_cpp_definition(node, row);\n        self.bg_ctor_body(node, row);"),
         ("        let mut skip_children = false;", "        self.bg_cpp_prototype(node);"),
         ("            self.extract_variable(node);", "            self.bg_cpp_variables(node);"),
-        ("pub struct Walker<'t> {", "    bg_facts: LinkFacts<'t>,"),
-        ("    let mut w = Walker {", "        bg_facts: HashMap::new(),"),
+        ("pub struct Walker<'t> {", "    bg_facts: LinkFacts<'t>,\n    bg_ctors: BgConstructors<'t>,"),
+        ("    let mut w = Walker {", "        bg_facts: HashMap::new(),\n        bg_ctors: BgConstructors::default(),"),
         ('        let Some(row) = self.create_node("function", &name, node, extra) else { return };',
          """        self.bg_cpp_definition(node, row);
         if let Some(facts) = self.bg_facts.remove(&node.id()) {
@@ -265,6 +266,15 @@ if not marker.exists() or marker.read_text() != stamp:
         if source.count(before) != 1:
             raise SystemExit("C/C++ linkage anchor changed")
         source = source.replace(before, before + "\n" + after)
+    for anchor, extra in (
+        ("        let mut skip_children = false;", '        self.bg_ctor_declaration(node);'),
+        ("    fn extract_call(&mut self, node: Node<'t>) {", "        if self.bg_ctor_site(node) { return; }"),
+        ("            let (instantiates, arities) = self.cpp_stack_constructions(node);", "            self.bg_ctor_site(node);"),
+    ):
+        if source.count(anchor) != 1:
+            raise SystemExit("C++ construction anchor changed")
+        source = source.replace(anchor, anchor + "\n" + extra)
+    source += "\n" + (adapter.parent / "cpp_constructors.rs").read_text()
     parse = "    let tree = crate::tree::parse(&mut parser, source, language)?;"
     if source.count(parse) != 1:
         raise SystemExit("C++ alias parse anchor changed")

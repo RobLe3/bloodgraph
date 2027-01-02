@@ -483,3 +483,7 @@ retains separate edges.
 
 [Context rendering](adr/182.md) borrows one worker snapshot for Markdown
 and moves the rows into JSON. Both outputs use the same clipping rule.
+
+[ADR 183](adr/183.md) keeps C++ constructor matching inside extraction,
+where syntax nodes and source positions are available. The resolver
+receives only selected relationships. No compiler runs during indexing.

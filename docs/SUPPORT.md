@@ -571,3 +571,11 @@ its matching index for rollback. No live migration was tested.
 **Format 146 revision 4.** The [optional SDK workspace helper](../sdk/node/README.md#optional-macos-workspace-check)
 has local macOS ARM64 tests only. It is not a distributed artifact.
 Other platforms retain the existing checks. No index migration.
+
+**Format 147.** Reindex a disposable copy for [C++ constructor calls](../benchmarks/DEPTH.md#cpp-constructor-bodies).
+Status rejects an older index until explicit sync. Keep the 146 binary
+pair and its original index separate for rollback. Do not downgrade in
+place. The product is still on the 0.1.x development line. Inspect its
+metadata with `python3 -B scripts/release_version.py` (Python 3.11+).
+The [stable version check](../GOAL.md#promote-the-verified-stable-version-to-main)
+is a release requirement, not a development build prerequisite.

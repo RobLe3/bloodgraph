@@ -53,6 +53,7 @@ def arguments():
     modes = parser.add_subparsers(dest="mode", required=True)
     modes.add_parser("verify", help="check kit and run scorer tests")
     for mode, help_text in [
+        ("constructors", "C++17 constructor body and shadowing controls with clang++"),
         ("quick", "40 projects in each of two layouts, Python controls and edit guards"),
         ("sdk", "Node SDK initialization and live reader correctness"),
         ("depth", "language matrix, endpoint differences and dispatch against two pins"),
@@ -71,7 +72,7 @@ def arguments():
             sub.add_argument("--format", type=int, required=True)
             sub.add_argument("--previous", type=Path, help="prior result.json for case-by-case checks")
             sub.add_argument("--strict", action="store_true", help="fail on any incomplete coverage")
-        elif mode != "fresh":
+        elif mode not in ("fresh", "constructors"):
             sub.add_argument("--node", type=Path, required=True, help="Node 24 executable")
         if mode in ("prepare", "depth", "paired"):
             sub.add_argument("--builds", type=Path, required=True, help="contains release/ and development/")
@@ -149,7 +150,13 @@ def run(args, root, work):
         if mode != "prepare":
             common.extend(["--bin-dir", bins])
     record()
-    if mode == "quick":
+    if mode == "constructors":
+        metadata["compiler"] = sp.check_output(
+            ["clang++", "--version"], env=env, cwd=work, text=True, timeout=10
+        ).splitlines()[0]
+        record()
+        command("constructors.jsonl", [*py, scripts / "cpp_constructors.py", "--bin-dir", bins])
+    elif mode == "quick":
         from quickcheck import audit, compare
         result = out / "result.json"
         command("quick.txt", [sys.executable, "-I", "-B", root / "Bloodgraph-Quickcheck.zip",

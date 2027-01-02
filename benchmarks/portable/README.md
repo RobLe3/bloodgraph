@@ -32,20 +32,35 @@ substitute that directory for the ZIP in the commands. Keep outputs outside
 it. Each run requires a **new** output directory.
 
 Use a clean Bloodgraph checkout with a matching `dist/bloodgraph` and
-`dist/bloodgraph-worker`. For example, to reproduce the format 141 baseline
+`dist/bloodgraph-worker`. For example, to reproduce the format 147 checkpoint
 with the toolchain in its README (Blood 0.0.28, Rust/Cargo, Clang, Make,
 Node and npm):
 
 ```sh
 BG="$OUT/bloodgraph"
-git clone --depth 1 --branch checkpoints/format-141 https://github.com/RobLe3/bloodgraph.git "$BG"
+git clone --depth 1 --branch checkpoints/format-147 https://github.com/RobLe3/bloodgraph.git "$BG"
 (cd "$BG" && make test)
 git -C "$BG" rev-parse HEAD | tee "$OUT/candidate.txt"
-FORMAT=141
+FORMAT=147
 ```
 
 To test another build, set `BG` to its absolute checkout path and `FORMAT`
 to its index version. Never mix the worker, CLI and SDK from different builds.
+
+## C++ constructor bodies
+
+With clang++ on PATH, run the two fixed, header-free C++17 fixtures:
+
+```sh
+python3 -I -B "$KIT" constructors --bin-dir "$BG/dist" --out "$OUT/constructors"
+```
+
+The runner compares qualified callers, selected bodies, line numbers
+and duplicate counts with Clang. Expect 11 sites on the positive fixture
+and no non-constant call edges on the shadowing control. Clang deliberately
+warns that empty parentheses declare a function. These are development
+checks, not a general overload score. This mode needs neither Node nor
+CodeGraph. Retain the JSONL, compiler log and run metadata.
 
 ## Explore the historical results
 
@@ -65,7 +80,7 @@ cat "$OUT/quick/summary.json"
 Quickcheck runs one job, the format-114 guard, 40 projects with and without
 a decoy name collision, Python scope and assignment cases, and 22 sync versus
 clean-build checks. Report each layout separately. The same 40 projects
-run twice, not 80 independent projects. Format 146 produced **39/40 complete
+run twice, not 80 independent projects. Format 147 produced **39/40 complete
 projects, 118/120 exact calls and 40/40 full symbol sets** in each layout.
 The two missing calls matter. Add `--strict` to fail on incomplete coverage.
 Add `--previous /absolute/path/to/older/quick/result.json` to reject lost

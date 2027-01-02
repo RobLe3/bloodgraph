@@ -2,6 +2,25 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## C++ constructor bodies and version checks — format 147
+
+The [Clang comparison](benchmarks/DEPTH.md#cpp-constructor-bodies)
+improved from 0/19 to 19/19 on review cases and 0/11 to 11/11 on separate
+fixtures. Both initial name-collision errors are covered by regression
+tests. Two upgrades and six edits matched rebuilds. Strict depth review
+still has 695/685 unresolved relationships (release/development).
+
+Quickcheck retained 39/40 complete projects per layout, 40/40 symbol
+coverage and 22/22 syncs. Direct and dispatch controls retained 35/35
+and 18/18. Eight graph tables matched format 146 across 1,233 frozen
+files, including duplicate rows. This checks preservation, not a new
+compiler score. SDK opens passed 492/492 and live responses 984/984.
+No maximum-load or speed claim for 147. Local evidence: `.build/ctor147/`.
+
+The [stable version check](GOAL.md#promote-the-verified-stable-version-to-main)
+correctly rejects the current mixed development versions. No product
+version, tag or release change.
+
 ## Corrected indexing comparison — format 146, revision 8
 
 [Correction](benchmarks/VEINS.md#rejected-runs-and-build-guard): discard
