@@ -1,5 +1,6 @@
 """Keep the launch chart consistent with its accessible text equivalent."""
 from pathlib import Path
+import json
 import re
 import subprocess
 import sys
@@ -74,6 +75,9 @@ class LaunchAssets(unittest.TestCase):
         self.assertIn(f"/{rev}/benchmarks/Bloodgraph-Benchmark.zip", page)
         self.assertIn(f"/{rev}/benchmarks/DEPTH.md", page)
         self.assertIn(f"git switch --detach {rev}", page)
+        version = json.loads((repo / "sdk/node/package.json").read_text())["version"]
+        self.assertIn(f"**Source preview: `{version}`**", page)
+        self.assertIn("./dist/bloodgraph --version", page)
         self.assertIn("Compare with CodeGraph", page)
         self.assertEqual(page.count("<picture>"), 2)
         for asset in ["bloodgraph", "launch"]:

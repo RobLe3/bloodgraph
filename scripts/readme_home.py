@@ -33,6 +33,7 @@ def render(old, source, rev):
         body = source.split(start, 1)[1].split(end, 1)[0].strip()
         return re.sub(r"\]\(([^)]+)\)", pin, body)
 
+    preview, = re.findall(r"^\*\*Source preview: `([^`]+)`\*\*", source, re.M)
     intro = source.split("[Build and test]", 1)[0]
     features = part("## Development highlights", "## Build and test")
     benchmarks = part("## Benchmarks", "## Language coverage")
@@ -42,6 +43,8 @@ def render(old, source, rev):
 
 ## Try the latest build
 
+**Source preview: `{preview}`** · Not a stable release. Use the checkpoint branch below, not the older default checkout.
+
 Use a fresh directory, a disposable workspace and the [build prerequisites]({REPO}/blob/{rev}/README.md#build-and-test). Keep the launcher and worker from the same build. Neither should open a CodeGraph index.
 
 ```sh
@@ -49,6 +52,7 @@ git clone --branch checkpoints/latest --single-branch https://github.com/RobLe3/
 cd bloodgraph-latest
 git rev-parse HEAD
 make preview
+./dist/bloodgraph --version
 ```
 
 Record the full commit for comparisons. To reproduce this exact format {fmt} revision, run `git switch --detach {rev}` in the fresh clone before building. The first checkpoint of a format can have an older SDK. See the [CLI examples]({REPO}/blob/{rev}/README.md#query-a-workspace), [MCP setup]({REPO}/blob/{rev}/README.md#use-alongside-codegraph) and [Node SDK]({REPO}/blob/{rev}/sdk/node/README.md).

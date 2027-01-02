@@ -48,6 +48,8 @@ def exercise(node, namespace, saved):
                                     ("callees", "dynamic", [])):
             assert [r["name"] for r in cli(op, query)] == expected, op
         with client([BG, "serve", "--mcp"], root, env, native=True) as send:
+            version = json.loads((BG.parents[1] / "sdk/node/package.json").read_text())["version"]
+            assert send.hello["serverInfo"]["version"] == version, send.hello
             def read(seq, name, **args):
                 result = send("tools/call", {"name": "bloodgraph_" + name, "arguments": args}, seq)
                 assert not result.get("isError"), result

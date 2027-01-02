@@ -1,4 +1,4 @@
-"""Read-only stable promotion gate. Does not tag, install, fetch or run binaries."""
+"""Check source preview or stable version metadata. Does not tag, install, fetch or run binaries."""
 
 from pathlib import Path
 import argparse
@@ -30,9 +30,14 @@ def versions(root):
     }
 
 
-def check(expected, observed):
-    if not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", expected):
-        raise ValueError("specify a stable X.Y.Z, not a tag, prerelease or index format")
+def check(expected, observed, *, preview=False):
+    number = r"(?:0|[1-9][0-9]*)"
+    pattern = rf"{number}\.{number}\.{number}"
+    if preview:
+        pattern += rf"-(?:alpha|beta|rc)\.{number}"
+    if not re.fullmatch(pattern, expected):
+        kind = "X.Y.Z-alpha.N, -beta.N or -rc.N" if preview else "a stable X.Y.Z"
+        raise ValueError(f"specify {kind}, not a tag or index format")
     drift = [f"{k}={v}" for k, v in observed.items() if v != expected]
     if drift:
         raise ValueError(f"not ready for {expected}: " + ", ".join(drift))
@@ -40,12 +45,15 @@ def check(expected, observed):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--stable", help="reject inconsistent/non-stable product versions")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--stable", help="require a consistent stable version")
+    mode.add_argument("--preview", help="require a consistent numbered prerelease")
     args = parser.parse_args()
     current = versions(ROOT)
     print(json.dumps(current, sort_keys=True))
-    if args.stable is not None:
+    preview = args.preview is not None
+    if preview or args.stable is not None:
         try:
-            check(args.stable, current)
+            check(args.preview if preview else args.stable, current, preview=preview)
         except ValueError as exc:
             parser.error(str(exc))

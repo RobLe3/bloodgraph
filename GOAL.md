@@ -10,7 +10,11 @@ when a change affects a resolver, plus the normal build and smoke checks.
 Compare identical inputs, graph rows, diagnostics and responses before
 crediting any speed, CPU or memory improvement. Keep slow cases visible.
 
-Then prepare one clearly versioned **0.1.x prerelease** for `main`.
+Use the [measured parser improvement](benchmarks/VEINS.md#bounded-parser-window)
+for **0.1.0-alpha.2**, the interim source candidate for `main`.
+Run `python3 -B scripts/release_version.py --preview 0.1.0-alpha.2`
+and `make preview` on a clean checkout. The prerelease check must
+reject mixed versions and cannot satisfy the stable gate.
 A fresh default-branch clone must build from documented prerequisites,
 index a disposable example, return the correct caller, follow an edit
 and reopen without CodeGraph installed. Verify the SDK and MCP examples

@@ -9,7 +9,16 @@
 
 > **Experimental. Keep CodeGraph installed.** Try Bloodgraph in a disposable copy. An empty caller list means the index found no callers, not that a function is unused. Check the source before removing code.
 
-**Get the latest development build:** use [checkpoints/latest](https://github.com/RobLe3/bloodgraph/tree/checkpoints/latest), not `main`. In a disposable clone, run `git fetch origin checkpoints/latest`, then `git switch --detach FETCH_HEAD` and `git rev-parse HEAD`. Record the full commit before building both binaries and creating a fresh test index. To repeat a run, use that commit or the fixed `checkpoints/format-N` branch. Development checkpoints are not releases.
+**Source preview: `0.1.0-alpha.2`** · [Build requirements](#build-and-test) · [What still needs work](#what-works-now-and-what-comes-later)
+
+For this exact preview, clone the fixed checkpoint below. If you already have this version checked out, start at `make preview`. For newer experimental changes, use [checkpoints/latest](https://github.com/RobLe3/bloodgraph/tree/checkpoints/latest). Record `git rev-parse HEAD` when reporting results.
+
+```sh
+git clone --branch checkpoints/format-148-r2 --single-branch https://github.com/RobLe3/bloodgraph.git bloodgraph-preview
+cd bloodgraph-preview
+make preview
+./dist/bloodgraph --version
+```
 
 ## Development highlights
 
@@ -23,7 +32,7 @@ Follow a call from a symbol to its definition, see which tests it might affect, 
 
 Use the source preview to explore a disposable repository, follow callers, inspect changes and try local MCP queries. Run `make preview` to build both binaries and check indexing, traversal and an edit in temporary projects. This does not install Bloodgraph, register a client or migrate an index.
 
-**Next:** verify the same setup from a fresh default-branch clone and publish one consistent 0.1.x prerelease version across the CLI, worker and SDK. [Preview milestone](GOAL.md#next-milestone-a-fast-cloneable-preview).
+**Try it safely:** Use a fresh index in a disposable copy. Keep both binaries together. To roll back, return to your original checkout, binaries and index. Do not open the preview index with an older worker. [Compatibility and rollback](docs/SUPPORT.md#verify-migration-on-the-rebuilt-pair).
 
 **Before v1.0:** improve slow SDK ID lookups and indexing memory, resolve known graph differences, finish CLI and editor compatibility, and verify recovery, migration and clean installs on all supported platforms. Until then, keep CodeGraph available. [Open issues and local findings](docs/BLOCKERS.md) · [Support matrix](docs/SUPPORT.md) · [Daily-use limits](docs/DAILY.md).
 
@@ -33,7 +42,7 @@ Use the source preview to explore a disposable repository, follow callers, inspe
 
 **Mixed languages:** The [JVM control](benchmarks/DEPTH.md#jvm-interop-control) now finds 4/4 relationships, including a Scala call through a Kotlin singleton and a Java annotation on a Kotlin class. This covers simple declarations in one package and directory, not arbitrary build configurations. The earlier [JS/TS check](benchmarks/DEPTH.md#mixed-language-site-review) found 4/4 imports without linking four unbound names.
 
-**Version status:** Bloodgraph is on the 0.1.x development line. The CLI reports `0.1.0`; the worker and SDK declare `0.1.0-alpha.1`. The index format tracks compatibility, not release maturity. [Stable promotion](GOAL.md#promote-the-verified-stable-version-to-main) requires one verified product version.
+**Version status:** The CLI, worker and optional Node SDK share the preview version. The index format tracks compatibility, not release maturity. This is a source build, not a stable release or an installer. [Preview milestone](GOAL.md#next-milestone-a-fast-cloneable-preview).
 
 **Java update:** Calls such as `Unit.ONE.size()` now resolve when the static field has the same declared type as its owner in the same file. [Java bytecode confirmed 3/3 calls](benchmarks/DEPTH.md#java-static-field-receivers), up from 0/3. Both CodeGraph builds found all three but also counted an abstract declaration as a call. Bloodgraph retained [all 27 earlier Java calls](benchmarks/DEPTH.md#java-local-and-nested-types). These are small fixtures, not a general Java score.
 
@@ -57,7 +66,7 @@ Use the source preview to explore a disposable repository, follow callers, inspe
 
 ## Build and test
 
-Tested on macOS ARM64 with [Blood 0.0.28](https://github.com/anomalyco/blood/tree/v0.0.28), Rust/Cargo 1.101, Clang, Python 3.12 and Node 20 with npm. Install Git, tar and Make. From this checkout:
+Tested on macOS ARM64 with [Blood 0.0.28](https://github.com/anomalyco/blood/tree/v0.0.28), Rust/Cargo 1.101, Clang, Python 3.12 and Node with npm (20 for prior builds, 24 for this preview and the optional SDK). Install Git, tar and Make. From this checkout:
 
 ```sh
 make preview
@@ -71,7 +80,7 @@ bg="$PWD/dist/bloodgraph"
 )
 ```
 
-`make preview` runs the short README checks. Contributors can use `make test` for the full suite. The example creates a temporary project and leaves your working index alone. Expect one indexed file, one call, no incomplete files and a path from `preview` on line 2 to `render` on line 1.
+`make preview` checks the version across five source files, verifies the built CLI reports `0.1.0-alpha.2` and runs short CLI checks. Contributors can use `make test` for the full suite. The example creates a temporary project and leaves your working index alone. Expect one indexed file, one call, no incomplete files and a path from `preview` on line 2 to `render` on line 1.
 
 The first build fetches pinned inputs into `.build/`, using `../codegraph` or `CODEGRAPH_SRC` if available. The Blood grammar generator uses npx at build time. Keep both `dist/` binaries together. Neither needs Node at runtime. See NOTICE for the kernel, OCaml, Tcl and Bash grammar licenses. No binaries are distributed. A successful test run exits zero and leaves `dist/bloodgraph` and `dist/bloodgraph-worker`. These are development builds. The [local reproducibility check](scripts/repro.py) builds two clean exports of a committed revision, not the working tree. To test a rebuilt pair against earlier and same-format binaries, follow the [migration and graph replay](docs/SUPPORT.md#verify-migration-on-the-rebuilt-pair).
 

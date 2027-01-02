@@ -23,3 +23,15 @@ class ReleaseVersion(unittest.TestCase):
         for label in ("147", "v1.0.0", "1.0.0-rc.1", "1.00.0", "1.0"):
             with self.subTest(label=label), self.assertRaises(ValueError):
                 check(label, dict.fromkeys(versions(ROOT), label))
+
+    def test_preview_requires_one_consistent_prerelease(self):
+        label = "0.1.0-alpha.2"
+        actual = dict.fromkeys(versions(ROOT), label)
+        check(label, actual, preview=True)
+        for name in actual:
+            with self.subTest(component=name), self.assertRaises(ValueError):
+                check(label, {**actual, name: "0.1.0-alpha.1"}, preview=True)
+        for bad in ("148", "v0.1.0-alpha.2", "0.1.0", "0.01.0-alpha.2",
+                    "0.1.0-alpha.02", "0.1.0-alpha", "0.1.0-alpha.2+local"):
+            with self.subTest(label=bad), self.assertRaises(ValueError):
+                check(bad, dict.fromkeys(actual, bad), preview=True)

@@ -1,6 +1,6 @@
 namespace bloodgraph
 
-priv const VERSION: str = "0.1.0"
+priv const VERSION: str = "0.1.0-alpha.2"
 
 @derive(std.Json)
 priv struct Hit {

@@ -14,6 +14,7 @@ worker:
 	cp -p native/target/release/bloodgraph-worker "$$tmp"; \
 	mv -f "$$tmp" dist/bloodgraph-worker
 preview: all
+	python3 -B scripts/release_version.py --preview 0.1.0-alpha.2
 	python3 -B tests/readme_demo.py
 	@echo "Source preview ready: dist/bloodgraph (keep dist/bloodgraph-worker alongside it)"
 test: all

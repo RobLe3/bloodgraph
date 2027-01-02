@@ -11,6 +11,16 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class Readme(unittest.TestCase):
+    def test_preview_version_matches_sdk_and_guide(self):
+        version = json.loads((ROOT / "sdk/node/package.json").read_text())["version"]
+        self.assertIn(f"**Source preview: `{version}`**", (ROOT / "README.md").read_text())
+        with TemporaryDirectory() as work:
+            output = sp.check_output(
+                [ROOT / "dist/bloodgraph", "--version"], cwd=work,
+                env={"PATH": "", "HOME": work}, text=True, timeout=10,
+            )
+        self.assertEqual(output.strip(), version)
+
     def test_workspace_examples_return_real_matches(self):
         guide = (ROOT / "README.md").read_text()
         block = (

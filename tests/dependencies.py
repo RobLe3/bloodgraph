@@ -8,6 +8,8 @@ import os
 import subprocess as sp
 from coexist import BG
 
+VERSION = json.loads((BG.parents[1] / "sdk/node/package.json").read_text())["version"]
+
 
 def check(cmd, label):
     with tempfile.TemporaryDirectory() as tmp:
@@ -46,7 +48,7 @@ def check(cmd, label):
             return r.stdout
 
         for flag in ["version", "-v", "-V", "--version", "-version"]:
-            assert run(flag).strip() == ("0.1.0" if label == "bloodgraph" else "1.6.7")
+            assert run(flag).strip() == (VERSION if label == "bloodgraph" else "1.6.7")
         (work / "a.ts").write_text(
             "import {b} from './b'; export function a(){return b()}"
         )

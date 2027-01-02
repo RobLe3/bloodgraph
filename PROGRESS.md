@@ -2,6 +2,22 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Source preview 0.1.0-alpha.2 — format 148, revision 2
+
+The CLI, MCP handshake, Blood package, worker manifest and lock, and
+Node SDK now agree. No resolver, storage or parser change since
+`f69899b`. The timing and memory results below still describe that
+experiment, not a second run. The new [preview check](docs/SUPPORT.md#format-148)
+rejects version drift. The stable 1.0.0 check still fails as expected.
+
+On macOS ARM64 with cached build inputs, `make preview` passed 5/5
+checks. The SDK lookup, traversal, context, cycle and reopen checks passed,
+as did all six live CLI/MCP/SDK cases with a provider removed and restored.
+The CLI dependency checks passed, including all five version spellings.
+These are disposable source-build tests, not distribution qualification.
+Approval of the exact reconciliation and a fresh default-branch clone
+are separate steps. No client migration is part of the preview.
+
 ## Faster cold indexing and a short preview build — format 148
 
 [48 matched builds](benchmarks/VEINS.md#bounded-parser-window) retained

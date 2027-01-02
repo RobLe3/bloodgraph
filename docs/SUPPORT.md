@@ -580,7 +580,17 @@ metadata with `python3 -B scripts/release_version.py` (Python 3.11+).
 The [stable version check](../GOAL.md#promote-the-verified-stable-version-to-main)
 is a release requirement, not a development build prerequisite.
 
-**Format 148.** Use `make preview` for a source build and a short
+### Format 148
+
+Use `make preview` for a source build and a short
 disposable CLI check. Keep the prior binary pair and its index separate.
 Use a fresh index for [JVM interop](../benchmarks/DEPTH.md#jvm-interop-control).
-This source preview is not a stable version or an automatic upgrade.
+**0.1.0-alpha.2** changes version metadata, not the format. Check it with
+`python3 -B scripts/release_version.py --preview 0.1.0-alpha.2` and
+`dist/bloodgraph --version`. If either disagrees, stop and build a
+fresh checkout rather than mixing binaries. Use Node 24 for the optional
+[SDK](../sdk/node/README.md). Run `python3 -B tests/sdk.py --node "$(command -v node)"`
+and `python3 -B tests/python_clients.py --node "$(command -v node)"`
+from the repository root to exercise the SDK and live MCP calls in
+temporary workspaces. Neither command registers an agent. This source
+preview is not a stable version or an automatic upgrade.

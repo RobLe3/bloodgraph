@@ -42,7 +42,7 @@ Profile [parser scheduling and graph storage](benchmarks/VEINS.md) without
 dropping semantic evidence. Isolate the Pascal recovery failure under #32.
 
 
-**Now: [performance, then a cloneable preview](GOAL.md#next-milestone-a-fast-cloneable-preview).** Measure cold indexing and high-frequency queries first. Protect the current graph, reader identity, freshness and memory budget. After a repeatable improvement, test a clean source checkout and document what remains for v1.0. The language tasks below are release backlog, not a request to repeat every language audit.
+**Now: [cloneable preview](GOAL.md#next-milestone-a-fast-cloneable-preview).** Carry the [measured indexing gains](benchmarks/VEINS.md#bounded-parser-window) into `0.1.0-alpha.2`. Verify a clean build, CLI, MCP and optional SDK. Review the exact merged tree with the owner before changing the implementation on `main`. Repeat the default-branch clone after promotion. Keep the Excalidraw memory increase and slow SDK ID reads open. The language tasks below are release backlog, not a request to repeat every language audit.
 
 Preserve [Java sibling and record calls](benchmarks/DEPTH.md#java-record-calls). Keep [Java generic arity checks](benchmarks/DEPTH.md#java-parameterized-receivers) through provider edits. Protect [local and nested Java owners](benchmarks/DEPTH.md#java-local-and-nested-types), including shadowing and switch cases. Protect [static field calls](benchmarks/DEPTH.md#java-static-field-receivers). Of eight reference-only Java calls per pin, two are reference defects. Investigate the other six, including lambdas and anonymous classes.
 
