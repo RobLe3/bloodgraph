@@ -454,3 +454,8 @@ This comparison uses the original pins, not the changing upstream head.
 three Fortran calls in both layouts with no extra targets. Neither
 CodeGraph pin discovered these files. This is additional coverage,
 not a speed comparison or progress on the 35-family discrepancy ledger.
+
+[Elixir, format 129](../benchmarks/DEPTH.md#elixir-module-calls)
+linked 3/3 calls without extras in each layout. Both CodeGraph pins
+indexed zero files here. This is a separate breadth result, not a
+timing win or proof of complete language support.

@@ -380,3 +380,8 @@ adapter and transaction-local linker. The adapter records the enclosing
 procedure or imported module for each supported call. The linker checks
 uniqueness, access, procedure kind and argument count. Blood clients
 continue to consume ordinary call edges. No compiler runs during indexing.
+
+[Elixir call resolution](adr/160.md) uses syntax for scope and arity.
+The worker owns the module lookup and validates public access before
+publishing ordinary edges. Compiler traces and BEAM disassembly are
+test inputs only. No Mix project, compiler or runtime is loaded.

@@ -460,3 +460,9 @@ backup with its older binary pair to roll back.
 call sites, retained the existing Python rows and matched clean rebuilds.
 Read-only access before upgrade and downgrade writes were refused.
 This is a fixture check, not authorization to migrate a live index.
+
+**Format 129.** Adds Elixir module functions. Four disposable
+128→129 upgrades (two file orders and LF/CRLF) retained all existing
+Python facts, added nine call sites and matched clean rebuilds.
+Pre-upgrade reads and downgrade writes were refused. No live index
+was upgraded.

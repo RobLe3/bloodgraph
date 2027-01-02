@@ -159,3 +159,4 @@
 - [157 Bind Zig calls by module path and declaration visibility](157.md)
 - [158 Use CFScript token boundaries for query detection](158.md)
 - [159 Resolve free-form Fortran calls by scope and module identity](159.md)
+- [160 Resolve Elixir calls by module, function and arity](160.md)

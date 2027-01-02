@@ -2229,3 +2229,46 @@ fixed form, generic interfaces, re-exports, optional arguments and
 type-bound dispatch are not qualified. Never infer absence of callers
 from successful parsing. Local evidence: `.build/fortran128/evidence.json`
 (measured pair `second`, compiler dumps in `refine`).
+
+## Elixir module calls
+
+On macOS ARM64, [format 129](elixir-calls-v129.jsonl) recovered
+3/3 calls without extras in each archived layout. Format 128 and
+both CodeGraph pins indexed zero Elixir files. Only Elixir changed
+in the [80-row panel](breadth-v129.csv).
+
+The [trusted cart](../tests/fixtures/elixir/cart.ex) and
+[rates](../tests/fixtures/elixir/rates.ex) control matched nine direct
+calls, including overloads, imports, repeated sites and pipeline inputs.
+Compare compiler events **and** the [BEAM instructions](elixir-trace.out).
+The line 11 capture appears in a remote compiler event, but there is
+no direct invocation. Ignore compiler-generated metadata functions.
+An initial disassembler assumed every instruction was a tuple. The
+corrected probe skips atoms such as `:return`. All ten edit states
+matched clean rebuilds, including alias redirection, privacy, malformed
+input, provider loss, duplicate modules and restoration.
+
+Use only the trusted fixture in a new disposable directory with a
+separate home, no network and the pinned tools. Compiling Elixir can
+execute code. Never compile the review ZIP. The macOS ARM64 replay used
+[Erlang/OTP 29.2.1](https://github.com/erlef/otp_builds/releases/tag/OTP-29.2.1)
+(SHA-256 `2b72de90a233f581f3abd9da0d2e3688b4adcbd43933a49cf6c129b8c7212c9e`)
+and [Elixir 1.20.5 for OTP 29](https://github.com/elixir-lang/elixir/releases/tag/v1.20.5)
+(SHA-256 `f424d6f0bb710a1d4898f2645d8ad6cab3f5eab8d71848c0dda2579d3a8e8a06`).
+Use the same archive and reference builds as the Fortran comparison.
+
+```sh
+cp tests/fixtures/elixir/*.ex "$OUT/"
+cp benchmarks/elixir_trace.exs "$OUT/trace.exs"
+(cd "$OUT" && ERL_FLAGS="+S 2:2" elixir trace.exs > trace.out)
+diff benchmarks/elixir-trace.out "$OUT/trace.out"
+python3 -B benchmarks/elixir_calls.py --archive "$ARCHIVE" --builds "$BUILDS" \
+  --node "$NODE24" --baseline-dir "$V128" --bin-dir "$V129" \
+  --evidence "$OUT/elixir" > "$OUT/elixir.jsonl"
+python3 -B tests/test_contracts.py -k test_elixir_
+```
+
+This checks direct calls inside explicit top-level modules. Macro
+expansion, default arguments, multiple clauses, dynamic receivers,
+nested modules and local import changes can leave missing edges.
+Local evidence: `.build/elixir129/evidence.json` (measured pair `first`).

@@ -2,6 +2,29 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Experimental Elixir — format 129
+
+[Both layouts](benchmarks/QUICKCHECK.md) now cover 37/40 full symbol
+sets, 30/40 complete projects and 97/120 exact calls. No previous
+positive was lost. Haskell, Julia and F# remain absent. Two more full
+symbol sets are required, and seven other languages still miss both
+external calls. These counts do not measure real-project completeness.
+
+[Elixir](benchmarks/DEPTH.md#elixir-module-calls) matched nine direct
+compiler sites, excluding a function capture. All ten edit states
+and four upgrades matched rebuilds. The worker grew by 1,477,472
+bytes. All six depth exports stayed identical to 128. Strict review
+remains blocked. The measured pair passed 202 contracts, 51 routing
+tests, 492 SDK opens, 984 live reads and both 1,500-call Python controls.
+
+Offline `make test` passed (202 contracts and 179 benchmark tests).
+The launchers matched. The suite worker `bcb5c2f0e88b` and measured
+worker `fd17e3a887e9` differed. Browser and Codex CLI were not exercised.
+This is development evidence, not release qualification. Next: verify
+two more symbol sets and check the new [Swift raw string change](https://github.com/colbymchenry/codegraph/commit/3999e757dc96adce5601a8bacae41aa384d2ee18)
+separately without changing pins.
+Local evidence: `.build/elixir129/evidence.json`.
+
 ## Experimental Fortran — format 128
 
 [Both layouts](benchmarks/QUICKCHECK.md) reached the 29/40 complete

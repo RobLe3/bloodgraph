@@ -3557,6 +3557,64 @@ function ask {
             cli(self.root, "index")
             self.assertEqual(graph, canonical(self.root), stage)
 
+    def test_elixir_visibility_aliases_pipe_and_capture(self):
+        tree = Path(__file__).parent / "fixtures/elixir"
+        rates = (tree / "rates.ex").read_text()
+        cart = (tree / "cart.ex").read_text()
+        self.put("other.ex", "defmodule Other do\n def fee(x), do: x\nend\n")
+        for stage, source in enumerate([
+            rates, rates.replace("def fee(x)", "defp fee(x)"),
+            rates.replace("Billing.Rates", "Changed"), rates[:-5], None, rates, rates,
+        ]):
+            self.put("cart.ex", cart if stage != 5 else cart.replace("alias Billing.Rates", "alias Other"))
+            if source is None:
+                (self.root / "rates.ex").unlink()
+            else:
+                self.put("rates.ex", source)
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            self.assertEqual([f[0] for f in graph["files"] if f[3]], ["rates.ex"] if stage == 3 else [])
+            sym = {r[0]: (r[1], r[3], r[5]) for r in graph["symbols"]}
+            expected = [("pair", "cart.ex", "net", 4, 9)] * 2
+            expected.append(("total", "cart.ex", "charge", 5, 7))
+            if stage not in (3, 4):
+                expected.append(("fee", "rates.ex", "adjust", 4, 2))
+            if stage in (0, 1, 6):
+                expected.append(("net", "rates.ex", "fee", 3, 4))
+            if stage in (0, 5, 6):
+                expected += [("net", "rates.ex", "fee", 2, 4)] * 2
+                path, start = ("other.ex", 2) if stage == 5 else ("rates.ex", 2)
+                expected += [("charge", path, "fee", start, 5), ("total", path, "fee", start, 7)]
+            self.assertCountEqual([(sym[a][1], *sym[b], line) for _, a, b, k, line, _ in
+                                   graph["edges"] if k == "calls"], expected, stage)
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
+    def test_elixir_duplicate_module_import_and_quoted_syntax(self):
+        provider = "defmodule Provider do\n def get(x), do: x\n defp secret(), do: 1\nend\n"
+        self.put("provider.ex", provider)
+        self.put("client.exs", """defmodule Client do
+  alias Provider, as: P
+  def run(), do: P.get(1)
+  def hidden(), do: P.secret()
+  def wrong(), do: P.get()
+  def bare(), do: get(2)
+  def quoted(), do: quote(do: P.get(3))
+  def variable(p), do: p.get(4)
+end
+""")
+        for stage, dup in enumerate([False, True, False]):
+            self.put("duplicate.ex", provider if dup else provider.replace("Provider", "Different"))
+            cli(self.root, "sync" if stage else "index")
+            graph = canonical(self.root)
+            self.assertFalse(any(f[3] for f in graph["files"]))
+            sym = {r[0]: (r[1], r[3]) for r in graph["symbols"]}
+            self.assertCountEqual([(sym[a][1], *sym[b]) for _, a, b, k, _, _ in
+                                   graph["edges"] if k == "calls"],
+                                  [] if dup else [("run", "provider.ex", "get")])
+            cli(self.root, "index")
+            self.assertEqual(graph, canonical(self.root), stage)
+
     def test_fortran_module_procedures_and_incremental_visibility(self):
         tree = Path(__file__).parent / "fixtures/fortran"
         rates = (tree / "rates.f90").read_text()

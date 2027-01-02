@@ -26,6 +26,12 @@ name collision. It is not a second set of independent projects.
 | 126 | 28/40 | 91/120 | 35/40 | 12/12 | pass |
 | 127 | 28/40 | 91/120 | 35/40 | 12/12 | pass |
 | 128 | 29/40 | 94/120 | 36/40 | 12/12 | pass |
+| 129 | 30/40 | 97/120 | 37/40 | 12/12 | pass |
+
+Format 129 added [Elixir](DEPTH.md#elixir-module-calls): eight more
+symbols and three more calls in each layout, without a wrong target or
+lost answer. All 22 sync comparisons still matched clean builds.
+Report: `.build/elixir129/quick/129.json`.
 
 Format 128 added [Fortran](DEPTH.md#fortran-module-calls) in both layouts.
 Eight more symbols and three more calls moved each layout to the
@@ -100,9 +106,9 @@ matching launcher/worker pair. Choose a new JSON filename. Use the
 duplicate layout for triage and both layouts before retaining a build.
 
 ```sh
-python3 -I -B "$QUICKCHECK" --bg "$V128/bloodgraph" --format 128 \
-  --jobs 1 --guard --both --out "$OUT/128.json"
-python3 -B benchmarks/quickcheck.py "$OUT/127.json" "$OUT/128.json"
+python3 -I -B "$QUICKCHECK" --bg "$V129/bloodgraph" --format 129 \
+  --jobs 1 --guard --both --out "$OUT/129.json"
+python3 -B benchmarks/quickcheck.py "$OUT/128.json" "$OUT/129.json"
 ```
 
 Generate the earlier file with its own pair and format number. The

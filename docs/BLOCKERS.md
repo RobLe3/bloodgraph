@@ -738,12 +738,12 @@ Fortran, F#, Tcl, Perl, Elixir or Bash. This set extends beyond the
 before assigning causes. Require at least 39/40 complete symbol sets and
 29/40 complete projects per layout, including the negative controls.
 
-**Format 128:** [36/40 full symbol sets and 29/40 complete
+**Format 129:** [37/40 full symbol sets and 30/40 complete
 projects](../benchmarks/QUICKCHECK.md) in both layouts. The remaining
-zero-definition cases are Haskell, Julia, F# and Elixir.
+zero-definition cases are Haskell, Julia and F#.
 C#, Swift, Pascal, Erlang, Visual Basic .NET, Solidity and R have all
 eight expected symbols but miss both external calls. Keep these seven
-resolution problems separate from discovery. [Per-project results](../benchmarks/breadth-v128.csv).
+resolution problems separate from discovery. [Per-project results](../benchmarks/breadth-v129.csv).
 
 ### PY-ALIAS-WRITE · #29 · assigned imports disappear
 
@@ -1110,3 +1110,15 @@ no false targets, and sync matching rebuild after provider changes.
 [These checks pass](../benchmarks/DEPTH.md#fortran-module-calls).
 Broader support remains open: main programs, generic interfaces,
 optional arguments, transitive exports and type-bound dispatch.
+
+### EX-MODULE · #29 · missing Elixir dependencies
+
+On macOS ARM64, index [cart.ex](../tests/fixtures/elixir/cart.ex)
+with [rates.ex](../tests/fixtures/elixir/rates.ex). Format 128
+(b607633) ignored both extensions, hiding all nine direct calls.
+The [129 control](../benchmarks/DEPTH.md#elixir-module-calls) requires
+nine exact destinations by module, definition line and arity, including
+the pipe argument and repeated calls. No call may be invented for a
+capture, dynamic receiver or private remote function. These tests and
+ten sync/rebuild states pass. Broader Elixir coverage remains open:
+macro expansion, dynamic dispatch, defaults and multi-clause functions.
