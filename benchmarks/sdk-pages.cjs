@@ -12,8 +12,9 @@ const path = require("node:path");
 const latency = process.argv[2] === "--latency";
 const batches = process.argv[2] === "--batches";
 const churn = process.argv[2] === "--churn";
-const roots = process.argv.slice(latency || batches || churn ? 3 : 2).map(p => fs.realpathSync(p));
-assert.equal(roots.length, 2, "usage: node sdk-pages.cjs [--latency | --batches | --churn] BASE CANDIDATE");
+const rotate = process.argv[2] === "--rotate";
+const roots = process.argv.slice(latency || batches || churn || rotate ? 3 : 2).map(p => fs.realpathSync(p));
+assert.equal(roots.length, 2, "usage: node sdk-pages.cjs [--latency | --batches | --churn | --rotate] BASE CANDIDATE");
 const suffix = process.platform === "win32" ? ".exe" : "";
 function identity(root) {
   function hash(file) {
@@ -32,7 +33,7 @@ assert.notEqual(builds[0].sdk, builds[1].sdk);
 const write = row => console.log(JSON.stringify(row));
 const count = 128;
 const rounds = 14;
-write({ builds, node: process.version, count, rounds, latency, batches, churn });
+write({ builds, node: process.version, count, rounds, latency, batches, churn, rotate });
 const scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "bg-pages-")));
 const cwd = path.join(scratch, "work");
 const term = i => "lookup" + String(i).padStart(4, "0");
@@ -61,7 +62,10 @@ try {
     partial: [first, all.slice(27, 82)],
   };
   if (churn) assert.equal(new Set(pages.disjoint.flat()).size, 110);
-  const cases = churn ? Object.fromEntries(Object.entries(pages).map(([name, pair]) =>
+  // Alternate disjoint rankings on every request. Repeating a single
+  // ranked page is not evidence that switching queries is cheap.
+  const cases = rotate ? Object.fromEntries([8, 20, 64].map(limit =>
+    ["rotate" + limit, [limit, (g, i) => g.searchNodes(i % 2 ? "send" : "lookup", { limit })]])) : churn ? Object.fromEntries(Object.entries(pages).map(([name, pair]) =>
     [name, [55, (g, i) => [...g.getNodesByIds(pair[i % 2]).values()]]])) : batches ? {
     same: [55, g => [...g.getNodesByIds(forward).values()]],
     rotating: [55, (g, i) => [...g.getNodesByIds(lists[i % 2]).values()]],

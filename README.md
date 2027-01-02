@@ -19,6 +19,8 @@ Follow a call from a symbol to its definition, see which tests it might affect, 
 
 **Java update:** Calls such as `Unit.ONE.size()` now resolve when the static field has the same declared type as its owner in the same file. [Java bytecode confirmed 3/3 calls](benchmarks/DEPTH.md#java-static-field-receivers), up from 0/3. Both CodeGraph builds found all three but also counted an abstract declaration as a call. Bloodgraph retained [all 27 earlier Java calls](benchmarks/DEPTH.md#java-local-and-nested-types). These are small fixtures, not a general Java score.
 
+**SDK speed:** Repeating the same 64-result search took **19–20 µs** at the median, down from **100–101 µs** on the previous Bloodgraph SDK. The [macOS ARM64 test](benchmarks/SDK.md#format-146-ranked-pages) measured warm queries, not the first search. Alternating two queries showed no consistent gain. The saved page cost about 24 KiB of JavaScript heap per warmed reader.
+
 ## Support matrix
 
 ![Quickcheck: 39 of 40 projects passed. Swift returned one of three calls. macOS ARM64 has local tests. No distribution is qualified.](docs/assets/support.svg)

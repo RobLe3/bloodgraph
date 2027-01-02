@@ -42,7 +42,7 @@ The named `CodeGraph` export is an alias for explicit migrations, not an instruc
 
 Run `make test-sdk NODE24=/absolute/path/to/node` after [preparing the pinned peers](../../benchmarks/LOOKUPS.md). The TypeScript check includes unsupported options. The live comparison exercises an isolated five-function TypeScript project, two readers, duplicate calls, cycles, a path, bounded impact, Markdown and JSON context with and without source. It checks selected outputs, not full API or performance parity. Additional adapter-only cases cover stale source, sync, linked index refusal on POSIX and closing during an asynchronous read.
 
-**Search pages.** The reader loads pages of eight or more results in one ordered SQLite query and validates every location. It still returns fresh node objects and synchronous scores. The first ambiguous search can start the Blood CLI. The [warm page measurements](../../benchmarks/SDK.md#format-64-page-hydration) exclude that first launch.
+**Search pages.** A miss loads eight or more results in one ordered SQLite query. The reader can reuse [one validated page](../../benchmarks/SDK.md#format-146-ranked-pages) for a repeated ranking in the same generation. It retains at most 64 rows and 65,536 string code units. Each call checks reader identity, snapshot and locations. It still returns fresh node objects and synchronous scores. The first ambiguous search can start the Blood CLI. The [warm page measurements](../../benchmarks/SDK.md#format-64-page-hydration) exclude that first launch.
 
 ## Empty caller lists
 

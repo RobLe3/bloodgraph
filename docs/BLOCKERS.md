@@ -1574,3 +1574,23 @@ The reduced case passes: 3/3 calls, no extras, including both calls to
 size. The shadow, array, duplicate and private-field controls matched
 clean rebuilds. Keep cross-file fields, inheritance and longer chains
 open. Neither an empty result nor an interface declaration proves a call.
+
+### SDK-PAGE · repeated broad queries and memory cost (#35)
+
+On macOS ARM64, b143027 repeated the ordered SQLite join on every
+warm 64-result query. [Reproduce the two orders](../benchmarks/SDK.md#format-146-ranked-pages).
+Revision 2 retains one bounded page and passes identity, mutation,
+oversize, commit and close checks. Repeated 64-result p50 dropped
+from 100–101 to 19–20 µs. Warm retained JS heap increased by about
+24 KiB per reader on the 32-reader sample. Alternating queries did
+not improve consistently. Eight-result p99 rose 0.750 µs in one order.
+Keep peak memory, rotating-query costs and tail latency open. Require
+both pins, equivalent responses and the existing per-metric gates
+before claiming superiority. Do not remove ownership checks.
+
+### README-REPLAY · a format number can refer to multiple SDKs
+
+On format 146 the homepage renderer suggested the first format branch
+to reproduce a later revision. That branch keeps the original SDK.
+The renderer now gives the exact commit for a fresh clone. The homepage
+test checks that the checkout command and evidence links agree.

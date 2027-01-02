@@ -51,7 +51,7 @@ git rev-parse HEAD
 make test
 ```
 
-Record the full commit for comparisons. For a repeatable format {fmt} run, substitute `checkpoints/format-{fmt}` for `checkpoints/latest`. See the [CLI examples]({REPO}/blob/{rev}/README.md#query-a-workspace), [MCP setup]({REPO}/blob/{rev}/README.md#use-alongside-codegraph) and [Node SDK]({REPO}/blob/{rev}/sdk/node/README.md).
+Record the full commit for comparisons. To reproduce this exact format {fmt} revision, run `git switch --detach {rev}` in the fresh clone before building. The first checkpoint of a format can have an older SDK. See the [CLI examples]({REPO}/blob/{rev}/README.md#query-a-workspace), [MCP setup]({REPO}/blob/{rev}/README.md#use-alongside-codegraph) and [Node SDK]({REPO}/blob/{rev}/sdk/node/README.md).
 
 ## Development highlights
 

@@ -3,7 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from sdk_pages import CASES, compare
+from sdk_pages import CASES, cases, compare
 
 
 class PageEvidence(unittest.TestCase):
@@ -28,6 +28,12 @@ class PageEvidence(unittest.TestCase):
             if i:
                 mutate(rows)
             path.write_text("".join(json.dumps(r) + "\n" for r in (header, *rows, {"verified": True})))
+
+    def test_rotation_never_counts_as_a_same_page_trial(self):
+        self.assertEqual(cases({"rotate": True}), ("rotate8", "rotate20", "rotate64"))
+        for mode in ("batches", "latency", "churn"):
+            with self.assertRaises(ValueError):
+                cases({"rotate": True, mode: True})
 
     def test_orders_and_quantiles(self):
         self.setup_pair()

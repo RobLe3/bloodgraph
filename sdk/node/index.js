@@ -113,6 +113,7 @@ class Bloodgraph {
   #validatedVersion;
   #batch;
   #batchHint;
+  #rankPage;
 
   static openSync(projectRoot, opts = {}) {
     options(opts, ["readOnly"]);
@@ -152,7 +153,7 @@ class Bloodgraph {
   }
 
   close() {
-    this.#batch = this.#batchHint = undefined;
+    this.#rankPage = this.#batch = this.#batchHint = undefined;
     this.#ranked.clear();
     this.#statements.clear();
     this.#db?.close();
@@ -205,7 +206,7 @@ class Bloodgraph {
       }
       const version = this.#stmt("PRAGMA data_version", true).get()[0];
       if (this.#validatedVersion !== version) {
-        this.#batch = this.#batchHint = undefined;
+        this.#rankPage = this.#batch = this.#batchHint = undefined;
         // Check the reader's projections in the pinned snapshot before
         // exposing a new reader or reusing one after an external commit.
         // LIMIT 0 checks the table shape without loading any graph rows.
@@ -312,23 +313,38 @@ class Bloodgraph {
     return finish(execFileSync(executable, args, opts));
   }
 
-  #hydrate(hits, limit) {
+  #hydrate(hits, limit, repeated = false) {
     if (!hits.length || !limit) return [];
     const selected = limit < hits.length ? hits.slice(0, limit) : hits;
+    // Only reuse a prefix of this exact Blood ranking, never a page
+    // selected by spelling alone. The read transaction checks the
+    // generation before we get here. Node objects remain caller-owned.
+    const page = this.#rankPage;
+    const reuse = selected.length >= 8 && page?.hits === hits && page.rows.length >= selected.length;
     let rows;
-    // Only the IDs from Blood's order cross the batch boundary. For
-    // short pages, indexed point reads avoid the JSON and sort overhead.
-    if (selected.length >= 8) {
+    if (reuse) {
+      rows = page.rows;
+    } else if (selected.length >= 8) {
       rows = this.#rowsByIds(selected.map(h => h.id));
       if (rows.length !== selected.length) throw Error("index changed; retry");
     }
-    return selected.map(({ id, path, first }, rank) => {
+    const result = selected.map(({ id, path, first }, rank) => {
       const item = rows ? node(rows[rank]) : this.#lookup(id);
       if (!item || item.id !== id || item.filePath !== path || item.startLine !== first) {
         throw Error("index changed; retry");
       }
       return { node: item, score: hits.length - rank };
     });
+    if (rows && repeated && !reuse) {
+      // Retain one validated page per reader, at most 64 rows. Do not
+      // retain unusually large signatures or pages from first-time queries.
+      let size = 0;
+      for (const row of rows) {
+        for (const value of row) if (typeof value === "string") size += value.length;
+      }
+      if (size <= 65536) this.#rankPage = { hits, rows };
+    }
+    return result;
   }
 
   #generationRanks(version) {
@@ -345,7 +361,7 @@ class Bloodgraph {
     const limit = integer(opts.limit ?? 20, 64);
     const local = this.#read(version => {
       const previous = this.#generationRanks(version).get(query);
-      if (previous) return this.#hydrate(previous, limit);
+      if (previous) return this.#hydrate(previous, limit, true);
 
       // Match the native query candidate union, not just an exact name.
       // Only a single ASCII token has this unambiguous FTS translation.
@@ -369,7 +385,11 @@ class Bloodgraph {
       const hits = JSON.parse(output).map(({ id, path, first }) => ({ id, path, first }));
       const result = this.#hydrate(hits, limit);
       const ranks = this.#generationRanks(version);
-      if (ranks.size >= 64) ranks.delete(ranks.keys().next().value);
+      if (ranks.size >= 64) {
+        const oldest = ranks.keys().next().value;
+        if (this.#rankPage?.hits === ranks.get(oldest)) this.#rankPage = undefined;
+        ranks.delete(oldest);
+      }
       ranks.set(query, hits);
       return result;
     });

@@ -15,6 +15,10 @@ CASES = ("byID", "callers", "byFile", "warm", "empty", "top1", "top4", "top8", "
 
 
 def cases(header):
+    if header.get("rotate"):
+        if any(header.get(k) for k in ("batches", "latency", "churn")):
+            raise ValueError("conflicting rotation mode")
+        return ("rotate8", "rotate20", "rotate64")
     if header.get("churn"):
         return ("disjoint", "same", "rotating", "partial")
     return ("same", "rotating", "absent") if header.get("batches") else CASES

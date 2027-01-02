@@ -2,6 +2,20 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## SDK ranked pages — format 146, revision 2
+
+The breadth threshold is met: 40/40 complete symbol sets and 39/40
+complete projects in each layout. Two Swift calls still lack module
+evidence. Depth review and independent qualification remain open.
+
+[Repeated 64-result queries](benchmarks/SDK.md#format-146-ranked-pages)
+fell from 100–101 to 19–20 µs p50 versus b143027. Rotating rankings
+did not improve consistently. The warm page added about 24 KiB of JS
+heap per reader. No new claim against CodeGraph. Ranking, lifecycle,
+ownership, paths, 492 opens and 984 live reads passed. Same worker
+and index format. Next separate small-query verification costs from
+hydration and compare equivalent operations with both pins.
+
 ## Java static field receivers — format 146
 
 [Constants.java](benchmarks/DEPTH.md#java-static-field-receivers)

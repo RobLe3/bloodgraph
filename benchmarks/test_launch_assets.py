@@ -73,6 +73,7 @@ class LaunchAssets(unittest.TestCase):
         self.assertEqual(page, render(page, source, rev))
         self.assertIn(f"/{rev}/benchmarks/Bloodgraph-Benchmark.zip", page)
         self.assertIn(f"/{rev}/benchmarks/DEPTH.md", page)
+        self.assertIn(f"git switch --detach {rev}", page)
         self.assertIn("Compare with CodeGraph", page)
         self.assertEqual(page.count("<picture>"), 2)
         for asset in ["bloodgraph", "launch"]:

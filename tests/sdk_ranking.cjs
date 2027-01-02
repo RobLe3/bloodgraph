@@ -37,7 +37,7 @@ function check(graph, query) {
 
 // Use named columns as an independent oracle for positional hydration.
 // Count actual SELECT executions, not prepares or elapsed milliseconds.
-function checkBroad(graph, expected) {
+function checkBroad(graph, expected, fits = true) {
   const db = new DatabaseSync(path.join(cwd, ".bloodgraph/index.sqlite"), { readOnly: true });
   try {
     const lookup = db.prepare("SELECT s.*, f.lang FROM symbols s JOIN files f ON f.path=s.path WHERE s.id=?");
@@ -53,7 +53,9 @@ function checkBroad(graph, expected) {
       assert.deepEqual(graph.getNode(item.id), full);
     }
   } finally { db.close(); }
-  for (const limit of [0, 1, 7, 8, 20, 63, 64]) {
+  let seen = 0;
+  for (const limit of [0, 1, 7, 8, 20, 63, 64, 64, 20, 8]) {
+    const warm = fits && seen >= limit && limit >= 8;
     const proto = StatementSync.prototype;
     const { get, all } = proto;
     let reads = 0;
@@ -69,7 +71,8 @@ function checkBroad(graph, expected) {
       proto.get = get;
       proto.all = all;
     }
-    assert.equal(reads, limit >= 8 ? 1 : limit, "batch broad result hydration");
+    assert.equal(reads, warm ? 0 : limit >= 8 ? 1 : limit, "batch broad result hydration");
+    seen = Math.max(seen, limit);
   }
 }
 
@@ -95,10 +98,35 @@ try {
       const expected = check(graph, q);
       if (q === "largeGroup") {
         assert.equal(expected.length, 64);
-        checkBroad(graph, expected);
+        // Start cold so the point and batch miss checks still run.
+        const other = Graph.openSync(cwd);
+        try {
+          checkBroad(other, expected);
+        } finally { other.close(); }
       }
-      if (expected.length > 1) assert.equal(searches - before, 1, "rank once per generation");
+      if (expected.length > 1) assert.equal(searches - before, q === "largeGroup" ? 2 : 1,
+        "rank once per reader and generation");
     }
+    const page = graph.searchNodes("largeGroup");
+    const id = page[0].node.id;
+    page[0].node.signature = "mutated";
+    page[0].score = -1;
+    const writer = new DatabaseSync(path.join(cwd, ".bloodgraph/index.sqlite"));
+    try {
+      const expected = graph.getNode(id);
+      writer.exec("BEGIN IMMEDIATE");
+      writer.prepare("UPDATE symbols SET sig=? WHERE id=?").run("updated", id);
+      assert.deepEqual(graph.searchNodes("largeGroup")[0], {node: expected, score: 64});
+      writer.exec("COMMIT");
+      assert.deepEqual(graph.searchNodes("largeGroup")[0],
+        {node: {...expected, signature: "updated"}, score: 64});
+      // Oversize pages must not displace or retain large signatures.
+      const change = writer.prepare("UPDATE symbols SET sig=? WHERE id=?");
+      change.run("x".repeat(65537), id);
+      checkBroad(graph, check(graph, "largeGroup"), false);
+      change.run(expected.signature ?? null, id);
+      assert.deepEqual(graph.searchNodes("largeGroup")[0].node, expected);
+    } finally { writer.close(); }
     const before = searches;
     fs.writeFileSync(path.join(cwd, "extra.ts"), "export function run() {}\n");
     assert.equal(run("sync").changed, 1);

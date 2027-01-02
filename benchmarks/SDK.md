@@ -420,3 +420,67 @@ the loop to top4 and top64, keeping all other checks. Use the
 [ID commands](#format-71-id-reads) separately. Raw JSONL, profile,
 rejected runs and binary hashes: `.build/identity85/`. No multi-reader
 speed or system-wide memory claim.
+
+## Format 146 ranked pages
+
+On macOS ARM64, Node 24.20.0, repeated SDK searches were loading
+the same rows from SQLite after Blood had already ranked them.
+On 256 TypeScript files, 64 results took 98.33 µs per call versus
+76.86 µs for the prepared ordered row lookup alone (median of 16
+128-request batch means). Boundaries overlap. No subtraction.
+
+[ADR 178](../docs/adr/178.md) compares the new SDK with b143027
+using the same format-146 binaries and frozen synthetic index.
+The fixture has 257 files. Both starting orders use two warm-ups
+and 14 alternating pairs of 128 requests. Full returned objects,
+including order and scores, must match. These are warm in-process
+queries, not initial ranking, multiple clients or a CodeGraph comparison.
+
+| Repeated page | p50 µs, old first | p50 µs, new first |
+|---|---:|---:|
+| 8 results | 28.167 → 16.458 | 28.375 → 16.334 |
+| 20 results | 43.291 → 17.125 | 43.167 → 17.000 |
+| 64 results | 100.500 → 20.291 | 101.125 → 18.667 |
+
+[Per-request p50/p95/p99](sdk-page-latency-v146.csv): for 64 results,
+p95 fell from 121.417 to 37.250 µs and 122.250 to 25.833 µs. p99 fell
+from 165.750 to 116.000 µs and 157.208 to 78.708 µs. Eight-result p99
+rose from 50.041 to 50.791 µs with the new reader first but fell in
+the other order. [Batch intervals](sdk-pages-v146.csv) exclude equality
+in both orders only for the three broad pages. Small pages, callers and
+empty lookups showed some slower samples. No general improvement claimed.
+
+[Alternating two different rankings](sdk-rotate-v146.csv) replaces
+the one saved page every request. No consistent difference across orders.
+For 64 results the baseline-first batch median rose 99.48 → 101.25 µs;
+candidate-first fell 103.76 → 101.73 µs. Both paired intervals include
+equality. Keep tail latency and disjoint queries open.
+
+[Retained memory](sdk-page-heap-v146.jsonl): four fresh processes,
+old/new/new/old. Each opened 32 readers, ranked once, then repeated
+a 64-result query five times. After two explicit collections the new
+readers used 6.11 MB JS heap versus 5.33 MB (~24 KiB more per reader).
+Warm RSS was 74.76–74.84 versus 72.17–72.24 MB. Closing readers reduced
+heap but not RSS in these samples. These are point samples, not peaks.
+
+To repeat, use old and new SDK checkouts with **identical** native
+pairs in their dist directories. Set OLD, NEW, OUT and NODE24 first.
+Use a fresh output directory and run serially:
+
+```sh
+for mode in pages latency rotate; do
+  set --
+  if [ "$mode" != pages ]; then set -- "--$mode"; fi
+  "$NODE24" benchmarks/sdk-pages.cjs "$@" "$OLD" "$NEW" > "$OUT/$mode-a.jsonl"
+  "$NODE24" benchmarks/sdk-pages.cjs "$@" "$NEW" "$OLD" > "$OUT/$mode-b.jsonl"
+  python3 -B benchmarks/sdk_pages.py "$OUT/$mode-a.jsonl" "$OUT/$mode-b.jsonl"
+done
+for dir in "$OLD" "$NEW" "$NEW" "$OLD"; do
+  "$NODE24" --expose-gc benchmarks/sdk-page-heap.cjs "$dir"
+done
+```
+
+Local evidence: `.build/pages146/`. The first shell wrapper stopped
+after latency on an unset empty array. The batch-only rerun used no
+mode argument. The separate rotation control was replayed with
+`--rotate`. No timing was substituted.

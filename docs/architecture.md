@@ -465,3 +465,7 @@ package match. Neither path invokes the JVM.
 [Java static field receivers](adr/177.md) use the same file-local
 boundary. A field read establishes the receiver type, not a call edge.
 Only the method invocation contributes a call.
+
+The [ranked page](adr/178.md) belongs to one optional SDK reader,
+not the workspace or Blood ranking engine. Generation changes discard
+it. It cannot supply an answer before the ordinary snapshot checks.

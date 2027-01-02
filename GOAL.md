@@ -27,7 +27,7 @@ at least 39/40 with all expected symbols and 29/40 complete projects
 and storage to Veins and compatibility and SDK latency to both
 CodeGraph pins. Preserve Bloodgraph's JS/TS identities and memory
 advantages. Historical scores guide triage, not release claims.
-Keep the stricter release thresholds and reproduce every claimed gain.
+Keep the stricter release thresholds and reproduce every claimed gain. Check [repeated and rotating SDK searches](benchmarks/SDK.md#format-146-ranked-pages) separately, including retained memory.
 
 ## Make each verified format available for benchmarking
 
