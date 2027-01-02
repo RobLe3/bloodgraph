@@ -2,6 +2,44 @@
 
 [Release tracker #26](https://github.com/RobLe3/bloodgraph/issues/26) remains open. The read-only review on 2027-01-01 found 14 open children and one closed (#39). Only [verified development checkpoint pushes](../GOAL.md#make-each-verified-format-available-for-benchmarking) are authorized. Do not change remote issues. The IDs below are local drafts, not GitHub numbers. Check for duplicates and use the [production gap template](../.github/ISSUE_TEMPLATE/production-gap.md) after authorization. Keep CodeGraph primary. Do not start a live pilot on the strength of these diagnostics.
 
+## Closure review
+
+Read-only review of all 15 open GitHub issues on 2027-01-02 at
+[64f93da](https://github.com/RobLe3/bloodgraph/commit/64f93da44cdf1cd5aca8879fe17881326622ad51).
+None met its full exit criteria. The linked reports refer to different
+builds. Do not combine passes into a single release qualification.
+
+| Issue | What prevents closure |
+|---|---|
+| #26 | M5 and M6 open. No authorized release or published-install check. |
+| #27 | [Two maximum-load runs and staggered overlap](../benchmarks/EDITS.md#uninstrumented-freshness-replay) passed on format 70. Recheck current overlap, sustained readers and interrupted writes together with the standard matrix. |
+| #28 | [Pilot](DAILY.md) not authorized beyond the disposable public copy. |
+| #29 | [Call completeness](REVIEW-2027-01-01.md) still lacks a full endpoint and multiplicity reconciliation. |
+| #30 | [Development controls](../benchmarks/RECEIVERS.md) clear floors, not every residual. |
+| #31 | Strict review rerun on [146](../benchmarks/depth-v146.csv): 696/686 unresolved vs the title's 986/976, plus six unsupported per pin. |
+| #32 | The same matrix counts 25 files with diagnostics per comparison, not the original 16. Reconcile files individually and check damage, repair and rebuild. This is not a count of confirmed defects. |
+| #33 | [CLI parity](PARITY.md) lacks all 26 behavioral contracts or approved exceptions. |
+| #34 | SDK opens do not qualify watcher, editor, viewer and full MCP behavior. |
+| #35 | [Direct reads](../benchmarks/SDK.md#format-146-macos-identity) remain slower. Coverage and matched resource gates still open. |
+| #36 | [Distribution targets](SUPPORT.md): 0/6 independently qualified. |
+| #37 | No fresh independent evaluation of a frozen release pair. |
+| #38 | Conditional uses are retained, but forwarding, changing defaults and conditional destinations are not qualified. This is not closed #39. |
+| #40 | Repeated the [Shopify probe](PARITY.md#shopify-status-drift) with a readable marker: two Liquid files indexed, both theme JSON files skipped, zero warnings. Need section edges and marker-loss recovery. |
+| #41 | [Linked-edit tails](../benchmarks/EDITS.md) still require attribution across all three projects and both reader counts. |
+
+Replayed [default callbacks](../benchmarks/RECEIVERS.md#defaulted-callbacks-v57)
+against both pins: 16/16 direct controls per engine, 8/8 conditional sites
+retained by Bloodgraph. The #39 shadowing test passed. Leave #39 closed.
+Local evidence: `.build/context146/issues/` and `.build/context146/recheck/`.
+
+## CONTEXT-COST · P1 · #35
+
+At 64f93da on macOS ARM64, each JSON context built unused Markdown.
+[Reproduction, results and adverse cases](../benchmarks/CONTEXT.md).
+The split saves renderer CPU but does not establish a CLI win. Keep
+the byte-for-byte control and isolate process costs, especially no-code
+JSON, before claiming the elapsed and resource thresholds.
+
 ## SDK-NEIGHBORS · P1 · #35
 
 At 9663158, macOS ARM64, 648 declarations crossed the adapter for
@@ -73,7 +111,7 @@ These findings concern macOS ARM64 and the pinned language kit on Node 24.20.0. 
 - **P0 #27 and P1 #41:** [Dense writer](../benchmarks/EDITS.md#binding-publication-on-format-58). The [v58 repeat](../benchmarks/EDITS.md#controlled-load-on-v58) missed two deadlines under double build and index overlap. [Maximum-load v59](../benchmarks/EDITS.md#maximum-load-on-format-59) missed 12 deadlines and lacked full load on one additional edit. [19b6470](../benchmarks/EDITS.md#maximum-load-on-format-60) had complete overlap but missed a removal at 2,122.991 ms. [Retained lexical writer](../benchmarks/EDITS.md#keep-clean-lexical-calls-in-place): 25/30 timely, 29/30 fully covered. Check the three misses affecting every reader separately from the two slowest-reader misses. The [instrumented format-61 run](../benchmarks/EDITS.md#format-61-maximum-load-profile) missed eight deadlines. The [empty-export guard](../benchmarks/EDITS.md#empty-exported-instance-set) improved unloaded sync only. The [declaration delta](../benchmarks/EDITS.md#declaration-only-refresh) passed 30/30 with full overlap and 270/270 standard edits. A full-overlap repeat and the separate staggered workload each passed 30/30 with 3/3 rebuilds. [Format 63](../benchmarks/EDITS.md#format-63-edit-replay) passed 30/30 under full overlap, 3/3 rebuilds. [Format 66](../benchmarks/EDITS.md#format-66-maximum-load) repeated 30/30 and 3/3, with a higher unpaired median. Sustained sessions and broader edit shapes remain open. Compare overlap classes separately. Require all 30 loaded edits below two seconds plus the separate 270-edit matrix. Never pool misses. The [linked recheck](../benchmarks/EDITS.md#linked-edit-check-on-15466d2) was inconclusive on Excalidraw removals and Microsoft additions. Microsoft removal p95 rose in both orders. The [format-64 path probe](../benchmarks/EDITS.md#linked-reader-path-probe-on-format-64) did not isolate a speedup. Avoid repeating that trade-off.
 - **P0 #29:** [Workspace calls](../benchmarks/WORKSPACES.md#format-58-replay). All three engines tied on [matched named-import controls](../benchmarks/WORKSPACES.md#matched-metadata-and-target-audit). Investigate [37 unconfirmed additions](../benchmarks/WORKSPACES.md#nested-receiver-audit-on-format-60), peer-only pairs and vendor endpoints. Keep source-only evidence unchanged.
 - **P0 #28:** [Pilot](DAILY.md). The approved scope remains the pinned public CLI copy only. No private workspaces, client changes or migration.
-- **P1 #30–#32, #38, #40:** preserve [answer identities](../benchmarks/RECEIVERS.md), distinguish conditional callbacks, adjudicate [language differences](../benchmarks/DEPTH.md) and 16 diagnostics, and validate Shopify status. Use the current ledger rather than older issue-title counts.
+- **P1 #30–#32, #38, #40:** preserve [answer identities](../benchmarks/RECEIVERS.md), distinguish conditional callbacks, adjudicate [language differences](../benchmarks/DEPTH.md) and the current diagnostic files, and validate Shopify status. Use the current ledger rather than older issue-title counts.
 - **P1 #33–#37:** verify [CLI and integration behavior](PARITY.md), matched costs, a fresh independent evaluation and [six platform distributions](SUPPORT.md). Local builds do not qualify artifacts.
 
 ## SDK-PATH · P1 · #34 and #35

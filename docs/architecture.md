@@ -480,3 +480,6 @@ schema, watch or registration change.
 one read snapshot. The adapter owns traversal order. The index remains
 the authority for symbol and file visibility. Impact analysis still
 retains separate edges.
+
+[Context rendering](adr/182.md) borrows one worker snapshot for Markdown
+and moves the rows into JSON. Both outputs use the same clipping rule.

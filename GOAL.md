@@ -31,6 +31,8 @@ Keep the stricter release thresholds and reproduce every claimed gain. Check [re
 
 Preserve ordered [caller and callee walks](benchmarks/SDK.md#format-146-dense-neighbors) across commits. Measure repeated and disjoint frontiers separately.
 
+Check [context bytes and timing](benchmarks/CONTEXT.md) separately for both formats, with and without source. A renderer improvement is not a CLI win.
+
 ## Make each verified format available for benchmarking
 
 After each verified development format, push the **tested commit** to both

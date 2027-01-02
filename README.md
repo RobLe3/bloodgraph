@@ -25,6 +25,8 @@ Follow a call from a symbol to its definition, see which tests it might affect, 
 
 **SDK traversal (format 146 revision 5):** On a [dense three-hop graph](benchmarks/SDK.md#format-146-dense-neighbors), callers and callees took **0.38–0.41 ms** at the median, down from **1.24–1.32 ms** in revision 4. Both returned the same 49 neighbors in the same order. Short chains and direct callers still took longer than CodeGraph.
 
+**Task context (format 146 revision 6):** The Blood CLI now builds only the requested output format. [JSON formatting used less CPU in three isolated examples](benchmarks/CONTEXT.md). All 320 measured CLI responses matched the prior bytes, but end-to-end times were mixed.
+
 ## Support matrix
 
 ![Quickcheck: 39 of 40 projects passed. Swift returned one of three calls. macOS ARM64 has local tests. No distribution is qualified.](docs/assets/support.svg)

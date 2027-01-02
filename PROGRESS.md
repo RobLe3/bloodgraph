@@ -2,6 +2,17 @@
 
 **Release:** [v1.0.0](GOAL.md) has verified M1–M4. M5 is in progress. [Issue #26](https://github.com/RobLe3/bloodgraph/issues/26) tracks all six milestones and publication verification. Run `python3 scripts/progress.py --watch` to refresh every 15 minutes. The terminal monitor separates verified milestones from issue counts, recorded development scores and live-edit workload results. The percentages do not estimate remaining effort.
 
+## Task context and issue review — format 146, revision 6
+
+[Separate renderers](benchmarks/CONTEXT.md) reduced isolated JSON CPU.
+No general CLI speedup. Native Blood tests 6/6, CLI context, viewer export,
+SDK smoke, self-index and README checks passed. Both Quickcheck layouts
+retained 40/40 symbol sets, 39/40 complete and 118/120 exact, no wrong
+calls. All 22 syncs matched rebuilds. [Open issue review](docs/BLOCKERS.md#closure-review)
+found no complete closure among 15 open issues. Rechecked #39 and
+reproduced #40. No remote issue changes. Next: isolate context startup
+cost and complete #27 sustained-reader and recovery evidence.
+
 ## SDK traversal — format 146, revision 5
 
 After host load subsided, [dense traversal](benchmarks/SDK.md#format-146-dense-neighbors)

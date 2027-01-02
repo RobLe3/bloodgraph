@@ -76,6 +76,8 @@ For [#29 workspace calls](benchmarks/WORKSPACES.md#format-58-replay), extend the
 
 Protect [dense neighbor traversal](benchmarks/SDK.md#format-146-dense-neighbors). Close short-chain and direct-caller losses separately. Do not score different first edges as equivalent responses.
 
+Profile [context startup and worker time](benchmarks/CONTEXT.md) before further renderer changes. Recheck [open issues](docs/BLOCKERS.md#closure-review) against their full acceptance criteria.
+
 ## After M1
 
 - M2: improve TypeScript recall, dynamic resolution and warm performance on a 400-question corpus with a 100-question holdout.

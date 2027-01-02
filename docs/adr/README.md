@@ -181,3 +181,4 @@
 - [179 Share the ranked page budget across queries](179.md)
 - [180 Verify macOS workspace identity with one kernel lookup](180.md)
 - [181 Batch converging SDK frontiers](181.md)
+- [182 Render only the requested context format](182.md)
