@@ -13,10 +13,26 @@ class LaunchAssets(unittest.TestCase):
         repo = Path(__file__).resolve().parents[1]
         subprocess.run([sys.executable, "-B", repo / "scripts/readme_matrix.py", "--check"], check=True)
 
+    def test_preview_measurements(self):
+        repo = Path(__file__).resolve().parents[1]
+        subprocess.run([sys.executable, "-B", repo / "scripts/readme_preview.py", "--check"], check=True)
+
+        matrix = (repo / "docs/assets/support.svg").read_text()
+        self.assertIn("0.1.0-alpha.2", matrix)
+        self.assertIn("Source tested only", matrix)
+        self.assertEqual(matrix.count(">3/3<"), 39)
+        self.assertEqual(matrix.count(">1/3<"), 1)
+        chart = ET.parse(repo / "docs/assets/preview.svg")
+        values = [t.text for t in chart.iterfind(".//{*}text") if re.fullmatch(r"[+-][0-9.]+%", t.text)]
+        guide = (repo / "README.md").read_text()
+        block = guide.split("<summary>Compare the four pairs per snapshot</summary>")[1].split("</details>")[0]
+        self.assertEqual(len(values), 9)
+        self.assertEqual(values, re.findall(r"[+-][0-9.]+%", block))
+
     def test_graphics_are_self_contained_and_motion_is_optional(self):
         repo = Path(__file__).resolve().parents[1]
         guide = (repo / "README.md").read_text()
-        for name in ("bloodgraph", "launch", "features", "support"):
+        for name in ("bloodgraph", "launch", "preview", "features", "support"):
             path = f"docs/assets/{name}.svg"
             self.assertTrue(f"]({path})" in guide or f'src="{path}"' in guide)
             source = (repo / path).read_text()
@@ -32,7 +48,7 @@ class LaunchAssets(unittest.TestCase):
                 self.assertEqual(links.get("fill"), "none")
                 self.assertEqual(links.get("stroke"), "#ed1036")
                 self.assertEqual(svg.find('.//*[@class="hollow"]').get("fill"), "#120c0d")
-            if name in ("bloodgraph", "launch"):
+            if name in ("bloodgraph", "launch", "preview"):
                 self.assertIn("prefers-reduced-motion: reduce", source)
                 self.assertIn(f'srcset="docs/assets/{name}-still.svg"', guide)
                 self.assertIn('repeatCount="indefinite"', source)
@@ -79,8 +95,8 @@ class LaunchAssets(unittest.TestCase):
         self.assertIn(f"**Source preview: `{version}`**", page)
         self.assertIn("./dist/bloodgraph --version", page)
         self.assertIn("Compare with CodeGraph", page)
-        self.assertEqual(page.count("<picture>"), 2)
-        for asset in ["bloodgraph", "launch"]:
+        self.assertEqual(page.count("<picture>"), 3)
+        for asset in ["bloodgraph", "launch", "preview"]:
             for suffix in ("", "-still"):
                 self.assertIn(f'/raw/{rev}/docs/assets/{asset}{suffix}.svg"', page)
         self.assertNotIn('src="docs/assets/', page)

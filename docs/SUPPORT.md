@@ -5,8 +5,12 @@
 | Platform | ARM64 | x64 |
 |---|---|---|
 | macOS | Source build and local tests only | No independent run |
-| Linux | No independent run | No independent run |
+| Linux | No independent run | Independent source test only |
 | Windows | No independent run | No independent run |
+
+The [Linux x64 reviewer](../benchmarks/PREVIEW.md) built the preview
+from source and tested CLI, SDK, MCP, upgrades and restores. This did not
+test independently reproducible distribution binaries or clean installs.
 
 For **each cell**, retain the build revision, pinned tools and dependencies, native runner details, artifact checksums and test log. Test the actual delivery channels on clean machines, not just executables in the checkout. Verify CLI and MCP without Node, upgrade from the preceding supported version, reopen after rollback, uninstall and check that unrelated files and CodeGraph clients survive. Record any OS trust prompts and packaging prerequisites. A blank cell remains a release gap.
 

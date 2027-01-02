@@ -26,7 +26,8 @@ def members(root, quick):
         raise ValueError("unrecognized Quickcheck archive")
     folder = root / "benchmarks"
     files = {QUICK: quick, "LICENSE": (root / "LICENSE").read_bytes()}
-    files["launch.html"] = (folder / "launch.html").read_bytes()
+    for page in ("launch.html", "preview.html"):
+        files[page] = (folder / page).read_bytes()
     for name in ("README.md", "__main__.py"):
         files[name] = (folder / "portable" / name).read_bytes()
     for name in SCRIPTS + ["dispatch/case." + ext for ext in

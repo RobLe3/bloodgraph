@@ -22,7 +22,7 @@ make preview
 
 ## Development highlights
 
-![Call paths, impact analysis and local MCP. Recent changes cover Java records and parameterized receivers, qualified C++ calls and Objective-C++ pointer calls.](docs/assets/features.svg)
+![Call paths, impact analysis and local MCP. The source preview adds buffered indexing, simple Scala-to-Kotlin calls and literal C++ constructor resolution.](docs/assets/features.svg)
 
 Follow a call from a symbol to its definition, see which tests it might affect, or give your agent a local [task context](#task-context). The latest changes resolve [Java record accessors](benchmarks/DEPTH.md#java-record-calls), [parameterized receivers](benchmarks/DEPTH.md#java-parameterized-receivers) and [qualified C++ and Objective-C++ calls](benchmarks/DEPTH.md#cpp-qualified-calls) in specific compiler-checked cases. They identify declarations, not the method that ran at runtime.
 
@@ -60,9 +60,9 @@ Use the source preview to explore a disposable repository, follow callers, inspe
 
 ## Support matrix
 
-![Quickcheck: 39 of 40 projects passed. Swift returned one of three calls. macOS ARM64 has local tests. No distribution is qualified.](docs/assets/support.svg)
+![Quickcheck: 39 of 40 projects passed. Swift returned one of three calls. Source builds tested on macOS ARM64 and Linux x64. No distribution is qualified.](docs/assets/support.svg)
 
-[Quickcheck](benchmarks/QUICKCHECK.md) found all expected symbols in **40/40** projects and **118/120** exact calls in each layout. Swift missed two calls. Each cell covers three small examples, not an entire language. See the [per-language rows](benchmarks/breadth-v137.csv) and [platform requirements](docs/SUPPORT.md). No platform has passed release qualification.
+The [alpha.2 Quickcheck](benchmarks/PREVIEW.md) found all expected symbols in **40/40** projects and **118/120** exact calls in each layout. Swift missed two calls. Each cell covers three small examples, not an entire language. See the [per-language rows](benchmarks/breadth-v137.csv) and [platform requirements](docs/SUPPORT.md). No platform has passed release qualification.
 
 ## Build and test
 
@@ -155,6 +155,30 @@ Leave existing sessions on CodeGraph. Bloodgraph neither reads their private his
 [v1.0.0 goal](GOAL.md) · [Release tracker](https://github.com/RobLe3/bloodgraph/issues/26) · [Roadmap](ROADMAP.md) · [Architecture](docs/architecture.md) · [Progress](PROGRESS.md)
 
 ## Benchmarks
+
+### Source preview · Linux x64
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/preview-still.svg">
+  <img src="docs/assets/preview.svg" alt="Bloodgraph 148 r2 vs 147 r2. Median indexing time fell by 4.4–16.9%, CPU rose by 1.3–12.4% and peak RSS rose by 2.4–6.5%." width="100%">
+</picture>
+
+The [independent alpha.2 review](benchmarks/PREVIEW.md) compared **two Bloodgraph revisions** on 1,233 files. The project names identify the source inputs. Indexing finished sooner at the median but used more CPU and memory. This is separate from the [macOS parser experiment](benchmarks/VEINS.md#bounded-parser-window).
+
+<details>
+<summary>Compare the four pairs per snapshot</summary>
+
+| Source | Elapsed | CPU time | Peak RSS | Faster pairs |
+|---|---:|---:|---:|---:|
+| CodeGraph | -5.7% | +12.4% | +2.4% | 2/4 |
+| Excalidraw | -16.9% | +6.4% | +6.5% | 3/4 |
+| TypeScript | -4.4% | +1.3% | +2.5% | 2/4 |
+
+Change in medians from 147 r2 to 148 r2. Lower is better. Open `preview.html` in the [benchmark kit](benchmarks/Bloodgraph-Benchmark.zip) for absolute figures by metric.
+
+</details>
+
+### Historical launch comparison
 
 The [launch post](https://lnkd.in/p/e9Q3pbCq) reported these early Linux results on **1,233 JavaScript and TypeScript files**. Each column has its own scale, starting at zero. Lower is better.
 

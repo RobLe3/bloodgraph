@@ -9,7 +9,7 @@ OUT = ROOT / "docs/assets/support.svg"
 
 
 def matrix():
-    with (ROOT / "benchmarks/breadth-v137.csv").open() as f:
+    with (ROOT / "benchmarks/breadth-v148.csv").open() as f:
         rows = list(csv.DictReader(f))
     scores = {}
     for row in rows:
@@ -29,8 +29,9 @@ def matrix():
            '    <g fill="#ff4965" font-size="19" font-weight="bold" letter-spacing="2">',
            '      <text x="30" y="42">LANGUAGE CHECKS</text>',
            '      <text x="30" y="495">RELEASE PLATFORMS</text>',
+           '      <text x="1010" y="495" text-anchor="end" letter-spacing="0" font-weight="normal" fill="#c6bdc0">No distribution qualified</text>',
            '    </g>',
-           '    <text x="1010" y="42" text-anchor="end" fill="#c6bdc0">Exact calls per project · both layouts</text>',
+           '    <text x="1010" y="42" text-anchor="end" fill="#c6bdc0">0.1.0-alpha.2 · Exact calls per project · both layouts</text>',
            '    <path d="M30 65H1010M30 451H1010M30 518H1010M30 568H1010M30 618H1010" stroke="#483136"/>']
     for i, (lang, group) in enumerate(sorted(scores.items())):
         row = group["duplicate"]
@@ -42,7 +43,8 @@ def matrix():
         svg.append(f'    <text x="{x}" y="{y}">{escape(lang)}</text>')
         svg.append(f'    <text x="{x+212}" y="{y}" text-anchor="end" fill="{color}" font-weight="bold">{value}/3</text>')
     support = (ROOT / "docs/SUPPORT.md").read_text().split("For **each cell**")[0]
-    labels = {"Source build and local tests only": "Local tests only", "No independent run": "Not qualified"}
+    labels = {"Source build and local tests only": "Local tests only", "No independent run": "Not qualified",
+              "Independent source test only": "Source tested only"}
     for i, line in enumerate(["Platform", "ARM64", "x64"]):
         svg.append(f'    <text x="30" y="{550+50*i}" fill="#ff5773" font-weight="bold">{line}</text>')
     for x, system in zip((320, 572, 824), ("macOS", "Linux", "Windows"), strict=True):

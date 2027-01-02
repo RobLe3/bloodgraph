@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1040" height="340" viewBox="0 0 1040 340" role="img" aria-labelledby="title description">
   <title id="title">Bloodgraph development highlights</title>
-  <desc id="description">Inspect call paths, trace impact and send context over MCP. Recent work resolves Java local and nested types, C++ qualifiers and Objective-C++ pointer calls.</desc>
+  <desc id="description">Inspect call paths, trace impact and send context over MCP. The source preview includes buffered indexing, explicit JVM interop and simple C++ constructors.</desc>
   <rect width="1040" height="340" fill="#120c0d"/>
   <g stroke="#45292e" fill="none">
     <path d="M37 69H1003M37 194H1003M361 89V301M688 89V301"/>
@@ -18,18 +18,18 @@
     <circle cx="395" cy="223" r="4"/><circle cx="395" cy="246" r="4"/><circle cx="414" cy="223" r="4"/>
   </g>
   <g font-family="Arial, Helvetica, sans-serif">
-    <text x="89" y="42" font-size="19" font-weight="bold" letter-spacing="2" fill="#ff4965">DEVELOPMENT HIGHLIGHTS</text>
+    <text x="89" y="42" font-size="19" font-weight="bold" letter-spacing="2" fill="#ff4965">SOURCE PREVIEW · 0.1.0-alpha.2</text>
     <g fill="#fcf5f6" font-size="23" font-weight="bold">
       <text x="84" y="114">Call paths</text><text x="437" y="114">Impact analysis</text><text x="763" y="114">Agent context</text>
-      <text x="84" y="242">Java</text><text x="437" y="242">C++</text><text x="763" y="242">Objective-C++</text>
+      <text x="84" y="242">Indexing</text><text x="437" y="242">JVM interop</text><text x="763" y="242">C++</text>
     </g>
     <g fill="#d2c9cb" font-size="19">
       <text x="38" y="148">Follow callers, callees and<tspan x="38" dy="24">paths between symbols.</tspan></text>
       <text x="390" y="148">Find upstream callers and<tspan x="390" dy="24">potentially affected tests.</tspan></text>
       <text x="717" y="148">Query a local index over MCP<tspan x="717" dy="24">without a Node runtime.</tspan></text>
-      <text x="38" y="276">Trace local records and<tspan x="38" dy="24">nested Java types.</tspan></text>
-      <text x="390" y="276">Follow qualified calls to<tspan x="390" dy="24">their declarations.</tspan></text>
-      <text x="717" y="276">Trace pointer calls back to<tspan x="717" dy="24">the method that made them.</tspan></text>
+      <text x="38" y="276">Parse ahead while the<tspan x="38" dy="24">index writer stores results.</tspan></text>
+      <text x="390" y="276">Follow simple Scala calls<tspan x="390" dy="24">to Kotlin singletons.</tspan></text>
+      <text x="717" y="276">Resolve constructors with<tspan x="717" dy="24">simple literal arguments.</tspan></text>
     </g>
   </g>
 </svg>

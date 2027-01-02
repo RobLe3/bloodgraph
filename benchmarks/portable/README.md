@@ -62,6 +62,12 @@ warns that empty parentheses declare a function. These are development
 checks, not a general overload score. This mode needs neither Node nor
 CodeGraph. Retain the JSONL, compiler log and run metadata.
 
+## Explore the source preview
+
+Open `preview.html` offline and expand each metric for the measured
+Linux x64 medians. These compare two Bloodgraph revisions, 147 r2
+and 148 r2. They are not new head-to-head results against CodeGraph.
+
 ## Explore the historical results
 
 After verifying the ZIP, extract it and open `launch.html` in a browser.
